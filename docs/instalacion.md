@@ -53,7 +53,7 @@ Para publicar una versión nueva: sube el número de versión en `app/package.js
 
 - Al arrancar no se ve ninguna ventana: aparece un icono en la bandeja del sistema (junto al reloj). Desde ahí se sale.
 - Con el juego activo, pon el ratón sobre un item y pulsa **Ctrl+C**. El panel aparece en la mitad de pantalla contraria al item, sin tapar los orbes ni la barra de habilidades.
-- **Alt+D** muestra el último item copiado o, si el panel está visible, lo oculta.
+- **Esc** o la ✕ cierran el panel. Desde la bandeja, «Mostrar el último item» lo vuelve a abrir.
 - El panel se oculta solo al alejar el ratón. El botón ⚲ lo fija; ✕ lo cierra.
 - **Ctrl+rueda** sobre el panel cambia la opacidad del fondo; también en ⚙ Ajustes.
 - En ⚙ Ajustes se elige la liga. Por defecto se usa la liga actual que indica poe.ninja.
@@ -78,7 +78,7 @@ Para los raros, el panel marca los mods explícitos con un mínimo un 10 % por d
 
 ## Reglas que sigue
 
-- Lee el portapapeles una sola vez por cada Ctrl+C o Alt+D que pulsas, y solo con el juego activo. Para saber que has copiado algo mira el contador de cambios del portapapeles de Windows, que no lee su contenido.
+- Lee el portapapeles una sola vez por cada Ctrl+C que pulsas, y solo con el juego activo. Para saber que has copiado algo mira el contador de cambios del portapapeles de Windows, que no lee su contenido.
 - No envía teclas al juego, no lee su memoria ni sus archivos.
 - poe.ninja: User-Agent identificable y caché de 15 minutos, como pide su documentación.
 - Trade: una búsqueda (2 peticiones) por pulsación del botón, respetando las cabeceras `X-Rate-Limit-*` y `Retry-After` de GGG.

@@ -2,7 +2,7 @@ Versión de prueba de On my Path: overlay de precios para Path of Exile 2 (Windo
 
 **Instalar:** descarga `OnMyPath_<versión>_x64-setup.exe` y ejecútalo. Desde la 0.2 la app se actualiza sola. Si Windows SmartScreen avisa (el programa no está firmado): «Más información» > «Ejecutar de todas formas».
 
-**Usar:** PoE2 en ventana sin bordes; Ctrl+C sobre un item muestra su precio. Alt+D muestra u oculta el panel; se sale desde el icono de la bandeja.
+**Usar:** PoE2 en ventana sin bordes; Ctrl+C sobre un item muestra su precio. Esc cierra el panel; se sale desde el icono de la bandeja.
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/on-my-path/blob/main/docs/instalacion.md).
 
