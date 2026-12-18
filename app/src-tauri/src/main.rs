@@ -6,6 +6,7 @@
 //! juego ni lee su memoria o sus archivos.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod actualizar;
 mod red;
 mod sistema;
 
@@ -237,6 +238,7 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |app, shortcut, event| {
@@ -284,6 +286,7 @@ fn main() {
 
             vigilar_portapapeles(app.handle().clone());
             vigilar_raton(app.handle().clone());
+            actualizar::vigilar(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -291,7 +294,9 @@ fn main() {
             ocultar,
             configurar,
             ajustar_alto,
-            abrir_url
+            abrir_url,
+            actualizar::comprobar_actualizacion,
+            actualizar::instalar_actualizacion
         ])
         .run(tauri::generate_context!())
         .expect("error al arrancar On my Path");

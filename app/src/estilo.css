@@ -93,3 +93,5 @@ a { color: #c9b27a; cursor: pointer; text-decoration: underline dotted; }
 .ajustes input[type='range'] { width: 160px; accent-color: #b8925a; }
 pre.crudo { white-space: pre-wrap; font: 12px/1.35 Consolas, monospace; color: #a39c8c; max-height: 200px; overflow: auto; margin: 0; }
 input[type='checkbox'] { accent-color: #b8925a; }
+.aviso { text-align: center; font-size: 13px; color: #c9b27a; padding: 6px 12px; border-top: 1px solid #3a2f1d; }
+.aviso button { margin-left: 6px; padding: 1px 10px; font-size: 13px; }

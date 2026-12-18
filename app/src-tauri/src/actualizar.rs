@@ -1,0 +1,64 @@
+//! Actualizaciones de la app: busca una versión nueva en las releases de GitHub (latest.json firmado)
+//! al arrancar y cada 6 horas, avisa a la interfaz y la instala cuando el usuario lo pide.
+//! El instalador se verifica con la clave pública de tauri.conf.json antes de ejecutarse.
+
+use std::time::Duration;
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter};
+use tauri_plugin_updater::UpdaterExt;
+
+#[derive(Serialize, Clone)]
+pub struct Disponible {
+    version: String,
+    actual: String,
+    notas: Option<String>,
+}
+
+async fn buscar(app: &AppHandle) -> Result<Option<Disponible>, String> {
+    let actualizador = app.updater().map_err(|e| e.to_string())?;
+    let nueva = actualizador.check().await.map_err(|e| e.to_string())?;
+    Ok(nueva.map(|u| Disponible { version: u.version.clone(), actual: u.current_version.clone(), notas: u.body.clone() }))
+}
+
+/// Comprueba al arrancar (tras un minuto, para no competir con el juego) y luego cada 6 horas.
+pub fn vigilar(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        loop {
+            if let Ok(Some(d)) = buscar(&app).await {
+                let _ = app.emit("actualizacion-disponible", d);
+            }
+            tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
+        }
+    });
+}
+
+/// Comprobación manual desde Ajustes.
+#[tauri::command]
+pub async fn comprobar_actualizacion(app: AppHandle) -> Result<Option<Disponible>, String> {
+    buscar(&app).await
+}
+
+/// Descarga, verifica e instala la versión nueva. En Windows el instalador cierra la app y la vuelve a abrir.
+#[tauri::command]
+pub async fn instalar_actualizacion(app: AppHandle) -> Result<(), String> {
+    let actualizador = app.updater().map_err(|e| e.to_string())?;
+    let Some(u) = actualizador.check().await.map_err(|e| e.to_string())? else {
+        return Err("No hay ninguna versión nueva".into());
+    };
+    let app2 = app.clone();
+    let mut bajado = 0usize;
+    u.download_and_install(
+        move |trozo, total| {
+            bajado += trozo;
+            if let Some(t) = total {
+                let _ = app2.emit("actualizacion-progreso", (bajado as f64 / t as f64 * 100.0).round());
+            }
+        },
+        || {},
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    app.restart();
+}

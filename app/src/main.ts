@@ -2,6 +2,7 @@
 // lo analiza, busca el precio y lo pinta con el estilo de los tooltips de PoE2.
 import './estilo.css';
 import { invoke } from '@tauri-apps/api/core';
+import { getVersion } from '@tauri-apps/api/app';
 import { listen } from '@tauri-apps/api/event';
 import { type Item, parsearItem } from './item';
 import { type Liga, Ninja } from './ninja';
@@ -42,9 +43,12 @@ let valoracion: Valoracion | 'cargando' | { error: string } = 'cargando';
 let filtros: Filtro[] = [];
 let busqueda: ResultadoTrade | 'buscando' | { error: string } | null = null;
 let vista: 'item' | 'ajustes' = 'item';
+// Actualización: versión nueva disponible, progreso de la descarga o mensaje del último intento.
+let actualizacion: { version?: string; progreso?: number; mensaje?: string } = {};
 let verTexto = false;
 
 const app = document.getElementById('app')!;
+let version = '0.2.0';
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function guardar() {
@@ -197,7 +201,7 @@ function seccionAjustes(): string {
   const opcionesNinja = ligasNinja.map((l) => `<option value="${esc(l.name)}" ${l.name === ajustes.ligaNinja ? 'selected' : ''}>${esc(l.name)}</option>`).join('');
   const opcionesTrade = ligasTrade.map((l) => `<option value="${esc(l.id)}" ${l.id === ajustes.ligaTrade ? 'selected' : ''}>${esc(l.text ?? l.id)}</option>`).join('');
   const check = (k: keyof Ajustes, txt: string) => `<label>${txt}<input type="checkbox" data-ajuste="${k}" ${ajustes[k] ? 'checked' : ''}></label>`;
-  return `<div class="top"><h1>Ajustes</h1><div class="sub">On my Path 0.1 · versión de prueba</div></div>
+  return `<div class="top"><h1>Ajustes</h1><div class="sub">On my Path ${esc(version)} · versión de prueba</div></div>
     <div class="sec ajustes">
       <label>Liga (poe.ninja)<select data-ajuste="ligaNinja">${opcionesNinja || `<option>${esc(ajustes.ligaNinja || 'sin conexión')}</option>`}</select></label>
       <label>Liga (trade)<select data-ajuste="ligaTrade">${opcionesTrade || `<option>${esc(ajustes.ligaTrade || 'sin conexión')}</option>`}</select></label>
@@ -211,14 +215,47 @@ function seccionAjustes(): string {
       ${check('soloJuego', 'Solo con el juego activo')}
       ${check('mismaBase', 'Buscar raros con la misma base')}
       ${check('tomarFoco', 'El panel toma el foco (si los clics no funcionan)')}
+      <div class="acciones"><button data-accion="buscar-actualizacion">Buscar actualizaciones</button></div>
       <div class="acciones"><button data-accion="ver-texto">${verTexto ? 'Ocultar' : 'Ver'} el texto copiado</button><button data-accion="volver">Volver</button></div>
       ${verTexto ? `<pre class="crudo">${esc(textoCrudo || '(vacío)')}</pre>` : ''}
     </div>`;
 }
 
+function avisoActualizacion(): string {
+  const a = actualizacion;
+  if (a.progreso !== undefined) return `<div class="aviso">Descargando la versión ${esc(a.version)}… ${a.progreso} %</div>`;
+  if (a.version) return `<div class="aviso">Hay una versión nueva: <b>${esc(a.version)}</b> <button data-accion="actualizar">Instalar</button></div>`;
+  if (a.mensaje && vista === 'ajustes') return `<div class="aviso">${esc(a.mensaje)}</div>`;
+  return '';
+}
+
+async function comprobarActualizacion() {
+  if (!esTauri) return;
+  actualizacion = { mensaje: 'Buscando actualizaciones…' };
+  pintar();
+  try {
+    const d = await invoke<{ version: string } | null>('comprobar_actualizacion');
+    actualizacion = d ? { version: d.version } : { mensaje: 'Tienes la última versión.' };
+  } catch (e) {
+    actualizacion = { mensaje: `No se pudo comprobar: ${String(e)}` };
+  }
+  pintar();
+}
+
+async function instalarActualizacion() {
+  actualizacion = { ...actualizacion, progreso: 0 };
+  pintar();
+  try {
+    await invoke('instalar_actualizacion'); // la app se reinicia sola al terminar
+  } catch (e) {
+    actualizacion = { mensaje: `No se pudo actualizar: ${String(e)}` };
+    pintar();
+  }
+}
+
 function pintar() {
   const cuerpo = vista === 'ajustes' ? seccionAjustes() : `${cabecera()}${seccionPrecio()}`;
-  app.innerHTML = `<div class="ov">${cuerpo}
+  app.innerHTML = `<div class="ov">${cuerpo}${avisoActualizacion()}
     <div class="foot"><span>Ctrl+C sobre un item · Alt+D muestra u oculta</span>
       <span class="iconos">
         <button data-accion="fijar" class="${ajustes.fijado ? 'on' : ''}" title="Fijar: no ocultar al mover el ratón">⚲</button>
@@ -244,6 +281,8 @@ app.addEventListener('click', (e) => {
       void prepararLigas().then(pintar);
       return pintar();
     case 'volver': vista = 'item'; return pintar();
+    case 'actualizar': return void instalarActualizacion();
+    case 'buscar-actualizacion': return void comprobarActualizacion();
     case 'ver-texto': verTexto = !verTexto; return pintar();
     case 'fijar': ajustes.fijado = !ajustes.fijado; guardar(); return pintar();
     case 'cerrar': if (esTauri) void invoke('ocultar'); return;
@@ -291,6 +330,9 @@ async function arrancar() {
   pintar();
   if (esTauri) {
     await listen<{ texto: string; origen: string }>('item-copiado', (e) => void procesar(e.payload.texto));
+    await listen<{ version: string }>('actualizacion-disponible', (e) => { actualizacion = { version: e.payload.version }; pintar(); });
+    await listen<number>('actualizacion-progreso', (e) => { actualizacion = { ...actualizacion, progreso: e.payload }; pintar(); });
+    version = await getVersion();
   } else {
     // Vista previa en el navegador (npm run web:dev): datos de ejemplo, sin red.
     const demo = await import('./demo');

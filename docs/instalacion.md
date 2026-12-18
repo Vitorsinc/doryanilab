@@ -1,4 +1,4 @@
-# On my Path 0.1: instalar y probar en Windows
+# On my Path: instalar y probar en Windows
 
 Versión de prueba: overlay con el precio de un item al copiarlo con **Ctrl+C** en Path of Exile 2.
 
@@ -7,7 +7,13 @@ Versión de prueba: overlay con el precio de un item al copiarlo con **Ctrl+C** 
 - **Opciones > Gráficos > Modo de pantalla: Ventana sin bordes** (o pantalla completa en ventana). En pantalla completa exclusiva ningún overlay puede dibujarse encima.
 - **Idioma del juego: inglés.** Esta versión solo entiende el texto que copia el cliente en inglés (los precios de poe.ninja y del trade están en inglés).
 
-## Opción A: instalador ya compilado (recomendada)
+## Opción A: instalador de la última release (recomendada)
+
+Descarga `OnMyPath_<versión>_x64-setup.exe` de https://github.com/Vitorsinc/on-my-path/releases/latest y ejecútalo. Se instala solo para tu usuario, sin permisos de administrador. Windows SmartScreen avisará de que el programa no está firmado: **Más información > Ejecutar de todas formas**.
+
+Solo hace falta una vez: a partir de la 0.2 la app se actualiza sola (ver «Actualizaciones»).
+
+## Opción A2: instalador de una compilación concreta
 
 Cada cambio en el repositorio compila la app en un Windows de GitHub y guarda el instalador.
 
@@ -36,6 +42,12 @@ npm ci
 npm run dev      # arranca la app en modo desarrollo (la primera vez tarda varios minutos)
 npm run build    # o crea el instalador en app\src-tauri\target\release\bundle\nsis\
 ```
+
+## Actualizaciones
+
+Desde la versión 0.2, la app busca una versión nueva un minuto después de arrancar y luego cada 6 horas. Si la hay, el panel muestra «Hay una versión nueva» con un botón **Instalar**: descarga el instalador, comprueba su firma y se reinicia ya actualizada. También se puede buscar a mano en ⚙ Ajustes > **Buscar actualizaciones**.
+
+Para publicar una versión nueva: sube el número de versión en `app/package.json`, `app/src-tauri/tauri.conf.json` y `app/src-tauri/Cargo.toml`, y en GitHub > Actions > **Windows** > **Run workflow** marca «Publicar una release». El flujo compila, firma el instalador con la clave guardada en los secretos del repositorio (`TAURI_SIGNING_PRIVATE_KEY` y `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) y publica la release con `latest.json`, que es lo que lee la app.
 
 ## Cómo se usa
 
@@ -71,7 +83,7 @@ Para los raros, el panel marca los mods explícitos con un mínimo un 10 % por d
 - poe.ninja: User-Agent identificable y caché de 15 minutos, como pide su documentación.
 - Trade: una búsqueda (2 peticiones) por pulsación del botón, respetando las cabeceras `X-Rate-Limit-*` y `Retry-After` de GGG.
 
-## Limitaciones conocidas de la 0.1
+## Limitaciones conocidas
 
 - Solo cliente en inglés.
 - Aún no hay comparación con lo equipado (PoB2), tiers de crafteo ni vista para el segundo monitor.
