@@ -1,0 +1,31 @@
+# Plan
+
+El plan completo y vivo está en el documento del proyecto:
+https://claude.ai/artifact/RCYHc1DGRZAj935QbHd9F5
+
+## Resumen de decisiones (18 de diciembre de 2026)
+
+| Tema | Decisión |
+| --- | --- |
+| Plataforma | Solo Windows 10/11 |
+| App | Tauri 2: Rust para sistema (overlay, atajos, portapapeles, capturas, servidor local, proceso de PoB2) y TypeScript para la lógica del juego |
+| Vistas | Overlay + segundo monitor (misma interfaz web servida por una API local HTTP/WebSocket). Móvil más adelante |
+| PoB2 | Dependencia opcional instalada por el usuario; se ejecuta sin interfaz (`HeadlessWrapper.lua`) |
+| Stash | Capturas por tecla para currency y pestañas especiales; modo opcional de pestañas públicas |
+| Licencia | GPL-3.0 (permite reutilizar código MIT y de LazyPoe2) |
+| Uso | Personal, preparada para publicarse |
+
+## Fases
+
+0. Pruebas de viabilidad: overlay + tecla + portapapeles, trade2, PoB2 sin interfaz, vías de stash.
+1. Precio en overlay y segundo monitor.
+2. ¿Me mejora? (delta de PoB2).
+3. Tiers y crafteo.
+4. Valor del stash.
+
+## Datos y fuentes
+
+- poe.ninja economy API (PoE2), con caché y User-Agent identificable.
+- Currency Exchange de GGG (`/api/currency-exchange/poe2`), público, por horas.
+- Trade oficial (`/api/trade2`), no documentado: una búsqueda por pulsación y respeto estricto de límites.
+- Mods, bases y pesos: RePoE PoE2, export de PoB2, poe2-toolkit; pesos de poe2db.
