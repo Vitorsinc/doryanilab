@@ -1,0 +1,95 @@
+/* Estética de los tooltips de PoE2: bronce, separadores con rombo y colores de rareza.
+   Fuentes Alegreya SC y Alegreya Sans (licencia OFL); si Fontin está instalada se usa primero. */
+@import '@fontsource/alegreya-sc/500.css';
+@import '@fontsource/alegreya-sc/700.css';
+@import '@fontsource/alegreya-sans/400.css';
+@import '@fontsource/alegreya-sans/500.css';
+@import '@fontsource/alegreya-sans/700.css';
+
+:root {
+  --opacidad: 0.94;
+  --bronce: #6e5532;
+  --bronce-claro: #b8925a;
+  --texto: #d8d0bc;
+  --tenue: #8f8775;
+  --titulo: 'Fontin SmallCaps', 'Fontin', 'Alegreya SC', Georgia, serif;
+  --cuerpo: 'Fontin', 'Alegreya Sans', 'Segoe UI', sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; overflow: hidden; user-select: none; }
+body { font: 15px/1.4 var(--cuerpo); color: var(--texto); }
+
+.ov {
+  margin: 6px;
+  background: rgba(12, 10, 9, var(--opacidad));
+  border: 1px solid #000;
+  outline: 1px solid var(--bronce);
+  outline-offset: -4px;
+  border-radius: 2px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
+}
+
+.top { text-align: center; padding: 12px 16px 10px; border-bottom: 1px solid var(--bronce);
+  background: linear-gradient(180deg, rgba(90, 82, 30, 0.4), rgba(40, 36, 14, 0.2)); }
+.top h1 { margin: 0; font: 700 22px/1.2 var(--titulo); letter-spacing: 0.02em; text-shadow: 0 1px 2px #000; }
+.top .base { font: 500 17px/1.2 var(--titulo); opacity: 0.9; }
+.top .sub { color: var(--tenue); font-size: 13px; margin-top: 3px; }
+.top.normal { background: linear-gradient(180deg, rgba(80, 80, 80, 0.35), rgba(30, 30, 30, 0.2)); }
+.top.magic { background: linear-gradient(180deg, rgba(50, 50, 120, 0.45), rgba(20, 20, 50, 0.2)); }
+.top.unique { background: linear-gradient(180deg, rgba(110, 55, 20, 0.45), rgba(45, 22, 8, 0.2)); }
+
+.normal h1, .normal .base { color: #c8c8c8; }
+.magic h1, .magic .base { color: #8888ff; }
+.rare h1, .rare .base { color: #ffff77; }
+.unique h1, .unique .base { color: #af6025; }
+.currency h1, .currency .base, .gem h1 { color: #aa9e82; }
+.gem h1 { color: #1ba29b; }
+
+.sec { padding: 10px 18px 12px; }
+.sec h2 { margin: 0 0 6px; font: 500 15px var(--titulo); letter-spacing: 0.06em; color: var(--bronce-claro); text-align: center; }
+.sep { height: 9px; margin: 0 18px; position: relative;
+  background: linear-gradient(90deg, transparent, var(--bronce) 20%, var(--bronce) 80%, transparent) center / 100% 1px no-repeat; }
+.sep::after { content: ''; position: absolute; left: 50%; top: 0; width: 7px; height: 7px; margin-left: -4px;
+  transform: rotate(45deg); background: #14110c; border: 1px solid #a8844a; }
+
+.precio { text-align: center; }
+.precio b { font: 700 30px var(--titulo); color: #efe3c2; white-space: nowrap; }
+.precio .rango { color: var(--tenue); font-size: 14px; margin-left: 8px; }
+.nota { text-align: center; font-size: 13px; color: var(--tenue); margin-top: 2px; }
+.nota i { font-style: normal; color: #c9b27a; }
+.error { color: #d2534a; text-align: center; font-size: 14px; }
+.cargando { color: var(--tenue); text-align: center; font-style: italic; }
+
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+td { padding: 1px 0; vertical-align: top; }
+td.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dim { color: #7d7462; }
+.mod { color: #8888ff; }
+.mod.implicit, .mod.rune, .mod.enchant { color: #b4b4ff; opacity: 0.8; }
+.mod.sin-stat { color: #7d7462; text-decoration: line-through; }
+.tier { display: inline-block; min-width: 26px; text-align: center; font: 500 12px var(--titulo); margin-right: 6px;
+  border: 1px solid #5a4a2e; color: #b8a27a; background: #17130d; }
+.tier.t1 { border-color: #c9a04a; color: #f2cf73; }
+label.fila { display: flex; gap: 6px; align-items: flex-start; cursor: pointer; }
+label.fila input { margin-top: 3px; accent-color: #b8925a; }
+input.min { width: 52px; background: #17130d; color: var(--texto); border: 1px solid #5a4a2e; font: inherit; font-size: 13px; text-align: right; }
+
+button, select { font: 500 14px var(--titulo); color: #e6c98a; background: linear-gradient(#2a2216, #15110b);
+  border: 1px solid var(--bronce); padding: 4px 12px; cursor: pointer; }
+button:hover { color: #fff0c0; border-color: #a8844a; }
+button:disabled { opacity: 0.5; cursor: default; }
+.acciones { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
+a { color: #c9b27a; cursor: pointer; text-decoration: underline dotted; }
+
+.foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 12px;
+  color: #5f584b; font-size: 12px; border-top: 1px solid #3a2f1d; }
+.foot .iconos { display: flex; gap: 4px; }
+.foot button { padding: 0 7px; font-size: 14px; line-height: 20px; }
+.foot button.on { color: #fff0c0; border-color: #c9a04a; }
+
+.ajustes label { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 5px 0; font-size: 14px; }
+.ajustes select { max-width: 230px; font-family: var(--cuerpo); font-size: 13px; }
+.ajustes input[type='range'] { width: 160px; accent-color: #b8925a; }
+pre.crudo { white-space: pre-wrap; font: 12px/1.35 Consolas, monospace; color: #a39c8c; max-height: 200px; overflow: auto; margin: 0; }
+input[type='checkbox'] { accent-color: #b8925a; }

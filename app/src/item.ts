@@ -1,0 +1,169 @@
+// Parser del texto que copia PoE2 con Ctrl+C (o Ctrl+Alt+C, copia avanzada).
+// Solo entiende el cliente en inglés; con otro idioma devuelve idioma = 'otro'.
+
+export type Rareza = 'Normal' | 'Magic' | 'Rare' | 'Unique' | 'Currency' | 'Gem' | 'Otra';
+
+export interface Mod {
+  /** Texto tal como sale en el juego, sin rangos de la copia avanzada ni la etiqueta final. */
+  texto: string;
+  tipo: 'explicit' | 'implicit' | 'rune' | 'enchant' | 'desecrated' | 'fractured' | 'crafted';
+  /** Números del mod (p. ej. "Adds 3 to 7" → [3, 7]). */
+  valores: number[];
+  /** Tier, si viene de la copia avanzada (Ctrl+Alt+C). */
+  tier?: number;
+  afijo?: 'prefix' | 'suffix';
+}
+
+export interface Item {
+  idioma: 'en' | 'otro';
+  clase: string;
+  rareza: Rareza;
+  /** Nombre visible: para raros y únicos el nombre propio, para el resto la línea de nombre. */
+  nombre: string;
+  /** Tipo base (vacío si no se puede saber, p. ej. un mágico). */
+  base: string;
+  nivelItem?: number;
+  cantidad?: number;
+  corrupto: boolean;
+  sinIdentificar: boolean;
+  mods: Mod[];
+  texto: string;
+}
+
+const SEPARADOR = '--------';
+const SUFIJOS_TIPO: Array<[RegExp, Mod['tipo']]> = [
+  [/\s*\(implicit\)$/, 'implicit'],
+  [/\s*\(rune\)$/, 'rune'],
+  [/\s*\(enchant\)$/, 'enchant'],
+  [/\s*\(desecrated\)$/, 'desecrated'],
+  [/\s*\(fractured\)$/, 'fractured'],
+  [/\s*\(crafted\)$/, 'crafted'],
+];
+
+/** Líneas que nunca son mods aunque estén en una sección de mods. */
+const NO_MOD = /^(Corrupted|Unidentified|Mirrored|Split|Unmodifiable|Sanctified|Note:|Requires|Item Level:|Stack Size:|Sockets:|Quality|Level:|Charm Slots:|Spirit:|Armour:|Evasion|Energy Shield:|Physical Damage:|Elemental Damage:|Critical|Attacks per Second:|Reload Time:|Block chance:|Waystone Tier:|Place into|Right click|Can be|Travel to)/i;
+
+export function esTextoDePoe(texto: string): boolean {
+  const t = texto.replace(/^\uFEFF/, '').trimStart();
+  return /^[^\n:]{2,40}:\s*[^\n]+\n[^\n:]{2,30}:\s*[^\n]+\n/.test(t.replace(/\r\n/g, '\n')) && t.includes(SEPARADOR);
+}
+
+export function parsearItem(textoCrudo: string): Item | null {
+  const texto = textoCrudo.replace(/\r\n/g, '\n').replace(/^\uFEFF/, '').trim();
+  if (!texto.includes(SEPARADOR)) return null;
+  const secciones = texto.split(`\n${SEPARADOR}`).map((s) => s.split('\n').map((l) => l.trim()).filter(Boolean));
+  const cabecera = secciones[0] ?? [];
+
+  const lineaClase = cabecera.find((l) => l.startsWith('Item Class:'));
+  const lineaRareza = cabecera.findIndex((l) => l.startsWith('Rarity:'));
+  if (!lineaClase || lineaRareza < 0) {
+    // Copia de otro idioma: dos líneas "Clave: valor" al principio, pero no en inglés.
+    if (esTextoDePoe(texto)) return vacio(texto, 'otro');
+    return null;
+  }
+
+  const clase = lineaClase.replace('Item Class:', '').trim();
+  const rarezaTxt = cabecera[lineaRareza].replace('Rarity:', '').trim();
+  const rareza: Rareza = (['Normal', 'Magic', 'Rare', 'Unique', 'Currency', 'Gem'] as const).find((r) => r === rarezaTxt) ?? 'Otra';
+  const nombres = cabecera.slice(lineaRareza + 1);
+
+  const item: Item = {
+    idioma: 'en',
+    clase,
+    rareza,
+    nombre: nombres[0] ?? '',
+    base: '',
+    corrupto: false,
+    sinIdentificar: false,
+    mods: [],
+    texto,
+  };
+  if ((rareza === 'Rare' || rareza === 'Unique') && nombres.length >= 2) item.base = nombres[1];
+  else if (rareza === 'Normal' || rareza === 'Currency' || rareza === 'Gem') item.base = nombres[0] ?? '';
+  if (rareza === 'Normal') item.base = item.nombre.replace(/^Superior /, '');
+
+  for (const sec of secciones.slice(1)) {
+    for (const l of sec) {
+      if (l === 'Corrupted') item.corrupto = true;
+      if (l === 'Unidentified') item.sinIdentificar = true;
+      const nivel = /^Item Level:\s*(\d+)/.exec(l);
+      if (nivel) item.nivelItem = Number(nivel[1]);
+      const pila = /^Stack Size:\s*([\d,.\s]+)\//.exec(l);
+      if (pila) item.cantidad = Number(pila[1].replace(/[,.\s]/g, ''));
+    }
+  }
+
+  // Mods: solo tienen sentido en items equipables (no currency ni gemas).
+  if (rareza === 'Normal' || rareza === 'Magic' || rareza === 'Rare' || rareza === 'Unique') {
+    item.mods = extraerMods(secciones.slice(1), rareza);
+  }
+  return item;
+}
+
+function vacio(texto: string, idioma: Item['idioma']): Item {
+  return { idioma, clase: '', rareza: 'Otra', nombre: '', base: '', corrupto: false, sinIdentificar: false, mods: [], texto };
+}
+
+function extraerMods(secciones: string[][], rareza: Rareza): Mod[] {
+  const mods: Mod[] = [];
+  let pasadoNivel = false;
+  for (const sec of secciones) {
+    if (sec.some((l) => l.startsWith('Item Level:'))) {
+      pasadoNivel = true;
+      continue;
+    }
+    if (!pasadoNivel) continue;
+    // Texto de ambientación de los únicos: suele ir entre comillas o en cursiva sin números; se descarta
+    // la sección si ninguna línea parece un mod y está al final.
+    let pendiente: Pick<Mod, 'tier' | 'afijo'> = {};
+    for (const linea of sec) {
+      if (/^\{.*\}$/.test(linea)) {
+        // Copia avanzada: { Prefix Modifier "Hale" (Tier: 7) — Life }
+        const tipo = /^\{\s*(Prefix|Suffix)/i.exec(linea)?.[1]?.toLowerCase();
+        const tier = /\((?:Tier|Rank):\s*(\d+)\)/i.exec(linea)?.[1];
+        pendiente = {
+          afijo: tipo === 'prefix' ? 'prefix' : tipo === 'suffix' ? 'suffix' : undefined,
+          tier: tier ? Number(tier) : undefined,
+        };
+        continue;
+      }
+      if (NO_MOD.test(linea) || linea.includes(': ')) continue;
+      const mod = leerMod(linea);
+      if (!mod) continue;
+      if (rareza === 'Unique' && mod.valores.length === 0 && /^["“]/.test(linea)) continue;
+      Object.assign(mod, pendiente);
+      pendiente = {};
+      mods.push(mod);
+    }
+  }
+  return mods;
+}
+
+export function leerMod(lineaOriginal: string): Mod | null {
+  let linea = lineaOriginal.trim();
+  let tipo: Mod['tipo'] = 'explicit';
+  for (const [re, t] of SUFIJOS_TIPO) {
+    if (re.test(linea)) {
+      tipo = t;
+      linea = linea.replace(re, '');
+      break;
+    }
+  }
+  // Copia avanzada: "+52(40-60) to maximum Life" → "+52 to maximum Life".
+  linea = linea.replace(/(\d+(?:\.\d+)?)\(\s*-?\d+(?:\.\d+)?\s*-\s*-?\d+(?:\.\d+)?\s*\)/g, '$1');
+  if (!linea || linea.length > 200) return null;
+  const valores = [...linea.matchAll(/\d+(?:\.\d+)?/g)].map((m) => Number(m[0]));
+  return { texto: linea, tipo, valores };
+}
+
+/** Texto del mod en el formato de las estadísticas del trade: números sustituidos por "#". */
+export function plantillaMod(texto: string): string {
+  return texto.replace(/\d+(?:\.\d+)?/g, '#').replace(/\s+/g, ' ').trim();
+}
+
+/** Valor representativo de un mod para filtrar en el trade: la media si hay un rango "Adds X to Y". */
+export function valorMod(mod: Mod): number | undefined {
+  if (mod.valores.length === 0) return undefined;
+  if (/Adds # to #/.test(plantillaMod(mod.texto)) && mod.valores.length >= 2) return (mod.valores[0] + mod.valores[1]) / 2;
+  return mod.valores[0];
+}
