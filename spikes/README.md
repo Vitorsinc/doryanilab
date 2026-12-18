@@ -10,6 +10,6 @@ Requisitos: Node.js 22+ (`node -v`). Para la prueba 3, Path of Building PoE2 ins
 | 1. Precios | `node spikes/01-precios/precios.mjs` | poe.ninja y el Currency Exchange de GGG responden con datos de la liga actual |
 | 2. Trade | `node spikes/02-trade2/trade2.mjs` | Una búsqueda en trade2 funciona sin sesión, y qué límites de peticiones devuelve |
 | 3. PoB2 | ver `spikes/03-pob2/README.md` | PoB2 sin interfaz carga una build, equipa un item y da el cambio de stats |
-| 4. Overlay | pendiente | Ventana Tauri transparente sobre el juego con tecla global y portapapeles |
+| 4. Overlay | ver `spikes/04-overlay/README.md` | Ventana Tauri transparente sobre el juego con tecla global y portapapeles |
 
 Cada script imprime al final una línea `RESULTADO: OK` o `RESULTADO: FALLO` con el motivo.
