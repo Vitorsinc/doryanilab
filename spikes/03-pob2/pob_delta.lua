@@ -45,7 +45,7 @@ assert(item and item.base, "PoB no reconoce el item: revisa el texto copiado")
 if item.NormaliseQuality then item:NormaliseQuality() end
 
 local calcFunc, base = build.calcsTab:GetMiscCalculator()
-local new = calcFunc({ repSlotName = slotName, repItem = item })
+local withItem = calcFunc({ repSlotName = slotName, repItem = item })
 
 local stats = {
   "FullDPS", "TotalDPS", "CombinedDPS", "Life", "EnergyShield", "Mana", "Spirit",
@@ -57,7 +57,7 @@ print(("Item: %s (%s) en %s"):format(item.name or "?", item.baseName or "?", slo
 print(("%-28s %14s %14s %14s"):format("Stat", "Actual", "Con el item", "Cambio"))
 local changed = 0
 for _, key in ipairs(stats) do
-  local a, b = base[key], new[key]
+  local a, b = base[key], withItem[key]
   if type(a) == "number" and type(b) == "number" then
     local d = b - a
     if math.abs(d) > 1e-6 then changed = changed + 1 end
