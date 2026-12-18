@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import { claseDeAscendencia, rarezaDeArte } from './arte';
+
+describe('claseDeAscendencia', () => {
+  it('mapea todas las ascendencias conocidas de PoE2 a su clase base', () => {
+    expect(claseDeAscendencia('Deadeye')).toBe('ranger');
+    expect(claseDeAscendencia('Pathfinder')).toBe('ranger');
+
+    expect(claseDeAscendencia('Titan')).toBe('warrior');
+    expect(claseDeAscendencia('Warbringer')).toBe('warrior');
+    expect(claseDeAscendencia('Smith of Kitava')).toBe('warrior');
+
+    expect(claseDeAscendencia('Stormweaver')).toBe('sorceress');
+    expect(claseDeAscendencia('Chronomancer')).toBe('sorceress');
+
+    expect(claseDeAscendencia('Invoker')).toBe('monk');
+    expect(claseDeAscendencia('Acolyte of Chayula')).toBe('monk');
+
+    expect(claseDeAscendencia('Witchhunter')).toBe('mercenary');
+    expect(claseDeAscendencia('Gemling Legionnaire')).toBe('mercenary');
+    expect(claseDeAscendencia('Tactician')).toBe('mercenary');
+
+    expect(claseDeAscendencia('Infernalist')).toBe('witch');
+    expect(claseDeAscendencia('Blood Mage')).toBe('witch');
+    expect(claseDeAscendencia('Lich')).toBe('witch');
+
+    expect(claseDeAscendencia('Amazon')).toBe('huntress');
+    expect(claseDeAscendencia('Ritualist')).toBe('huntress');
+
+    expect(claseDeAscendencia('Oracle')).toBe('druid');
+    expect(claseDeAscendencia('Shaman')).toBe('druid');
+  });
+
+  it('tolera mayúsculas, minúsculas y espacios sobrantes', () => {
+    expect(claseDeAscendencia('  deadeye  ')).toBe('ranger');
+    expect(claseDeAscendencia('SMITH   OF   KITAVA')).toBe('warrior');
+    expect(claseDeAscendencia('acolyte of chayula')).toBe('monk');
+  });
+
+  it('devuelve la propia clase si ya recibe el nombre de una clase base', () => {
+    expect(claseDeAscendencia('Ranger')).toBe('ranger');
+    expect(claseDeAscendencia('druid')).toBe('druid');
+    expect(claseDeAscendencia('Duelist')).toBe('duelist');
+    expect(claseDeAscendencia('Huntress')).toBe('huntress');
+    expect(claseDeAscendencia('Mercenary')).toBe('mercenary');
+    expect(claseDeAscendencia('Monk')).toBe('monk');
+    expect(claseDeAscendencia('Shadow')).toBe('shadow');
+    expect(claseDeAscendencia('Sorceress')).toBe('sorceress');
+    expect(claseDeAscendencia('Warrior')).toBe('warrior');
+    expect(claseDeAscendencia('Witch')).toBe('witch');
+  });
+
+  it('devuelve null para nombres desconocidos o vacíos', () => {
+    expect(claseDeAscendencia('')).toBeNull();
+    expect(claseDeAscendencia('   ')).toBeNull();
+    expect(claseDeAscendencia('Ascendencia inventada')).toBeNull();
+  });
+});
+
+describe('rarezaDeArte', () => {
+  it('mapea las rarezas del parser a las claves de arte de PoB2', () => {
+    expect(rarezaDeArte('Normal')).toBe('white');
+    expect(rarezaDeArte('Magic')).toBe('magic');
+    expect(rarezaDeArte('Rare')).toBe('rare');
+    expect(rarezaDeArte('Unique')).toBe('unique');
+    expect(rarezaDeArte('Gem')).toBe('gem');
+    expect(rarezaDeArte('Currency')).toBe('white');
+    expect(rarezaDeArte('Otra')).toBe('white');
+  });
+});

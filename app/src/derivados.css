@@ -1,0 +1,13 @@
+/* Mods derivados (pseudo) y selector Rápido/Amplio del panel del trade. */
+.sigma { display: inline-block; min-width: 16px; text-align: center; margin-right: 4px; color: #c9a04a; font-weight: 600; }
+.mod.derivado { color: #a9b4ff; }
+.mod.derivado.info { color: #8f8a7c; font-style: italic; }
+button.plegar { display: block; width: 100%; margin-top: 6px; padding: 2px 6px; text-align: left; font-size: 12px;
+  background: none; border: none; border-top: 1px dashed #3a2f1d; color: #b8a27a; }
+button.plegar:hover { color: #f2cf73; }
+table.derivados { margin-top: 2px; }
+input.min.editado { border-color: #c9a04a; color: #f2cf73; }
+.modo-precio { display: flex; justify-content: center; gap: 14px; margin-top: 8px; font-size: 13px; color: #b8a27a; }
+.modo-precio label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.modo-precio input { accent-color: #b8925a; margin: 0; }
+.modo-precio label:has(input:checked) { color: #f2cf73; }

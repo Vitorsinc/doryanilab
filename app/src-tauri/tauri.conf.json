@@ -24,10 +24,23 @@
         "resizable": false,
         "visible": false,
         "focus": false
+      },
+      {
+        "label": "principal",
+        "url": "principal.html",
+        "title": "On my Path",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1100,
+        "minHeight": 700,
+        "visible": false,
+        "center": true,
+        "resizable": true,
+        "decorations": true
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data: https://web.poecdn.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
+      "csp": "default-src 'self'; img-src 'self' data: https://web.poecdn.com https://assets.poe.ninja; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
     }
   },
   "bundle": {

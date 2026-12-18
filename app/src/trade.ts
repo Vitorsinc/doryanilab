@@ -17,10 +17,41 @@ export interface Filtro {
   /** Texto de la estadística del trade, para mostrarlo. */
   statTexto?: string;
   min?: number;
+  /** Máximo opcional; vacío = sin límite. */
+  max?: number;
   activo: boolean;
+  /** Mínimo sugerido al crear el filtro (modo Rápido); el modo Amplio se calcula a partir de él. */
+  minBase?: number;
+  /** El usuario escribió el mínimo a mano: el selector Rápido/Amplio ya no lo cambia. */
+  editado?: boolean;
+  /**
+   * Fila derivada (pseudo), no un mod literal del item: 'suma' = total calculado (resistencias, atributos...),
+   * 'contador' = recuento de afijos, 'info' = solo informativa (el trade no la permite filtrar sin sesión).
+   */
+  derivado?: 'suma' | 'contador' | 'info';
 }
 
-export interface Oferta { cantidad: number; divisa: string; vendedor?: string; hace?: string }
+export interface Oferta {
+  cantidad: number;
+  divisa: string;
+  tipoPrecio?: string;
+  vendedor?: string;
+  personaje?: string;
+  estado?: 'online' | 'afk' | 'dnd' | 'offline';
+  hace?: string;
+  whisper?: string;
+  ilvl?: number;
+  corrupto?: boolean;
+  sinIdentificar?: boolean;
+  cantidadPila?: number;
+  nombreItem?: string;
+  baseItem?: string;
+  mods?: string[];
+  /** Cuántos de los primeros `mods` son implícitos/encantamientos/runas (van antes de los explícitos). */
+  nImplicitos?: number;
+  /** Icono del item (URL del CDN de GGG), si el trade lo trae. */
+  icono?: string;
+}
 
 export interface ResultadoTrade {
   total: number;
@@ -39,6 +70,27 @@ const CATEGORIAS: Record<string, string> = {
   'Two Hand Axes': 'weapon.twoaxe', Daggers: 'weapon.dagger', Claws: 'weapon.claw', Jewels: 'jewel',
 };
 const CLASES_LOCALES = /Armours|Helmets|Gloves|Boots|Shields|Bucklers|Foci|Bows|Crossbows|Wands|Staves|Sceptres|Maces|Spears|Flails|Swords|Axes|Daggers|Claws|Talismans/;
+
+/** Número escrito por el usuario (admite coma decimal y negativos). Vacío o no numérico = undefined. */
+export function parsearLimite(texto: string): number | undefined {
+  const t = texto.trim().replace(',', '.');
+  if (t === '' || !/^[-+]?(\d+\.?\d*|\.\d+)$/.test(t)) return undefined;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+/** true si el mínimo supera al máximo (rango imposible). */
+export function rangoInvalido(f: Pick<Filtro, 'min' | 'max'>): boolean {
+  return f.min !== undefined && f.max !== undefined && f.min > f.max;
+}
+
+/** Parte `value` de un filtro de stats: solo los límites definidos; si min > max se intercambian. */
+export function valorFiltro(f: Pick<Filtro, 'min' | 'max'>): { value?: { min?: number; max?: number } } {
+  let { min, max } = f;
+  if (min !== undefined && max !== undefined && min > max) [min, max] = [max, min];
+  if (min === undefined && max === undefined) return {};
+  return { value: { ...(min !== undefined ? { min } : {}), ...(max !== undefined ? { max } : {}) } };
+}
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
@@ -115,6 +167,7 @@ export class Trade {
         statId: m?.stat.id,
         statTexto: m?.stat.text,
         min,
+        minBase: min,
         activo: !!m && (mod.tipo === 'explicit' || mod.tipo === 'fractured' || mod.tipo === 'desecrated'),
       };
     });
@@ -128,14 +181,14 @@ export class Trade {
         type: 'and',
         filters: filtros.filter((f) => f.activo && f.statId).map((f) => ({
           id: f.statId,
-          ...(f.min !== undefined ? { value: { min: f.min } } : {}),
+          ...valorFiltro(f),
           disabled: false,
         })),
       }],
       filters: {
         type_filters: {
           filters: {
-            ...(item.rareza === 'Unique' ? {} : { rarity: { option: 'nonunique' } }),
+            ...(item.rareza === 'Normal' || item.rareza === 'Magic' || item.rareza === 'Rare' ? { rarity: { option: 'nonunique' } } : {}),
             ...(categoria && !(opciones.mismaBase && item.base) ? { category: { option: categoria } } : {}),
           },
         },
@@ -163,19 +216,125 @@ export class Trade {
 
     const f = await this.http('GET', `${API}/fetch/${result.slice(0, cuantas).join(',')}?query=${id}`);
     if (f.estado !== 200) throw new Error(mensajeError('detalle', f.estado, f.cuerpo));
-    type Resultado = { listing?: { price?: { amount: number; currency: string }; account?: { name?: string }; indexed?: string } };
+    type Resultado = {
+      listing?: {
+        price?: { type?: string; amount: number; currency: string };
+        account?: { name?: string; lastCharacterName?: string; online?: { status?: string } | null };
+        indexed?: string;
+        whisper?: string;
+      };
+      item?: {
+        name?: string;
+        icon?: string;
+        typeLine?: string;
+        baseType?: string;
+        ilvl?: number;
+        corrupted?: boolean;
+        identified?: boolean;
+        stackSize?: number;
+        enchantMods?: ModApi[];
+        implicitMods?: ModApi[];
+        runeMods?: ModApi[];
+        fracturedMods?: ModApi[];
+        explicitMods?: ModApi[];
+        desecratedMods?: ModApi[];
+        craftedMods?: ModApi[];
+      };
+    };
     const ofertas: Oferta[] = [];
     for (const x of ((f.cuerpo as { result?: Resultado[] }).result ?? [])) {
       const p = x?.listing?.price;
       if (!p) continue;
-      ofertas.push({ cantidad: p.amount, divisa: p.currency, vendedor: x.listing?.account?.name, hace: x.listing?.indexed });
+      const cuenta = x.listing?.account;
+      const online = cuenta?.online;
+      let estado: Oferta['estado'];
+      if (online === null) estado = 'offline';
+      else if (online) {
+        const s = online.status?.toLowerCase();
+        estado = s === 'afk' ? 'afk' : s === 'dnd' ? 'dnd' : 'online';
+      }
+      const it = x.item;
+      const previos = it ? [...textosMods(it.enchantMods), ...textosMods(it.implicitMods), ...textosMods(it.runeMods)] : [];
+      const mods = it
+        ? [
+            ...previos,
+            ...textosMods(it.fracturedMods),
+            ...textosMods(it.explicitMods),
+            ...textosMods(it.desecratedMods),
+            ...textosMods(it.craftedMods),
+          ]
+        : [];
+      const oferta: Oferta = {
+        cantidad: p.amount,
+        divisa: p.currency,
+        vendedor: cuenta?.name,
+        hace: x.listing?.indexed,
+      };
+      if (p.type) oferta.tipoPrecio = p.type;
+      if (cuenta?.lastCharacterName) oferta.personaje = cuenta.lastCharacterName;
+      if (estado) oferta.estado = estado;
+      if (x.listing?.whisper) oferta.whisper = x.listing.whisper;
+      if (typeof it?.ilvl === 'number' && it.ilvl > 0) oferta.ilvl = it.ilvl;
+      if (it?.corrupted) oferta.corrupto = true;
+      if (it?.identified === false) oferta.sinIdentificar = true;
+      if (typeof it?.stackSize === 'number' && it.stackSize > 1) oferta.cantidadPila = it.stackSize;
+      const nombreItem = [it?.name, it?.typeLine].filter(Boolean).join(' ').trim();
+      if (nombreItem) oferta.nombreItem = nombreItem;
+      if (it?.baseType) oferta.baseItem = it.baseType;
+      if (mods.length) oferta.mods = mods;
+      if (previos.length) oferta.nImplicitos = previos.length;
+      if (typeof it?.icon === 'string' && it.icon) oferta.icono = it.icon;
+      ofertas.push(oferta);
     }
     return { total, ofertas, enlace };
   }
+}
+
+/** Un mod en la respuesta del trade: texto, u objeto con `description` (formato actual de PoE2) o `text`. */
+export type ModApi = string | { description?: unknown; text?: unknown; mods?: unknown; magnitudes?: unknown } | null | undefined;
+
+/** Quita el marcado de PoE2: "[Resistances|Lightning Resistance]" -> "Lightning Resistance", "[Armour]" -> "Armour". */
+export function limpiarMarcado(t: string): string {
+  return t.replace(/\[([^\]|]*)\|([^\]]*)\]/g, '$2').replace(/\[([^\]]*)\]/g, '$1');
+}
+
+/** Convierte la lista de mods del trade (texto u objetos) en líneas de texto legibles. */
+export function textosMods(lista?: ModApi[]): string[] {
+  if (!Array.isArray(lista)) return [];
+  const salida: string[] = [];
+  for (const m of lista) {
+    let t: string | undefined;
+    if (typeof m === 'string') t = m;
+    else if (m && typeof m === 'object') {
+      const c = [m.description, m.text].find((v) => typeof v === 'string' && v.trim());
+      if (typeof c === 'string') t = c;
+    }
+    t = t ? limpiarMarcado(t).trim() : t;
+    if (t) salida.push(t);
+  }
+  return salida;
 }
 
 function mensajeError(paso: string, estado: number, cuerpo: unknown): string {
   const msg = (cuerpo as { error?: { message?: string } })?.error?.message;
   if (estado === 429) return `Trade: demasiadas peticiones, espera un poco (${msg ?? 'límite de GGG'})`;
   return `Trade (${paso}): HTTP ${estado}${msg ? ` · ${msg}` : ''}`;
+}
+
+/** Formato compacto del tiempo transcurrido desde una fecha ISO del trade (p. ej. "3m", "2h", "4d"). */
+export function haceCuanto(iso?: string, ahora = Date.now()): string {
+  if (!iso) return '—';
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return '—';
+  const s = Math.max(0, Math.floor((ahora - t) / 1000));
+  if (s < 60) return 'ahora';
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h`;
+  const d = Math.floor(h / 24);
+  if (d < 30) return `${d}d`;
+  const mes = Math.floor(d / 30);
+  if (mes < 12) return `${mes}mes`;
+  return `${Math.floor(d / 365)}a`;
 }

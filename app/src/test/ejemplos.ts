@@ -32,7 +32,34 @@ Item Level: 75
 { Suffix Modifier "of the Furnace" (Tier: 5) — Elemental, Fire, Resistance }
 +15(11-15)% to Fire Resistance`;
 
-export const EXALTED = `Item Class: Stackable Currency
+// Copia avanzada (Ctrl+Alt+C) real de PoE2: los implícitos NO llevan "(implicit)", solo la cabecera
+// "{ Implicit Modifier }" (formato confirmado con los ejemplos reales de Exiled Exchange 2).
+export const CARCAJ_AVANZADO = `Item Class: Quivers
+Rarity: Rare
+Cataclysm Bolt
+Broadhead Quiver
+--------
+Requires: Level 36
+--------
+Item Level: 67
+--------
+{ Implicit Modifier — Damage, Physical, Attack }
+Adds 1(1-2) to 3(3-4) Physical Damage to Attacks
+--------
+{ Prefix Modifier "Smoldering" (Tier: 7) — Damage, Elemental, Fire, Attack }
+Adds 5(4-6) to 7(7-10) Fire damage to Attacks
+{ Prefix Modifier "Fledgling's" (Tier: 3) — Damage, Attack }
+32(25-34)% increased Damage with Bow Skills
+{ Suffix Modifier "of Flight" (Tier: 3) — Speed }
+30(26-32)% increased Projectile Speed
+{ Suffix Modifier "of Success" (Tier: 5) — Life }
+Gain 9(7-9) Life per enemy killed
+{ Suffix Modifier "of the Lynx" (Tier: 8) — Attribute }
++6(5-8) to Dexterity
+--------
+Can only be equipped if you are wielding a Bow`;
+
+export const EXALTED =`Item Class: Stackable Currency
 Rarity: Currency
 Exalted Orb
 --------

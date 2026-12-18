@@ -1,6 +1,8 @@
 // Precios de poe.ninja (PoE2): currency y demás objetos del Currency Exchange, y únicos.
 // API: https://poe.ninja/docs/api. Los datos se actualizan más o menos cada hora; el núcleo los guarda en caché.
+import type { Item } from './item';
 import type { Peticion } from './red';
+import { extraerSerie, type Serie } from './grafico';
 
 const API = 'https://poe.ninja/poe2/api/economy';
 
@@ -56,18 +58,74 @@ export interface PrecioNinja {
   ofertas?: number;
   volumen?: number;
   enlace: string;
+  /** Evolución de los últimos 7 días (poe.ninja), si la trae. */
+  serie?: Serie;
+  /** URL de icono del CDN de GGG o de assets.poe.ninja, si viene en la respuesta. */
+  icono?: string;
+  /** Texto de ambientación (flavourText) en únicos, si viene en la respuesta. */
+  ambientacion?: string;
 }
 
-interface Entrada { id?: string; name?: string; detailsId?: string }
-interface LineaExchange { id?: string; name?: string; detailsId?: string; primaryValue?: number; volumePrimaryValue?: number }
-interface LineaItem { name?: string; baseType?: string; variant?: string; primaryValue?: number; listingCount?: number; detailsId?: string; corrupted?: boolean }
+interface Entrada { id?: string; name?: string; detailsId?: string; image?: string; icon?: string }
+interface LineaExchange { id?: string; name?: string; detailsId?: string; primaryValue?: number; volumePrimaryValue?: number; image?: string; icon?: string }
+interface LineaItem {
+  name?: string;
+  baseType?: string;
+  variant?: string;
+  primaryValue?: number;
+  listingCount?: number;
+  detailsId?: string;
+  corrupted?: boolean;
+  icon?: string;
+  flavourText?: string | string[];
+}
+
+/** Slug de liga en las URL de poe.ninja (campo `url` de su index-state): sin espacios ni guiones y "HC " pasa a sufijo "hc". */
+export function slugLiga(liga: string): string {
+  const hc = /^hc\s+/i.test(liga);
+  const base = liga.replace(/^hc\s+/i, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  return hc ? `${base}hc` : base;
+}
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
+
+const CDN_GGG = 'https://web.poecdn.com';
+const CDN_NINJA = 'https://assets.poe.ninja';
+
+/** Valida y convierte a URL absoluta los iconos de poe.ninja (solo dominios permitidos por la CSP). */
+function normalizarIconoNinja(raw: unknown, origen: 'poecdn' | 'ninja'): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const u = raw.trim();
+  if (!u) return undefined;
+  if (u.startsWith(`${CDN_GGG}/`) || u.startsWith(`${CDN_NINJA}/`)) return u;
+  if (u.startsWith('/gen/image/')) return `${CDN_GGG}${u}`;
+  if (u.startsWith('/')) return `${origen === 'ninja' ? CDN_NINJA : CDN_GGG}${u}`;
+  return undefined;
+}
+
+function normalizarAmbientacion(raw: unknown): string | undefined {
+  if (typeof raw === 'string') {
+    const t = raw.replace(/\r\n/g, '\n').trim();
+    return t || undefined;
+  }
+  if (Array.isArray(raw)) {
+    const t = raw
+      .filter((x): x is string => typeof x === 'string')
+      .join('\n')
+      .replace(/\r\n/g, '\n')
+      .trim();
+    return t || undefined;
+  }
+  return undefined;
+}
 
 export class Ninja {
   divisas = new Divisas();
   private exchange = new Map<string, PrecioNinja>();
   private unicos = new Map<string, PrecioNinja[]>();
+  private iconosExchange = new Map<string, string>();
+  private iconosUnicos = new Map<string, string>();
+  private ambientaciones = new Map<string, string>();
   private cargadoExchange?: Promise<void>;
   private cargadoDivisas?: Promise<void>;
   private cargadoUnicos?: Promise<void>;
@@ -85,8 +143,7 @@ export class Ninja {
 
   private enlace(tipo: string, detailsId?: string) {
     const ruta = tipo.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase();
-    const liga = norm(this.liga).replace(/ /g, '-');
-    return `https://poe.ninja/poe2/economy/${encodeURIComponent(liga)}/${ruta}${detailsId ? `/${detailsId}` : ''}`;
+    return `https://poe.ninja/poe2/economy/${slugLiga(this.liga)}/${ruta}${detailsId ? `/${detailsId}` : ''}`;
   }
 
   private async get(ruta: string, tipo: string): Promise<Record<string, unknown> | null> {
@@ -135,7 +192,17 @@ export class Ninja {
   indexarExchange(tipo: string, cuerpo: Record<string, unknown>) {
     const core = cuerpo.core as { items?: Entrada[]; rates?: Record<string, number>; primary?: string; secondary?: string } | undefined;
     const nombres = new Map<string, Entrada>();
-    for (const e of [...(core?.items ?? []), ...((cuerpo.items as Entrada[]) ?? [])]) if (e?.id) nombres.set(e.id, e);
+    for (const e of [...(core?.items ?? []), ...((cuerpo.items as Entrada[]) ?? [])]) {
+      if (!e) continue;
+      const img = normalizarIconoNinja(e.image ?? e.icon, 'ninja');
+      if (e.name && img && !this.iconosExchange.has(norm(e.name))) {
+        this.iconosExchange.set(norm(e.name), img);
+      }
+      if (e.id) {
+        const prev = nombres.get(e.id);
+        nombres.set(e.id, prev ? { ...prev, ...e, image: e.image ?? prev.image, icon: e.icon ?? prev.icon } : e);
+      }
+    }
     if (core?.primary) {
       this.divisas.primaria = core.primary;
       this.divisas.tasas.set(core.primary, 1);
@@ -147,20 +214,34 @@ export class Ninja {
       const e = (l.id && nombres.get(l.id)) || l;
       const nombre = e.name ?? l.name;
       if (!nombre || typeof l.primaryValue !== 'number') continue;
-      this.exchange.set(norm(nombre), {
+      const clave = norm(nombre);
+      const img = normalizarIconoNinja(e.image ?? e.icon ?? l.image ?? l.icon, 'ninja');
+      if (img && !this.iconosExchange.has(clave)) this.iconosExchange.set(clave, img);
+      const icono = img ?? this.iconosExchange.get(clave);
+      this.exchange.set(clave, {
         nombre,
         tipo,
         valor: l.primaryValue,
         volumen: l.volumePrimaryValue,
         enlace: this.enlace(tipo, e.detailsId ?? l.detailsId),
+        serie: extraerSerie(l),
+        ...(icono ? { icono } : {}),
       });
     }
   }
 
   indexarUnicos(tipo: string, cuerpo: Record<string, unknown>) {
     for (const l of (cuerpo.lines as LineaItem[]) ?? []) {
-      if (!l.name || typeof l.primaryValue !== 'number') continue;
-      const lista = this.unicos.get(norm(l.name)) ?? [];
+      if (!l.name) continue;
+      const clave = norm(l.name);
+      const img = normalizarIconoNinja(l.icon, 'poecdn');
+      if (img && !this.iconosUnicos.has(clave)) this.iconosUnicos.set(clave, img);
+      const amb = normalizarAmbientacion(l.flavourText);
+      if (amb && !this.ambientaciones.has(clave)) this.ambientaciones.set(clave, amb);
+      if (typeof l.primaryValue !== 'number') continue;
+      const icono = img ?? this.iconosUnicos.get(clave);
+      const ambientacion = amb ?? this.ambientaciones.get(clave);
+      const lista = this.unicos.get(clave) ?? [];
       lista.push({
         nombre: l.name,
         tipo,
@@ -169,8 +250,11 @@ export class Ninja {
         valor: l.primaryValue,
         ofertas: l.listingCount,
         enlace: this.enlace(tipo, l.detailsId),
+        serie: extraerSerie(l),
+        ...(icono ? { icono } : {}),
+        ...(ambientacion ? { ambientacion } : {}),
       });
-      this.unicos.set(norm(l.name), lista);
+      this.unicos.set(clave, lista);
     }
   }
 
@@ -183,6 +267,24 @@ export class Ninja {
     const lista = this.unicos.get(norm(nombre)) ?? [];
     const filtrada = base ? lista.filter((p) => !p.base || norm(p.base) === norm(base)) : lista;
     return (filtrada.length ? filtrada : lista).slice().sort((a, b) => (b.ofertas ?? 0) - (a.ofertas ?? 0));
+  }
+
+  /** URL del icono ya descargado de poe.ninja para un item (únicos o currency/exchange), sin peticiones nuevas. */
+  icono(item: Pick<Item, 'rareza' | 'nombre' | 'base'>): string | undefined {
+    if (item.rareza === 'Unique') {
+      return item.nombre ? this.iconosUnicos.get(norm(item.nombre)) : undefined;
+    }
+    if (item.rareza === 'Currency' || item.rareza === 'Gem' || item.rareza === 'Otra' || item.rareza === 'Normal') {
+      return (item.nombre ? this.iconosExchange.get(norm(item.nombre)) : undefined)
+        ?? (item.base ? this.iconosExchange.get(norm(item.base)) : undefined);
+    }
+    return undefined;
+  }
+
+  /** Texto de ambientación (flavourText) de un único según poe.ninja, si se ha indexado. */
+  ambientacion(item: Pick<Item, 'rareza' | 'nombre'>): string | undefined {
+    if (item.rareza !== 'Unique' || !item.nombre) return undefined;
+    return this.ambientaciones.get(norm(item.nombre));
   }
 }
 

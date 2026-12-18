@@ -9,7 +9,7 @@ mod imp {
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GetForegroundWindow, GetWindowLongPtrW, GetWindowTextW, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-        GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_SHOWNOACTIVATE,
+        GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE,
         SW_SHOWNORMAL, WS_EX_NOACTIVATE,
     };
 
@@ -50,6 +50,14 @@ mod imp {
         }
     }
 
+    /// Oculta la ventana. Hace falta porque `mostrar_sin_foco` la muestra por fuera de Tauri, que sigue
+    /// creyéndola oculta y entonces ignora su propio `hide()`.
+    pub fn ocultar(hwnd: isize) {
+        unsafe {
+            ShowWindow(hwnd as HWND, SW_HIDE);
+        }
+    }
+
     pub fn abrir_en_navegador(url: &str) {
         let ancho: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
         let verbo: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
@@ -69,6 +77,7 @@ mod imp {
     }
     pub fn no_activar(_hwnd: isize, _activo: bool) {}
     pub fn mostrar_sin_foco(_hwnd: isize) {}
+    pub fn ocultar(_hwnd: isize) {}
     pub fn abrir_en_navegador(url: &str) {
         let _ = std::process::Command::new("xdg-open").arg(url).spawn();
     }

@@ -116,21 +116,27 @@ function extraerMods(secciones: string[][], rareza: Rareza): Mod[] {
     // Texto de ambientación de los únicos: suele ir entre comillas o en cursiva sin números; se descarta
     // la sección si ninguna línea parece un mod y está al final.
     let pendiente: Pick<Mod, 'tier' | 'afijo'> = {};
+    // En la copia avanzada de PoE2 los implícitos NO llevan "(implicit)": solo la cabecera
+    // "{ Implicit Modifier }" dice qué son. El tipo de la cabecera vale para todas sus líneas.
+    let tipoBloque: Mod['tipo'] | undefined;
     for (const linea of sec) {
       if (/^\{.*\}$/.test(linea)) {
         // Copia avanzada: { Prefix Modifier "Hale" (Tier: 7) — Life }
-        const tipo = /^\{\s*(Prefix|Suffix)/i.exec(linea)?.[1]?.toLowerCase();
+        const tipo = /^\{\s*(?:(?:Fractured|Desecrated|Crafted)\s+)?(Prefix|Suffix)/i.exec(linea)?.[1]?.toLowerCase();
         const tier = /\((?:Tier|Rank):\s*(\d+)\)/i.exec(linea)?.[1];
         pendiente = {
           afijo: tipo === 'prefix' ? 'prefix' : tipo === 'suffix' ? 'suffix' : undefined,
           tier: tier ? Number(tier) : undefined,
         };
+        tipoBloque = tipoDeCabecera(linea);
         continue;
       }
       if (NO_MOD.test(linea) || linea.includes(': ')) continue;
       const mod = leerMod(linea);
       if (!mod) continue;
       if (rareza === 'Unique' && mod.valores.length === 0 && /^["“]/.test(linea)) continue;
+      // El sufijo de la línea ("(implicit)", "(rune)"...) manda; si no hay, el de la cabecera.
+      if (mod.tipo === 'explicit' && tipoBloque) mod.tipo = tipoBloque;
       Object.assign(mod, pendiente);
       pendiente = {};
       mods.push(mod);
@@ -139,8 +145,21 @@ function extraerMods(secciones: string[][], rareza: Rareza): Mod[] {
   return mods;
 }
 
+/** Tipo de mod según la cabecera de la copia avanzada ("{ Implicit Modifier — Attack }", "{ Fractured Prefix Modifier ... }"). */
+export function tipoDeCabecera(cabecera: string): Mod['tipo'] {
+  const c = cabecera.replace(/^\{\s*/, '');
+  if (/^Implicit Modifier/i.test(c)) return 'implicit';
+  if (/^Corrupted (Implicit|Modifier)|^Enchant/i.test(c)) return 'enchant';
+  if (/^Rune/i.test(c)) return 'rune';
+  if (/^Fractured/i.test(c)) return 'fractured';
+  if (/^Desecrated/i.test(c)) return 'desecrated';
+  if (/^Crafted/i.test(c)) return 'crafted';
+  return 'explicit';
+}
+
 export function leerMod(lineaOriginal: string): Mod | null {
-  let linea = lineaOriginal.trim();
+  // Copia avanzada: algunas líneas acaban en " — Unscalable Value" (no es parte del mod).
+  let linea = lineaOriginal.trim().replace(/\s+—\s+Unscalable Value$/i, '');
   let tipo: Mod['tipo'] = 'explicit';
   for (const [re, t] of SUFIJOS_TIPO) {
     if (re.test(linea)) {

@@ -2,14 +2,17 @@
 //!
 //! Flujo: con el juego activo, el usuario pulsa Ctrl+C sobre un item. El juego copia el texto del item
 //! al portapapeles; el núcleo ve que el portapapeles ha cambiado (sin leerlo), lo lee UNA vez y muestra
-//! el panel. Alt+D hace lo mismo a mano (o lo oculta si ya está visible). La app nunca envía teclas al
+//! el panel; Esc o la ✕ lo cierran. La app nunca envía teclas al
 //! juego ni lee su memoria o sus archivos.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod actualizar;
+mod arte;
 mod red;
 mod sistema;
 
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -18,15 +21,15 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, Position, Size, WebviewWindow};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, Monitor, PhysicalPosition, Position, Size, WebviewWindow, WindowEvent};
 use tauri_plugin_clipboard_manager::ClipboardExt;
-use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutState};
 
 const ANCHO: f64 = 460.0;
 
 /// Ajustes que manda la interfaz al arrancar y cada vez que cambian.
 struct Ajustes {
-    /// Mostrar el panel al copiar un item con Ctrl+C (si no, solo con Alt+D).
+    /// Mostrar el panel al copiar un item con Ctrl+C (si no, solo desde la bandeja).
     auto: AtomicBool,
     /// Solo reaccionar al portapapeles cuando el juego es la ventana activa.
     solo_juego: AtomicBool,
@@ -41,11 +44,25 @@ struct EstadoPanel {
     visible: bool,
     /// Posición del cursor (físico) cuando se copió el item.
     ancla: (f64, f64),
+    /// Posición manual por monitor: "{ancho}x{alto}@{x},{y}" -> desplazamiento (dx, dy) físico respecto al origen del monitor.
+    posiciones: HashMap<String, (i32, i32)>,
+    /// true si `posiciones` cambió en memoria y falta guardarlo en disco.
+    posiciones_sucias: bool,
+    /// true si el panel está en una posición manual en vez de la automática.
+    en_posicion_manual: bool,
+    /// Última posición física fijada por la propia app, para ignorar su `WindowEvent::Moved`.
+    ultima_pos_app: Option<(i32, i32)>,
+    /// Ancho físico extra de la ventana mientras se muestra la tarjeta lateral del objeto (0 = sin tarjeta).
+    extra_px: i32,
+    /// true si la tarjeta lateral queda a la izquierda del panel (la ventana crece hacia la izquierda).
+    lateral_izq: bool,
 }
 
 struct Estado {
     ajustes: Ajustes,
     panel: Mutex<EstadoPanel>,
+    /// true mientras nuestra propia llamada a `set_position` está en curso.
+    moviendo_app: AtomicBool,
 }
 
 #[derive(Serialize, Clone)]
@@ -70,24 +87,112 @@ fn hwnd(v: &WebviewWindow) -> Option<isize> {
     }
 }
 
-/// Coloca el panel en la mitad de pantalla contraria al item, dentro de la zona libre del HUD de PoE2:
+fn clave_monitor(m: &Monitor) -> String {
+    let tam = m.size();
+    let pos = m.position();
+    format!("{}x{}@{},{}", tam.width, tam.height, pos.x, pos.y)
+}
+
+fn ruta_posiciones(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|d| d.join("posicion-panel.json"))
+}
+
+fn cargar_posiciones(app: &AppHandle) -> HashMap<String, (i32, i32)> {
+    let Some(ruta) = ruta_posiciones(app) else { return HashMap::new() };
+    std::fs::read_to_string(ruta)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn guardar_posiciones(app: &AppHandle, mapa: &HashMap<String, (i32, i32)>) {
+    let Some(ruta) = ruta_posiciones(app) else { return };
+    if let Some(dir) = ruta.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if let Ok(json) = serde_json::to_string_pretty(mapa) {
+        let _ = std::fs::write(ruta, json);
+    }
+}
+
+fn guardar_posiciones_si_cambiaron(app: &AppHandle) {
+    let estado = app.state::<Arc<Estado>>();
+    let copia = {
+        let mut p = estado.panel.lock().unwrap();
+        if !p.posiciones_sucias {
+            return;
+        }
+        p.posiciones_sucias = false;
+        p.posiciones.clone()
+    };
+    guardar_posiciones(app, &copia);
+}
+
+/// Mueve la ventana desde el propio programa evitando que `WindowEvent::Moved` lo trate como un arrastre del usuario.
+fn mover_ventana(estado: &Estado, v: &WebviewWindow, x: i32, y: i32) {
+    estado.panel.lock().unwrap().ultima_pos_app = Some((x, y));
+    estado.moviendo_app.store(true, Ordering::SeqCst);
+    let _ = v.set_position(Position::Physical(PhysicalPosition::new(x, y)));
+    estado.moviendo_app.store(false, Ordering::SeqCst);
+}
+
+/// Limita una posición (x, y) para que un rectángulo (w, h) quede dentro del monitor.
+fn limitar_en_monitor(x: i32, y: i32, w: i32, h: i32, mx: i32, my: i32, mw: i32, mh: i32) -> (i32, i32) {
+    let max_x = (mx + mw - w).max(mx);
+    let max_y = (my + mh - h).max(my);
+    (x.clamp(mx, max_x), y.clamp(my, max_y))
+}
+
+/// Distancia euclídea desde un punto (px, py) al rectángulo [x0, x1] × [y0, y1] (0 si está dentro).
+fn distancia_a_rect(px: f64, py: f64, x0: f64, y0: f64, x1: f64, y1: f64) -> f64 {
+    let dx = if px < x0 { x0 - px } else if px > x1 { px - x1 } else { 0.0 };
+    let dy = if py < y0 { y0 - py } else if py > y1 { py - y1 } else { 0.0 };
+    (dx * dx + dy * dy).sqrt()
+}
+
+/// Coloca el panel en la posición manual guardada para el monitor del cursor (si existe) o, en su
+/// defecto, en la mitad de pantalla contraria al item dentro de la zona libre del HUD de PoE2:
 /// deja libres la franja superior (8 %) y la inferior (22 %: orbes, frascos y barra de habilidades).
 fn colocar(app: &AppHandle, v: &WebviewWindow, cursor: (f64, f64)) {
     let Ok(Some(monitor)) = app.monitor_from_point(cursor.0, cursor.1) else { return };
-    let (mx, my) = (monitor.position().x as f64, monitor.position().y as f64);
-    let (mw, mh) = (monitor.size().width as f64, monitor.size().height as f64);
+    let (mx, my) = (monitor.position().x, monitor.position().y);
+    let (mw, mh) = (monitor.size().width as i32, monitor.size().height as i32);
     let Ok(tam) = v.outer_size() else { return };
-    let (w, h) = (tam.width as f64, tam.height as f64);
-
-    let margen = mw * 0.02;
-    let x = if cursor.0 - mx > mw / 2.0 {
-        mx + mw / 2.0 - w - margen // item en el inventario: panel a la izquierda del centro
-    } else {
-        mx + mw / 2.0 + margen // item en el alijo o un vendedor: panel a la derecha del centro
+    let estado = app.state::<Arc<Estado>>();
+    let (extra, izq) = {
+        let p = estado.panel.lock().unwrap();
+        (p.extra_px, p.lateral_izq)
     };
-    let (arriba, abajo) = (my + mh * 0.08, my + mh * 0.78);
-    let y = (cursor.1 - h / 2.0).clamp(arriba, (abajo - h).max(arriba));
-    let _ = v.set_position(Position::Physical(PhysicalPosition::new(x as i32, y as i32)));
+    // Todos los cálculos son del panel; si hay tarjeta lateral a la izquierda, la ventana empieza `extra` px antes.
+    let (w, h) = ((tam.width as i32 - extra).max(1), tam.height as i32);
+    let desfase = if izq { extra } else { 0 };
+
+    let clave = clave_monitor(&monitor);
+    let manual = {
+        let mut p = estado.panel.lock().unwrap();
+        let pos = p.posiciones.get(&clave).copied();
+        p.en_posicion_manual = pos.is_some();
+        pos
+    };
+
+    let (x, y) = if let Some((dx, dy)) = manual {
+        limitar_en_monitor(mx + dx, my + dy, w, h, mx, my, mw, mh)
+    } else {
+        let (mxf, myf) = (mx as f64, my as f64);
+        let (mwf, mhf) = (mw as f64, mh as f64);
+        let (wf, hf) = (w as f64, h as f64);
+        let margen = mwf * 0.02;
+        let x = if cursor.0 - mxf > mwf / 2.0 {
+            mxf + mwf / 2.0 - wf - margen // item en el inventario: panel a la izquierda del centro
+        } else {
+            mxf + mwf / 2.0 + margen // item en el alijo o un vendedor: panel a la derecha del centro
+        };
+        let (arriba, abajo) = (myf + mhf * 0.08, myf + mhf * 0.78);
+        let y = (cursor.1 - hf / 2.0).clamp(arriba, (abajo - hf).max(arriba));
+        (x as i32, y as i32)
+    };
+
+    mover_ventana(estado.inner(), v, x - desfase, y);
 }
 
 fn mostrar(app: &AppHandle, texto: String, origen: &'static str) {
@@ -108,14 +213,41 @@ fn mostrar(app: &AppHandle, texto: String, origen: &'static str) {
     } else {
         let _ = v.show();
     }
+    registrar_escape(app, true);
     let _ = app.emit("item-copiado", ItemCopiado { texto, origen });
+}
+
+/// Esc cierra el panel aunque no tenga el foco. Solo se registra mientras el panel está visible, para no
+/// quitarle la tecla al juego el resto del tiempo.
+fn atajo_escape() -> Shortcut {
+    Shortcut::new(None, Code::Escape)
+}
+
+fn registrar_escape(app: &AppHandle, activo: bool) {
+    let gs = app.global_shortcut();
+    let esc = atajo_escape();
+    if activo {
+        if !gs.is_registered(esc) {
+            let _ = gs.register(esc);
+        }
+    } else if gs.is_registered(esc) {
+        let _ = gs.unregister(esc);
+    }
 }
 
 fn ocultar_panel(app: &AppHandle) {
     let estado = app.state::<Arc<Estado>>();
+    if let Some(v) = ventana(app) {
+        quitar_lateral(estado.inner(), &v);
+    }
     estado.panel.lock().unwrap().visible = false;
+    guardar_posiciones_si_cambiaron(app);
+    registrar_escape(app, false);
     if let Some(v) = ventana(app) {
         let _ = v.hide();
+        if let Some(h) = hwnd(&v) {
+            sistema::ocultar(h);
+        }
     }
 }
 
@@ -155,25 +287,30 @@ fn parece_item(texto: &str) -> bool {
     clave_valor(lineas.next()) && clave_valor(lineas.next()) && texto.contains("--------")
 }
 
-/// Oculta el panel cuando el ratón se aleja del item y no está encima del panel.
+/// Oculta el panel cuando el ratón se aleja del item (o del propio panel si está en posición manual).
 fn vigilar_raton(app: AppHandle) {
     thread::spawn(move || loop {
         thread::sleep(Duration::from_millis(80));
         let estado = app.state::<Arc<Estado>>();
-        let (visible, ancla) = {
+        let (visible, ancla, manual) = {
             let p = estado.panel.lock().unwrap();
-            (p.visible, p.ancla)
+            (p.visible, p.ancla, p.en_posicion_manual)
         };
         if !visible || estado.ajustes.fijado.load(Ordering::Relaxed) || estado.ajustes.tomar_foco.load(Ordering::Relaxed) {
             continue;
         }
         let (Ok(c), Some(v)) = (app.cursor_position(), ventana(&app)) else { continue };
         let (Ok(pos), Ok(tam)) = (v.outer_position(), v.outer_size()) else { continue };
-        let dentro = c.x >= pos.x as f64
-            && c.x <= (pos.x + tam.width as i32) as f64
-            && c.y >= pos.y as f64
-            && c.y <= (pos.y + tam.height as i32) as f64;
-        let lejos = ((c.x - ancla.0).powi(2) + (c.y - ancla.1).powi(2)).sqrt() > 220.0;
+        let (x0, y0) = (pos.x as f64, pos.y as f64);
+        let (x1, y1) = ((pos.x + tam.width as i32) as f64, (pos.y + tam.height as i32) as f64);
+        let dentro = c.x >= x0 && c.x <= x1 && c.y >= y0 && c.y <= y1;
+        let lejos_ancla = ((c.x - ancla.0).powi(2) + (c.y - ancla.1).powi(2)).sqrt() > 220.0;
+        let lejos = if manual {
+            // En posición manual no se oculta cerca del panel (incluidos arrastres), ni mientras el cursor siga sobre el item recién copiado.
+            distancia_a_rect(c.x, c.y, x0, y0, x1, y1) > 220.0 && lejos_ancla
+        } else {
+            lejos_ancla
+        };
         if !dentro && lejos {
             let app2 = app.clone();
             let _ = app.run_on_main_thread(move || ocultar_panel(&app2));
@@ -199,19 +336,134 @@ fn configurar(app: AppHandle, auto: bool, solo_juego: bool, tomar_foco: bool, fi
     }
 }
 
+/// Quita el ancho extra de la tarjeta lateral y devuelve la ventana a su posición y tamaño normales.
+fn quitar_lateral(estado: &Estado, v: &WebviewWindow) {
+    let (extra, izq) = {
+        let mut p = estado.panel.lock().unwrap();
+        let r = (p.extra_px, p.lateral_izq);
+        p.extra_px = 0;
+        r
+    };
+    if extra == 0 {
+        return;
+    }
+    let (Ok(pos), Ok(tam)) = (v.outer_position(), v.outer_size()) else { return };
+    let alto = tam.height as f64 / v.scale_factor().unwrap_or(1.0);
+    let _ = v.set_size(Size::Logical(LogicalSize::new(ANCHO, alto)));
+    if izq {
+        mover_ventana(estado, v, pos.x + extra, pos.y);
+    }
+}
+
+/// La interfaz pide ensanchar la ventana `extra` px lógicos para enseñar la tarjeta del objeto junto al panel
+/// (0 la quita). El panel no se mueve: la ventana crece hacia el lado con más sitio en pantalla.
+/// Devuelve true si la tarjeta queda a la izquierda del panel.
+#[tauri::command]
+fn ajustar_ancho(app: AppHandle, extra: f64) -> bool {
+    let Some(v) = ventana(&app) else { return false };
+    let estado = app.state::<Arc<Estado>>();
+    if extra <= 0.0 {
+        quitar_lateral(estado.inner(), &v);
+        return estado.panel.lock().unwrap().lateral_izq;
+    }
+    let (Ok(pos), Ok(tam)) = (v.outer_position(), v.outer_size()) else { return false };
+    let escala = v.scale_factor().unwrap_or(1.0);
+    let (extra_px_ant, izq_ant) = {
+        let p = estado.panel.lock().unwrap();
+        (p.extra_px, p.lateral_izq)
+    };
+    let extra_px = (extra.clamp(0.0, 800.0) * escala).round() as i32;
+    if extra_px == extra_px_ant {
+        return izq_ant;
+    }
+    let panel_x = pos.x + if izq_ant { extra_px_ant } else { 0 };
+    let panel_w = tam.width as i32 - extra_px_ant;
+    let izq = match v.current_monitor() {
+        Ok(Some(m)) => (panel_x + panel_w / 2) > m.position().x + m.size().width as i32 / 2,
+        _ => izq_ant,
+    };
+    {
+        let mut p = estado.panel.lock().unwrap();
+        p.extra_px = extra_px;
+        p.lateral_izq = izq;
+    }
+    let alto = tam.height as f64 / escala;
+    let _ = v.set_size(Size::Logical(LogicalSize::new(ANCHO + extra, alto)));
+    mover_ventana(estado.inner(), &v, if izq { panel_x - extra_px } else { panel_x }, pos.y);
+    izq
+}
+
 /// La interfaz pide el alto que necesita, para que la ventana no tape el juego con zonas transparentes.
 #[tauri::command]
 fn ajustar_alto(app: AppHandle, alto: f64) {
     let Some(v) = ventana(&app) else { return };
-    let _ = v.set_size(Size::Logical(LogicalSize::new(ANCHO, alto.clamp(80.0, 900.0))));
+    let extra_logico = app.state::<Arc<Estado>>().panel.lock().unwrap().extra_px as f64 / v.scale_factor().unwrap_or(1.0);
+    let _ = v.set_size(Size::Logical(LogicalSize::new(ANCHO + extra_logico, alto.clamp(80.0, 900.0))));
     let estado = app.state::<Arc<Estado>>();
-    let (visible, ancla) = {
+    let (visible, ancla, manual) = {
         let p = estado.panel.lock().unwrap();
-        (p.visible, p.ancla)
+        (p.visible, p.ancla, p.en_posicion_manual)
     };
-    if visible {
+    if !visible {
+        return;
+    }
+    if manual {
+        let (Ok(pos), Ok(tam)) = (v.outer_position(), v.outer_size()) else { return };
+        let Ok(Some(monitor)) = v.current_monitor() else { return };
+        let my = monitor.position().y;
+        let limite_abajo = my + monitor.size().height as i32;
+        if pos.y + tam.height as i32 > limite_abajo {
+            let nuevo_y = (limite_abajo - tam.height as i32).max(my);
+            mover_ventana(estado.inner(), &v, pos.x, nuevo_y);
+        }
+    } else {
         colocar(&app, &v, ancla);
     }
+}
+
+#[tauri::command]
+fn restablecer_posicion(app: AppHandle) {
+    let Some(v) = ventana(&app) else { return };
+    let estado = app.state::<Arc<Estado>>();
+    let ancla = estado.panel.lock().unwrap().ancla;
+    let monitor = v
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| app.monitor_from_point(ancla.0, ancla.1).ok().flatten());
+    if let Some(m) = monitor {
+        let clave = clave_monitor(&m);
+        let copia = {
+            let mut p = estado.panel.lock().unwrap();
+            p.posiciones.remove(&clave);
+            p.posiciones_sucias = false;
+            p.posiciones.clone()
+        };
+        guardar_posiciones(&app, &copia);
+    }
+    colocar(&app, &v, ancla);
+}
+
+fn mostrar_principal(app: &AppHandle) {
+    if let Some(v) = app.get_webview_window("principal") {
+        let _ = v.unminimize();
+        let _ = v.show();
+        let _ = v.set_focus();
+    }
+}
+
+/// Sin un item en el portapapeles no se muestra el overlay vacío: se abre la ventana principal.
+fn mostrar_o_principal(app: &AppHandle, texto: String, origen: &'static str) {
+    if parece_item(&texto) {
+        mostrar(app, texto, origen);
+    } else {
+        mostrar_principal(app);
+    }
+}
+
+#[tauri::command]
+fn abrir_principal(app: AppHandle) {
+    mostrar_principal(&app);
 }
 
 #[tauri::command]
@@ -225,7 +477,6 @@ fn abrir_url(url: String) -> Result<(), String> {
 }
 
 fn main() {
-    let atajo = Shortcut::new(Some(Modifiers::ALT), Code::KeyD);
     let estado = Arc::new(Estado {
         ajustes: Ajustes {
             auto: AtomicBool::new(true),
@@ -234,6 +485,7 @@ fn main() {
             fijado: AtomicBool::new(false),
         },
         panel: Mutex::default(),
+        moviendo_app: AtomicBool::new(false),
     });
 
     tauri::Builder::default()
@@ -242,41 +494,84 @@ fn main() {
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |app, shortcut, event| {
-                    if shortcut != &atajo || event.state() != ShortcutState::Pressed {
+                    if event.state() != ShortcutState::Pressed {
                         return;
                     }
-                    let visible = app.state::<Arc<Estado>>().panel.lock().unwrap().visible;
-                    if visible {
+                    if shortcut == &atajo_escape() {
                         ocultar_panel(app);
-                    } else {
-                        // Una lectura del portapapeles por pulsación.
-                        let texto = app.clipboard().read_text().unwrap_or_default();
-                        mostrar(app, texto, "alt+d");
                     }
                 })
                 .build(),
         )
         .manage(estado)
         .manage(red::Red::new())
+        .manage(arte::CacheArte::new())
         .setup(move |app| {
-            app.global_shortcut().register(atajo)?;
 
-            if let Some(h) = ventana(app.handle()).as_ref().and_then(hwnd) {
-                sistema::no_activar(h, true);
+            let cargadas = cargar_posiciones(app.handle());
+            app.state::<Arc<Estado>>().panel.lock().unwrap().posiciones = cargadas;
+
+            if let Some(v) = ventana(app.handle()) {
+                if let Some(h) = hwnd(&v) {
+                    sistema::no_activar(h, true);
+                }
+                let app_ev = app.handle().clone();
+                let v_ev = v.clone();
+                v.on_window_event(move |event| {
+                    if let WindowEvent::Moved(pos) = event {
+                        let estado = app_ev.state::<Arc<Estado>>();
+                        if estado.moviendo_app.load(Ordering::SeqCst) {
+                            return;
+                        }
+                        {
+                            let mut p = estado.panel.lock().unwrap();
+                            if !p.visible || p.ultima_pos_app == Some((pos.x, pos.y)) {
+                                return;
+                            }
+                            p.ultima_pos_app = None;
+                        }
+                        if let Ok(Some(monitor)) = v_ev.current_monitor() {
+                            let clave = clave_monitor(&monitor);
+                            let dx = pos.x - monitor.position().x;
+                            let dy = pos.y - monitor.position().y;
+                            let mut p = estado.panel.lock().unwrap();
+                            p.en_posicion_manual = true;
+                            if p.posiciones.get(&clave) != Some(&(dx, dy)) {
+                                p.posiciones.insert(clave, (dx, dy));
+                                p.posiciones_sucias = true;
+                            }
+                        }
+                    }
+                });
             }
 
-            let mostrar_item = MenuItem::with_id(app, "mostrar", "Mostrar el último item (Alt+D)", true, None::<&str>)?;
+            if let Some(p) = app.get_webview_window("principal") {
+                let p_ev = p.clone();
+                p.on_window_event(move |event| {
+                    if let WindowEvent::CloseRequested { api, .. } = event {
+                        api.prevent_close();
+                        let _ = p_ev.hide();
+                    }
+                });
+            }
+
+            let mostrar_item = MenuItem::with_id(app, "mostrar", "Mostrar el último item", true, None::<&str>)?;
+            let principal_item = MenuItem::with_id(app, "principal", "Abrir ventana principal", true, None::<&str>)?;
             let salir = MenuItem::with_id(app, "salir", "Salir de On my Path", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&mostrar_item, &salir])?;
+            let menu = Menu::with_items(app, &[&mostrar_item, &principal_item, &salir])?;
             let mut bandeja = TrayIconBuilder::with_id("bandeja")
                 .tooltip("On my Path: Ctrl+C sobre un item en PoE2")
                 .menu(&menu)
                 .on_menu_event(|app, ev| match ev.id().as_ref() {
                     "mostrar" => {
                         let texto = app.clipboard().read_text().unwrap_or_default();
-                        mostrar(app, texto, "bandeja");
+                        mostrar_o_principal(app, texto, "bandeja");
                     }
-                    "salir" => app.exit(0),
+                    "principal" => mostrar_principal(app),
+                    "salir" => {
+                        guardar_posiciones_si_cambiaron(app);
+                        app.exit(0);
+                    }
                     _ => {}
                 });
             if let Some(icono) = app.default_window_icon() {
@@ -291,9 +586,13 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             red::http_json,
+            arte::arte_pob2,
             ocultar,
             configurar,
             ajustar_alto,
+            ajustar_ancho,
+            restablecer_posicion,
+            abrir_principal,
             abrir_url,
             actualizar::comprobar_actualizacion,
             actualizar::instalar_actualizacion
@@ -309,5 +608,18 @@ mod tests {
         assert!(super::parece_item("Item Class: Rings\nRarity: Rare\nX\nY\n--------\nItem Level: 1"));
         assert!(super::parece_item("Clase de objeto: Anillos\r\nRareza: Raro\r\n--------"));
         assert!(!super::parece_item("hola\nmundo"));
+    }
+
+    #[test]
+    fn limita_panel_dentro_del_monitor() {
+        assert_eq!(super::limitar_en_monitor(2000, 900, 460, 300, 0, 0, 1920, 1080), (1460, 780));
+        assert_eq!(super::limitar_en_monitor(-2000, -50, 460, 300, -1920, 0, 1920, 1080), (-1920, 0));
+    }
+
+    #[test]
+    fn calcula_distancia_al_panel() {
+        assert_eq!(super::distancia_a_rect(150.0, 150.0, 100.0, 100.0, 200.0, 200.0), 0.0);
+        assert_eq!(super::distancia_a_rect(250.0, 150.0, 100.0, 100.0, 200.0, 200.0), 50.0);
+        assert_eq!(super::distancia_a_rect(203.0, 204.0, 100.0, 100.0, 200.0, 200.0), 5.0);
     }
 }

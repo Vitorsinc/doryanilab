@@ -31,7 +31,7 @@ body { font: 15px/1.4 var(--cuerpo); color: var(--texto); }
 }
 
 .top { text-align: center; padding: 12px 16px 10px; border-bottom: 1px solid var(--bronce);
-  background: linear-gradient(180deg, rgba(90, 82, 30, 0.4), rgba(40, 36, 14, 0.2)); }
+  background: linear-gradient(180deg, rgba(90, 82, 30, 0.4), rgba(40, 36, 14, 0.2)); cursor: move; }
 .top h1 { margin: 0; font: 700 22px/1.2 var(--titulo); letter-spacing: 0.02em; text-shadow: 0 1px 2px #000; }
 .top .base { font: 500 17px/1.2 var(--titulo); opacity: 0.9; }
 .top .sub { color: var(--tenue); font-size: 13px; margin-top: 3px; }
@@ -56,6 +56,12 @@ body { font: 15px/1.4 var(--cuerpo); color: var(--texto); }
 .precio { text-align: center; }
 .precio b { font: 700 30px var(--titulo); color: #efe3c2; white-space: nowrap; }
 .precio .rango { color: var(--tenue); font-size: 14px; margin-left: 8px; }
+.tendencia { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 4px; color: var(--tenue); }
+.tendencia.sube { color: #6fbf73; }
+.tendencia.baja { color: #d2534a; }
+.tendencia .spark { display: block; overflow: visible; }
+.tendencia .cambio { font: 600 14px var(--cuerpo); white-space: nowrap; }
+.tendencia .ventana { font-size: 12px; color: var(--tenue); }
 .nota { text-align: center; font-size: 13px; color: var(--tenue); margin-top: 2px; }
 .nota i { font-style: normal; color: #c9b27a; }
 .error { color: #d2534a; text-align: center; font-size: 14px; }
@@ -73,6 +79,11 @@ td.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowra
 .tier.t1 { border-color: #c9a04a; color: #f2cf73; }
 label.fila { display: flex; gap: 6px; align-items: flex-start; cursor: pointer; }
 label.fila input { margin-top: 3px; accent-color: #b8925a; }
+input.min.invalido { border-color: #c0392b; color: #ff9d8f; }
+.limites { display: inline-flex; align-items: center; gap: 3px; }
+.limites .sep { color: var(--dim, #8a7a5a); }
+.limites input.min { width: 44px; }
+input.min::placeholder { color: #6b5d40; font-size: 11px; }
 input.min { width: 52px; background: #17130d; color: var(--texto); border: 1px solid #5a4a2e; font: inherit; font-size: 13px; text-align: right; }
 
 button, select { font: 500 14px var(--titulo); color: #e6c98a; background: linear-gradient(#2a2216, #15110b);
@@ -91,7 +102,135 @@ a { color: #c9b27a; cursor: pointer; text-decoration: underline dotted; }
 .ajustes label { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 5px 0; font-size: 14px; }
 .ajustes select { max-width: 230px; font-family: var(--cuerpo); font-size: 13px; }
 .ajustes input[type='range'] { width: 160px; accent-color: #b8925a; }
+.ajustes .nota { margin-top: 8px; }
 pre.crudo { white-space: pre-wrap; font: 12px/1.35 Consolas, monospace; color: #a39c8c; max-height: 200px; overflow: auto; margin: 0; }
 input[type='checkbox'] { accent-color: #b8925a; }
 .aviso { text-align: center; font-size: 13px; color: #c9b27a; padding: 6px 12px; border-top: 1px solid #3a2f1d; }
 .aviso button { margin-left: 6px; padding: 1px 10px; font-size: 13px; }
+
+/* Lista de resultados del trade (estilo Awakened PoE Trade / PoE Overlay 2) */
+.resumen-trade { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap;
+  padding-bottom: 6px; border-bottom: 1px solid #3a2f1d; }
+.precio-mini b { font: 700 20px var(--titulo); color: #efe3c2; white-space: nowrap; }
+.precio-mini .rango { color: var(--tenue); font-size: 12px; margin-left: 6px; }
+.nota-mini { font-size: 12px; color: var(--tenue); white-space: nowrap; }
+
+.resultados { margin-top: 4px; max-height: 270px; overflow-y: auto; overflow-x: hidden; }
+.resultados::-webkit-scrollbar { width: 5px; }
+.resultados::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.25); }
+.resultados::-webkit-scrollbar-thumb { background: var(--bronce); border-radius: 2px; }
+
+.tabla-ofertas { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+.tabla-ofertas thead th { position: sticky; top: 0; background: #120f0b; color: var(--tenue); font: 500 11px var(--titulo);
+  letter-spacing: 0.05em; text-align: left; padding: 3px 4px; border-bottom: 1px solid #3a2f1d; z-index: 1; }
+.tabla-ofertas thead th.r { text-align: right; }
+.tabla-ofertas td { padding: 4px 4px; vertical-align: middle; border-bottom: 1px solid rgba(110, 85, 50, 0.16); }
+
+.oferta-fila.click { cursor: pointer; }
+.oferta-fila.click:hover { background: rgba(184, 146, 90, 0.1); }
+.oferta-fila.abierta { background: rgba(184, 146, 90, 0.14); }
+
+.col-precio { width: 27%; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.col-info { width: 20%; white-space: nowrap; }
+.col-hace { width: 13%; color: var(--tenue); font-size: 12px; }
+.col-vendedor { width: 33%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #bdb5a2; }
+
+.oferta-precio { font-weight: 700; color: #efe3c2; }
+.oferta-precio.div-divine { color: #f2cf73; }
+.oferta-precio.div-exalted { color: #dec48e; }
+.oferta-precio.div-chaos { color: #b7b0c8; }
+.oferta-precio.div-mirror { color: #9be8ff; }
+
+.flecha { display: inline-block; width: 11px; color: var(--tenue); font-size: 11px; }
+.ilvl { color: var(--tenue); font-size: 12px; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; padding: 0 4px; font-size: 11px; line-height: 15px; border-radius: 2px; vertical-align: middle; }
+.tag.corrupto { color: #e2645a; border: 1px solid rgba(210, 83, 74, 0.5); background: rgba(210, 83, 74, 0.12); }
+.tag.sin-id { color: #d4a65a; border: 1px solid rgba(212, 166, 90, 0.45); background: rgba(212, 166, 90, 0.1); }
+.tag.pila { margin-left: 4px; color: var(--tenue); border: 1px solid #3a2f1d; }
+
+.punto { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+.punto.online { background: #59b36b; }
+.punto.afk { background: #d9a441; }
+.punto.dnd { background: #cf564e; }
+.punto.offline { background: #5f584b; }
+.vendedor-txt { vertical-align: middle; }
+
+.oferta-detalle td { padding: 6px 8px 8px; background: rgba(0, 0, 0, 0.35); border-bottom: 1px solid #3a2f1d; }
+.detalle-nombre { font: 500 13px var(--titulo); color: #efe3c2; margin-bottom: 3px; }
+.oferta-detalle .mod { font-size: 12px; line-height: 1.35; }
+.detalle-acciones { margin-top: 6px; display: flex; justify-content: flex-end; }
+.detalle-acciones button { padding: 2px 9px; font-size: 12px; }
+
+/* Iconos de divisa, selección de filas y tarjeta lateral del objeto */
+#app { width: 460px; }
+body.lat-izq #app { margin-left: 340px; }
+.moneda { width: 18px; height: 18px; vertical-align: middle; margin-left: 3px; object-fit: contain; }
+.oferta-fila.seleccionada { background: rgba(201, 160, 74, 0.22); box-shadow: inset 3px 0 0 #c9a04a; }
+.oferta-fila.seleccionada:hover { background: rgba(201, 160, 74, 0.3); }
+.col-ojo { width: 28px; text-align: center; padding: 0; }
+.ojo { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 18px; color: var(--tenue); cursor: help; }
+.ojo:hover { color: #f2cf73; }
+.barra-seleccion { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; padding: 4px 6px; font-size: 13px;
+  background: rgba(201, 160, 74, 0.12); border: 1px solid rgba(201, 160, 74, 0.4); }
+.barra-seleccion b { color: #f2cf73; }
+.barra-seleccion .acc { margin-left: auto; display: flex; gap: 4px; }
+.barra-seleccion button { padding: 0 8px; font-size: 12px; }
+
+/* Tarjeta del objeto de la oferta: al lado del panel (izquierda o derecha según el sitio), nunca encima */
+.tip-item { position: fixed; top: 6px; width: 328px; max-height: calc(100vh - 12px); overflow: hidden; pointer-events: none;
+  padding: 10px 12px; background: rgba(12, 10, 9, 0.97); border: 1px solid var(--bronce-claro); outline: 1px solid var(--bronce); outline-offset: -4px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7); font-size: 13px; line-height: 1.35; color: var(--texto); }
+body.lat-izq .tip-item { left: 6px; }
+body.lat-der .tip-item { left: 466px; }
+body:not(.lat-izq):not(.lat-der) .tip-item { visibility: hidden; }
+.tip-cab { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.tip-cab img { width: 44px; height: 44px; object-fit: contain; }
+.tip-nombre { font: 700 16px var(--titulo); color: #efe3c2; }
+.tip-datos { font-size: 12px; color: var(--tenue); }
+.tip-sep { height: 1px; margin: 4px 0; background: linear-gradient(90deg, transparent, var(--bronce), transparent); }
+.tip-item .mod.coincide { color: #f2cf73; font-weight: 600; }
+.tip-item .mod.coincide::before { content: '✓ '; color: #6fbf73; }
+.tip-pie { margin-top: 6px; padding-top: 4px; border-top: 1px solid #3a2f1d; font-size: 12px; color: var(--tenue); }
+
+/* Arte local de PoB2 (solo activo si <html class="arte-pob2">) */
+.arte-pob2 .top.arte-white { --hdr-l: var(--hdr-white-l); --hdr-m: var(--hdr-white-m); --hdr-r: var(--hdr-white-r); --sep-arte: var(--sep-white); --hdr-h: 44px; --hdr-cap: 38px; }
+.arte-pob2 .top.arte-magic { --hdr-l: var(--hdr-magic-l); --hdr-m: var(--hdr-magic-m); --hdr-r: var(--hdr-magic-r); --sep-arte: var(--sep-magic); --hdr-h: 62px; --hdr-cap: 50px; }
+.arte-pob2 .top.arte-rare { --hdr-l: var(--hdr-rare-l); --hdr-m: var(--hdr-rare-m); --hdr-r: var(--hdr-rare-r); --sep-arte: var(--sep-rare); --hdr-h: 62px; --hdr-cap: 50px; }
+.arte-pob2 .top.arte-unique { --hdr-l: var(--hdr-unique-l); --hdr-m: var(--hdr-unique-m); --hdr-r: var(--hdr-unique-r); --sep-arte: var(--sep-unique); --hdr-h: 62px; --hdr-cap: 50px; }
+.arte-pob2 .top.arte-gem { --hdr-l: var(--hdr-gem-l); --hdr-m: var(--hdr-gem-m); --hdr-r: var(--hdr-gem-r); --sep-arte: var(--sep-gem); --hdr-h: 44px; --hdr-cap: 38px; }
+.arte-pob2 .top.arte-foil { --hdr-l: var(--hdr-foil-l); --hdr-m: var(--hdr-foil-m); --hdr-r: var(--hdr-foil-r); --sep-arte: var(--sep-foil); --hdr-h: 62px; --hdr-cap: 50px; }
+.arte-pob2 .top[class*="arte-"] { padding: 4px 4px 0; background: none; border-bottom: none; }
+.arte-pob2 .top[class*="arte-"] .cab-banda {
+  position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center;
+  min-height: var(--hdr-h); padding: 0 calc(var(--hdr-cap) - 1px);
+  background-image: var(--hdr-m); background-repeat: repeat-x; background-size: auto 100%;
+  background-origin: content-box; background-clip: content-box;
+}
+.arte-pob2 .top[class*="arte-"] .cab-banda::before,
+.arte-pob2 .top[class*="arte-"] .cab-banda::after {
+  content: ''; position: absolute; top: 0; bottom: 0; width: var(--hdr-cap);
+  background-repeat: no-repeat; background-size: 100% 100%; pointer-events: none; z-index: 0;
+}
+.arte-pob2 .top[class*="arte-"] .cab-banda::before { left: 0; background-image: var(--hdr-l); }
+.arte-pob2 .top[class*="arte-"] .cab-banda::after { right: 0; background-image: var(--hdr-r); }
+.arte-pob2 .top[class*="arte-"] .cab-banda > * { position: relative; z-index: 1; }
+.arte-pob2 .top[class*="arte-"] .cab-banda > :first-child { margin-top: 4px; }
+.arte-pob2 .top[class*="arte-"] .cab-banda > :last-child { margin-bottom: 4px; }
+.arte-pob2 .top[class*="arte-"] h1,
+.arte-pob2 .top[class*="arte-"] .base { text-shadow: 0 1px 3px #000, 0 0 6px rgba(0, 0, 0, 0.85); }
+.arte-pob2 .top.arte-white:not(.currency):not(.gem) h1,
+.arte-pob2 .top.arte-white:not(.currency):not(.gem) .base { color: #c8c8c8; }
+.arte-pob2 .top.gem .base { color: #1ba29b; }
+.arte-pob2 .top[class*="arte-"] .sub { padding: 4px 14px 2px; margin-top: 0; }
+.arte-pob2 .top[class*="arte-"]::after {
+  content: ''; display: block; height: 12px; margin: 4px 14px 0;
+  background-image: var(--sep-arte); background-position: center; background-repeat: no-repeat; background-size: contain;
+}
+.arte-pob2 .ov:has(.top.arte-white) { --sep-arte: var(--sep-white); }
+.arte-pob2 .ov:has(.top.arte-magic) { --sep-arte: var(--sep-magic); }
+.arte-pob2 .ov:has(.top.arte-rare) { --sep-arte: var(--sep-rare); }
+.arte-pob2 .ov:has(.top.arte-unique) { --sep-arte: var(--sep-unique); }
+.arte-pob2 .ov:has(.top.arte-gem) { --sep-arte: var(--sep-gem); }
+.arte-pob2 .ov:has(.top.arte-foil) { --sep-arte: var(--sep-foil); }
+.arte-pob2 .ov:has(.top[class*="arte-"]) div.sep { height: 12px; background: var(--sep-arte) center / contain no-repeat; }
+.arte-pob2 .ov:has(.top[class*="arte-"]) div.sep::after { display: none; }

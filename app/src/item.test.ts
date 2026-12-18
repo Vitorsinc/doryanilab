@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { esTextoDePoe, parsearItem, plantillaMod, valorMod } from './item';
-import { ANILLO_AVANZADO, ANILLO_RARO, ESPANOL, EXALTED, UNICO } from './test/ejemplos';
+import { esTextoDePoe, leerMod, parsearItem, plantillaMod, tipoDeCabecera, valorMod } from './item';
+import { ANILLO_AVANZADO, ANILLO_RARO, CARCAJ_AVANZADO, ESPANOL, EXALTED, UNICO } from './test/ejemplos';
 
 describe('parsearItem', () => {
   it('lee la cabecera y los mods de un raro', () => {
@@ -26,6 +26,25 @@ describe('parsearItem', () => {
       ['+52 to maximum Life', 7, 'prefix'],
       ['+15% to Fire Resistance', 5, 'suffix'],
     ]);
+  });
+
+  it('copia avanzada de PoE2: el implícito se reconoce por la cabecera, sin "(implicit)"', () => {
+    const it_ = parsearItem(CARCAJ_AVANZADO)!;
+    expect(it_.mods.slice(0, 3).map((m) => [m.tipo, m.texto, m.tier])).toEqual([
+      ['implicit', 'Adds 1 to 3 Physical Damage to Attacks', undefined],
+      ['explicit', 'Adds 5 to 7 Fire damage to Attacks', 7],
+      ['explicit', '32% increased Damage with Bow Skills', 3],
+    ]);
+    // La línea suelta tras la última cabecera de otra sección no hereda el tipo del bloque.
+    expect(it_.mods.at(-1)).toMatchObject({ tipo: 'explicit', texto: 'Can only be equipped if you are wielding a Bow' });
+  });
+
+  it('tipo según la cabecera y "Unscalable Value"', () => {
+    expect(tipoDeCabecera('{ Implicit Modifier }')).toBe('implicit');
+    expect(tipoDeCabecera('{ Fractured Prefix Modifier "Hale" (Tier: 2) }')).toBe('fractured');
+    expect(tipoDeCabecera('{ Desecrated Suffix Modifier "of X" (Tier: 1) }')).toBe('desecrated');
+    expect(tipoDeCabecera('{ Unique Modifier — Life }')).toBe('explicit');
+    expect(leerMod('Used when you are affected by a Slow — Unscalable Value')?.texto).toBe('Used when you are affected by a Slow');
   });
 
   it('lee currency con cantidad', () => {
