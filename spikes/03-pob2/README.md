@@ -10,8 +10,10 @@ Objetivo: comprobar que podemos usar **tu instalación de Path of Building PoE2*
 4. Abre una terminal en la carpeta `src` de tu instalación de PoB2 y ejecuta:
 
 ```
-luajit C:\ruta\a\on-my-path\spikes\03-pob2\pob_delta.lua "C:\ruta\a\mi-build.xml" "C:\ruta\a\item.txt" "Ring 1"
+luajit C:\ruta\a\on-my-path\spikes\03-pob2\pob_delta.lua "C:\ruta\a\mi-build.xml" "C:\ruta\a\item.txt" "Ring 1" "Ring 2"
 ```
+
+Con un solo hueco compara contra ese; con dos (anillos, armas) muestra una columna por hueco.
 
 ## Qué esperar
 
