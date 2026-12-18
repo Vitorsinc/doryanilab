@@ -22,6 +22,7 @@ La primera compilación tarda unos minutos.
 1. PoE2 en **ventana sin bordes** (Opciones > Gráficos).
 2. Pasa el ratón por un item y pulsa **Ctrl+C**, luego **Alt+D**.
 3. Debe aparecer el panel encima del juego con nombre, base, rareza y el texto del item. **Esc** lo oculta.
-4. Anota: ¿aparece encima del juego? ¿roba el foco? ¿Alt+D llega aunque el juego esté activo?
+4. El panel debe salir en la mitad contraria al item (item en el inventario → panel a la izquierda; item en el stash → a la derecha), sin tapar los orbes ni la barra de habilidades. Al hacer clic en el juego se oculta.
+5. Anota: ¿aparece encima del juego? ¿roba el foco? ¿Alt+D llega aunque el juego esté activo?
 
 No se ha podido compilar en el entorno de Claude (es Linux sin WebView). Puede que haga falta algún ajuste la primera vez.

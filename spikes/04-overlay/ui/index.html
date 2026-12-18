@@ -9,6 +9,8 @@
   h1 { font-size: 15px; margin: 0 0 6px; color: #d9b45b; }
   .meta { color: #a39c8c; font-size: 12px; margin-bottom: 8px; }
   pre { white-space: pre-wrap; margin: 0; max-height: 380px; overflow: auto; font: 12px/1.35 Consolas, monospace; }
+  .normal { color: #c8c8c8; } .magic { color: #8888ff; } .rare { color: #ffff77; } .unique { color: #af6025; } .currency { color: #aa9e82; }
+  h1 { font-family: "Palatino Linotype", "Book Antiqua", Georgia, serif; letter-spacing: 0.02em; }
   .hint { color: #7d776a; font-size: 11px; margin-top: 8px; }
 </style>
 </head>
@@ -40,11 +42,15 @@
     document.getElementById('n').textContent = n;
     const texto = (e.payload || '').replace(/\r\n/g, '\n');
     const c = cabecera(texto);
+    const clases = { Normal: 'normal', Magic: 'magic', Rare: 'rare', Unique: 'unique', Currency: 'currency' };
+    document.getElementById('nombre').className = clases[c.rareza] || '';
     document.getElementById('nombre').textContent = c.esItem ? `${c.nombre}${c.base ? ' · ' + c.base : ''}` : 'El portapapeles no contiene un item de PoE2';
     document.getElementById('meta').textContent = c.esItem ? `${c.rareza} · ${c.clase}` : 'Copia el item con Ctrl+C en el juego';
     document.getElementById('texto').textContent = texto;
   });
 
+  // Se oculta al volver al juego (pierde el foco) o con Esc.
+  window.addEventListener('blur', () => invoke('ocultar'));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') invoke('ocultar'); });
 </script>
 </body>
