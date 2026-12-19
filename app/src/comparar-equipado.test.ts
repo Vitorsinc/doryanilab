@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compararConEquipado, marcasEquipado, plantillaMod } from './mejora';
+import { compararConEquipado, faltanEnOfertaHtml, marcasContraItem, marcasEquipado, plantillaMod } from './mejora';
 
 const equipado = [
   'Adds 2 to 14 Lightning Damage',
@@ -35,5 +35,33 @@ describe('mods que se perderían', () => {
     const ref = { hueco: 'Arma', mods: ['+40 to Accuracy Rating', '+30 to maximum Life', 'Aimed Shot'] };
     expect(modsPerdidos(['+48(41-60) to Accuracy Rating'], ref)).toEqual(['+30 to maximum Life']);
     expect(modsPerdidos(['x'], undefined)).toEqual([]);
+  });
+});
+
+describe('ofertas del trade contra el item del price check', () => {
+  const mio = ['36% increased Physical Damage (rune)', 'Adds 71 to 128 Fire Damage', 'Adds 40 to 60 Cold Damage', '24% increased Attack Speed'];
+
+  it('marca más, menos, igual y nuevo', () => {
+    const r = marcasContraItem(['Adds 89 to 108 Fire Damage', 'Adds 35 to 53 Cold Damage', '24% increased Attack Speed', '+43 to Accuracy Rating'], mio);
+    expect(r[0]).toContain('(−1)');
+    expect(r[1]).toContain('(−6)');
+    expect(r[2]).toBe('');
+    expect(r[3]).toContain('sube');
+    expect(r[3]).toContain('(+43)');
+  });
+
+  it('suma los mods repetidos y lo enseña una sola vez', () => {
+    const r = marcasContraItem(['20% increased Physical Damage', '50% increased Physical Damage'], mio);
+    expect(r[0]).toContain('(+34%)');
+    expect(r[1]).toBe('');
+  });
+
+  it('lista lo que le falta a la oferta, salvo si no trae mods', () => {
+    const html = faltanEnOfertaHtml(['Adds 89 to 108 Fire Damage', 'Adds 35 to 53 Cold Damage'], mio);
+    expect(html).toContain('24% increased Attack Speed');
+    expect(html).toContain('(−24%)');
+    expect(html).not.toContain('Fire Damage');
+    expect(html).not.toContain('(rune)');
+    expect(faltanEnOfertaHtml([], mio)).toBe('');
   });
 });

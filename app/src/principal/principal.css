@@ -3047,3 +3047,7 @@ button.kbd.atajo-btn.is-capturing {
 .item-card .item-filtros { text-align: left; margin: 4px 0 2px; }
 .item-card .item-filtros .trade-filtros-tabla { width: 100%; }
 .item-card .item-filtros .trade-plegar { margin: 4px 0; }
+
+/* Ofertas del trade: mods del item del price check que la oferta no tiene. */
+.faltan-oferta { margin-top: 5px; padding-top: 4px; border-top: 1px dashed rgba(210, 83, 74, 0.35); }
+.faltan-tit { color: #b0625a; }

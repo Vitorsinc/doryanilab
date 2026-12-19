@@ -493,6 +493,42 @@ export function perdidosHtml(modsItem: readonly string[], ref: ReferenciaEquipad
   return `<details class="perdidos" data-perdidos${abierto} title="${escAttr(`Mods de lo equipado en ${donde} que este item no tiene`)}"><summary class="perdidos-tit">Pierdes de lo equipado: ${perdidos.length} mod${perdidos.length === 1 ? '' : 's'} <span class="perdidos-donde">(${escAttr(donde)})</span></summary>${filas}</details>`;
 }
 
+// ---- Ofertas del trade comparadas con el item del price check ----
+
+/**
+ * Para cada mod de una oferta, la diferencia con el item analizado en HTML («(+8)» verde, «(−4%)» rojo) o ''.
+ * Si un mod se repite (runa + explícito), se compara la suma y se muestra solo en la primera línea.
+ */
+export function marcasContraItem(modsOferta: readonly string[], modsItem: readonly string[]): string[] {
+  if (!modsItem.length) return modsOferta.map(() => '');
+  const sumar = (mods: readonly string[], plantilla: string) => {
+    const iguales = mods.filter((m) => plantillaMod(m) === plantilla);
+    return { iguales, total: iguales.reduce((a, m) => a + (valorMedio(m) ?? 0), 0) };
+  };
+  const vistas = new Set<string>();
+  return modsOferta.map((texto) => {
+    const plantilla = plantillaMod(texto);
+    if (valorMedio(texto) === undefined || vistas.has(plantilla)) return '';
+    vistas.add(plantilla);
+    const mio = sumar(modsItem, plantilla);
+    const delta = sumar(modsOferta, plantilla).total - mio.total;
+    if (Math.abs(delta) < 1e-9) return '';
+    const titulo = mio.iguales.length ? `Tu item: ${mio.iguales.map(limpiarMod).join(' + ')}` : 'Tu item no tiene este mod';
+    return ` <span class="cmp-delta ${delta > 0 ? 'sube' : 'baja'}" title="${escAttr(titulo)}">(${fmtDelta(delta, /%/.test(texto))})</span>`;
+  });
+}
+
+/** Mods del item analizado que la oferta no tiene, en rojo. Vacío si la oferta no trae mods (p. ej. sin identificar). */
+export function faltanEnOfertaHtml(modsOferta: readonly string[], modsItem: readonly string[]): string {
+  if (!modsOferta.length) return '';
+  const faltan = modsPerdidos(modsOferta, { hueco: '', mods: [...modsItem] });
+  if (!faltan.length) return '';
+  const filas = faltan
+    .map((m) => `<div class="perdido-linea"><span class="perdido-txt">${escAttr(limpiarMod(m))}</span> <span class="cmp-delta baja">(${fmtDelta(-valorMedio(m)!, /%/.test(m))})</span></div>`)
+    .join('');
+  return `<div class="faltan-oferta"><div class="faltan-tit">Le falta de tu item</div>${filas}</div>`;
+}
+
 const CLAVE_PERDIDOS_ABIERTO = 'onmypath.perdidosAbierto';
 
 function leerPerdidosAbierto(): boolean {

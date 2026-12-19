@@ -1,7 +1,7 @@
 // Vista y lógica compartida de búsqueda en el trade oficial para la ventana principal.
 // Reutiliza los mismos módulos puros y convenciones del overlay (main.ts) sin modificar main.ts.
 import { aplicarModo, type ModoPrecio } from '../amplio';
-import { marcasEquipado, perdidosHtml, type ReferenciaEquipado } from '../mejora';
+import { faltanEnOfertaHtml, marcasContraItem, marcasEquipado, perdidosHtml, type ReferenciaEquipado } from '../mejora';
 import { modsCoincidentes } from '../comparar';
 import { tituloTierEstimado, type EstadoCrafteo } from '../crafteo';
 import { filtrosPropiedades } from '../filtros-propiedades';
@@ -494,18 +494,20 @@ function barraSeleccionHtml(
   </div>`;
 }
 
-function modsOfertaHtml(o: Oferta, buscados: string[]): string {
+function modsOfertaHtml(o: Oferta, buscados: string[], misMods: string[]): string {
   const mods = o.mods ?? [];
   if (!mods.length) return '<span class="c-muted">—</span>';
   const n = o.nImplicitos ?? 0;
   const coinc = modsCoincidentes(mods, buscados);
   const aciertos = coinc.filter(Boolean).length;
+  // Diferencias con el item del price check, como en la ficha del ojo del overlay.
+  const marcas = marcasContraItem(mods, misMods);
   const linea = (m: string, idx: number) =>
-    `<div class="trade-oferta-mod${idx < n ? ' is-implicit' : ''}${coinc[idx] ? ' is-match' : ''}">${esc(m)}</div>`;
+    `<div class="trade-oferta-mod${idx < n ? ' is-implicit' : ''}${coinc[idx] ? ' is-match' : ''}">${esc(m)}${marcas[idx]}</div>`;
   const implicitos = mods.slice(0, n).map((m, idx) => linea(m, idx)).join('');
   const explicitos = mods.slice(n).map((m, idx) => linea(m, idx + n)).join('');
   const titulo = buscados.length ? ` title="${esc(`${aciertos} de ${buscados.length} mods buscados`)}"` : '';
-  return `<div class="trade-oferta-mods"${titulo}>${implicitos}${implicitos && explicitos ? '<div class="trade-oferta-mods-sep"></div>' : ''}${explicitos}</div>`;
+  return `<div class="trade-oferta-mods"${titulo}>${implicitos}${implicitos && explicitos ? '<div class="trade-oferta-mods-sep"></div>' : ''}${explicitos}${faltanEnOfertaHtml(mods, misMods)}</div>`;
 }
 
 /** Renderiza el panel de resultados y ofertas del trade oficial en la vista Precio. */
@@ -593,6 +595,7 @@ export function renderPanelResultadosTrade(opts: OpcionesRenderResultadosTrade):
   }
 
   const buscados = filtros.filter((f) => f.activo && !f.derivado && !f.propiedad).map((f) => f.mod.texto);
+  const misMods = item.mods.map((m) => m.texto);
   const filas = busqueda.ofertas
     .map((o, i) => {
       const sel = seleccion.has(i);
@@ -628,7 +631,7 @@ export function renderPanelResultadosTrade(opts: OpcionesRenderResultadosTrade):
             </div>
           </div>
         </td>
-        <td class="trade-col-mods">${modsOfertaHtml(o, buscados)}</td>
+        <td class="trade-col-mods">${modsOfertaHtml(o, buscados, misMods)}</td>
         <td class="ta-r num c-muted trade-col-hace">${esc(haceCuanto(o.hace))}</td>
         <td class="trade-col-vendedor" title="${esc(o.vendedor ?? '')}">
           <span class="punto ${estado}" title="${esc(estadoTitulo)}"></span>

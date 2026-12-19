@@ -208,3 +208,7 @@ button.mejora-mas:hover {
 .perdidos-donde { color: #7d7462; }
 .perdido-linea { color: #c0645a; line-height: 1.35; }
 .perdido-txt { text-decoration: line-through; text-decoration-color: rgba(210, 83, 74, 0.5); }
+
+/* Ofertas del trade: mods del item del price check que la oferta no tiene. */
+.faltan-oferta { margin-top: 5px; padding-top: 4px; border-top: 1px dashed rgba(210, 83, 74, 0.35); }
+.faltan-tit { color: #b0625a; }

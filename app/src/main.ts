@@ -50,6 +50,8 @@ import {
   type EstadoPob,
   type RespuestaDeltaPob,
   type ResumenHuecoMejora,
+  faltanEnOfertaHtml,
+  marcasContraItem,
 } from './mejora';
 import { abreviar, type Liga, Ninja, type PrecioNinja, redondear } from './ninja';
 import { resumirOfertas, type Valoracion, valorar } from './precio';
@@ -697,7 +699,10 @@ function mostrarTooltip(idx: number) {
   const mods = o.mods ?? [];
   const buscados = filtros.filter((f) => f.activo && !f.derivado && !f.propiedad).map((f) => f.mod.texto);
   const coinc = modsCoincidentes(mods, buscados);
-  const linea = (m: string, i: number) => `<div class="mod ${i < n ? 'implicit' : ''} ${coinc[i] ? 'coincide' : ''}">${esc(m)}</div>`;
+  // Diferencias con el item del price check: verde si la oferta tiene más, rojo si tiene menos.
+  const misMods = item?.mods.map((m) => m.texto) ?? [];
+  const marcas = marcasContraItem(mods, misMods);
+  const linea = (m: string, i: number) => `<div class="mod ${i < n ? 'implicit' : ''} ${coinc[i] ? 'coincide' : ''}">${esc(m)}${marcas[i]}</div>`;
   const implicitos = mods.slice(0, n).map((m, i) => linea(m, i)).join('');
   const explicitos = mods.slice(n).map((m, i) => linea(m, i + n)).join('');
   const icono = urlIconoSegura(o.icono);
@@ -710,6 +715,7 @@ function mostrarTooltip(idx: number) {
     <div><div class="tip-nombre">${esc(o.nombreItem ?? o.baseItem ?? 'Item')}</div>${datos ? `<div class="tip-datos">${datos}</div>` : ''}</div></div>
     ${implicitos}${implicitos && explicitos ? '<div class="tip-sep"></div>' : ''}${explicitos}
     ${!implicitos && !explicitos ? '<div class="dim">Sin mods</div>' : ''}
+    ${faltanEnOfertaHtml(mods, misMods)}
     ${buscados.length ? `<div class="tip-pie">${aciertos} de ${buscados.length} mods buscados</div>` : ''}`;
   if (!tarjeta) { document.body.appendChild(el); tarjeta = el; }
   if (!esTauri) { document.body.classList.add('lat-der'); return; }
