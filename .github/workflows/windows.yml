@@ -1,0 +1,118 @@
+name: Windows
+
+# Compila y prueba On my Path en Windows y publica el instalador como artefacto descargable.
+on:
+  push:
+    branches: [main, 'claude/**']
+  pull_request:
+    paths: ['app/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Publicar una release (prerelease) con el instalador, con la versión de app/package.json'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      # Escribir solo hace falta para publicar la release (ejecución manual con release marcada).
+      contents: write
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+
+      - name: Dependencias
+        run: npm ci
+
+      - name: Pruebas de TypeScript
+        run: npm test
+
+      - name: Tipos e interfaz
+        run: npm run web:build
+
+      - name: Pruebas de Rust
+        working-directory: app/src-tauri
+        run: cargo test --locked
+
+      - name: Instalador
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.release) }}
+        run: npx tauri build
+
+      # En una release el instalador se firma para el actualizador interno de la app.
+      - name: Instalador firmado (release)
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then echo "Falta el secreto TAURI_SIGNING_PRIVATE_KEY"; exit 1; fi
+          npx tauri build --config '{"bundle":{"createUpdaterArtifacts":true}}'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: on-my-path-windows
+          path: |
+            app/src-tauri/target/release/bundle/nsis/*.exe
+            app/src-tauri/target/release/on-my-path.exe
+          if-no-files-found: error
+
+      - name: Preparar la release
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        id: version
+        shell: bash
+        run: |
+          v=$(node -p "require('./package.json').version")
+          echo "v=$v" >> "$GITHUB_OUTPUT"
+          mkdir -p ../release
+          nsis=src-tauri/target/release/bundle/nsis
+          exe=$(ls "$nsis"/*-setup.exe | head -1)
+          nombre="OnMyPath_${v}_x64-setup.exe"
+          cp "$exe" "../release/$nombre"
+          cp "$exe.sig" "../release/$nombre.sig"
+          node -e '
+            const fs = require("fs");
+            const [v, nombre] = process.argv.slice(1);
+            const json = {
+              version: v,
+              notes: fs.readFileSync("../docs/release.md", "utf8"),
+              pub_date: new Date().toISOString(),
+              platforms: { "windows-x86_64": {
+                signature: fs.readFileSync(`../release/${nombre}.sig`, "utf8").trim(),
+                url: `https://github.com/Vitorsinc/on-my-path/releases/download/v${v}/${nombre}`,
+              } },
+            };
+            fs.writeFileSync("../release/latest.json", JSON.stringify(json, null, 2));
+          ' "$v" "$nombre"
+          ls -la ../release
+
+      # Release normal (no prerelease): el actualizador busca en releases/latest.
+      - name: Release
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.v }}
+          target_commitish: ${{ github.sha }}
+          name: On my Path ${{ steps.version.outputs.v }}
+          body_path: docs/release.md
+          files: |
+            release/*

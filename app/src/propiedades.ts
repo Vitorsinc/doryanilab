@@ -1,0 +1,376 @@
+// Extracción pura de propiedades del texto que copia PoE2 (cliente en inglés):
+// defensas, requisitos, huecos de runa y cálculo de DPS / proyección Q20 de armas.
+
+export interface PropiedadesArma {
+  fisico?: [number, number];
+  elemental: Array<[number, number]>;
+  caos?: [number, number];
+  critico?: number;
+  ataquesPorSegundo?: number;
+  recarga?: number;
+  dps: number;
+  dpsFisico: number;
+  dpsElemental: number;
+  dpsCaos: number;
+  dpsFisicoQ20?: number;
+  dpsQ20?: number;
+}
+
+export interface Propiedades {
+  rareza?: string;
+  nivelItem?: number;
+  nivelRequerido?: number;
+  /** Calidad en % ("Quality: +20% (augmented)" → 20). */
+  calidad?: number;
+  /** Huecos de runa ("Sockets: S S" → 2). */
+  huecosRuna?: number;
+  armadura?: number;
+  evasion?: number;
+  escudoEnergia?: number;
+  bloqueo?: number;
+  espiritu?: number;
+  arma?: PropiedadesArma;
+}
+
+export type TipoLineaPropiedad = 'normal' | 'mod' | 'secundario' | 'separador';
+
+export interface LineaPropiedad {
+  etiqueta: string;
+  valor: string;
+  tipo: TipoLineaPropiedad;
+  /** Texto secundario en la misma fila, en tenue (p. ej. «actual 87.00» junto al DPS a Q20). */
+  extra?: string;
+}
+
+export interface OpcionesFormatoPropiedades {
+  /** Si es `false`, omite `Item Rarity` (p. ej. en el overlay, donde ya va en la cabecera). Por defecto `true`. */
+  incluirRareza?: boolean;
+  /** Si es `false`, omite `Item Level` y `Requires Level` (el overlay los pone en la línea bajo el título). */
+  incluirNiveles?: boolean;
+}
+
+const SEPARADOR = '--------';
+
+export function leerPropiedades(texto: string): Propiedades {
+  if (typeof texto !== 'string') return {};
+  try {
+    return leerPropiedadesInterno(texto);
+  } catch {
+    return {};
+  }
+}
+
+function leerPropiedadesInterno(textoCrudo: string): Propiedades {
+  const texto = textoCrudo.replace(/\r\n/g, '\n').replace(/^\uFEFF/, '').trim();
+  if (!texto) return {};
+
+  const secciones: string[][] = [[]];
+  for (const lineaCruda of texto.split('\n')) {
+    const linea = lineaCruda.trim();
+    if (!linea) continue;
+    if (linea === SEPARADOR) {
+      secciones.push([]);
+    } else {
+      secciones[secciones.length - 1].push(linea);
+    }
+  }
+  if (secciones.length < 2) return {};
+
+  const cabecera = secciones[0] ?? [];
+  const lineaClase = cabecera.find((l) => /^Item Class:\s*/.test(l));
+  const lineaRareza = cabecera.find((l) => /^Rarity:\s*/.test(l));
+  // Solo entiende texto de PoE2 en inglés; otros idiomas o texto ajeno devuelven {}.
+  if (!lineaClase && !lineaRareza) return {};
+
+  const prop: Propiedades = {};
+  if (lineaRareza) {
+    const rareza = lineaRareza.replace(/^Rarity:\s*/, '').trim();
+    if (rareza) prop.rareza = rareza;
+  }
+
+  let fisico: [number, number] | undefined;
+  const elemental: Array<[number, number]> = [];
+  let caos: [number, number] | undefined;
+  let critico: number | undefined;
+  let ataquesPorSegundo: number | undefined;
+  let recarga: number | undefined;
+  let incFisicoLocal = 0;
+
+  for (const sec of secciones.slice(1)) {
+    const esRequisitos = sec.some((l) => /^Requirements:$/i.test(l));
+
+    for (const linea of sec) {
+      let m: RegExpExecArray | null;
+
+      if ((m = /^Item Level:\s*(\d+)/i.exec(linea))) {
+        prop.nivelItem = Number(m[1]);
+        continue;
+      }
+
+      if ((m = /^Requires:.*\bLevel\s+(\d+)/i.exec(linea))) {
+        prop.nivelRequerido = Number(m[1]);
+        continue;
+      }
+
+      if (esRequisitos && (m = /^Level:\s*(\d+)/i.exec(linea))) {
+        prop.nivelRequerido = Number(m[1]);
+        continue;
+      }
+
+      if ((m = /^Quality(?:\s*\([^)]*\))?:\s*\+?(\d+(?:\.\d+)?)%/i.exec(linea))) {
+        prop.calidad = Number(m[1]);
+        continue;
+      }
+
+      if ((m = /^Sockets:\s*(.+)$/i.exec(linea))) {
+        const runas = m[1].match(/\bS\b/g);
+        if (runas && runas.length > 0) prop.huecosRuna = runas.length;
+        continue;
+      }
+
+      if ((m = /^Armour:\s*(\d+(?:\.\d+)?)/i.exec(linea))) {
+        prop.armadura = Number(m[1]);
+        continue;
+      }
+
+      if ((m = /^Evasion Rating:\s*(\d+(?:\.\d+)?)/i.exec(linea))) {
+        prop.evasion = Number(m[1]);
+        continue;
+      }
+
+      if ((m = /^Energy Shield:\s*(\d+(?:\.\d+)?)/i.exec(linea))) {
+        prop.escudoEnergia = Number(m[1]);
+        continue;
+      }
+
+      if ((m = /^Block Chance:\s*(\d+(?:\.\d+)?)%/i.exec(linea))) {
+        prop.bloqueo = Number(m[1]);
+        continue;
+      }
+
+      if ((m = /^Spirit:\s*(\d+(?:\.\d+)?)/i.exec(linea))) {
+        prop.espiritu = Number(m[1]);
+        continue;
+      }
+
+      if ((m = /^Physical Damage:\s*(.+)$/i.exec(linea))) {
+        const rango = extraerRangos(m[1])[0];
+        if (rango) fisico = rango;
+        continue;
+      }
+
+      if ((m = /^(?:Elemental|Fire|Cold|Lightning) Damage:\s*(.+)$/i.exec(linea))) {
+        for (const rango of extraerRangos(m[1])) elemental.push(rango);
+        continue;
+      }
+
+      if ((m = /^Chaos Damage:\s*(.+)$/i.exec(linea))) {
+        const rango = extraerRangos(m[1])[0];
+        if (rango) caos = rango;
+        continue;
+      }
+
+      if ((m = /^Critical (?:Hit|Strike) Chance:\s*(\d+(?:\.\d+)?)%/i.exec(linea))) {
+        critico = Number(m[1]);
+        continue;
+      }
+
+      if ((m = /^Attacks per Second:\s*(\d+(?:\.\d+)?)/i.exec(linea))) {
+        ataquesPorSegundo = Number(m[1]);
+        continue;
+      }
+
+      if ((m = /^Reload Time:\s*(\d+(?:\.\d+)?)/i.exec(linea))) {
+        recarga = Number(m[1]);
+        continue;
+      }
+
+      const modLimpio = limpiarModLocal(linea);
+      if ((m = /^(\d+(?:\.\d+)?)% increased Physical Damage$/.exec(modLimpio))) {
+        incFisicoLocal += Number(m[1]);
+      }
+    }
+  }
+
+  const esArma = Boolean(
+    fisico ||
+    elemental.length > 0 ||
+    caos ||
+    ataquesPorSegundo !== undefined ||
+    recarga !== undefined,
+  );
+
+  if (esArma) {
+    const aps = ataquesPorSegundo ?? 0;
+    const dpsFisicoBruto = fisico ? media(fisico) * aps : 0;
+    const dpsElementalBruto = elemental.reduce((acc, r) => acc + media(r), 0) * aps;
+    const dpsCaosBruto = caos ? media(caos) * aps : 0;
+    const dpsBruto = dpsFisicoBruto + dpsElementalBruto + dpsCaosBruto;
+
+    const arma: PropiedadesArma = {
+      elemental,
+      dps: redondear2(dpsBruto),
+      dpsFisico: redondear2(dpsFisicoBruto),
+      dpsElemental: redondear2(dpsElementalBruto),
+      dpsCaos: redondear2(dpsCaosBruto),
+    };
+    if (fisico) arma.fisico = fisico;
+    if (caos) arma.caos = caos;
+    if (critico !== undefined) arma.critico = critico;
+    if (ataquesPorSegundo !== undefined) arma.ataquesPorSegundo = ataquesPorSegundo;
+    if (recarga !== undefined) arma.recarga = recarga;
+
+    const calidadActual = prop.calidad ?? 0;
+    if (fisico && calidadActual < 20 && aps > 0) {
+      const factorQ20 = (1 + (incFisicoLocal + 20) / 100) / (1 + (incFisicoLocal + calidadActual) / 100);
+      // Como el juego (y PoE Overlay II): el mínimo y el máximo con calidad se truncan a entero antes de promediar.
+      const dpsFisicoQ20Bruto = ((Math.floor(fisico[0] * factorQ20 + 1e-9) + Math.floor(fisico[1] * factorQ20 + 1e-9)) / 2) * aps;
+      const dpsQ20Bruto = dpsBruto - dpsFisicoBruto + dpsFisicoQ20Bruto;
+      arma.dpsFisicoQ20 = redondear2(dpsFisicoQ20Bruto);
+      arma.dpsQ20 = redondear2(dpsQ20Bruto);
+    }
+
+    prop.arma = arma;
+  }
+
+  return prop;
+}
+
+function extraerRangos(texto: string): Array<[number, number]> {
+  const rangos: Array<[number, number]> = [];
+  for (const m of texto.matchAll(/(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)/g)) {
+    const min = Number(m[1]);
+    const max = Number(m[2]);
+    if (Number.isFinite(min) && Number.isFinite(max)) rangos.push([min, max]);
+  }
+  return rangos;
+}
+
+function limpiarModLocal(linea: string): string {
+  return linea
+    .trim()
+    .replace(/\s+—\s+Unscalable Value$/i, '')
+    .replace(/\s*\((?:implicit|rune|enchant|desecrated|fractured|crafted)\)$/i, '')
+    .replace(/(\d+(?:\.\d+)?)\(\s*-?\d+(?:\.\d+)?\s*-\s*-?\d+(?:\.\d+)?\s*\)/g, '$1')
+    .trim();
+}
+
+function media([min, max]: [number, number]): number {
+  return (min + max) / 2;
+}
+
+function redondear2(n: number): number {
+  return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
+function formatearDecimal2(n: number): string {
+  return n.toFixed(2);
+}
+
+function esAumentado(texto: string | undefined, patron: RegExp): boolean {
+  return Boolean(texto && patron.test(texto));
+}
+
+/**
+ * Convierte `Propiedades` (de `leerPropiedades`) en líneas centradas estilo tooltip de PoE2
+ * (etiquetas en inglés como en el juego) con separadores solo entre bloques presentes.
+ * Si se pasa `texto`, detecta líneas con `(augmented)` para marcarlas como `mod` (#8888FF).
+ */
+export function formatearPropiedades(
+  prop: Propiedades,
+  texto?: string,
+  opciones?: OpcionesFormatoPropiedades,
+): LineaPropiedad[] {
+  const incluirRareza = opciones?.incluirRareza ?? true;
+  const grupoCabecera: LineaPropiedad[] = [];
+  if (incluirRareza && prop.rareza) {
+    grupoCabecera.push({ etiqueta: 'Item Rarity', valor: prop.rareza, tipo: 'normal' });
+  }
+  const incluirNiveles = opciones?.incluirNiveles ?? true;
+  if (incluirNiveles && prop.nivelItem !== undefined) {
+    grupoCabecera.push({ etiqueta: 'Item Level', valor: String(prop.nivelItem), tipo: 'normal' });
+  }
+  if (incluirNiveles && prop.nivelRequerido !== undefined) {
+    grupoCabecera.push({ etiqueta: 'Requires Level', valor: String(prop.nivelRequerido), tipo: 'normal' });
+  }
+
+  const grupoRunas: LineaPropiedad[] = [];
+  if (prop.huecosRuna !== undefined && prop.huecosRuna > 0) {
+    grupoRunas.push({ etiqueta: 'Rune Sockets', valor: String(prop.huecosRuna), tipo: 'normal' });
+  }
+
+  const grupoStats: LineaPropiedad[] = [];
+  if (prop.calidad !== undefined && prop.calidad > 0) {
+    grupoStats.push({ etiqueta: 'Quality', valor: `+${prop.calidad}%`, tipo: 'mod' });
+  }
+
+  if (prop.arma) {
+    const { arma } = prop;
+    // Con calidad < 20 se muestra como principal el DPS a calidad 20 (como PoE Overlay II) y el actual, en tenue.
+    const q20 = (prop.calidad ?? 0) < 20 && arma.dpsQ20 !== undefined && arma.dpsQ20 > 0;
+    const sufijo = q20 ? ' (Q20)' : '';
+    const dps = q20 ? arma.dpsQ20! : arma.dps;
+    const dpsFisico = q20 && arma.dpsFisicoQ20 !== undefined ? arma.dpsFisicoQ20 : arma.dpsFisico;
+    if (dps > 0) {
+      const linea: LineaPropiedad = { etiqueta: `DPS${sufijo}`, valor: formatearDecimal2(dps), tipo: 'mod' };
+      if (q20 && arma.dps > 0) linea.extra = `actual ${formatearDecimal2(arma.dps)}`;
+      grupoStats.push(linea);
+    }
+    if (dpsFisico > 0) {
+      grupoStats.push({ etiqueta: `Physical DPS${sufijo}`, valor: formatearDecimal2(dpsFisico), tipo: 'mod' });
+    }
+    if (arma.dpsElemental > 0) {
+      grupoStats.push({ etiqueta: 'Elemental DPS', valor: formatearDecimal2(arma.dpsElemental), tipo: 'mod' });
+    }
+    if (arma.dpsCaos > 0) {
+      grupoStats.push({ etiqueta: 'Chaos DPS', valor: formatearDecimal2(arma.dpsCaos), tipo: 'mod' });
+    }
+    if (arma.critico !== undefined) {
+      const tipoCrit: TipoLineaPropiedad = esAumentado(texto, /^\s*Critical (?:Hit|Strike) Chance:[^\r\n]*\(augmented\)/im)
+        ? 'mod'
+        : 'normal';
+      grupoStats.push({ etiqueta: 'Critical Hit Chance', valor: `${formatearDecimal2(arma.critico)}%`, tipo: tipoCrit });
+    }
+    if (arma.ataquesPorSegundo !== undefined) {
+      const tipoAps: TipoLineaPropiedad = esAumentado(texto, /^\s*Attacks per Second:[^\r\n]*\(augmented\)/im)
+        ? 'mod'
+        : 'normal';
+      grupoStats.push({ etiqueta: 'Attacks per Second', valor: formatearDecimal2(arma.ataquesPorSegundo), tipo: tipoAps });
+    }
+    if (arma.recarga !== undefined) {
+      const tipoRec: TipoLineaPropiedad = esAumentado(texto, /^\s*Reload Time:[^\r\n]*\(augmented\)/im)
+        ? 'mod'
+        : 'normal';
+      grupoStats.push({ etiqueta: 'Reload Time', valor: `${formatearDecimal2(arma.recarga)}s`, tipo: tipoRec });
+    }
+  }
+
+  if (prop.armadura !== undefined) {
+    const tipoArm: TipoLineaPropiedad = esAumentado(texto, /^\s*Armour:[^\r\n]*\(augmented\)/im) ? 'mod' : 'normal';
+    grupoStats.push({ etiqueta: 'Armour', valor: String(prop.armadura), tipo: tipoArm });
+  }
+  if (prop.evasion !== undefined) {
+    const tipoEva: TipoLineaPropiedad = esAumentado(texto, /^\s*Evasion Rating:[^\r\n]*\(augmented\)/im) ? 'mod' : 'normal';
+    grupoStats.push({ etiqueta: 'Evasion Rating', valor: String(prop.evasion), tipo: tipoEva });
+  }
+  if (prop.escudoEnergia !== undefined) {
+    const tipoEs: TipoLineaPropiedad = esAumentado(texto, /^\s*Energy Shield:[^\r\n]*\(augmented\)/im) ? 'mod' : 'normal';
+    grupoStats.push({ etiqueta: 'Energy Shield', valor: String(prop.escudoEnergia), tipo: tipoEs });
+  }
+  if (prop.bloqueo !== undefined) {
+    const tipoBloq: TipoLineaPropiedad = esAumentado(texto, /^\s*Block Chance:[^\r\n]*\(augmented\)/im) ? 'mod' : 'normal';
+    grupoStats.push({ etiqueta: 'Block chance', valor: `${prop.bloqueo}%`, tipo: tipoBloq });
+  }
+  if (prop.espiritu !== undefined) {
+    const tipoEsp: TipoLineaPropiedad = esAumentado(texto, /^\s*Spirit:[^\r\n]*\(augmented\)/im) ? 'mod' : 'normal';
+    grupoStats.push({ etiqueta: 'Spirit', valor: String(prop.espiritu), tipo: tipoEsp });
+  }
+
+  const grupos = [grupoCabecera, grupoRunas, grupoStats].filter((g) => g.length > 0);
+  const lineas: LineaPropiedad[] = [];
+  for (let i = 0; i < grupos.length; i++) {
+    if (i > 0) lineas.push({ etiqueta: '', valor: '', tipo: 'separador' });
+    lineas.push(...grupos[i]);
+  }
+  return lineas;
+}

@@ -9,7 +9,13 @@ Objetivos:
 - **Crafteo:** tiers de cada mod, mods posibles y probabilidad/coste con cada currency, esencia y omen.
 - **Stash:** valor total del stash (capturas por tecla y, opcionalmente, pestañas públicas).
 
-Estado: **fase 0, pruebas de viabilidad**. Ver [docs/plan.md](docs/plan.md).
+Estado: **versión de prueba 0.1**: overlay con el precio de un item al copiarlo con Ctrl+C. Instalación y uso en [docs/instalacion.md](docs/instalacion.md); plan en [docs/plan.md](docs/plan.md).
+
+## Estructura
+
+- `app/`: la aplicación (Tauri 2). `app/src-tauri/` es el núcleo en Rust (overlay, portapapeles, atajos, red con caché y límites); `app/src/` la lógica del juego y la interfaz en TypeScript.
+- `spikes/`: pruebas de viabilidad de la fase 0.
+- `.github/workflows/windows.yml`: compila y prueba en Windows y publica el instalador.
 
 ## Reglas que sigue la herramienta
 

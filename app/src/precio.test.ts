@@ -1,0 +1,291 @@
+import { describe, expect, it } from 'vitest';
+import { parsearItem } from './item';
+import { Ninja, slugLiga } from './ninja';
+import { resumirOfertas, valorar } from './precio';
+import type { Peticion } from './red';
+import { haceCuanto, parsearLimite, rangoInvalido, textosMods, Trade, valorFiltro } from './trade';
+import { ANILLO_RARO, CARCAJ_AVANZADO, EXALTED, UNICO } from './test/ejemplos';
+
+// Respuestas con la forma documentada en https://poe.ninja/docs/api (lines + core).
+const exchangeCurrency = {
+  core: {
+    primary: 'divine', secondary: 'exalted', rates: { exalted: 400, chaos: 30 },
+    items: [{ id: 'divine', name: 'Divine Orb' }, { id: 'exalted', name: 'Exalted Orb', detailsId: 'exalted-orb' }],
+  },
+  lines: [{ id: 'divine', primaryValue: 1 }, { id: 'exalted', primaryValue: 0.0025, volumePrimaryValue: 900 }],
+};
+const unicos = {
+  lines: [
+    { name: 'Tabula Rasa', baseType: 'Simple Robe', primaryValue: 0.5, listingCount: 40 },
+    { name: 'Tabula Rasa', baseType: 'Simple Robe', primaryValue: 3, listingCount: 2, corrupted: true },
+  ],
+};
+
+function falsa(llamadas: string[]): Peticion {
+  return async (_m, url) => {
+    llamadas.push(url);
+    if (url.includes('exchange/current') && url.includes('type=Currency')) return { estado: 200, cuerpo: exchangeCurrency, cache: false };
+    if (url.includes('type=UniqueArmours')) return { estado: 200, cuerpo: unicos, cache: false };
+    return { estado: 404, cuerpo: null, cache: false };
+  };
+}
+
+describe('valorar', () => {
+  it('pone precio a currency con poe.ninja y multiplica la pila', async () => {
+    const ninja = new Ninja(falsa([]), 'Liga');
+    const v = await valorar(parsearItem(EXALTED)!, ninja);
+    expect(v.tipo).toBe('exchange');
+    if (v.tipo !== 'exchange') return;
+    expect(v.precio.valor).toBe(0.0025);
+    expect(v.total).toBeCloseTo(3.085);
+    expect(ninja.divisas.formatear(v.precio.valor)).toBe('1 ex');
+    expect(ninja.divisas.formatear(v.total!)).toBe('3,08 div');
+  });
+
+  it('pone precio a únicos con la variante más ofertada primero', async () => {
+    const v = await valorar(parsearItem(UNICO)!, new Ninja(falsa([]), 'Liga'));
+    expect(v.tipo).toBe('unico');
+    if (v.tipo === 'unico') expect(v.variantes.map((x) => x.valor)).toEqual([0.5, 3]);
+  });
+
+  it('manda los raros al trade', async () => {
+    const llamadas: string[] = [];
+    expect((await valorar(parsearItem(ANILLO_RARO)!, new Ninja(falsa(llamadas), 'Liga'))).tipo).toBe('trade');
+    expect(llamadas).toHaveLength(0);
+  });
+});
+
+describe('enlaces a poe.ninja', () => {
+  it('usa el slug de liga de poe.ninja (sin guiones) y el detailsId', () => {
+    expect(slugLiga('Conquerors of Wraeclast')).toBe('conquerorsofwraeclast');
+    expect(slugLiga('HC Conquerors of Wraeclast')).toBe('conquerorsofwraeclasthc');
+    expect(slugLiga('Standard')).toBe('standard');
+    expect(slugLiga('Early Access')).toBe('earlyaccess');
+    const ninja = new Ninja(falsa([]), 'Conquerors of Wraeclast');
+    ninja.indexarExchange('Currency', {
+      items: [{ id: 'chance', name: 'Orb of Chance', detailsId: 'orb-of-chance' }],
+      lines: [{ id: 'chance', primaryValue: 0.04 }],
+    });
+    expect(ninja.buscarExchange('Orb of Chance')?.enlace).toBe(
+      'https://poe.ninja/poe2/economy/conquerorsofwraeclast/currency/orb-of-chance',
+    );
+  });
+});
+
+describe('Trade', () => {
+  const stats = {
+    result: [
+      { id: 'explicit', entries: [
+        { id: 'explicit.stat_life', text: '+# to maximum Life', type: 'explicit' },
+        { id: 'explicit.stat_fire', text: '+#% to Fire Resistance', type: 'explicit' },
+        { id: 'explicit.stat_adds', text: 'Adds # to # Physical Damage to Attacks', type: 'explicit' },
+        { id: 'explicit.stat_mana', text: '#% increased Mana Cost of Skills', type: 'explicit' },
+        { id: 'explicit.stat_es', text: '+# to maximum Energy Shield', type: 'explicit' },
+        { id: 'explicit.stat_es_local', text: '+# to maximum Energy Shield (Local)', type: 'explicit' },
+      ] },
+      { id: 'implicit', entries: [{ id: 'implicit.stat_cold', text: '+#% to Cold Resistance', type: 'implicit' }] },
+    ],
+  };
+
+  it('empareja mods con estadísticas y construye la consulta', () => {
+    const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
+    t.indexarStats(stats);
+    const item = parsearItem(ANILLO_RARO)!;
+    const f = t.filtros(item, 0.1);
+    expect(f.map((x) => [x.statId, x.min, x.activo])).toEqual([
+      ['implicit.stat_cold', 18, false],
+      ['explicit.stat_life', 46, true],
+      ['explicit.stat_fire', 13, true],
+      ['explicit.stat_adds', 4, true],
+      ['explicit.stat_mana', undefined, true],
+    ]);
+    const c = t.consulta(item, f, { estado: 'online', mismaBase: false }) as { query: Record<string, any> };
+    expect(c.query.stats[0].filters).toHaveLength(4);
+    expect(c.query.filters.type_filters.filters).toEqual({ rarity: { option: 'nonunique' }, category: { option: 'accessory.ring' } });
+    expect(c.query.type).toBeUndefined();
+  });
+
+  it('value de la query: min solo, max solo, ambos, ninguno e intercambio', () => {
+    expect(valorFiltro({})).toEqual({});
+    expect(valorFiltro({ min: 10 })).toEqual({ value: { min: 10 } });
+    expect(valorFiltro({ max: 20 })).toEqual({ value: { max: 20 } });
+    expect(valorFiltro({ min: 10, max: 20 })).toEqual({ value: { min: 10, max: 20 } });
+    expect(valorFiltro({ min: 0, max: 0 })).toEqual({ value: { min: 0, max: 0 } });
+    expect(valorFiltro({ min: 30, max: 5 })).toEqual({ value: { min: 5, max: 30 } });
+    expect(rangoInvalido({ min: 30, max: 5 })).toBe(true);
+    expect(rangoInvalido({ min: 5 })).toBe(false);
+  });
+
+  it('parsea límites escritos a mano', () => {
+    expect(parsearLimite(' 12,5 ')).toBe(12.5);
+    expect(parsearLimite('-3')).toBe(-3);
+    expect(parsearLimite('')).toBeUndefined();
+    expect(parsearLimite('abc')).toBeUndefined();
+    expect(parsearLimite('1e5')).toBeUndefined();
+  });
+
+  it('la consulta envía max junto a min solo si están definidos', () => {
+    const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
+    t.indexarStats(stats);
+    const item = parsearItem(ANILLO_RARO)!;
+    const f = t.filtros(item, 0.1);
+    f[1].max = 60; f[2].min = undefined;
+    const c = t.consulta(item, f, { estado: 'online', mismaBase: false }) as { query: Record<string, any> };
+    const por = Object.fromEntries(c.query.stats[0].filters.map((x: any) => [x.id, x.value]));
+    expect(por['explicit.stat_life']).toEqual({ min: 46, max: 60 });
+    expect(por['explicit.stat_fire']).toBeUndefined();
+    expect(por['explicit.stat_adds']).toEqual({ min: 4 });
+    expect(t.enlaceWeb(c)).toContain(encodeURIComponent('"max":60'));
+  });
+
+  it('elige la versión local en armaduras', () => {
+    const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
+    t.indexarStats(stats);
+    const mod = { texto: '+40 to maximum Energy Shield', tipo: 'explicit' as const, valores: [40] };
+    expect(t.emparejar(mod, 'Helmets')?.stat.id).toBe('explicit.stat_es_local');
+    expect(t.emparejar(mod, 'Rings')?.stat.id).toBe('explicit.stat_es');
+  });
+
+  it('carcaj (copia avanzada): el implícito va como implicit.* y desmarcado, no como explicit.*', () => {
+    // Ids reales de /api/trade2/data/stats. Con explicit.stat_3032590688 activo el trade daba 0 ofertas.
+    const reales = {
+      result: [
+        { id: 'explicit', entries: [
+          { id: 'explicit.stat_3032590688', text: 'Adds # to # Physical Damage to Attacks', type: 'explicit' },
+          { id: 'explicit.stat_1573130764', text: 'Adds # to # Fire damage to Attacks', type: 'explicit' },
+          { id: 'explicit.stat_1241625305', text: '#% increased Damage with Bow Skills', type: 'explicit' },
+          { id: 'explicit.stat_3759663284', text: '#% increased Projectile Speed', type: 'explicit' },
+          { id: 'explicit.stat_3695891184', text: 'Gain # Life per enemy killed', type: 'explicit' },
+          { id: 'explicit.stat_3261801346', text: '# to Dexterity', type: 'explicit' },
+        ] },
+        { id: 'implicit', entries: [
+          { id: 'implicit.stat_3032590688', text: 'Adds # to # Physical Damage to Attacks', type: 'implicit' },
+        ] },
+      ],
+    };
+    const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
+    t.indexarStats(reales);
+    const item = parsearItem(CARCAJ_AVANZADO)!;
+    const f = t.filtros(item, 0.1);
+    expect(f[0]).toMatchObject({ statId: 'implicit.stat_3032590688', activo: false });
+    const c = t.consulta(item, f, { estado: 'online', mismaBase: false }) as { query: Record<string, any> };
+    const ids = c.query.stats[0].filters.map((x: any) => x.id);
+    expect(ids).not.toContain('explicit.stat_3032590688');
+    expect(ids).toContain('explicit.stat_1573130764');
+    expect(c.query.filters.type_filters.filters.category).toEqual({ option: 'armour.quiver' });
+  });
+
+  it('busca y lee las ofertas con detalle del item y vendedor', async () => {
+    const http: Peticion = async (m, url) => {
+      if (m === 'POST') return { estado: 200, cuerpo: { id: 'abc', result: ['h1', 'h2'], total: 2 }, cache: false };
+      expect(url).toContain('/fetch/h1,h2?query=abc');
+      return {
+        estado: 200,
+        cuerpo: {
+          result: [
+            {
+              listing: {
+                price: { type: '~b/o', amount: 2, currency: 'exalted' },
+                indexed: '2026-12-18T18:00:00Z',
+                account: { name: 'ExileOne', online: { status: 'afk' } },
+                whisper: '@ExileOne Hi',
+              },
+              item: {
+                name: 'Gale Coil',
+                typeLine: 'Sapphire Ring',
+                baseType: 'Sapphire Ring',
+                ilvl: 82,
+                corrupted: true,
+                explicitMods: ['+55 to maximum Life'],
+              },
+            },
+            { listing: {} },
+          ],
+        },
+        cache: false,
+      };
+    };
+    const r = await new Trade(http, 'Mi Liga').buscar({});
+    expect(r).toEqual({
+      total: 2,
+      ofertas: [{
+        cantidad: 2,
+        divisa: 'exalted',
+        tipoPrecio: '~b/o',
+        vendedor: 'ExileOne',
+        estado: 'afk',
+        hace: '2026-12-18T18:00:00Z',
+        whisper: '@ExileOne Hi',
+        ilvl: 82,
+        corrupto: true,
+        nombreItem: 'Gale Coil Sapphire Ring',
+        baseItem: 'Sapphire Ring',
+        mods: ['+55 to maximum Life'],
+      }],
+      enlace: 'https://www.pathofexile.com/trade2/search/poe2/Mi%20Liga/abc',
+    });
+  });
+
+  it('formatea el tiempo relativo de las ofertas', () => {
+    const ahora = Date.parse('2026-12-18T19:00:00Z');
+    expect(haceCuanto('2026-12-18T18:59:30Z', ahora)).toBe('ahora');
+    expect(haceCuanto('2026-12-18T18:45:00Z', ahora)).toBe('15m');
+    expect(haceCuanto('2026-12-18T16:00:00Z', ahora)).toBe('3h');
+    expect(haceCuanto('2026-12-15T19:00:00Z', ahora)).toBe('3d');
+    expect(haceCuanto(undefined, ahora)).toBe('—');
+  });
+});
+
+describe('resumirOfertas', () => {
+  it('convierte a la primaria y estima con la mediana de las más baratas', async () => {
+    const ninja = new Ninja(falsa([]), 'Liga');
+    await ninja.cargarDivisas();
+    const r = resumirOfertas(
+      [
+        { cantidad: 1, divisa: 'divine' },
+        { cantidad: 200, divisa: 'exalted' },
+        { cantidad: 100, divisa: 'exalted' },
+        { cantidad: 3, divisa: 'mirror' },
+      ],
+      ninja.divisas,
+    );
+    expect(r.valores).toEqual([0.25, 0.5, 1]);
+    expect(r.estimado).toBe(0.5);
+    expect(r.confianza).toBe('media');
+  });
+});
+
+describe('textosMods', () => {
+  it('deja los textos y lee description/text de los objetos, sin marcado', () => {
+    expect(textosMods([
+      '+10 to Life',
+      { text: '+5% to Fire Resistance' },
+      { description: '+9% to [Resistances|Lightning Resistance]', domain: 'explicit', mods: [{ name: 'of the Cloud', tier: 'S8' }] } as never,
+      { description: '+39 to [Armour]' },
+      { name: 'Studded' } as never,
+      { magnitudes: [] },
+      null,
+      '  ',
+    ])).toEqual([
+      '+10 to Life',
+      '+5% to Fire Resistance',
+      '+9% to Lightning Resistance',
+      '+39 to Armour',
+    ]);
+    expect(textosMods(undefined)).toEqual([]);
+  });
+});
+
+describe('consulta: divisa y antigüedad del anuncio', () => {
+  it('añade trade_filters.price e indexed solo si se eligen', async () => {
+    const { Trade } = await import('./trade');
+    const { parsearItem } = await import('./item');
+    const { MONTANTE_RARO: ARMA_RARA } = await import('./test/ejemplos');
+    const it = parsearItem(ARMA_RARA)!;
+    const t = Object.create(Trade.prototype) as InstanceType<typeof Trade>;
+    const sin = t.consulta(it, [], { estado: 'online', mismaBase: false }) as unknown as { query: { filters: Record<string, unknown> } };
+    expect(sin.query.filters.trade_filters).toBeUndefined();
+    const con = t.consulta(it, [], { estado: 'online', mismaBase: false, divisa: 'divine', tiempo: '3days' }) as unknown as { query: { filters: Record<string, { filters: Record<string, unknown> }> } };
+    expect(con.query.filters.trade_filters.filters).toEqual({ price: { option: 'divine' }, indexed: { option: '3days' } });
+  });
+});

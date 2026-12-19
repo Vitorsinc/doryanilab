@@ -1,0 +1,257 @@
+/* Chequeo de mods de mapa (Waystones y Tablets) en el overlay — estilo PoE2 coherente con mejora.css y crafteo.css. */
+.sec.mapa {
+  padding: 7px 16px 8px;
+}
+
+.mapa-cab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.mapa-titulo {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+.sec.mapa h2 {
+  margin: 0;
+  font: 500 13px/1.2 var(--titulo);
+  letter-spacing: 0.06em;
+  color: var(--bronce-claro);
+  text-align: left;
+}
+
+.mapa-conteos {
+  font-size: 11.5px;
+  color: var(--tenue);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mapa-veredicto {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  font: 600 12px/1.35 var(--titulo);
+  letter-spacing: 0.04em;
+  border-radius: 2px;
+  border: 1px solid #5a4a2e;
+  background: #17130d;
+  color: var(--tenue);
+}
+
+.mapa-veredicto.v-evitar {
+  border-color: #9e433c;
+  color: #e5736b;
+  background: rgba(210, 83, 74, 0.14);
+}
+
+.mapa-veredicto.v-precaucion {
+  border-color: #a6803e;
+  color: #e0b463;
+  background: rgba(212, 162, 76, 0.14);
+}
+
+.mapa-veredicto.v-ok {
+  border-color: #5b8f5e;
+  color: #79cc7d;
+  background: rgba(111, 191, 115, 0.14);
+}
+
+.mapa-cifras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin-bottom: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mapa-cifra {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 1px 6px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  background: rgba(20, 16, 11, 0.78);
+  border: 1px solid #3a2f1d;
+  border-radius: 2px;
+}
+
+.mapa-cifra-etq {
+  color: var(--tenue);
+}
+
+.mapa-cifra-val {
+  color: #efe3c2;
+  font-weight: 600;
+}
+
+.mapa-mods {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mapa-mod {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 6px;
+  border-left: 2px solid transparent;
+  border-radius: 1px;
+  font: 12.5px/1.32 var(--cuerpo);
+  color: #c5bda9;
+}
+
+.mapa-mod.n-peligro {
+  color: #f08a82;
+  border-left-color: #c44e46;
+  background: rgba(210, 83, 74, 0.1);
+}
+
+.mapa-mod.n-aviso {
+  color: #e6bd70;
+  border-left-color: #b88b3d;
+  background: rgba(212, 162, 76, 0.09);
+}
+
+.mapa-mod.n-bueno {
+  color: #84cf88;
+  border-left-color: #5b8f5e;
+  background: rgba(111, 191, 115, 0.09);
+}
+
+.mapa-mod-txt {
+  min-width: 0;
+}
+
+.mapa-tag {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  line-height: 1.25;
+  padding: 0 4px;
+  border-radius: 2px;
+  border: 1px solid currentColor;
+  opacity: 0.88;
+  white-space: nowrap;
+}
+
+.mapa-vacio {
+  text-align: center;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--tenue);
+}
+
+/* Sección plegable «Mods de mapa a evitar» dentro de Ajustes del overlay */
+.ajustes-mapas {
+  margin: 7px 0 4px;
+  border: 1px solid #3a2f1d;
+  border-radius: 2px;
+  background: rgba(18, 14, 10, 0.72);
+}
+
+button.mapa-plegar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  background: none;
+  border: none;
+  font: 500 13px/1.25 var(--titulo);
+  letter-spacing: 0.03em;
+  color: var(--bronce-claro);
+  text-align: left;
+}
+
+button.mapa-plegar:hover {
+  color: #f2cf73;
+  border: none;
+}
+
+.mapa-plegar-num {
+  font: 400 11.5px/1.2 var(--cuerpo);
+  letter-spacing: 0;
+  color: var(--tenue);
+  font-variant-numeric: tabular-nums;
+}
+
+.mapa-checks-wrap {
+  padding: 4px 8px 6px;
+  border-top: 1px solid #3a2f1d;
+}
+
+.mapa-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 175px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.mapa-checks::-webkit-scrollbar {
+  width: 5px;
+}
+
+.mapa-checks::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.mapa-checks::-webkit-scrollbar-thumb {
+  background: var(--bronce);
+  border-radius: 2px;
+}
+
+.ajustes label.mapa-check {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin: 1px 0;
+  font-size: 12.5px;
+  color: var(--texto);
+  cursor: pointer;
+}
+
+.mapa-check-izq {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mapa-check-izq input {
+  margin: 0;
+}
+
+.mapa-check-cat {
+  font-size: 11px;
+  color: var(--tenue);
+  flex: 0 0 auto;
+}
+
+.mapa-checks-pie {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 5px;
+  padding-top: 4px;
+  border-top: 1px dashed #3a2f1d;
+  font-size: 11px;
+  color: var(--tenue);
+}
+
+.mapa-checks-pie button {
+  padding: 1px 7px;
+  font-size: 11.5px;
+}

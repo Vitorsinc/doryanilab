@@ -1,0 +1,80 @@
+/* Bloque compacto de propiedades y DPS del item en el overlay (estilo tooltip de PoE2). */
+.props {
+  padding: 6px 18px 6px;
+  text-align: center;
+  font: 13px/1.3 var(--cuerpo);
+}
+
+.prop-linea {
+  font-variant-numeric: tabular-nums;
+}
+
+.prop-etq {
+  color: var(--tenue);
+}
+
+.prop-val {
+  color: #ffffff;
+  font-weight: 500;
+}
+
+.prop-val.prop-mod {
+  color: #8888ff;
+}
+
+.prop-linea.secundario {
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.prop-linea.secundario .prop-etq {
+  color: #7d7462;
+}
+
+.prop-linea.secundario .prop-val {
+  color: #aa9e82;
+  font-weight: 400;
+}
+
+.props .sep {
+  margin: 4px 0;
+}
+
+/* Panel con altura máxima (pantalla o 900 px): la cabecera y el pie quedan fijos y el resto se desplaza. */
+.ov { display: flex; flex-direction: column; max-height: var(--alto-max, 900px); }
+.ov-cuerpo { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: #5a4a2e transparent; }
+.ov > .foot { flex: 0 0 auto; }
+/* Título del item algo más pequeño. */
+.top h1 { font-size: 19px; }
+.top .base { font-size: 15px; }
+/* Reserva el hueco de la barra de desplazamiento a los dos lados: el contenido centrado no se desplaza. */
+.ov-cuerpo { scrollbar-gutter: stable both-edges; }
+.prop-extra { color: #7d7462; font-size: 12px; }
+
+/* Tamaño de letra unificado en el price check (13 px); solo el título del item y el precio principal destacan. */
+.ov { --fs-ov: 13px; }
+.ov .top .sub, .ov .props, .ov .prop-linea.secundario, .ov .prop-extra,
+.ov .sec h2, .ov table, .ov .tabla-ofertas, .ov .tabla-ofertas thead th, .ov .col-hace, .ov .ilvl,
+.ov .precio .rango, .ov .tendencia .cambio, .ov .tendencia .ventana, .ov .nota, .ov .error,
+.ov .modo-precio, .ov .desp-etq, .ov .desp-btn, .ov .desp-op, .ov .barra-seleccion, .ov .barra-seleccion button,
+.ov .tier, .ov .tag, .ov .foot, .ov .foot button, .ov .marca-fracturado, .ov button.plegar,
+.ov .mejora-tag, .ov .crafteo-tag, .ov .aviso, .ov .aviso button, .ov .detalle-nombre, .ov .oferta-detalle .mod {
+  font-size: var(--fs-ov);
+}
+.ov .tabla-ofertas thead th, .ov .tier { line-height: 1.3; }
+.ov .tag { line-height: 16px; }
+/* Separadores del bloque de propiedades más juntos. */
+.ov .props .sep { margin: 2px 0; }
+/* Fila bajo el nombre: «Crafteo ›» | rareza · clase · niveles | «¿Me mejora?». En rejilla (no superpuestas),
+   así no se pisan con ninguna fuente; el texto central se mantiene centrado. */
+.sub-fila { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; margin-top: 3px; padding: 0 12px; }
+.sub-fila .sub { margin-top: 0; text-align: center; }
+.sub-fila .fila-izq { justify-self: start; }
+.sub-fila .fila-der { justify-self: end; }
+.ov .mejora-tag, .ov .crafteo-tag { line-height: 18px; }
+/* Cabecera fija fuera del scroll; por encima del cuerpo para que el desplegable de «¿Me mejora?» se vea. */
+.ov-cab { flex: 0 0 auto; position: relative; z-index: 50; }
+/* «Pierdes de lo equipado» con la misma letra que el resto del price check. */
+.ov .perdidos, .ov .perdidos-tit, .ov .perdido-linea { font-size: var(--fs-ov); }
+/* Etiquetas de la cabecera siempre en una línea. */
+.ov .crafteo-tag, .ov .mejora-tag { white-space: nowrap; }

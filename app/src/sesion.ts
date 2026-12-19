@@ -1,0 +1,211 @@
+// Sesión de juego a partir del registro del cliente (logs/Client.txt, leído en Rust: registro.rs)
+// y beneficio estimado con la diferencia de Patrimonio (pestañas públicas) desde el inicio de la sesión.
+
+export type TipoArea = 'mapas' | 'escondite' | 'ciudad' | 'campana' | 'otros';
+
+export interface EventoArea {
+  hora: string;
+  area: string;
+  nivel: number;
+  semilla: number;
+}
+
+export interface DatosSesion {
+  inicio: string;
+  fin: string;
+  areas: EventoArea[];
+  muertes: { hora: string; nombre: string }[];
+}
+
+export interface EstadoSesionRust {
+  archivo: string | null;
+  modificado_hace: number | null;
+  sesion: DatosSesion | null;
+}
+
+export interface ResumenSesion {
+  inicioMs: number;
+  finMs: number;
+  /** El juego sigue escribiendo el registro: la sesión continúa. */
+  enCurso: boolean;
+  totalS: number;
+  porTipo: Record<TipoArea, number>;
+  /** Mapas distintos (área + semilla): volver al mismo mapa desde el escondite no cuenta dos veces. */
+  mapas: number;
+  muertes: number;
+}
+
+/** El registro se considera vivo si se escribió hace menos de esto. */
+export const SESION_VIVA_S = 10 * 60;
+
+/** «2026/12/19 01:35:33» (hora local del PC) → milisegundos. */
+export function horaRegistroMs(hora: string): number {
+  const m = /^(\d{4})\/(\d{2})\/(\d{2}) (\d{2}):(\d{2}):(\d{2})/.exec(hora);
+  if (!m) return NaN;
+  return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
+}
+
+export function tipoArea(area: string): TipoArea {
+  if (/^Hideout/i.test(area)) return 'escondite';
+  if (/town|caravan/i.test(area) || /Hub/.test(area)) return 'ciudad';
+  if (/^(Map|Incursion|Abyss|Sanctum|Breach|Ritual|Delirium|Expedition)/i.test(area) || /Endgame/i.test(area)) return 'mapas';
+  if (/^(G\d+_|Conquerors_|C_G\d)/.test(area)) return 'campana';
+  return 'otros';
+}
+
+export function resumirSesion(estado: EstadoSesionRust, ahoraMs: number = Date.now()): ResumenSesion | null {
+  const s = estado.sesion;
+  if (!s) return null;
+  const inicioMs = horaRegistroMs(s.inicio);
+  if (!Number.isFinite(inicioMs)) return null;
+  const enCurso = estado.modificado_hace !== null && estado.modificado_hace < SESION_VIVA_S;
+  const finRegistro = horaRegistroMs(s.fin);
+  const finMs = Math.max(inicioMs, enCurso ? ahoraMs : Number.isFinite(finRegistro) ? finRegistro : inicioMs);
+
+  const porTipo: Record<TipoArea, number> = { mapas: 0, escondite: 0, ciudad: 0, campana: 0, otros: 0 };
+  const vistos = new Set<string>();
+  s.areas.forEach((ev, i) => {
+    const desde = horaRegistroMs(ev.hora);
+    const siguiente = i + 1 < s.areas.length ? horaRegistroMs(s.areas[i + 1].hora) : finMs;
+    if (!Number.isFinite(desde) || !Number.isFinite(siguiente)) return;
+    const seg = Math.max(0, Math.min(siguiente, finMs) - desde) / 1000;
+    const tipo = tipoArea(ev.area);
+    porTipo[tipo] += seg;
+    if (tipo === 'mapas' && /^Map/i.test(ev.area)) vistos.add(`${ev.area}#${ev.semilla}`);
+  });
+
+  return {
+    inicioMs,
+    finMs,
+    enCurso,
+    totalS: (finMs - inicioMs) / 1000,
+    porTipo,
+    mapas: vistos.size,
+    muertes: muertesPersonaje(s.muertes),
+  };
+}
+
+/**
+ * En grupo también aparecen las muertes de los compañeros: se cuentan solo las del nombre que más se repite,
+ * que en una sesión normal es el propio personaje.
+ */
+export function muertesPersonaje(muertes: readonly { nombre: string }[]): number {
+  const cuenta = new Map<string, number>();
+  for (const m of muertes) cuenta.set(m.nombre, (cuenta.get(m.nombre) ?? 0) + 1);
+  return Math.max(0, ...cuenta.values());
+}
+
+export function formatearDuracion(segundos: number): string {
+  const min = Math.round(Math.max(0, segundos) / 60);
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+
+// ---- Beneficio: diferencia de Patrimonio desde la primera lectura hecha en esta sesión ----
+
+export const CLAVE_BASE_SESION = 'onmypath.sesion.base';
+
+export interface BaseSesion {
+  /** Hora de inicio de la sesión del registro a la que pertenece («2026/12/19 00:14:38»). */
+  inicio: string;
+  liga: string;
+  total: number;
+  /** ISO de la lectura de Patrimonio usada como punto de partida. */
+  fecha: string;
+}
+
+/**
+ * Decide el punto de partida tras una lectura de Patrimonio: se conserva el de la misma sesión y liga,
+ * y si no hay (sesión nueva o liga distinta) esta lectura pasa a serlo.
+ */
+export function actualizarBase(
+  base: BaseSesion | null,
+  inicioSesion: string,
+  liga: string,
+  total: number,
+  fecha: string,
+): BaseSesion {
+  if (base && base.inicio === inicioSesion && base.liga === liga) return base;
+  return { inicio: inicioSesion, liga, total, fecha };
+}
+
+export interface BeneficioSesion {
+  /** Beneficio en la divisa primaria (null si aún no hay punto de partida de esta sesión). */
+  valor: number | null;
+  /** Ritmo por hora desde el punto de partida (null si ha pasado muy poco tiempo). */
+  porHora: number | null;
+}
+
+export function calcularBeneficio(
+  base: BaseSesion | null,
+  inicioSesion: string,
+  liga: string,
+  totalActual: number | undefined,
+  fechaActualMs: number,
+): BeneficioSesion {
+  if (!base || base.inicio !== inicioSesion || base.liga !== liga || totalActual === undefined) {
+    return { valor: null, porHora: null };
+  }
+  const valor = totalActual - base.total;
+  const horas = (fechaActualMs - Date.parse(base.fecha)) / 3_600_000;
+  return { valor, porHora: horas >= 0.25 ? valor / horas : null };
+}
+
+export function leerBase(almacen: Pick<Storage, 'getItem'> | undefined): BaseSesion | null {
+  try {
+    const o = JSON.parse(almacen?.getItem(CLAVE_BASE_SESION) ?? 'null');
+    if (o && typeof o.inicio === 'string' && typeof o.liga === 'string' && typeof o.total === 'number' && typeof o.fecha === 'string') {
+      return o;
+    }
+  } catch {
+    /* valor no válido */
+  }
+  return null;
+}
+
+// ---- Mapas de la sesión ----
+
+export interface MapaSesion {
+  /** Id interno («MapMausoleum») y nombre legible («Mausoleum»). */
+  area: string;
+  nombre: string;
+  nivel: number;
+  /** Primera entrada al mapa (ms). */
+  inicioMs: number;
+  /** Tiempo dentro del mapa, sumando las veces que se entró (sin contar escondite entre medias). */
+  segundos: number;
+  muertes: number;
+}
+
+/** «MapWaywardIsle» → «Wayward Isle». */
+export function nombreArea(area: string): string {
+  return area.replace(/^Map_?/, '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim() || area;
+}
+
+/** Mapas distintos de la sesión (área + semilla), en orden de entrada, con su tiempo y muertes. */
+export function mapasDeSesion(estado: EstadoSesionRust, ahoraMs: number = Date.now()): MapaSesion[] {
+  const s = estado.sesion;
+  const r = resumirSesion(estado, ahoraMs);
+  if (!s || !r) return [];
+  // Las muertes que cuentan son las del personaje (el nombre que más se repite).
+  const cuenta = new Map<string, number>();
+  for (const m of s.muertes) cuenta.set(m.nombre, (cuenta.get(m.nombre) ?? 0) + 1);
+  const yo = [...cuenta.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const muertes = s.muertes.filter((m) => m.nombre === yo).map((m) => horaRegistroMs(m.hora));
+
+  const mapas = new Map<string, MapaSesion>();
+  s.areas.forEach((ev, i) => {
+    if (tipoArea(ev.area) !== 'mapas' || !/^Map/i.test(ev.area)) return;
+    const desde = horaRegistroMs(ev.hora);
+    const hasta = Math.min(i + 1 < s.areas.length ? horaRegistroMs(s.areas[i + 1].hora) : r.finMs, r.finMs);
+    if (!Number.isFinite(desde) || !Number.isFinite(hasta)) return;
+    const clave = `${ev.area}#${ev.semilla}`;
+    const m = mapas.get(clave) ?? { area: ev.area, nombre: nombreArea(ev.area), nivel: ev.nivel, inicioMs: desde, segundos: 0, muertes: 0 };
+    m.segundos += Math.max(0, hasta - desde) / 1000;
+    m.muertes += muertes.filter((t) => t >= desde && t < hasta).length;
+    mapas.set(clave, m);
+  });
+  return [...mapas.values()].sort((a, b) => a.inicioMs - b.inicioMs);
+}

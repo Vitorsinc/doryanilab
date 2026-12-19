@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>On my Path</title>
+<style>
+  html, body { margin: 0; background: transparent; font: 14px/1.4 "Segoe UI", sans-serif; color: #e8e2d0; }
+  .panel { margin: 8px; padding: 12px 14px; background: rgba(18, 16, 14, var(--opacidad, 0.96)); border: 1px solid #6b5a3a; border-radius: 8px; }
+  h1 { font-size: 15px; margin: 0 0 6px; color: #d9b45b; }
+  .meta { color: #a39c8c; font-size: 12px; margin-bottom: 8px; }
+  pre { white-space: pre-wrap; margin: 0; max-height: 380px; overflow: auto; font: 12px/1.35 Consolas, monospace; }
+  .normal { color: #c8c8c8; } .magic { color: #8888ff; } .rare { color: #ffff77; } .unique { color: #af6025; } .currency { color: #aa9e82; }
+  h1 { font-family: "Palatino Linotype", "Book Antiqua", Georgia, serif; letter-spacing: 0.02em; }
+  .hint { color: #7d776a; font-size: 11px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="panel">
+  <h1 id="nombre">Esperando un item…</h1>
+  <div class="meta" id="meta">Ctrl+C sobre un item en el juego y luego Alt+D</div>
+  <pre id="texto"></pre>
+  <div class="hint">Esc para ocultar · Ctrl+rueda o +/− para la opacidad (<span id="op">96</span> %) · lecturas: <span id="n">0</span></div>
+</div>
+<script>
+  const { listen } = window.__TAURI__.event;
+  const { invoke } = window.__TAURI__.core;
+  let n = 0;
+
+  // Parser mínimo del texto de Ctrl+C: cabecera "Item Class / Rarity / nombre / base".
+  function cabecera(texto) {
+    const lineas = texto.split('\n').map((l) => l.trim());
+    const clase = (lineas.find((l) => l.startsWith('Item Class:')) || '').replace('Item Class:', '').trim();
+    const iRareza = lineas.findIndex((l) => l.startsWith('Rarity:'));
+    const rareza = iRareza >= 0 ? lineas[iRareza].replace('Rarity:', '').trim() : '';
+    const nombre = iRareza >= 0 ? lineas[iRareza + 1] : '';
+    const base = iRareza >= 0 && lineas[iRareza + 2] !== '--------' ? lineas[iRareza + 2] : '';
+    return { clase, rareza, nombre, base, esItem: iRareza >= 0 };
+  }
+
+  listen('item-copiado', (e) => {
+    n += 1;
+    document.getElementById('n').textContent = n;
+    const texto = (e.payload || '').replace(/\r\n/g, '\n');
+    const c = cabecera(texto);
+    const clases = { Normal: 'normal', Magic: 'magic', Rare: 'rare', Unique: 'unique', Currency: 'currency' };
+    document.getElementById('nombre').className = clases[c.rareza] || '';
+    document.getElementById('nombre').textContent = c.esItem ? `${c.nombre}${c.base ? ' · ' + c.base : ''}` : 'El portapapeles no contiene un item de PoE2';
+    document.getElementById('meta').textContent = c.esItem ? `${c.rareza} · ${c.clase}` : 'Copia el item con Ctrl+C en el juego';
+    document.getElementById('texto').textContent = texto;
+  });
+
+  // Opacidad del fondo ajustable (40 %–100 %), guardada entre sesiones.
+  let opacidad = Number(localStorage.getItem('opacidad') || 0.96);
+  function aplicarOpacidad(v) {
+    opacidad = Math.min(1, Math.max(0.4, Math.round(v * 100) / 100));
+    document.documentElement.style.setProperty('--opacidad', opacidad);
+    document.getElementById('op').textContent = Math.round(opacidad * 100);
+    localStorage.setItem('opacidad', opacidad);
+  }
+  aplicarOpacidad(opacidad);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === '+' ) aplicarOpacidad(opacidad + 0.04);
+    if (e.key === '-') aplicarOpacidad(opacidad - 0.04);
+  });
+  document.addEventListener('wheel', (e) => {
+    if (e.ctrlKey) { e.preventDefault(); aplicarOpacidad(opacidad + (e.deltaY < 0 ? 0.04 : -0.04)); }
+  }, { passive: false });
+
+  // Se oculta al volver al juego (pierde el foco) o con Esc.
+  window.addEventListener('blur', () => invoke('ocultar'));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') invoke('ocultar'); });
+</script>
+</body>
+</html>

@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import { actualizarBase, calcularBeneficio, formatearDuracion, muertesPersonaje, resumirSesion, tipoArea } from './sesion';
+
+describe('sesión desde Client.txt', () => {
+  it('clasifica las áreas', () => {
+    expect(tipoArea('HideoutShoreline')).toBe('escondite');
+    expect(tipoArea('G1_town')).toBe('ciudad');
+    expect(tipoArea('G_Endgame_Town')).toBe('ciudad');
+    expect(tipoArea('MapMausoleum')).toBe('mapas');
+    expect(tipoArea('IncursionTemple')).toBe('mapas');
+    expect(tipoArea('G2_4_1')).toBe('campana');
+    expect(tipoArea('Conquerors_Docks')).toBe('campana');
+  });
+
+  it('reparte el tiempo entre áreas y cuenta mapas distintos', () => {
+    const r = resumirSesion({
+      archivo: 'x',
+      modificado_hace: 99_999,
+      sesion: {
+        inicio: '2026/12/19 00:00:00',
+        fin: '2026/12/19 01:00:00',
+        areas: [
+          { hora: '2026/12/19 00:00:00', area: 'HideoutShoreline', nivel: 65, semilla: 1 },
+          { hora: '2026/12/19 00:10:00', area: 'MapMausoleum', nivel: 69, semilla: 7 },
+          { hora: '2026/12/19 00:30:00', area: 'HideoutShoreline', nivel: 65, semilla: 1 },
+          { hora: '2026/12/19 00:35:00', area: 'MapMausoleum', nivel: 69, semilla: 7 },
+          { hora: '2026/12/19 00:50:00', area: 'G_Endgame_Town', nivel: 65, semilla: 1 },
+        ],
+        muertes: [{ hora: '2026/12/19 00:20:00', nombre: 'Yo' }],
+      },
+    })!;
+    expect(r.enCurso).toBe(false);
+    expect(r.totalS).toBe(3600);
+    expect(r.porTipo.escondite).toBe(15 * 60);
+    expect(r.porTipo.mapas).toBe(35 * 60);
+    expect(r.porTipo.ciudad).toBe(10 * 60);
+    expect(r.mapas).toBe(1);
+    expect(r.muertes).toBe(1);
+  });
+
+  it('si el juego sigue abierto la sesión llega hasta ahora', () => {
+    const ahora = new Date(2026, 11, 19, 2, 0, 0).getTime();
+    const r = resumirSesion(
+      { archivo: 'x', modificado_hace: 5, sesion: { inicio: '2026/12/19 01:00:00', fin: '2026/12/19 01:30:00', areas: [], muertes: [] } },
+      ahora,
+    )!;
+    expect(r.enCurso).toBe(true);
+    expect(r.totalS).toBe(3600);
+  });
+
+  it('cuenta solo las muertes del nombre más repetido', () => {
+    expect(muertesPersonaje([{ nombre: 'A' }, { nombre: 'B' }, { nombre: 'A' }])).toBe(2);
+    expect(muertesPersonaje([])).toBe(0);
+  });
+
+  it('formatea duraciones', () => {
+    expect(formatearDuracion(25 * 60)).toBe('25 min');
+    expect(formatearDuracion(145 * 60)).toBe('2 h 25 min');
+  });
+});
+
+describe('beneficio con Patrimonio', () => {
+  it('fija el punto de partida en la primera lectura de la sesión y lo conserva', () => {
+    const b1 = actualizarBase(null, 'S1', 'Liga', 10, '2026-12-19T00:00:00.000Z');
+    expect(b1.total).toBe(10);
+    expect(actualizarBase(b1, 'S1', 'Liga', 15, '2026-12-19T01:00:00.000Z')).toBe(b1);
+    expect(actualizarBase(b1, 'S2', 'Liga', 15, '2026-12-19T01:00:00.000Z').total).toBe(15);
+  });
+
+  it('calcula beneficio y ritmo por hora', () => {
+    const base = { inicio: 'S1', liga: 'Liga', total: 10, fecha: '2026-12-19T00:00:00.000Z' };
+    const r = calcularBeneficio(base, 'S1', 'Liga', 13, Date.parse('2026-12-19T02:00:00.000Z'));
+    expect(r.valor).toBe(3);
+    expect(r.porHora).toBe(1.5);
+    expect(calcularBeneficio(base, 'S2', 'Liga', 13, 0).valor).toBeNull();
+  });
+});
+
+describe('mapas de la sesión', () => {
+  it('agrupa por mapa (área + semilla) con su tiempo y muertes', async () => {
+    const { mapasDeSesion, nombreArea } = await import('./sesion');
+    expect(nombreArea('MapWaywardIsle')).toBe('Wayward Isle');
+    const mapas = mapasDeSesion({
+      archivo: 'x',
+      modificado_hace: 99_999,
+      sesion: {
+        inicio: '2026/12/19 00:00:00',
+        fin: '2026/12/19 01:00:00',
+        areas: [
+          { hora: '2026/12/19 00:00:00', area: 'MapMausoleum', nivel: 69, semilla: 7 },
+          { hora: '2026/12/19 00:10:00', area: 'HideoutShoreline', nivel: 65, semilla: 1 },
+          { hora: '2026/12/19 00:12:00', area: 'MapMausoleum', nivel: 69, semilla: 7 },
+          { hora: '2026/12/19 00:20:00', area: 'MapSavanna', nivel: 70, semilla: 9 },
+        ],
+        muertes: [{ hora: '2026/12/19 00:05:00', nombre: 'Yo' }],
+      },
+    });
+    expect(mapas.map((m) => [m.nombre, m.segundos / 60, m.muertes])).toEqual([
+      ['Mausoleum', 18, 1],
+      ['Savanna', 40, 0],
+    ]);
+  });
+});

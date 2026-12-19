@@ -1,0 +1,17 @@
+# Reglas para Claude en On my Path
+
+On my Path es una herramienta de escritorio para Path of Exile 2 (Windows 10/11, Tauri 2: Rust en `app/src-tauri/`, TypeScript en `app/src/`, licencia GPL-3.0). Plan en `docs/plan.md`; instalación y uso en `docs/instalacion.md`.
+
+## Trabajo en equipo con Gemini
+- Claude coordina: reparte las tareas de código a Gemini (`agy --mode accept-edits --output-format stream-json`), revisa sus cambios, compila y pasa tests. Escribe código directamente solo en arreglos pequeños tras revisar o en cambios delicados (seguridad, arquitectura transversal).
+- Vitor también usa Gemini desde el panel de Antigravity. Ese chat no es accesible desde Claude: la coordinación va por `.colab/tablero.md`.
+- **Antes de editar o lanzar a Gemini**, lee `.colab/tablero.md` y `git status`. No toques archivos que otro agente tenga "En curso" ni cambios sin commitear que no sean tuyos.
+- Apunta en "En curso" lo que hagas y, al terminar, pásalo a "Hecho, pendiente de revisar". Cuando Vitor diga "mira el tablero", revisa "Hecho, pendiente de revisar" y "Para Claude".
+
+## Git
+- Commits solo cuando Vitor lo pida. Las operaciones de git las ejecuta el subagente `rapido`.
+- git no tiene user.name/email configurados en esta máquina: usar `-c user.name=Claude -c user.email=noreply@anthropic.com`.
+
+## Comprobaciones (en `app/`)
+- `npm test`, `npm run typecheck`, y `cargo build` en `app/src-tauri/` si cambia Rust.
+- `npm run dev` para que Vitor pruebe; la app no admite dos instancias a la vez (tauri-plugin-single-instance: la segunda se cierra y abre la ventana principal de la primera).

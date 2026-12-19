@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import { aplicarModo } from './amplio';
+import { filtrosPropiedades } from './filtros-propiedades';
+import { parsearItem } from './item';
+import { leerPropiedades } from './propiedades';
+import { filtrosDePropiedades, Trade } from './trade';
+import { ARMADURA_RARA, CARCAJ_AVANZADO, ESCUDO_RARO, MONTANTE_AVANZADO, MONTANTE_RARO } from './test/ejemplos';
+
+/** Arma copiada con el mínimo necesario para el DPS. */
+const arma = (fisico: string, elemental: string, aps: string) => `Item Class: Two Hand Swords
+Rarity: Rare
+X
+Montante
+--------
+Physical Damage: ${fisico} (augmented)
+${elemental}
+Attacks per Second: ${aps}
+--------
+Item Level: 65`;
+
+describe('DPS de armas (fórmula: media del daño × APS, redondeo a 2 decimales)', () => {
+  it('reproduce la captura de PoE Overlay II (Chimeric Beak): 418.02 / 370.87 / 47.15', () => {
+    const p = leerPropiedades(MONTANTE_RARO);
+    expect(p).toMatchObject({ rareza: 'Rare', nivelItem: 60, nivelRequerido: 56, calidad: 20, huecosRuna: 2 });
+    expect(p.arma).toMatchObject({ dps: 418.02, dpsFisico: 370.87, dpsElemental: 47.15, critico: 8.32, ataquesPorSegundo: 1.15 });
+    expect(p.arma?.dpsQ20).toBeUndefined(); // ya está a calidad 20
+    expect(leerPropiedades(MONTANTE_AVANZADO).arma).toMatchObject({ dps: 418.02, dpsFisico: 370.87, dpsElemental: 47.15 });
+  });
+
+  it('coincide con el dps/pdps/edps que devuelve el trade real (extended) para dos montantes', () => {
+    // Ghoul Bane Montante: [Physical] Damage 279-430, Fire Damage 14-24, APS 1.15 → trade: 429.53 / 407.67 / 21.85
+    expect(leerPropiedades(arma('279-430', 'Fire Damage: 14-24 (augmented)', '1.15')).arma)
+      .toMatchObject({ dps: 429.53, dpsFisico: 407.67, dpsElemental: 21.85 });
+    // Corpse Skewer Regalia Longsword: 191-316, Lightning 2-56, APS 1.25 → trade: 353.13 / 316.88 / 36.25
+    expect(leerPropiedades(arma('191-316', 'Lightning Damage: 2-56 (augmented)', '1.25')).arma)
+      .toMatchObject({ dps: 353.13, dpsFisico: 316.88, dpsElemental: 36.25 });
+  });
+
+  it('lee defensas y bloqueo de armaduras y escudos', () => {
+    expect(leerPropiedades(ARMADURA_RARA)).toMatchObject({ calidad: 12, armadura: 612, escudoEnergia: 98, nivelRequerido: 65, huecosRuna: 2, nivelItem: 79 });
+    expect(leerPropiedades(ARMADURA_RARA).arma).toBeUndefined();
+    expect(leerPropiedades(ESCUDO_RARO)).toMatchObject({ bloqueo: 26, armadura: 320, nivelRequerido: 45 });
+  });
+});
+
+describe('filtrosPropiedades', () => {
+  it('arma: filas en el orden del tooltip, desmarcadas, con el mínimo = valor del item', () => {
+    const f = filtrosPropiedades(leerPropiedades(MONTANTE_RARO));
+    expect(f.map((x) => [x.mod.texto, x.propiedad?.grupo, x.propiedad?.id, x.min, x.max, x.activo])).toEqual([
+      ['Item Level: 60', 'type_filters', 'ilvl', 60, undefined, false],
+      ['Requires Level: 56', 'req_filters', 'lvl', undefined, 56, false],
+      ['Rune Sockets: 2', 'equipment_filters', 'rune_sockets', 2, undefined, false],
+      ['Quality: +20%', 'type_filters', 'quality', 20, undefined, false],
+      ['DPS: 418.02', 'equipment_filters', 'dps', 418, undefined, false],
+      ['Physical DPS: 370.87', 'equipment_filters', 'pdps', 370, undefined, false],
+      ['Elemental DPS: 47.15', 'equipment_filters', 'edps', 47, undefined, false],
+      ['Critical Hit Chance: 8.32%', 'equipment_filters', 'crit', 8.32, undefined, false],
+      ['Attacks per Second: 1.15', 'equipment_filters', 'aps', 1.15, undefined, false],
+    ]);
+    expect(f.every((x) => x.statId === undefined)).toBe(true); // no van en query.stats
+  });
+
+  it('armadura y escudo: solo las propiedades que existen', () => {
+    expect(filtrosPropiedades(leerPropiedades(ARMADURA_RARA)).map((x) => x.propiedad?.id))
+      .toEqual(['ilvl', 'lvl', 'rune_sockets', 'quality', 'ar', 'es']);
+    expect(filtrosPropiedades(leerPropiedades(ESCUDO_RARO)).map((x) => x.propiedad?.id))
+      .toEqual(['ilvl', 'lvl', 'ar', 'block']);
+    expect(filtrosPropiedades({})).toEqual([]);
+  });
+
+  it('modo Amplio: rebaja DPS, crítico, APS y defensas un 10 %, pero no sockets, calidad ni niveles', () => {
+    const f = aplicarModo(filtrosPropiedades(leerPropiedades(MONTANTE_RARO)), 'amplio');
+    const por = Object.fromEntries(f.map((x) => [x.propiedad!.id, [x.min, x.max]]));
+    expect(por).toEqual({
+      ilvl: [60, undefined], lvl: [undefined, 56], rune_sockets: [2, undefined], quality: [20, undefined],
+      dps: [376, undefined], pdps: [333, undefined], edps: [42, undefined], crit: [7.4, undefined], aps: [1, undefined],
+    });
+    aplicarModo(f, 'rapido');
+    expect(f.find((x) => x.propiedad!.id === 'dps')!.min).toBe(418);
+  });
+});
+
+describe('consulta del trade con filtros de propiedades', () => {
+  const trade = () => new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
+
+  it('desmarcadas no cambian la consulta', () => {
+    const t = trade();
+    const item = parsearItem(MONTANTE_RARO)!;
+    const sin = t.consulta(item, [], { estado: 'online', mismaBase: false });
+    const con = t.consulta(item, filtrosPropiedades(leerPropiedades(item.texto)), { estado: 'online', mismaBase: false });
+    expect(con).toEqual(sin);
+  });
+
+  it('activas van en filters.<grupo>.filters.<id> (estructura verificada con el trade real)', () => {
+    const t = trade();
+    const item = parsearItem(MONTANTE_RARO)!;
+    const f = filtrosPropiedades(leerPropiedades(item.texto));
+    for (const x of f) x.activo = true;
+    f.find((x) => x.propiedad!.id === 'pdps')!.max = 500;
+    const c = t.consulta(item, f, { estado: 'online', mismaBase: false }) as { query: Record<string, any> };
+    expect(c.query.stats[0].filters).toEqual([]);
+    expect(c.query.filters).toEqual({
+      type_filters: { filters: { rarity: { option: 'nonunique' }, category: { option: 'weapon.twosword' }, ilvl: { min: 60 }, quality: { min: 20 } } },
+      req_filters: { filters: { lvl: { max: 56 } } },
+      equipment_filters: {
+        filters: {
+          rune_sockets: { min: 2 }, dps: { min: 418 }, pdps: { min: 370, max: 500 }, edps: { min: 47 }, crit: { min: 8.32 }, aps: { min: 1.15 },
+        },
+      },
+    });
+  });
+
+  it('una fila activa sin límites no se envía', () => {
+    const f = filtrosPropiedades(leerPropiedades(ESCUDO_RARO));
+    for (const x of f) { x.activo = true; x.min = undefined; x.max = undefined; }
+    expect(filtrosDePropiedades(f)).toEqual({});
+  });
+});
+
+describe('parser: afijos, fracturado y líneas que no son mods', () => {
+  it('copia avanzada: P/S y tier por mod; "Fractured Item" no es un mod', () => {
+    const item = parsearItem(MONTANTE_AVANZADO)!;
+    expect(item.fracturado).toBe(true);
+    expect(item.mods.map((m) => [m.texto, m.tipo, m.afijo, m.tier])).toEqual([
+      ['36% increased Physical Damage', 'rune', undefined, undefined],
+      ['17% increased Area of Effect for Attacks', 'rune', undefined, undefined],
+      ['112% increased Physical Damage', 'explicit', 'prefix', 6],
+      ['Adds 31 to 51 Fire Damage', 'explicit', 'prefix', 5],
+      ['+1.32% to Critical Hit Chance', 'explicit', 'suffix', 3],
+      ['+12 to Strength', 'fractured', 'suffix', 4],
+    ]);
+    expect(parsearItem(MONTANTE_RARO)!.mods.some((m) => /Fractured Item/.test(m.texto))).toBe(false);
+  });
+
+  it('"Can only be equipped if you are wielding a Bow" es un requisito, no un mod', () => {
+    const item = parsearItem(CARCAJ_AVANZADO)!;
+    expect(item.mods.some((m) => /Can only be equipped/.test(m.texto))).toBe(false);
+    expect(item.fracturado).toBeUndefined();
+  });
+});

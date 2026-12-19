@@ -1,0 +1,64 @@
+/* Mods derivados (pseudo) y selector Rápido/Amplio del panel del trade. */
+.sigma { display: inline-block; min-width: 16px; text-align: center; margin-right: 4px; color: #c9a04a; font-weight: 600; }
+.mod.derivado { color: #a9b4ff; }
+.mod.derivado.info { color: #8f8a7c; font-style: italic; }
+button.plegar { display: block; width: 100%; margin-top: 6px; padding: 2px 6px; text-align: left; font-size: 12px;
+  background: none; border: none; border-top: 1px dashed #3a2f1d; color: #b8a27a; }
+button.plegar:hover { color: #f2cf73; }
+table.derivados { margin-top: 2px; }
+/* Marca de prefijo / sufijo (copia avanzada), a la izquierda de la caja del tier. */
+.afijo { display: inline-block; width: 12px; text-align: center; margin-right: 4px; font: 600 11px var(--titulo);
+  color: #8f8a7c; vertical-align: 1px; }
+.afijo.prefix { color: #c9a04a; }
+.afijo.suffix { color: #9fb0d8; }
+/* Filtros de propiedades del item (DPS, defensas, sockets...). */
+.mod.propiedad { color: #8888ff; font-variant-numeric: tabular-nums; }
+table.propiedades { margin: 2px 0 4px; border-bottom: 1px solid #3a2f1d; }
+.marca-fracturado { margin-top: 2px; text-align: center; font-size: 12px; color: #a29160; }
+input.min.editado { border-color: #c9a04a; color: #f2cf73; }
+/* Barra compacta de desplegables del trade (Divisa, Ofertas, Listado y Mínimos). Menú a todo el ancho de la barra. */
+.barra-trade { display: flex; flex-direction: column; width: 100%; margin: 8px 0 0; }
+.barra-desplegables { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 6px; width: 100%; }
+.desp { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.desp-etq { font-size: 11px; line-height: 1.1; color: var(--tenue); padding-left: 2px; }
+.desp-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 6px;
+  height: 28px; padding: 0 9px; background: #1c1a17; border: 1px solid var(--bronce); border-radius: 4px;
+  font: 500 13px/1 var(--cuerpo); color: #e6dfd0; cursor: pointer; }
+.desp-btn:hover, .desp-btn.abierto { background: #25221d; border-color: var(--bronce-claro); color: #f7f0df; }
+.desp-btn:focus-visible, .desp-op:focus-visible { outline: 1px solid var(--bronce-claro); outline-offset: -1px; }
+.desp-btn { width: 100%; padding: 0 7px; }
+.desp-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.desp-chev { flex: 0 0 auto; font-size: 13px; line-height: 1; color: var(--bronce-claro); }
+/* Menú en flujo normal dentro de la barra: expande el panel (ResizeObserver) y evita recortes. */
+.desp-menu { position: relative; z-index: 50; margin-top: 4px; padding: 4px;
+  background: #181613; border: 1px solid var(--bronce); border-radius: 4px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.82); }
+.desp-op { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; padding: 5px 9px; text-align: left;
+  font: 400 13px/1.3 var(--cuerpo); color: #b8b09c; background: transparent; border: none; border-radius: 3px; cursor: pointer; }
+.desp-op:hover { background: #2c2721; color: #f0e6cf; }
+.desp-op.activo { font-weight: 700; color: #f5ebd4; background: rgba(184, 146, 90, 0.14); }
+.desp-op.activo:hover { background: #312b23; color: #fff6e0; }
+.desp-op-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.desp-ok { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+  width: 16px; height: 16px; border-radius: 50%; border: 1px solid #c9a04a; background: rgba(201, 160, 74, 0.18);
+  color: #f2cf73; font-size: 11px; line-height: 1; font-weight: 700; }
+/* Copiar whisper junto al ojo (las filas ya no se despliegan). */
+.col-ojo { width: 46px; white-space: nowrap; }
+.whisper { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; color: var(--tenue); cursor: pointer; font-size: 13px; }
+.whisper:hover { color: #f2cf73; }
+/* Rápido / Amplio como radio, bajo la barra de desplegables. */
+.modo-precio { display: flex; justify-content: center; gap: 14px; margin-top: 8px; font-size: 13px; color: #b8a27a; }
+.modo-precio label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.modo-precio input { accent-color: #b8925a; margin: 0; }
+.modo-precio label:has(input:checked) { color: #f2cf73; }
+/* Iconos de divisa en el desplegable Divisa. */
+.desp-ico { width: 18px; height: 18px; object-fit: contain; flex: 0 0 auto; margin-right: 4px; vertical-align: middle; }
+.desp-btn .desp-ico + .desp-ico, .desp-op .desp-ico + .desp-ico { margin-left: -8px; }
+.desp-op-txt { display: inline-flex; align-items: center; }
+.desp-btn .desp-txt { flex: 1 1 auto; }
+/* Atajos de teclado en Ajustes del overlay (solo lectura). */
+.atajos-ov { margin-top: 10px; }
+.fila-atajo { font-size: 13px; color: #b8a27a; margin: 3px 0; }
+.fila-atajo .kbd { display: inline-block; min-width: 34px; padding: 1px 6px; margin-right: 6px; border: 1px solid #6b5631;
+  border-radius: 3px; color: #f2cf73; font-size: 12px; text-align: center; }

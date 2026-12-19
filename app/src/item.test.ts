@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { esTextoDePoe, leerMod, parsearItem, plantillaMod, tipoDeCabecera, valorMod } from './item';
+import { ANILLO_AVANZADO, ANILLO_RARO, CARCAJ_AVANZADO, ESPANOL, EXALTED, UNICO } from './test/ejemplos';
+
+describe('parsearItem', () => {
+  it('lee la cabecera y los mods de un raro', () => {
+    const it_ = parsearItem(ANILLO_RARO)!;
+    expect(it_).toMatchObject({ idioma: 'en', clase: 'Rings', rareza: 'Rare', nombre: 'Gale Band', base: 'Sapphire Ring', nivelItem: 75, corrupto: true });
+    expect(it_.mods.map((m) => [m.tipo, m.texto])).toEqual([
+      ['implicit', '+20% to Cold Resistance'],
+      ['explicit', '+52 to maximum Life'],
+      ['explicit', '+15% to Fire Resistance'],
+      ['explicit', 'Adds 3 to 7 Physical Damage to Attacks'],
+      ['explicit', '10% reduced Mana Cost of Skills'],
+    ]);
+  });
+
+  it('acepta finales de línea de Windows', () => {
+    expect(parsearItem(ANILLO_RARO.replace(/\n/g, '\r\n'))!.mods).toHaveLength(5);
+  });
+
+  it('entiende la copia avanzada (tiers y rangos)', () => {
+    const it_ = parsearItem(ANILLO_AVANZADO)!;
+    expect(it_.mods.map((m) => [m.texto, m.tier, m.afijo])).toEqual([
+      ['+20% to Cold Resistance', undefined, undefined],
+      ['+52 to maximum Life', 7, 'prefix'],
+      ['+15% to Fire Resistance', 5, 'suffix'],
+    ]);
+  });
+
+  it('copia avanzada de PoE2: el implícito se reconoce por la cabecera, sin "(implicit)"', () => {
+    const it_ = parsearItem(CARCAJ_AVANZADO)!;
+    expect(it_.mods.slice(0, 3).map((m) => [m.tipo, m.texto, m.tier])).toEqual([
+      ['implicit', 'Adds 1 to 3 Physical Damage to Attacks', undefined],
+      ['explicit', 'Adds 5 to 7 Fire damage to Attacks', 7],
+      ['explicit', '32% increased Damage with Bow Skills', 3],
+    ]);
+    // "Can only be equipped if you are wielding a Bow" es un requisito del carcaj, no un mod.
+    expect(it_.mods.at(-1)).toMatchObject({ tipo: 'explicit', texto: '+6 to Dexterity', afijo: 'suffix', tier: 8 });
+    expect(it_.mods.some((m) => m.texto.startsWith('Can only be equipped'))).toBe(false);
+  });
+
+  it('tipo según la cabecera y "Unscalable Value"', () => {
+    expect(tipoDeCabecera('{ Implicit Modifier }')).toBe('implicit');
+    expect(tipoDeCabecera('{ Fractured Prefix Modifier "Hale" (Tier: 2) }')).toBe('fractured');
+    expect(tipoDeCabecera('{ Desecrated Suffix Modifier "of X" (Tier: 1) }')).toBe('desecrated');
+    expect(tipoDeCabecera('{ Unique Modifier — Life }')).toBe('explicit');
+    expect(leerMod('Used when you are affected by a Slow — Unscalable Value')?.texto).toBe('Used when you are affected by a Slow');
+  });
+
+  it('lee currency con cantidad', () => {
+    expect(parsearItem(EXALTED)).toMatchObject({ rareza: 'Currency', nombre: 'Exalted Orb', base: 'Exalted Orb', cantidad: 1234, mods: [] });
+  });
+
+  it('lee únicos', () => {
+    expect(parsearItem(UNICO)).toMatchObject({ rareza: 'Unique', nombre: 'Tabula Rasa', base: 'Simple Robe' });
+  });
+
+  it('reconoce un cliente en otro idioma', () => {
+    expect(parsearItem(ESPANOL)?.idioma).toBe('otro');
+    expect(esTextoDePoe(ESPANOL)).toBe(true);
+  });
+
+  it('ignora texto que no es de PoE', () => {
+    expect(parsearItem('hola mundo')).toBeNull();
+  });
+});
+
+describe('plantillas', () => {
+  it('cambia números por #', () => {
+    expect(plantillaMod('Adds 3 to 7 Physical Damage to Attacks')).toBe('Adds # to # Physical Damage to Attacks');
+    expect(plantillaMod('+15% to Fire Resistance')).toBe('+#% to Fire Resistance');
+  });
+  it('usa la media en los rangos de daño', () => {
+    expect(valorMod({ texto: 'Adds 3 to 7 Physical Damage to Attacks', tipo: 'explicit', valores: [3, 7] })).toBe(5);
+  });
+});

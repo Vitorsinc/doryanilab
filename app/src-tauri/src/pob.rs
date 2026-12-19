@@ -1,0 +1,268 @@
+//! «¿Me mejora?»: Path of Building PoE2 sin interfaz, usando la instalación del usuario.
+//!
+//! La app se relanza a sí misma como proceso hijo (`on-my-path.exe --pob-trabajador`). Ese proceso carga
+//! la `lua51.dll` (LuaJIT) de la instalación de PoB2, se sitúa en su carpeta y ejecuta `pob/simplegraphic.lua`
+//! y `pob/trabajador.lua`. Así PoB2 no corre dentro del proceso principal (si falla, solo cae el hijo) y no
+//! hace falta distribuir ningún runtime: todo lo pone la instalación de PoB2 del usuario.
+//!
+//! Protocolo con el hijo: una petición JSON por línea en stdin; la respuesta es la primera línea de stdout
+//! que empieza por `@@OMP `. Lo que PoB imprime va a stderr, que se descarta.
+//!
+//! No se toca nada del juego. De PoB2 solo se leen sus scripts y las builds `.xml` que elija el usuario.
+
+use std::ffi::{c_char, c_int, c_void, CStr};
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::UNIX_EPOCH;
+
+use serde::Serialize;
+use serde_json::{json, Value};
+
+use crate::arte::carpeta_pob2;
+
+pub const ARG_TRABAJADOR: &str = "--pob-trabajador";
+const PREFIJO: &str = "@@OMP ";
+const SIMPLEGRAPHIC: &str = include_str!("../pob/simplegraphic.lua");
+const TRABAJADOR: &str = include_str!("../pob/trabajador.lua");
+
+// ---------- Proceso hijo ----------
+
+/// Punto de entrada del proceso hijo. No vuelve si todo va bien: atiende peticiones hasta que se cierre stdin.
+pub fn ejecutar_trabajador() {
+    if let Err(e) = trabajador() {
+        println!("{PREFIJO}{}", json!({ "error": e }));
+    }
+}
+
+type LuaState = *mut c_void;
+
+fn trabajador() -> Result<(), String> {
+    let dir = carpeta_pob2().ok_or("No se encuentra Path of Building PoE2 instalado")?;
+    std::env::set_current_dir(&dir).map_err(|e| format!("No se puede abrir la carpeta de PoB2: {e}"))?;
+    // SAFETY: cargamos la LuaJIT que trae PoB2 y llamamos a su API C estándar de Lua 5.1 con las firmas
+    // documentadas. El estado de Lua solo se usa en este hilo.
+    unsafe {
+        let lib = libloading::Library::new(dir.join("lua51.dll")).map_err(|e| format!("No se puede cargar lua51.dll de PoB2: {e}"))?;
+        let nuevo: libloading::Symbol<unsafe extern "C" fn() -> LuaState> = simbolo(&lib, b"luaL_newstate\0")?;
+        let abrir: libloading::Symbol<unsafe extern "C" fn(LuaState)> = simbolo(&lib, b"luaL_openlibs\0")?;
+        let cargar: libloading::Symbol<unsafe extern "C" fn(LuaState, *const c_char, usize, *const c_char) -> c_int> =
+            simbolo(&lib, b"luaL_loadbuffer\0")?;
+        let llamar: libloading::Symbol<unsafe extern "C" fn(LuaState, c_int, c_int, c_int) -> c_int> = simbolo(&lib, b"lua_pcall\0")?;
+        let texto: libloading::Symbol<unsafe extern "C" fn(LuaState, c_int, *mut usize) -> *const c_char> =
+            simbolo(&lib, b"lua_tolstring\0")?;
+
+        let l = nuevo();
+        if l.is_null() {
+            return Err("LuaJIT no pudo crear el estado".into());
+        }
+        abrir(l);
+        for (nombre, codigo) in [("@simplegraphic.lua\0", SIMPLEGRAPHIC), ("@trabajador.lua\0", TRABAJADOR)] {
+            let r = cargar(l, codigo.as_ptr().cast(), codigo.len(), nombre.as_ptr().cast());
+            if r != 0 || llamar(l, 0, 0, 0) != 0 {
+                let p = texto(l, -1, std::ptr::null_mut());
+                let msg = if p.is_null() { "error desconocido".into() } else { CStr::from_ptr(p).to_string_lossy().into_owned() };
+                return Err(format!("PoB2: {msg}"));
+            }
+        }
+        // No se cierra el estado ni se descarga la DLL: el proceso termina aquí.
+        std::mem::forget(lib);
+    }
+    Ok(())
+}
+
+unsafe fn simbolo<'a, T>(lib: &'a libloading::Library, nombre: &[u8]) -> Result<libloading::Symbol<'a, T>, String> {
+    lib.get(nombre).map_err(|e| format!("lua51.dll de PoB2 sin {}: {e}", String::from_utf8_lossy(&nombre[..nombre.len() - 1])))
+}
+
+// ---------- Proceso principal ----------
+
+struct Proceso {
+    hijo: Child,
+    entrada: ChildStdin,
+    salida: BufReader<ChildStdout>,
+}
+
+impl Drop for Proceso {
+    fn drop(&mut self) {
+        let _ = self.hijo.kill();
+        let _ = self.hijo.wait();
+    }
+}
+
+/// Estado gestionado por Tauri: el proceso hijo de PoB2, arrancado la primera vez que hace falta.
+#[derive(Default, Clone)]
+pub struct Pob(Arc<Mutex<Option<Proceso>>>);
+
+fn arrancar() -> Result<Proceso, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let mut cmd = Command::new(exe);
+    cmd.arg(ARG_TRABAJADOR).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let mut hijo = cmd.spawn().map_err(|e| format!("No se pudo arrancar PoB2: {e}"))?;
+    let entrada = hijo.stdin.take().ok_or("sin stdin")?;
+    let salida = BufReader::new(hijo.stdout.take().ok_or("sin stdout")?);
+    Ok(Proceso { hijo, entrada, salida })
+}
+
+fn pedir(p: &mut Proceso, peticion: &Value) -> Result<Value, String> {
+    writeln!(p.entrada, "{peticion}").and_then(|_| p.entrada.flush()).map_err(|e| format!("PoB2 no responde: {e}"))?;
+    let mut linea = String::new();
+    loop {
+        linea.clear();
+        let n = p.salida.read_line(&mut linea).map_err(|e| format!("PoB2: {e}"))?;
+        if n == 0 {
+            return Err("PoB2 se cerró sin responder".into());
+        }
+        if let Some(resto) = linea.trim_end().strip_prefix(PREFIJO) {
+            return serde_json::from_str(resto).map_err(|e| format!("Respuesta de PoB2 no válida: {e}"));
+        }
+    }
+}
+
+impl Pob {
+    fn peticion(&self, peticion: Value) -> Result<Value, String> {
+        let mut guard = self.0.lock().map_err(|_| "PoB2 bloqueado")?;
+        if guard.is_none() {
+            *guard = Some(arrancar()?);
+        }
+        let resultado = pedir(guard.as_mut().unwrap(), &peticion);
+        match resultado {
+            // Si el hijo murió o se desincronizó, se descarta y se arranca otro en la próxima petición.
+            Err(e) => {
+                *guard = None;
+                Err(e)
+            }
+            Ok(v) => match v.get("error").and_then(Value::as_str) {
+                Some(msg) => {
+                    if msg.starts_with("PoB2 no arrancó") || msg.starts_with("No se") {
+                        *guard = None;
+                    }
+                    Err(msg.to_string())
+                }
+                None => Ok(v),
+            },
+        }
+    }
+}
+
+// ---------- Builds ----------
+
+/// Carpetas donde PoB2 guarda las builds (Documentos, también si están en OneDrive).
+fn carpetas_builds() -> Vec<PathBuf> {
+    let mut v = Vec::new();
+    for var in ["USERPROFILE", "OneDrive"] {
+        if let Ok(base) = std::env::var(var) {
+            v.push(PathBuf::from(base).join("Documents").join("Path of Building (PoE2)").join("Builds"));
+        }
+    }
+    if let Some(dir) = carpeta_pob2() {
+        v.push(dir.join("Builds"));
+    }
+    v.retain(|d| d.is_dir());
+    v.dedup();
+    v
+}
+
+#[derive(Serialize)]
+pub struct BuildPob {
+    nombre: String,
+    ruta: String,
+    modificada: u64,
+}
+
+fn segundos(ruta: &Path) -> u64 {
+    std::fs::metadata(ruta)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_secs())
+}
+
+fn listar(dir: &Path, prefijo: &str, profundidad: u8, v: &mut Vec<BuildPob>) {
+    let Ok(entradas) = std::fs::read_dir(dir) else { return };
+    for e in entradas.flatten() {
+        let ruta = e.path();
+        let nombre = e.file_name().to_string_lossy().into_owned();
+        if ruta.is_dir() && profundidad > 0 {
+            listar(&ruta, &format!("{prefijo}{nombre}/"), profundidad - 1, v);
+        } else if ruta.extension().is_some_and(|x| x.eq_ignore_ascii_case("xml")) {
+            let nombre = format!("{prefijo}{}", nombre.trim_end_matches(".xml"));
+            v.push(BuildPob { nombre, modificada: segundos(&ruta), ruta: ruta.to_string_lossy().into_owned() });
+        }
+    }
+}
+
+/// Solo se aceptan builds `.xml` dentro de las carpetas de builds de PoB2.
+fn ruta_valida(ruta: &str) -> Result<PathBuf, String> {
+    let p = std::fs::canonicalize(ruta).map_err(|_| "La build ya no existe".to_string())?;
+    let dentro = carpetas_builds().iter().filter_map(|d| std::fs::canonicalize(d).ok()).any(|d| p.starts_with(d));
+    if dentro && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("xml")) {
+        Ok(p)
+    } else {
+        Err("Esa build no está en la carpeta de builds de PoB2".into())
+    }
+}
+
+// ---------- Comandos ----------
+
+/// PoB2 tarda (unos 2 s la primera vez): se le pregunta fuera del hilo de la interfaz.
+async fn en_segundo_plano(pob: Pob, peticion: Value) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || pob.peticion(peticion)).await.map_err(|e| e.to_string())?
+}
+
+#[derive(Serialize)]
+pub struct EstadoPob {
+    instalado: bool,
+    /// Versión de PoB2 según su manifest.xml («0.26.0»).
+    version: Option<String>,
+    builds: Vec<BuildPob>,
+}
+
+/// Lee `<Version ... number="X">` del manifest.xml de PoB2.
+fn version_pob2() -> Option<String> {
+    let texto = std::fs::read_to_string(carpeta_pob2()?.join("manifest.xml")).ok()?;
+    let etiqueta = &texto[texto.find("<Version")?..];
+    let etiqueta = &etiqueta[..etiqueta.find('>')?];
+    let resto = &etiqueta[etiqueta.find("number=\"")? + 8..];
+    Some(resto[..resto.find('"')?].to_string())
+}
+
+#[tauri::command]
+pub fn pob_estado() -> EstadoPob {
+    let mut builds = Vec::new();
+    for d in carpetas_builds() {
+        listar(&d, "", 2, &mut builds);
+    }
+    builds.sort_by(|a, b| b.modificada.cmp(&a.modificada));
+    EstadoPob { instalado: carpeta_pob2().is_some(), version: version_pob2(), builds }
+}
+
+/// Carga la build (si no lo estaba) y devuelve su nombre, clase y nivel. Sirve también para precalentar PoB2.
+#[tauri::command]
+pub async fn pob_build(pob: tauri::State<'_, Pob>, build: String) -> Result<Value, String> {
+    let ruta = ruta_valida(&build)?;
+    let peticion = json!({ "cmd": "build", "build": ruta.to_string_lossy(), "mtime": segundos(&ruta) });
+    en_segundo_plano(pob.inner().clone(), peticion).await
+}
+
+/// Stats de la build antes y después de equipar el item en cada hueco donde cabe.
+#[tauri::command]
+pub async fn pob_delta(pob: tauri::State<'_, Pob>, build: String, texto: String) -> Result<Value, String> {
+    let ruta = ruta_valida(&build)?;
+    let peticion = json!({ "cmd": "delta", "build": ruta.to_string_lossy(), "mtime": segundos(&ruta), "texto": texto });
+    en_segundo_plano(pob.inner().clone(), peticion).await
+}
+
+/// Fase 3 (crafteo): mods que pueden salir en la base del item (nivel, peso, texto con rangos) y esencias
+/// aplicables. No necesita build. Ojo: en PoE2 los pesos de los datos del juego son 1/0, no los reales.
+#[tauri::command]
+pub async fn pob_mods(pob: tauri::State<'_, Pob>, texto: String) -> Result<Value, String> {
+    en_segundo_plano(pob.inner().clone(), json!({ "cmd": "mods", "texto": texto })).await
+}

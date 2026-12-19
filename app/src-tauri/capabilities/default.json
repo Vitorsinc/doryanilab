@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "La interfaz solo usa eventos y los comandos propios del núcleo.",
+  "windows": ["overlay", "principal"],
+  "permissions": ["core:default", "core:window:allow-start-dragging"]
+}
