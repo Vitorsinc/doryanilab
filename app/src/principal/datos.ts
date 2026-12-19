@@ -28,6 +28,7 @@ import {
   type RespuestaDeltaPob,
   type ResumenHuecoMejora,
 } from '../mejora';
+import { alCambiarEquipado, compararBasica, huecosPosibles, leerEquipado } from '../equipado';
 import { type Divisas, Ninja, redondear } from '../ninja';
 import { resumirOfertas, type Valoracion, valorar } from '../precio';
 import { formatearPropiedades, leerPropiedades, type LineaPropiedad, type Propiedades } from '../propiedades';
@@ -133,7 +134,9 @@ export type EstadoMejoraReal =
   | { estado: 'no-equipable'; item: Item }
   | { estado: 'cargando'; item: Item; buildNombre: string }
   | { estado: 'error'; item: Item; buildNombre: string; mensaje: string }
-  | { estado: 'listo'; item: Item; build: InfoBuildPob; buildNombre: string; huecos: ResumenHuecoMejora[] };
+  | { estado: 'listo'; item: Item; build: InfoBuildPob; buildNombre: string; huecos: ResumenHuecoMejora[] }
+  /** Sin PoB2: comparación con las piezas guardadas con «Lo llevo puesto» (vacío si no hay ninguna). */
+  | { estado: 'basica'; item: Item; huecos: ResumenHuecoMejora[] };
 
 export type EstadoCrafteoReal =
   | { estado: 'sin-pob' }
@@ -1118,6 +1121,22 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
 
   async function calcularMejoraActual(): Promise<void> {
     const mio = ++seqMejora;
+    // Sin PoB2 instalado o sin build elegida: comparación básica con el equipo guardado a mano.
+    if (!buildPob || (estadoPobCargado && !estadoPob.instalado)) {
+      if (!itemActual) {
+        notificarMejora({ estado: 'sin-item' });
+        return;
+      }
+      const it = itemActual.item;
+      if (!esEquipableParaPob(it)) {
+        notificarMejora({ estado: 'no-equipable', item: it });
+        return;
+      }
+      if (huecosPosibles(it).length) {
+        notificarMejora({ estado: 'basica', item: it, huecos: compararBasica(it, leerEquipado()) });
+        return;
+      }
+    }
     if (estadoPobCargado && !estadoPob.instalado) {
       notificarMejora({ estado: 'sin-pob' });
       return;
@@ -1412,6 +1431,9 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   }
 
   // Escuchar cambios de ajustes del overlay en otra ventana (mismo origen localStorage).
+  alCambiarEquipado(() => {
+    if (!buildPob || !estadoPob.instalado) void calcularMejoraActual();
+  });
   window.addEventListener('storage', (ev) => {
     if (ev.key === CLAVE_HISTORICO_STASH) {
       notificarStash({

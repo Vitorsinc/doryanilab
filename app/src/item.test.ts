@@ -121,3 +121,30 @@ Corrupted`;
     expect(parsearItem(t)!.mods).toEqual([]);
   });
 });
+
+describe('joya única con mods de elección (Pale Sovereign\'s Demand)', () => {
+  const texto = (cab: string) => `Item Class: Jewels
+Rarity: Unique
+Pale Sovereign's Demand
+Diamond
+--------
+Limited to: 1
+--------
+Item Level: 82
+--------
+${cab}Grants Lesser Entropy Affinity(...)
+${cab}Grants Moderate Lancing Affinity(...)
+--------
+Her endeavours to halt the Waking Decay demanded blood,
+and the nations fell over themselves to answer her call.
+Each offering was a new thread to unravel the Flaw of Flesh,
+though treading new ground does result in some failures...
+--------
+Place into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.
+--------
+Corrupted`;
+
+  it.each([['avanzada', '{ Unique Modifier }\n'], ['avanzada implícita', '{ Implicit Modifier }\n'], ['normal', '']])('copia %s: solo los mods, sin «(...)»', (_n, cab) => {
+    expect(parsearItem(texto(cab))!.mods.map((m) => m.texto)).toEqual(['Grants Lesser Entropy Affinity', 'Grants Moderate Lancing Affinity']);
+  });
+});

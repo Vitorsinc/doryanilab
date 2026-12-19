@@ -46,17 +46,17 @@ describe('leerMapa', () => {
     expect(mapa.propiedades).toEqual({
       revives: 2,
       packSize: 28,
-      magicos: 35,
-      raros: 42,
+      rarezaMonstruos: 35,
+      efectividad: 42,
       rareza: 95,
       dropWaystone: 180,
     });
     expect(mapa.mods).toEqual([
-      'Players cannot Regenerate Life, Mana or Energy Shield',
-      'Players have -12% to all maximum Resistances',
-      'Monsters deal 26% extra Damage as Lightning',
+      'Players have 38% less Recovery Rate of Life and Energy Shield',
+      '-4% maximum Player Resistances',
+      'Monsters deal 18% of Damage as Extra Lightning',
       'Monsters take 35% reduced Extra Damage from Critical Hits',
-      'Area contains 18 additional packs of Beasts',
+      'Area contains 16 additional Abysses',
     ]);
   });
 
@@ -85,9 +85,9 @@ describe('leerMapa', () => {
     expect(mapa.propiedades).toEqual({ usos: 10 });
     expect(mapa.cantidadMods).toBe(3);
     expect(mapa.mods).toEqual([
-      '6 Maps in Range are affected by Breach',
-      'Breaches in your Maps contain 1 additional Clasped Hand',
-      'Monsters in your Maps have 18% increased Item Rarity',
+      'Adds an Otherworldy Breach to a Map',
+      'Breaches in Map have 18% increased Pack Size',
+      '15% increased Rarity of Items found in Map',
     ]);
   });
 
@@ -97,8 +97,8 @@ describe('leerMapa', () => {
       { etiqueta: 'Tier', valor: 'T15' },
       { etiqueta: 'Pack size', valor: '+28%' },
       { etiqueta: 'Rareza', valor: '+95%' },
-      { etiqueta: 'Mágicos', valor: '+35%' },
-      { etiqueta: 'Raros', valor: '+42%' },
+      { etiqueta: 'Rareza monstruos', valor: '+35%' },
+      { etiqueta: 'Efectividad', valor: '+42%' },
       { etiqueta: 'Waystones', valor: '+180%' },
       { etiqueta: 'Revives', valor: '2' },
     ]);
@@ -152,7 +152,7 @@ describe('evaluarMapa', () => {
     const mapaPeligroso = leerMapa(parsearItem(WAYSTONE_PELIGROSO)!);
     // Desactivamos los 3 peligros presentes en WAYSTONE_PELIGROSO: queda solo 1 aviso y 1 bueno.
     const sinEsos = idsPeligroPorDefecto().filter(
-      (id) => id !== 'sin-regeneracion' && id !== 'res-maximas' && id !== 'dano-extra',
+      (id) => id !== 'menos-recuperacion' && id !== 'res-maximas' && id !== 'dano-extra',
     );
     const evRelajada = evaluarMapa(mapaPeligroso, PATRONES_MAPA_DEFECTO, sinEsos);
     expect(evRelajada.veredicto).toBe('precaucion');
@@ -172,7 +172,7 @@ describe('evaluarMapa', () => {
     const mapa = leerMapa(parsearItem(WAYSTONE_SEGURO)!);
     const rotos: PatronModMapa[] = [
       { id: 'roto', texto: '[unclosed', etiqueta: 'Roto', categoria: 'Test', nivel: 'peligro' },
-      { id: 'mov', texto: 'Monster Movement Speed', etiqueta: 'Velocidad', categoria: 'Test', nivel: 'peligro' },
+      { id: 'mov', texto: 'Stun Buildup', etiqueta: 'Aturdimiento', categoria: 'Test', nivel: 'peligro' },
     ];
     const ev = evaluarMapa(mapa, rotos, ['roto', 'mov']);
     expect(ev.veredicto).toBe('evitar');
@@ -182,9 +182,77 @@ describe('evaluarMapa', () => {
   it('normaliza mapasPeligro preservando el array vacío y descartando ids desconocidos', () => {
     expect(normalizarMapasPeligro(undefined)).toEqual(idsPeligroPorDefecto());
     expect(normalizarMapasPeligro([])).toEqual([]);
-    expect(normalizarMapasPeligro(['reflect', 'inexistente', 'reflect', 'packs-extra', 'menos-frascos'])).toEqual([
-      'reflect',
+    expect(normalizarMapasPeligro(['maldicion', 'reflect', 'sin-regeneracion', 'maldicion', 'packs-extra', 'menos-frascos'])).toEqual([
+      'maldicion',
       'menos-frascos',
     ]);
+  });
+});
+
+// Todos los mods negativos que pueden salir hoy en un Waystone de PoE2 (RePoE, poe2/mods.json: prefijos y sufijos con
+// peso > 0 y los profanados de Abyss), con un valor de ejemplo.
+const MODS_WAYSTONE_POE2 = [
+  '-4% maximum Player Resistances',
+  'Monster Damage Penetrates 13% Elemental Resistances',
+  'Monsters deal 17% of Damage as Extra Chaos',
+  'Monsters deal 17% of Damage as Extra Cold',
+  'Monsters deal 17% of Damage as Extra Fire',
+  'Monsters deal 17% of Damage as Extra Lightning',
+  'Monsters have 200% increased Critical Hit Chance',
+  'Monsters have +30% Critical Damage Bonus',
+  'Players have 38% less Recovery Rate of Life and Energy Shield',
+  'Players are periodically Cursed with Elemental Weakness',
+  'Players are periodically Cursed with Enfeeble',
+  'Players are periodically Cursed with Temporal Chains',
+  '25% increased Monster Damage',
+  'Monsters have 12% increased Attack, Cast and Movement Speed',
+  'Players have 28% less Cooldown Recovery Rate',
+  'Players gain 38% reduced Flask Charges',
+  'Area has patches of Chilled Ground',
+  'Area has patches of Ignited Ground',
+  'Area has patches of Shocked Ground',
+  'Area has patches of Mana Siphoning Ground',
+  'Monsters take 35% reduced Extra Damage from Critical Hits',
+  'Monsters are Armoured',
+  'Monsters are Evasive',
+  'Players are Marked for Death for 10 seconds',
+  'Players and their Minions deal no damage for 3 out of every 10 seconds',
+  "Players have 3% less Movement and Skill Speed for each time they've used a Skill Recently",
+  'Monsters inflict 1 Grasping Vine on Hit',
+  'Natural Rare Monsters in Area Eat the Souls of slain Monsters in their Presence',
+  '30% more Monster Life',
+  'Monsters gain 25% of maximum Life as Extra maximum Energy Shield',
+  '+30% Monster Elemental Resistances',
+  '30% less effect of Curses on Monsters',
+  'Monsters have 50% increased Ailment Threshold',
+  'Monsters have 50% increased Stun Threshold',
+  'Monster have 70% increased Elemental Ailment Application',
+  'Monsters have 35% chance to Poison on Hit',
+  'Monsters have 35% chance to inflict Bleeding on Hit',
+  'Monsters Break Armour equal to 25% of Physical Damage dealt',
+  'Monsters have 35% increased Stun Buildup',
+  'Monsters have 35% increased Accuracy Rating',
+];
+
+describe('lista de mods a evitar', () => {
+  const evitables = PATRONES_MAPA_DEFECTO.filter((p) => p.nivel !== 'bueno');
+  const buenos = PATRONES_MAPA_DEFECTO.filter((p) => p.nivel === 'bueno');
+  const casa = (p: PatronModMapa, mod: string) => new RegExp(p.texto, 'i').test(mod);
+
+  it('cada mod negativo de PoE2 tiene exactamente un patrón y ninguno pasa por bueno', () => {
+    for (const mod of MODS_WAYSTONE_POE2) {
+      expect(evitables.filter((p) => casa(p, mod)).map((p) => p.id), mod).toHaveLength(1);
+      expect(buenos.filter((p) => casa(p, mod)), mod).toHaveLength(0);
+    }
+  });
+
+  it('no hay patrones sin un mod real de PoE2 detrás', () => {
+    for (const p of evitables) expect(MODS_WAYSTONE_POE2.some((mod) => casa(p, mod)), p.id).toBe(true);
+  });
+
+  it('los opcionales solo cuentan si se marcan', () => {
+    const mapa = leerMapa(parsearItem(WAYSTONE_SEGURO)!);
+    expect(evaluarMapa(mapa).veredicto).toBe('ok');
+    expect(evaluarMapa(mapa, PATRONES_MAPA_DEFECTO, ['aturdimiento']).veredicto).toBe('evitar');
   });
 });

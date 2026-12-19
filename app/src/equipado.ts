@@ -1,0 +1,166 @@
+// Equipo guardado a mano («Lo llevo puesto») y comparación básica sin Path of Building 2: diferencias de
+// propiedades del item (DPS del arma, defensas) y de sus mods. No calcula el DPS ni las defensas del personaje.
+import { parsearItem, type Item } from './item';
+import {
+  esEquipableParaPob,
+  faltanEnOfertaHtml,
+  marcasContraItem,
+  modsPerdidos,
+  traducirHueco,
+  type LineaMejora,
+  type ResumenHuecoMejora,
+  type VeredictoMejora,
+} from './mejora';
+import { leerPropiedades, type Propiedades } from './propiedades';
+
+export const CLAVE_EQUIPADO = 'onmypath.equipado';
+const EVENTO = 'onmypath:equipado';
+
+/** Hueco (nombre interno de PoB2: «Ring 1», «Weapon 1»…) → texto copiado del juego. */
+export type Equipado = Record<string, string>;
+
+const HUECOS_POR_CLASE: ReadonlyArray<[RegExp, string[]]> = [
+  [/^Rings$/i, ['Ring 1', 'Ring 2']],
+  [/^Amulets$/i, ['Amulet']],
+  [/^Belts$/i, ['Belt']],
+  [/^Helmets$/i, ['Helmet']],
+  [/^Body Armours$/i, ['Body Armour']],
+  [/^Gloves$/i, ['Gloves']],
+  [/^Boots$/i, ['Boots']],
+  [/^(Shields|Bucklers|Quivers|Foci)$/i, ['Weapon 2']],
+  [/^(Two Hand .*|Quarterstaves|Staves|Warstaves|Bows|Crossbows|Talismans)$/i, ['Weapon 1']],
+  [/^(One Hand .*|Daggers|Claws|Flails|Spears|Wands|Sceptres)$/i, ['Weapon 1', 'Weapon 2']],
+  [/^Life Flasks$/i, ['Flask 1']],
+  [/^Mana Flasks$/i, ['Flask 2']],
+  [/^Charms$/i, ['Charm 1', 'Charm 2', 'Charm 3']],
+];
+
+/** Huecos donde puede ir el item. Vacío si no se equipa en un hueco fijo (joyas, divisas, mapas…). */
+export function huecosPosibles(item: Pick<Item, 'idioma' | 'rareza' | 'clase' | 'sinIdentificar'> | null | undefined): string[] {
+  if (!item || item.sinIdentificar || !esEquipableParaPob(item)) return [];
+  return HUECOS_POR_CLASE.find(([re]) => re.test(item.clase.trim()))?.[1] ?? [];
+}
+
+export function leerEquipado(almacen: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage): Equipado {
+  try {
+    const o = JSON.parse(almacen?.getItem(CLAVE_EQUIPADO) ?? '{}') as unknown;
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return {};
+    return Object.fromEntries(Object.entries(o).filter((e): e is [string, string] => typeof e[1] === 'string'));
+  } catch {
+    return {};
+  }
+}
+
+/** Guarda (o quita, con `texto` null) la pieza de un hueco y avisa a esta ventana; la otra recibe «storage». */
+export function guardarPieza(hueco: string, texto: string | null): void {
+  const eq = leerEquipado();
+  if (texto === null) delete eq[hueco];
+  else eq[hueco] = texto;
+  localStorage.setItem(CLAVE_EQUIPADO, JSON.stringify(eq));
+  window.dispatchEvent(new Event(EVENTO));
+}
+
+export function alCambiarEquipado(fn: () => void): void {
+  window.addEventListener(EVENTO, fn);
+  window.addEventListener('storage', (ev) => { if (ev.key === CLAVE_EQUIPADO) fn(); });
+}
+
+export function nombrePieza(texto: string): string {
+  const it = parsearItem(texto);
+  if (!it) return 'Item';
+  return it.base && it.base !== it.nombre ? `${it.nombre}, ${it.base}` : it.nombre;
+}
+
+const PROPIEDADES: ReadonlyArray<{ id: string; etiqueta: string; valor: (p: Propiedades) => number | undefined; unidad?: '%' }> = [
+  { id: 'dps', etiqueta: 'DPS del arma', valor: (p) => p.arma?.dps },
+  { id: 'dpsFisico', etiqueta: 'DPS físico', valor: (p) => p.arma?.dpsFisico },
+  { id: 'dpsElemental', etiqueta: 'DPS elemental', valor: (p) => p.arma?.dpsElemental },
+  { id: 'critico', etiqueta: 'Prob. de crítico', valor: (p) => p.arma?.critico, unidad: '%' },
+  { id: 'aps', etiqueta: 'Ataques por segundo', valor: (p) => p.arma?.ataquesPorSegundo },
+  { id: 'armadura', etiqueta: 'Armadura', valor: (p) => p.armadura },
+  { id: 'evasion', etiqueta: 'Evasión', valor: (p) => p.evasion },
+  { id: 'escudo', etiqueta: 'Escudo de energía', valor: (p) => p.escudoEnergia },
+  { id: 'bloqueo', etiqueta: 'Bloqueo', valor: (p) => p.bloqueo, unidad: '%' },
+  { id: 'espiritu', etiqueta: 'Espíritu', valor: (p) => p.espiritu },
+];
+
+function lineasPropiedades(nuevo: Propiedades, actual: Propiedades): LineaMejora[] {
+  const lineas: LineaMejora[] = [];
+  for (const def of PROPIEDADES) {
+    const antes = def.valor(actual) ?? 0;
+    const despues = def.valor(nuevo) ?? 0;
+    const delta = despues - antes;
+    if (Math.abs(delta) < 0.005) continue;
+    lineas.push({
+      clave: `item:${def.id}`,
+      etiqueta: def.etiqueta,
+      antes,
+      despues,
+      delta,
+      ...(def.unidad ? { unidad: def.unidad } : antes > 0 ? { porcentaje: (delta / antes) * 100 } : {}),
+      sentido: delta > 0 ? 'mejor' : 'peor',
+    });
+  }
+  return lineas;
+}
+
+/** Compara el item con las piezas guardadas en sus huecos. Vacío si no hay ninguna guardada. */
+export function compararBasica(item: Item, equipado: Equipado): ResumenHuecoMejora[] {
+  const mods = item.mods.map((m) => m.texto);
+  return huecosPosibles(item).flatMap((h): ResumenHuecoMejora[] => {
+    const texto = equipado[h];
+    const pieza = texto ? parsearItem(texto) : null;
+    if (!pieza) return [];
+    const modsPieza = pieza.mods.map((m) => m.texto);
+    const marcas = marcasContraItem(mods, modsPieza);
+    const suben = modsPieza.length ? marcas.filter((m) => m.includes('"cmp-delta sube"')).length : mods.filter((m) => /\d/.test(m)).length;
+    const bajan = marcas.filter((m) => m.includes('"cmp-delta baja"')).length
+      + modsPerdidos(mods, { hueco: h, mods: modsPieza }).length;
+    const lineas = lineasPropiedades(leerPropiedades(item.texto), leerPropiedades(texto));
+    const mejor = suben > 0 || lineas.some((l) => l.delta > 0);
+    const peor = bajan > 0 || lineas.some((l) => l.delta < 0);
+    const veredicto: VeredictoMejora = mejor && peor ? 'mixto' : mejor ? 'mejora' : peor ? 'empeora' : 'igual';
+    return [{
+      huecoOriginal: h,
+      hueco: traducirHueco(h),
+      actual: nombrePieza(texto),
+      ...(modsPieza.length ? { modsActual: modsPieza } : {}),
+      lineas,
+      veredicto,
+      basico: { suben, bajan, mismo: pieza.texto === item.texto },
+    }];
+  });
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** Etiqueta corta de la comparación básica: cuántos mods suben y bajan, sin dar un veredicto del personaje. */
+export function etiquetaBasica(h: ResumenHuecoMejora): string {
+  const b = h.basico;
+  if (!b) return '';
+  if (b.mismo) return 'Equipado';
+  if (!b.suben && !b.bajan) return 'Mismos mods';
+  return [b.suben ? `${b.suben} ${b.suben === 1 ? 'sube' : 'suben'}` : '', b.bajan ? `${b.bajan} ${b.bajan === 1 ? 'baja' : 'bajan'}` : '']
+    .filter(Boolean).join(' · ');
+}
+
+/** Mods del item con su diferencia y, debajo, los que se perderían de la pieza guardada. */
+export function modsComparadosHtml(item: Item, modsPieza: readonly string[]): string {
+  const mods = item.mods.map((m) => m.texto);
+  const marcas = marcasContraItem(mods, modsPieza);
+  return mods.map((m, i) => `<div class="basica-mod">${esc(m)}${marcas[i]}</div>`).join('')
+    + faltanEnOfertaHtml(mods, modsPieza, 'Pierdes de lo equipado');
+}
+
+/** Botones «Lo llevo puesto» (uno por hueco posible), marcando el hueco que ya tiene este item. */
+export function botonesEquipar(item: Item, equipado: Equipado): string {
+  const huecos = huecosPosibles(item);
+  if (!huecos.length) return '';
+  const botones = huecos.map((h) => {
+    const puesto = equipado[h] === item.texto;
+    const texto = huecos.length === 1 ? (puesto ? '✓ Lo llevo puesto' : 'Lo llevo puesto') : `${puesto ? '✓ ' : ''}${traducirHueco(h)}`;
+    const titulo = equipado[h] && !puesto ? `Sustituye a ${nombrePieza(equipado[h])}` : 'Guardar como pieza equipada para comparar';
+    return `<button type="button" data-equipar="${esc(h)}" title="${esc(titulo)}"${puesto ? ' disabled' : ''}>${esc(texto)}</button>`;
+  }).join('');
+  return `<div class="equipar">${huecos.length > 1 ? '<span class="equipar-etq">Lo llevo puesto en:</span>' : ''}${botones}</div>`;
+}

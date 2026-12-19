@@ -20,12 +20,19 @@ use std::time::UNIX_EPOCH;
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use crate::arte::carpeta_pob2;
 
 pub const ARG_TRABAJADOR: &str = "--pob-trabajador";
 const PREFIJO: &str = "@@OMP ";
 const SIMPLEGRAPHIC: &str = include_str!("../pob/simplegraphic.lua");
 const TRABAJADOR: &str = include_str!("../pob/trabajador.lua");
+
+/// Devuelve la carpeta de Path of Building 2 si existe y contiene el ejecutable o `manifest.xml`.
+fn carpeta_pob2() -> Option<PathBuf> {
+    let appdata = std::env::var("APPDATA").ok()?;
+    let dir = PathBuf::from(appdata).join("Path of Building Community (PoE2)");
+    let valida = dir.join("Path of Building-PoE2.exe").is_file() || dir.join("manifest.xml").is_file();
+    valida.then_some(dir)
+}
 
 // ---------- Proceso hijo ----------
 

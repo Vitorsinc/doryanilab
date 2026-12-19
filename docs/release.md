@@ -6,6 +6,14 @@ Versión de prueba de On my Path: overlay de precios para Path of Exile 2 (Windo
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/on-my-path/blob/main/docs/instalacion.md).
 
+Novedades de la 0.2.1:
+- Marcos de rareza, fondo y retratos de clase incluidos en la app: ya no hace falta Path of Building 2 para verlos.
+- Comparación básica sin PoB2: marca una pieza con «Lo llevo puesto» y los objetos que copies se comparan mod a mod con ella.
+- Mods de mapa a evitar: lista rehecha solo con mods reales de Path of Exile 2.
+- Actualizaciones: versión en el pie, comprobación cada media hora y desde Ajustes, y aviso para descargar e instalar sin salir de la app.
+- Únicos corruptos: se leen bien los mods con valor fijo y el texto de ambientación ya no cuenta como mod.
+- Enlaces a poe.ninja corregidos para omens, emociones líquidas, catalizadores, huesos de Abyss y reliquias.
+
 Incluye:
 - Overlay de precios: currency, fragmentos, runas, esencias, gemas y únicos con poe.ninja; raros con búsqueda en el trade oficial por mods, precio estimado y confianza.
 - ¿Me mejora?: compara el item con lo equipado usando Path of Building 2 (DPS, vida, defensas), con las diferencias de cada mod al estilo de Diablo IV y los mods que perderías.
@@ -16,3 +24,5 @@ Incluye:
 - Actualizaciones internas: la app avisa de las versiones nuevas y se instalan con un clic.
 
 Aún no: cliente del juego en otros idiomas.
+
+Arte e iconos de Path of Exile 2 © Grinding Gear Games. On my Path no está afiliado ni respaldado por Grinding Gear Games.

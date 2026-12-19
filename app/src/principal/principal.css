@@ -2442,6 +2442,23 @@ button.kbd.atajo-btn.is-capturing {
   opacity: 1;
 }
 
+/* Aviso de versión nueva: por encima del toast para que no se tapen. */
+.aviso-actualizacion {
+  position: fixed;
+  right: 18px;
+  bottom: 84px;
+  z-index: 60;
+  width: 320px;
+  padding: 12px 14px;
+  background: rgba(20, 15, 10, 0.98);
+  border: 1px solid var(--border-bronze-hover);
+  outline: 1px solid var(--border-outer);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
+}
+.aviso-actualizacion-botones { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.aviso-actualizacion[hidden], .aviso-actualizacion-botones[hidden] { display: none; }
+
 /* =========================================================================
    VISTA 0: INICIO (RESUMEN DE UN VISTAZO)
    ========================================================================= */
@@ -2869,26 +2886,25 @@ button.kbd.atajo-btn.is-capturing {
 }
 
 /* =========================================================================
-   ARTE LOCAL DE PATH OF BUILDING 2 (solo activo si <html class="arte-pob2">)
-   Sin esta clase se mantienen exactamente los estilos de respaldo anteriores.
+   ARTE DE PoE2 incluido en la app (src/arte-poe, arte.ts): marcos, separadores, fondo y clase.
    ========================================================================= */
-.arte-pob2 [data-arte="white"] { --hdr-l: var(--hdr-white-l); --hdr-m: var(--hdr-white-m); --hdr-r: var(--hdr-white-r); --sep-arte: var(--sep-white); --hdr-h: 44px; --hdr-cap: 38px; }
-.arte-pob2 [data-arte="magic"] { --hdr-l: var(--hdr-magic-l); --hdr-m: var(--hdr-magic-m); --hdr-r: var(--hdr-magic-r); --sep-arte: var(--sep-magic); --hdr-h: 62px; --hdr-cap: 50px; }
-.arte-pob2 [data-arte="rare"] { --hdr-l: var(--hdr-rare-l); --hdr-m: var(--hdr-rare-m); --hdr-r: var(--hdr-rare-r); --sep-arte: var(--sep-rare); --hdr-h: 62px; --hdr-cap: 50px; }
-.arte-pob2 [data-arte="unique"] { --hdr-l: var(--hdr-unique-l); --hdr-m: var(--hdr-unique-m); --hdr-r: var(--hdr-unique-r); --sep-arte: var(--sep-unique); --hdr-h: 62px; --hdr-cap: 50px; }
-.arte-pob2 [data-arte="gem"] { --hdr-l: var(--hdr-gem-l); --hdr-m: var(--hdr-gem-m); --hdr-r: var(--hdr-gem-r); --sep-arte: var(--sep-gem); --hdr-h: 44px; --hdr-cap: 38px; }
-.arte-pob2 [data-arte="foil"] { --hdr-l: var(--hdr-foil-l); --hdr-m: var(--hdr-foil-m); --hdr-r: var(--hdr-foil-r); --sep-arte: var(--sep-foil); --hdr-h: 62px; --hdr-cap: 50px; }
+.arte-item [data-arte="white"] { --hdr-l: var(--hdr-white-l); --hdr-m: var(--hdr-white-m); --hdr-r: var(--hdr-white-r); --sep-arte: var(--sep-white); --hdr-h: 44px; --hdr-cap: 38px; }
+.arte-item [data-arte="magic"] { --hdr-l: var(--hdr-magic-l); --hdr-m: var(--hdr-magic-m); --hdr-r: var(--hdr-magic-r); --sep-arte: var(--sep-magic); --hdr-h: 62px; --hdr-cap: 50px; }
+.arte-item [data-arte="rare"] { --hdr-l: var(--hdr-rare-l); --hdr-m: var(--hdr-rare-m); --hdr-r: var(--hdr-rare-r); --sep-arte: var(--sep-rare); --hdr-h: 62px; --hdr-cap: 50px; }
+.arte-item [data-arte="unique"] { --hdr-l: var(--hdr-unique-l); --hdr-m: var(--hdr-unique-m); --hdr-r: var(--hdr-unique-r); --sep-arte: var(--sep-unique); --hdr-h: 62px; --hdr-cap: 50px; }
+.arte-item [data-arte="gem"] { --hdr-l: var(--hdr-gem-l); --hdr-m: var(--hdr-gem-m); --hdr-r: var(--hdr-gem-r); --sep-arte: var(--sep-gem); --hdr-h: 44px; --hdr-cap: 38px; }
+.arte-item [data-arte="foil"] { --hdr-l: var(--hdr-foil-l); --hdr-m: var(--hdr-foil-m); --hdr-r: var(--hdr-foil-r); --sep-arte: var(--sep-foil); --hdr-h: 62px; --hdr-cap: 50px; }
 
-.arte-pob2 .item-card.compact[data-arte="white"],
-.arte-pob2 .item-card.compact[data-arte="gem"] { --hdr-h: 36px; --hdr-cap: 31px; }
-.arte-pob2 .item-card.compact[data-arte="magic"],
-.arte-pob2 .item-card.compact[data-arte="rare"],
-.arte-pob2 .item-card.compact[data-arte="unique"],
-.arte-pob2 .item-card.compact[data-arte="foil"] { --hdr-h: 50px; --hdr-cap: 40px; }
+.arte-item .item-card.compact[data-arte="white"],
+.arte-item .item-card.compact[data-arte="gem"] { --hdr-h: 36px; --hdr-cap: 31px; }
+.arte-item .item-card.compact[data-arte="magic"],
+.arte-item .item-card.compact[data-arte="rare"],
+.arte-item .item-card.compact[data-arte="unique"],
+.arte-item .item-card.compact[data-arte="foil"] { --hdr-h: 50px; --hdr-cap: 40px; }
 
 /* Cabeceras de rareza en 3 piezas (izquierda + centro repetido en X + derecha) */
-.arte-pob2 .item-card[data-arte] .item-header,
-.arte-pob2 #home-last-item[data-arte] .item-header {
+.arte-item .item-card[data-arte] .item-header,
+.arte-item #home-last-item[data-arte] .item-header {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -2905,10 +2921,10 @@ button.kbd.atajo-btn.is-capturing {
   background-origin: content-box;
   background-clip: content-box;
 }
-.arte-pob2 .item-card[data-arte] .item-header::before,
-.arte-pob2 .item-card[data-arte] .item-header::after,
-.arte-pob2 #home-last-item[data-arte] .item-header::before,
-.arte-pob2 #home-last-item[data-arte] .item-header::after {
+.arte-item .item-card[data-arte] .item-header::before,
+.arte-item .item-card[data-arte] .item-header::after,
+.arte-item #home-last-item[data-arte] .item-header::before,
+.arte-item #home-last-item[data-arte] .item-header::after {
   content: "";
   position: absolute;
   top: 0;
@@ -2919,39 +2935,39 @@ button.kbd.atajo-btn.is-capturing {
   pointer-events: none;
   z-index: 0;
 }
-.arte-pob2 .item-card[data-arte] .item-header::before,
-.arte-pob2 #home-last-item[data-arte] .item-header::before {
+.arte-item .item-card[data-arte] .item-header::before,
+.arte-item #home-last-item[data-arte] .item-header::before {
   left: 0;
   background-image: var(--hdr-l);
 }
-.arte-pob2 .item-card[data-arte] .item-header::after,
-.arte-pob2 #home-last-item[data-arte] .item-header::after {
+.arte-item .item-card[data-arte] .item-header::after,
+.arte-item #home-last-item[data-arte] .item-header::after {
   right: 0;
   background-image: var(--hdr-r);
 }
-.arte-pob2 .item-card[data-arte] .item-header > *,
-.arte-pob2 #home-last-item[data-arte] .item-header > * {
+.arte-item .item-card[data-arte] .item-header > *,
+.arte-item #home-last-item[data-arte] .item-header > * {
   position: relative;
   z-index: 1;
 }
-.arte-pob2 .item-card[data-arte] .item-header > :first-child,
-.arte-pob2 #home-last-item[data-arte] .item-header > :first-child {
+.arte-item .item-card[data-arte] .item-header > :first-child,
+.arte-item #home-last-item[data-arte] .item-header > :first-child {
   margin-top: 4px;
 }
-.arte-pob2 .item-card[data-arte] .item-header > :last-child,
-.arte-pob2 #home-last-item[data-arte] .item-header > :last-child {
+.arte-item .item-card[data-arte] .item-header > :last-child,
+.arte-item #home-last-item[data-arte] .item-header > :last-child {
   margin-bottom: 4px;
 }
-.arte-pob2 .item-card[data-arte] .item-name,
-.arte-pob2 .item-card[data-arte] .item-base,
-.arte-pob2 #home-last-item[data-arte] .item-name,
-.arte-pob2 #home-last-item[data-arte] .item-base {
+.arte-item .item-card[data-arte] .item-name,
+.arte-item .item-card[data-arte] .item-base,
+.arte-item #home-last-item[data-arte] .item-name,
+.arte-item #home-last-item[data-arte] .item-base {
   text-shadow: 0 1px 3px #000000, 0 0 6px rgba(0, 0, 0, 0.85);
 }
 
 /* Separadores de rareza centrados dentro de tarjetas de item */
-.arte-pob2 .item-card[data-arte] .poe-sep,
-.arte-pob2 #home-last-item[data-arte] .poe-sep {
+.arte-item .item-card[data-arte] .poe-sep,
+.arte-item #home-last-item[data-arte] .poe-sep {
   display: block;
   height: 12px;
   margin: 8px 0;
@@ -2960,31 +2976,31 @@ button.kbd.atajo-btn.is-capturing {
   background-repeat: no-repeat;
   background-size: contain;
 }
-.arte-pob2 #home-last-item[data-arte] .poe-sep {
+.arte-item #home-last-item[data-arte] .poe-sep {
   margin: 10px 0 0;
 }
-.arte-pob2 .item-card[data-arte] .item-props-block .poe-sep {
+.arte-item .item-card[data-arte] .item-props-block .poe-sep {
   margin: 6px 0;
 }
-.arte-pob2 .item-card.compact[data-arte] .poe-sep {
+.arte-item .item-card.compact[data-arte] .poe-sep {
   height: 10px;
   margin: 6px 0;
 }
-.arte-pob2 .item-card.compact[data-arte] .item-props-block .poe-sep {
+.arte-item .item-card.compact[data-arte] .item-props-block .poe-sep {
   height: 9px;
   margin: 4px 0;
 }
-.arte-pob2 .item-card[data-arte] .poe-sep::before,
-.arte-pob2 .item-card[data-arte] .poe-sep::after,
-.arte-pob2 .item-card[data-arte] .poe-sep .poe-sep-diamond,
-.arte-pob2 #home-last-item[data-arte] .poe-sep::before,
-.arte-pob2 #home-last-item[data-arte] .poe-sep::after,
-.arte-pob2 #home-last-item[data-arte] .poe-sep .poe-sep-diamond {
+.arte-item .item-card[data-arte] .poe-sep::before,
+.arte-item .item-card[data-arte] .poe-sep::after,
+.arte-item .item-card[data-arte] .poe-sep .poe-sep-diamond,
+.arte-item #home-last-item[data-arte] .poe-sep::before,
+.arte-item #home-last-item[data-arte] .poe-sep::after,
+.arte-item #home-last-item[data-arte] .poe-sep .poe-sep-diamond {
   display: none;
 }
 
 /* Arte de clase en la cabecera del personaje (Inicio) */
-.arte-pob2 .char-banner.con-arte-clase {
+.arte-item .char-banner.con-arte-clase {
   position: relative;
   overflow: hidden;
   background-color: #140F0A;
@@ -3001,13 +3017,13 @@ button.kbd.atajo-btn.is-capturing {
   background-position: center, right center;
   background-repeat: no-repeat, no-repeat;
 }
-.arte-pob2 .char-banner.con-arte-clase .char-quick-actions .c-muted {
+.arte-item .char-banner.con-arte-clase .char-quick-actions .c-muted {
   color: var(--text-main);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
 }
 
 /* Fondo general oscurecido en toda la ventana principal */
-.arte-pob2.con-fondo-pob2 body {
+.arte-item.con-fondo body {
   background-color: var(--bg-base);
   background-image:
     linear-gradient(rgba(14, 10, 7, 0.87), rgba(14, 10, 7, 0.87)),
@@ -3019,7 +3035,7 @@ button.kbd.atajo-btn.is-capturing {
 }
 .item-prop-line .prop-extra { color: #7d7462; font-size: 0.9em; }
 
-/* Avatar con el retrato de la ascendencia/clase (arte de PoB2): oculta el monograma. */
+/* Avatar con el retrato de la ascendencia/clase (src/arte-poe): oculta el monograma. */
 .char-emblem.con-retrato { width: 64px; height: 64px; border-radius: 50%; border-color: #a88754; box-shadow: 0 0 0 2px #0b0907, 0 0 10px rgba(168,135,84,.35); background-repeat: no-repeat; background-color: #0b0907; }
 .char-emblem.con-retrato svg { display: none; }
 .seg-campaign { background: #3E4A5A; }
@@ -3051,3 +3067,11 @@ button.kbd.atajo-btn.is-capturing {
 /* Ofertas del trade: mods del item del price check que la oferta no tiene. */
 .faltan-oferta { margin-top: 5px; padding-top: 4px; border-top: 1px dashed rgba(210, 83, 74, 0.35); }
 .faltan-tit { color: #b0625a; }
+
+/* Comparación básica sin PoB2: botones «Lo llevo puesto» y mods con su diferencia. */
+.equipar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.equipar-etq { color: var(--text-muted); font-size: 12px; }
+.basica-mod { line-height: 1.35; color: var(--mod-color); }
+.equipar-bloque { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border-bronze); font-size: var(--fs-sm); }
+.equipar-bloque .equipar, .equipar-bloque { justify-content: center; text-align: center; }
+.basica-mods { margin-top: 8px; }

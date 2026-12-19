@@ -4,6 +4,7 @@ import './estilo.css';
 import './derivados.css';
 import './propiedades.css';
 import './mejora.css';
+import { alCambiarEquipado, botonesEquipar, compararBasica, etiquetaBasica, guardarPieza, huecosPosibles, leerEquipado, modsComparadosHtml } from './equipado';
 import './crafteo.css';
 import './mapas.css';
 import { FUENTES, guardarFuente, iniciarFuente, leerFuente, esFuente } from './fuentes';
@@ -178,6 +179,7 @@ let craftGrupo = '';
 let craftTierMin = 1;
 
 const app = document.getElementById('app')!;
+aplicarArteRarezas();
 // Fuente elegida en Ajustes (compartida con la ventana principal); si se cambia allí, se repinta aquí.
 iniciarFuente(() => pintar());
 let version = '0.2.0';
@@ -220,11 +222,22 @@ async function cargarEstadoPob() {
   }
 }
 
+/** Hay build de PoB2 elegida y PoB2 está instalado. Si no, se usa la comparación básica con el equipo guardado. */
+function usaPob(): boolean {
+  return esTauri && Boolean(ajustes.buildPob) && estadoPob?.instalado !== false;
+}
+
+/** Comparación básica (sin PoB2) con las piezas guardadas con «Lo llevo puesto». */
+function mejoraBasica(actual: Item | null): ResumenHuecoMejora[] | null {
+  return actual && huecosPosibles(actual).length ? compararBasica(actual, leerEquipado()) : null;
+}
+
 async function calcularMejora(actual: Item | null) {
   const mio = ++seqMejora;
   huecosExpandidos = new Set();
-  if (!esTauri || !ajustes.buildPob || !esEquipableParaPob(actual)) {
-    mejora = null;
+  if (!usaPob() || !esEquipableParaPob(actual)) {
+    mejora = usaPob() ? null : mejoraBasica(actual);
+    pintar();
     return;
   }
   mejora = 'cargando';
@@ -275,8 +288,8 @@ async function procesar(texto: string) {
   valoracion = 'cargando';
   seqMejora++;
   huecosExpandidos = new Set();
-  const debeMejora = esTauri && Boolean(ajustes.buildPob) && esEquipableParaPob(item);
-  mejora = debeMejora ? 'cargando' : null;
+  const debeMejora = usaPob() && esEquipableParaPob(item);
+  mejora = debeMejora ? 'cargando' : usaPob() ? null : mejoraBasica(item);
   seqCrafteo++;
   verCrafteo = false;
   craftGrupo = '';
@@ -417,6 +430,7 @@ function propiedadesHtml(): string {
  * despliega el detalle con un cuadro por hueco, uno encima de otro.
  */
 function etiquetaMejora(): string {
+  if (!usaPob()) return etiquetaMejoraBasica();
   if (!item || !ajustes.buildPob || !esEquipableParaPob(item) || mejora === null) return '';
   if (mejora === 'cargando') return `<div class="mejora-tag cargando" title="Calculando con PoB2…">PoB2…</div>`;
   if ('error' in mejora) return `<div class="mejora-tag v-error" title="${esc(mejora.error)}">PoB2 ✕</div>`;
@@ -425,6 +439,31 @@ function etiquetaMejora(): string {
   const varios = mejora.length > 1 ? ` · ${mejora.length}` : '';
   return `<div class="mejora-tag v-${mejor.veredicto}" tabindex="0">${esc(etiquetaVeredicto(mejor.veredicto))}${varios}
     <div class="mejora-pop" role="tooltip">${detalleMejora()}</div></div>`;
+}
+
+/** Sin PoB2: cuántos mods suben y bajan frente a lo guardado, y los botones «Lo llevo puesto» al pasar el ratón. */
+function etiquetaMejoraBasica(): string {
+  if (!item || !Array.isArray(mejora)) return '';
+  const actual = item;
+  const mejor = mejorHueco(mejora);
+  const cols = mejora.map((h) => `<div class="mejora-col">
+      <div class="mejora-col-cab">
+        <span class="mejora-hueco">${esc(h.hueco)}</span>
+        <span class="mejora-badge v-${h.veredicto}">${esc(etiquetaBasica(h))}</span>
+      </div>
+      <div class="mejora-actual" title="${esc(h.actual)}">${esc(h.actual)}</div>
+      ${h.basico?.mismo ? '' : `<div class="mejora-lineas">${h.lineas.map((l) =>
+        `<div class="mejora-linea ${l.sentido}"><span class="mejora-etq">${esc(l.etiqueta)}</span><span class="mejora-val">${esc(formatearValorLinea(l))}</span></div>`).join('')}</div>
+      ${modsComparadosHtml(actual, h.modsActual ?? [])}`}
+    </div>`).join('');
+  const texto = !mejor ? 'Comparar' : mejor.basico?.mismo ? 'Equipado' : mejor.basico && (mejor.basico.suben || mejor.basico.bajan)
+    ? `${mejor.basico.suben ? `<span class="cmp-delta sube">+${mejor.basico.suben}</span>` : ''} ${mejor.basico.bajan ? `<span class="cmp-delta baja">−${mejor.basico.bajan}</span>` : ''}`
+    : 'Mismos mods';
+  const ayuda = mejor ? '' : '<div class="mejora-vacio">Copia lo que llevas puesto y guárdalo aquí: los demás items se compararán con ello.</div>';
+  return `<div class="mejora-tag basica ${mejor ? `v-${mejor.veredicto}` : ''}" tabindex="0">${texto}
+    <div class="mejora-pop"><div class="mejora-pop-tit">Comparado con tu equipo</div>${ayuda}
+      ${cols ? `<div class="mejora-cols">${cols}</div>` : ''}${botonesEquipar(actual, leerEquipado())}
+      <div class="mejora-vacio">Para ver el cambio en tu DPS y defensas, elige tu build de PoB2 en Ajustes.</div></div></div>`;
 }
 
 function detalleMejora(): string {
@@ -538,7 +577,7 @@ function filaFiltro(f: Filtro, i: number): string {
   const clase = `mod ${f.mod.tipo} ${f.propiedad ? 'propiedad' : f.derivado ? `derivado ${f.derivado}` : f.statId ? '' : 'sin-stat'}`;
   const limites = filtrable && (f.min !== undefined || f.max !== undefined || valorMod(f.mod) !== undefined) ? limitesHtml(f, i) : '';
   // Comparación con lo equipado (PoB2), solo en mods del item (no en propiedades ni derivados).
-  const cmp = f.propiedad || f.derivado ? { antes: '', despues: '' } : marcasEquipado(f.mod.texto, referenciaEquipado(Array.isArray(mejora) ? mejora : null));
+  const cmp = f.propiedad || f.derivado ? { antes: '', despues: '' } : marcasEquipado(f.mod.texto, referenciaEquipado(Array.isArray(mejora) ? mejora : null), item?.mods.map((m) => m.texto));
   return `<tr><td><label class="fila"><input type="checkbox" data-filtro="${i}" ${f.activo ? 'checked' : ''} ${filtrable ? '' : 'disabled'}>
     <span>${cmp.antes}${afijo}${tier}${sigma}<span class="${clase}" title="${esc(f.statTexto ?? 'No encontrado en el trade')}">${esc(f.mod.texto)}</span>${cmp.despues}</span></label></td>
     <td class="r">${limites}</td></tr>`;
@@ -773,7 +812,7 @@ function seccionAjustes(): string {
     ...buildsPob.map((b) => `<option value="${esc(b.ruta)}" ${b.ruta === ajustes.buildPob ? 'selected' : ''}>${esc(b.nombre)}</option>`),
   ].join('');
   const notaPob = estadoPob && !estadoPob.instalado
-    ? `<div class="nota mejora-nota">Instala Path of Building PoE2 para usar ¿Me mejora?</div>`
+    ? `<div class="nota mejora-nota">PoB2 no detectado (es opcional): los items se comparan con lo que guardes con «Lo llevo puesto»</div>`
     : '';
   const check = (k: keyof Ajustes, txt: string) => `<label>${txt}<input type="checkbox" data-ajuste="${k}" ${ajustes[k] ? 'checked' : ''}></label>`;
   const patronesMapa = patronesEvitables();
@@ -915,6 +954,8 @@ app.addEventListener('click', (e) => {
     if (huecosExpandidos.has(idx)) huecosExpandidos.delete(idx); else huecosExpandidos.add(idx);
     return pintar();
   }
+  const hueco = el.closest('[data-equipar]')?.getAttribute('data-equipar');
+  if (hueco && item) return guardarPieza(hueco, item.texto);
   const url = el.closest('[data-url]')?.getAttribute('data-url');
   if (url) return abrir(url);
   const whisperIdx = el.closest('[data-whisper]')?.getAttribute('data-whisper');
@@ -1067,7 +1108,7 @@ app.addEventListener('change', (e) => {
   (ajustes as unknown as Record<string, unknown>)[k] = valor;
   if (k === 'ligaNinja' || k === 'ligaTrade') { ninja = undefined; trade = undefined; void prepararLigas(); }
   if (k === 'buildPob') {
-    if (item && ajustes.buildPob && esEquipableParaPob(item)) void calcularMejora(item);
+    if (item && esEquipableParaPob(item)) void calcularMejora(item);
     else {
       seqMejora++;
       mejora = null;
@@ -1105,11 +1146,13 @@ new ResizeObserver(() => {
   if (esTauri) void invoke('ajustar_alto', { alto: Math.ceil(app.getBoundingClientRect().height) + 2 });
 }).observe(app);
 
+// Pieza guardada o quitada (aquí o en la ventana principal): se repite la comparación básica.
+alCambiarEquipado(() => { if (item && !usaPob()) void calcularMejora(item); });
+
 async function arrancar() {
   guardar();
   pintar();
   if (esTauri) {
-    void aplicarArteRarezas();
     void cargarEstadoPob();
     // Atajos globales guardados (Esc por defecto): el núcleo arranca con Esc y aquí se aplican los del usuario.
     void enviarAtajos(invoke, leerAtajos(ajustes as unknown as Record<string, unknown>)).catch(() => {});
@@ -1142,7 +1185,12 @@ async function arrancar() {
       } catch { /* ignorar JSON inválido */ }
     });
     await listen<{ texto: string; origen: string }>('item-copiado', (e) => void procesar(e.payload.texto));
-    await listen<{ version: string }>('actualizacion-disponible', (e) => { actualizacion = { version: e.payload.version }; pintar(); });
+    await listen<{ version: string }>('actualizacion-disponible', (e) => {
+      // Se repite cada media hora: si ya se avisó de esa versión o se está descargando, no se repinta nada.
+      if (actualizacion.progreso !== undefined || actualizacion.version === e.payload.version) return;
+      actualizacion = { version: e.payload.version };
+      pintar();
+    });
     await listen<number>('actualizacion-progreso', (e) => { actualizacion = { ...actualizacion, progreso: e.payload }; pintar(); });
     version = await getVersion();
   } else {

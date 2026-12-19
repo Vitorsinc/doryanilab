@@ -252,7 +252,7 @@ function limitesHtml(f: Filtro, i: number): string {
   return `<span class="limites"${aviso}><input class="min${mal}${editado}"${tEditado} data-trade-min="${i}" placeholder="mín" inputmode="decimal" value="${esc(f.min ?? '')}"><span class="sep-lim">–</span><input class="min max${mal}" data-trade-max="${i}" placeholder="máx" inputmode="decimal" value="${esc(f.max ?? '')}"></span>`;
 }
 
-function filaFiltroHtml(f: Filtro, i: number, crafteo?: EstadoCrafteo, equipado?: ReferenciaEquipado): string {
+function filaFiltroHtml(f: Filtro, i: number, crafteo?: EstadoCrafteo, equipado?: ReferenciaEquipado, modsItem?: string[]): string {
   const emp =
     !f.derivado && !f.propiedad && crafteo
       ? crafteo.emparejados.find((e) => e.mod === f.mod || e.mod.texto === f.mod.texto)
@@ -279,7 +279,7 @@ function filaFiltroHtml(f: Filtro, i: number, crafteo?: EstadoCrafteo, equipado?
     filtrable && (f.min !== undefined || f.max !== undefined || valorMod(f.mod) !== undefined)
       ? limitesHtml(f, i)
       : '';
-  const cmp = f.propiedad || f.derivado ? { antes: '', despues: '' } : marcasEquipado(f.mod.texto, equipado);
+  const cmp = f.propiedad || f.derivado ? { antes: '', despues: '' } : marcasEquipado(f.mod.texto, equipado, modsItem);
   return `<tr>
     <td>
       <label class="trade-fila">
@@ -347,7 +347,7 @@ export function renderFiltrosItemTrade(opts: OpcionesRenderFiltrosTrade): string
   if (cargandoStats) {
     return '<div class="empty-item-box"><span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>Cargando estadísticas del trade…</span></span></div>';
   }
-  const propias = filtros.map((f, i) => (f.derivado || f.propiedad ? '' : filaFiltroHtml(f, i, crafteo, equipado))).join('');
+  const propias = filtros.map((f, i) => (f.derivado || f.propiedad ? '' : filaFiltroHtml(f, i, crafteo, equipado, item.mods.map((m) => m.texto)))).join('');
   const derivados = filtros.map((f, i) => (f.derivado ? filaFiltroHtml(f, i) : '')).join('');
   const filasProp = filtros.map((f, i) => (f.propiedad ? filaFiltroHtml(f, i) : '')).join('');
   const nProp = filtros.filter((f) => f.propiedad).length;
@@ -386,7 +386,7 @@ export function renderPanelFiltrosTrade(opts: OpcionesRenderFiltrosTrade): strin
   }
 
   const buscando = busqueda === 'buscando';
-  const propias = filtros.map((f, i) => (f.derivado || f.propiedad ? '' : filaFiltroHtml(f, i, crafteo, equipado))).join('');
+  const propias = filtros.map((f, i) => (f.derivado || f.propiedad ? '' : filaFiltroHtml(f, i, crafteo, equipado, item.mods.map((m) => m.texto)))).join('');
   const derivados = filtros.map((f, i) => (f.derivado ? filaFiltroHtml(f, i) : '')).join('');
   const filasProp = filtros.map((f, i) => (f.propiedad ? filaFiltroHtml(f, i) : '')).join('');
 

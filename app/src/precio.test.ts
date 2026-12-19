@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parsearItem } from './item';
-import { Ninja, slugLiga } from './ninja';
+import { Ninja, paginaNinja, slugLiga } from './ninja';
 import { resumirOfertas, valorar } from './precio';
 import type { Peticion } from './red';
 import { haceCuanto, parsearLimite, rangoInvalido, textosMods, Trade, valorFiltro } from './trade';
@@ -56,6 +56,16 @@ describe('valorar', () => {
 });
 
 describe('enlaces a poe.ninja', () => {
+  it('usa el nombre de página de la web, que no siempre es el tipo de la API', () => {
+    expect(paginaNinja('Ritual')).toBe('omens');
+    expect(paginaNinja('Delirium')).toBe('liquid-emotions');
+    expect(paginaNinja('Breach')).toBe('breach-catalyst');
+    expect(paginaNinja('Abyss')).toBe('abyssal-bones');
+    expect(paginaNinja('UniqueSanctumRelics')).toBe('unique-relics');
+    expect(paginaNinja('LineageSupportGems')).toBe('lineage-support-gems');
+    expect(paginaNinja('PrecursorTablets')).toBe('precursor-tablets');
+  });
+
   it('usa el slug de liga de poe.ninja (sin guiones) y el detailsId', () => {
     expect(slugLiga('Conquerors of Wraeclast')).toBe('conquerorsofwraeclast');
     expect(slugLiga('HC Conquerors of Wraeclast')).toBe('conquerorsofwraeclasthc');

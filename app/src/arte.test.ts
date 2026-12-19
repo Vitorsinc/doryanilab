@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { claseDeAscendencia, rarezaDeArte } from './arte';
+import { RAREZAS_ARTE, claseDeAscendencia, rarezaDeArte, urlArte } from './arte';
+import retratos from './datos-retratos-clase.json';
 
 describe('claseDeAscendencia', () => {
   it('mapea todas las ascendencias conocidas de PoE2 a su clase base', () => {
@@ -66,5 +67,21 @@ describe('rarezaDeArte', () => {
     expect(rarezaDeArte('Gem')).toBe('gem');
     expect(rarezaDeArte('Currency')).toBe('white');
     expect(rarezaDeArte('Otra')).toBe('white');
+  });
+});
+
+describe('arte incluido en la app', () => {
+  it('trae los marcos y separadores de todas las rarezas', () => {
+    for (const r of RAREZAS_ARTE) {
+      for (const n of [`itemsheader${r}left`, `itemsheader${r}middle`, `itemsheader${r}right`, `itemsseparator${r}`]) {
+        expect(urlArte(n), n).toBeTruthy();
+      }
+    }
+  });
+
+  it('trae la lámina de cada retrato y el fondo', () => {
+    expect(urlArte('background')).toBeTruthy();
+    for (const [lamina] of Object.values(retratos)) expect(urlArte(`background-${lamina}`), String(lamina)).toBeTruthy();
+    expect(urlArte('no-existe')).toBeNull();
   });
 });

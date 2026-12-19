@@ -7,7 +7,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod actualizar;
-mod arte;
 mod pob;
 mod registro;
 mod red;
@@ -603,7 +602,6 @@ fn main() {
         )
         .manage(estado)
         .manage(red::Red::new())
-        .manage(arte::CacheArte::new())
         .manage(pob::Pob::default())
         .setup(move |app| {
 
@@ -688,7 +686,6 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             red::http_json,
             red::trade_limites,
-            arte::arte_pob2,
             pob::pob_estado,
             pob::pob_build,
             pob::pob_delta,

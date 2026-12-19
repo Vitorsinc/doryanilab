@@ -3,8 +3,9 @@ import './principal.css';
 import { FUENTES, guardarFuente, iniciarFuente, leerFuente, esFuente } from '../fuentes';
 import { invoke } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
+import { version as versionPaquete } from '../../package.json';
 import { listen } from '@tauri-apps/api/event';
-import { aplicarArteRarezas, cargarArte, claseDeAscendencia, rarezaDeArte } from '../arte';
+import { aplicarArteRarezas, claseDeAscendencia, rarezaDeArte, urlArte } from '../arte';
 import {
   evaluarCostes,
   formatearIntentos,
@@ -32,7 +33,8 @@ import {
   PATRONES_MAPA_DEFECTO,
   patronesEvitables,
 } from '../mapas';
-import { etiquetaVeredicto, formatearValorLinea, marcasEquipado, mejorHueco, perdidosHtml, referenciaEquipado } from '../mejora';
+import { botonesEquipar, etiquetaBasica, guardarPieza, leerEquipado, modsComparadosHtml, nombrePieza } from '../equipado';
+import { traducirHueco, etiquetaVeredicto, formatearValorLinea, marcasEquipado, mejorHueco, perdidosHtml, referenciaEquipado } from '../mejora';
 import { abreviar, redondear } from '../ninja';
 import { evaluarFavorito, guardarFavoritos, leerFavoritos, parsearObjetivo } from '../favoritos';
 import { resumirOfertas } from '../precio';
@@ -242,7 +244,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
 
   // Flechas ▲/▼ frente al item equipado: solo si «¿Me mejora?» ya calculó este mismo item.
   function referenciaEquipadoReal(item) {
-    if (!esTauri || !item || realMejora?.estado !== "listo") return undefined;
+    if (!esTauri || !item || (realMejora?.estado !== "listo" && realMejora?.estado !== "basica")) return undefined;
     if (realMejora.item !== item && realMejora.item?.texto !== item.texto) return undefined;
     return referenciaEquipado(realMejora.huecos);
   }
@@ -273,12 +275,12 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
           const badge = tierVal !== undefined
             ? `<span class="${tierCls}${estCls}"${tierTitle ? ` title="${escHtml(tierTitle)}"` : ""}>T${tierVal}</span>`
             : "";
-          const cmp = marcasEquipado(m.text, referenciaEquipadoReal(item));
+          const cmp = marcasEquipado(m.text, referenciaEquipadoReal(item), item.mods.map((x) => x.text));
           return `<li class="mod-row"><span>${cmp.antes}${escHtml(m.text)}${cmp.despues}</span><span class="mod-meta">${kindHtml}${badge}</span></li>`;
         })
         .join("");
       html += `<ul class="mod-list">${modsHtml}</ul>`;
-      if (conPerdidos) html += perdidosHtml(item.mods.map((m) => m.text), referenciaEquipadoReal(item));
+      if (conPerdidos) html += perdidosHtml([...(item.implicitos || []), ...item.mods.map((m) => m.text)], referenciaEquipadoReal(item));
     } else if (!tieneAmb) {
       html += `<ul class="mod-list"><li class="c-muted" style="font-size: var(--fs-sm); text-align: center;">${escHtml(sinModsTexto)}</li></ul>`;
     }
@@ -977,6 +979,21 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
           tagCls: "tag",
           detalleHtml: '<div class="c-muted">Elige una build de PoB2 en Ajustes para comparar.</div>',
         };
+      case "basica": {
+        const mejor = mejorHueco(mejora.huecos);
+        if (!mejor) {
+          return {
+            tagTexto: "Sin comparar",
+            tagCls: "tag",
+            detalleHtml: '<div class="c-muted">Copia lo que llevas puesto y pulsa «Lo llevo puesto» para comparar con ello.</div>',
+          };
+        }
+        return {
+          tagTexto: etiquetaBasica(mejor),
+          tagCls: mejor.basico?.mismo ? "tag" : verdictTagClassReal(mejor.veredicto),
+          detalleHtml: `<div class="c-muted">Comparado con ${escHtml(mejor.actual || "")} (${escHtml(mejor.hueco)})</div>`,
+        };
+      }
       case "sin-item":
         return { tagTexto: "—", tagCls: "tag", detalleHtml: '<div class="c-muted">Copia un item equipable con Ctrl+C.</div>' };
       case "no-equipable":
@@ -1444,6 +1461,57 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
     renderHomeLastItemReal(item);
   }
 
+  // Sin PoB2: con qué pieza guardada se compara y los botones para guardar esta.
+  function comparacionBasicaPrecioHtml(item) {
+    const m = realMejora;
+    if (!esTauri || m?.estado !== "basica" || m.item.texto !== item.texto) return "";
+    const mejor = mejorHueco(m.huecos);
+    const con = !mejor
+      ? "Guarda aquí lo que llevas puesto para comparar con ello los demás items."
+      : mejor.basico?.mismo ? "Esta es la pieza que llevas puesta." : `Comparado con ${mejor.actual} (${mejor.hueco})`;
+    return `<div class="equipar-bloque"><div class="c-muted">${escHtml(con)}</div>${botonesEquipar(m.item, leerEquipado())}</div>`;
+  }
+
+  // «Lo llevo puesto» y quitar una pieza guardada (tarjeta de Precio y vista ¿Me mejora?).
+  document.addEventListener("click", (e) => {
+    if (!esTauri || !(e.target instanceof Element)) return;
+    const hueco = e.target.closest("[data-equipar]")?.getAttribute("data-equipar");
+    if (hueco && realMejora?.item) {
+      guardarPieza(hueco, realMejora.item.texto);
+      showToast(`Guardado en ${traducirHueco(hueco)}: ${nombrePieza(realMejora.item.texto)}`);
+      return;
+    }
+    const quitar = e.target.closest("[data-quitar-pieza]")?.getAttribute("data-quitar-pieza");
+    if (quitar) {
+      guardarPieza(quitar, null);
+      renderEquipoGuardado();
+    }
+  });
+
+  function renderEquipoGuardado() {
+    const panel = document.getElementById("equipo-guardado");
+    if (!panel) return;
+    const conPob = Boolean(realBuildPob) && realEstadoPob?.instalado !== false;
+    panel.hidden = conPob;
+    const nota = document.getElementById("mejora-pob-note");
+    if (nota) nota.style.display = conPob ? "" : "none";
+    // La escala Mejora/Empeora es del veredicto de PoB2: en la comparación básica no aplica.
+    const escala = document.getElementById("verdict-scale");
+    if (escala) escala.style.display = conPob ? "" : "none";
+    const sub = document.getElementById("mejora-view-sub");
+    if (sub) {
+      sub.textContent = conPob
+        ? "Simulación local con Path of Building 2 · Comparativa contra equipo actual"
+        : "Comparación básica con tu equipo guardado · Elige una build de PoB2 en Ajustes para ver el cambio en tu DPS y defensas";
+    }
+    if (conPob) return;
+    const piezas = Object.entries(leerEquipado()).sort((a, b) => traducirHueco(a[0]).localeCompare(traducirHueco(b[0])));
+    panel.innerHTML = `<div class="panel-title"><span>Tu equipo guardado</span><span class="panel-title-right">${realMejora?.estado === "basica" ? botonesEquipar(realMejora.item, leerEquipado()) : ""}</span></div>${piezas.length
+      ? piezas.map(([h, texto]) => `<div class="home-list-row"><div class="home-list-main"><span class="c-muted" style="min-width: 92px;">${escHtml(traducirHueco(h))}</span><span>${escHtml(nombrePieza(texto))}</span></div>
+          <button type="button" class="btn-link" data-quitar-pieza="${escHtml(h)}" title="Quitar" aria-label="Quitar ${escHtml(traducirHueco(h))}">✕</button></div>`).join("")
+      : '<div class="c-muted">Aún no has guardado nada. Pulsa Ctrl+C en el juego sobre cada pieza que llevas y luego «Lo llevo puesto».</div>'}`;
+  }
+
   function renderPriceReal(item) {
     const card = document.querySelector("#view-precio .item-card");
     const confBadge = document.getElementById("price-conf-badge");
@@ -1507,6 +1575,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
           ${filtrosEnItem ? "" : implicitHtml}
           ${bodyModsHtml}
           ${statusHtml}
+          ${comparacionBasicaPrecioHtml(item)}
         </div>
       `;
     }
@@ -1996,8 +2065,11 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
      Avisos del sistema (Inicio): PoB2, límite del trade y actualizaciones, con datos reales.
      ----------------------------------------------------------------------- */
   let actualizacionDisponible = null; // { version, actual, notas } | null
-  let actualizacionComprobada = false;
-  let versionApp = "";
+  let estadoActualizacion = "comprobando"; // "comprobando" | "comprobada" | "error"
+  let ultimaComprobacion = ""; // hora de la última comprobación correcta
+  let descargaActualizacion = null; // % descargado mientras se instala
+  let avisoPospuesto = ""; // versión para la que se ha pulsado «Más tarde» en esta sesión
+  let versionApp = `v${versionPaquete}`;
   function pill(id, nivel, html) {
     const el = document.getElementById(id);
     if (!el) return;
@@ -2031,51 +2103,104 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
     }
   }
   function renderAvisoActualizacion() {
-    if (!esTauri) return;
-    const btn = document.getElementById("btn-check-update");
-    if (actualizacionDisponible) {
-      pill("notice-update", "warn", `Actualización disponible: <strong>On my Path ${escHtml(actualizacionDisponible.version)}</strong>`);
-      if (btn) btn.textContent = "Instalar";
-    } else {
-      pill("notice-update", "ok", actualizacionComprobada
-        ? `On my Path ${escHtml(versionApp)} · al día`
-        : `On my Path ${escHtml(versionApp)} · comprobando actualizaciones…`);
-      if (btn) btn.textContent = "Buscar actualizaciones";
+    const nueva = actualizacionDisponible?.version;
+    const descargando = descargaActualizacion !== null;
+    const progreso = descargando ? `Descargando ${escHtml(nueva)}… ${descargaActualizacion} %` : "";
+
+    document.getElementById("footer-version").innerHTML =
+      `On my Path <strong>${escHtml(versionApp)}</strong>${nueva ? ` · <span class="c-rare">${escHtml(nueva)} disponible</span>` : ""}`;
+
+    const estado = document.getElementById("ajustes-update-estado");
+    if (!esTauri) estado.textContent = `Versión ${versionApp} · vista previa web`;
+    else if (descargando) estado.innerHTML = progreso;
+    else if (nueva) estado.innerHTML = `Tienes la ${escHtml(versionApp)} · <strong class="c-rare">${escHtml(nueva)} disponible</strong>`;
+    else if (estadoActualizacion === "comprobando") estado.textContent = `Versión ${versionApp} · comprobando…`;
+    else if (estadoActualizacion === "error") estado.textContent = `Versión ${versionApp} · no se pudo comprobar, revisa la conexión`;
+    else estado.textContent = `Versión ${versionApp} · al día (comprobado a las ${ultimaComprobacion})`;
+
+    for (const id of ["btn-check-update", "btn-ajustes-update"]) {
+      const btn = document.getElementById(id);
+      if (!esTauri) continue;
+      btn.textContent = nueva ? "Descargar e instalar" : "Comprobar actualizaciones";
+      btn.disabled = descargando || (!nueva && estadoActualizacion === "comprobando");
     }
+
+    const aviso = document.getElementById("aviso-actualizacion");
+    aviso.hidden = !nueva || (!descargando && avisoPospuesto === nueva);
+    document.getElementById("aviso-actualizacion-texto").innerHTML = descargando
+      ? `${progreso}<br><span class="c-muted">La app se reiniciará sola al terminar.</span>`
+      : `Hay una versión nueva: <strong>On my Path ${escHtml(nueva)}</strong><br><span class="c-muted">Tienes la ${escHtml(versionApp)}.</span>`;
+    document.getElementById("aviso-actualizacion-botones").hidden = descargando;
+
+    if (!esTauri) return;
+    if (descargando) pill("notice-update", "warn", progreso);
+    else if (nueva) pill("notice-update", "warn", `Actualización disponible: <strong>On my Path ${escHtml(nueva)}</strong>`);
+    else if (estadoActualizacion === "comprobando") pill("notice-update", "ok", `On my Path ${escHtml(versionApp)} · comprobando actualizaciones…`);
+    else if (estadoActualizacion === "error") pill("notice-update", "warn", `On my Path ${escHtml(versionApp)} · no se pudo comprobar si hay versión nueva`);
+    else pill("notice-update", "ok", `On my Path ${escHtml(versionApp)} · al día`);
   }
   async function comprobarActualizacionPrincipal(manual) {
+    estadoActualizacion = "comprobando";
+    renderAvisoActualizacion();
     try {
       actualizacionDisponible = await invoke("comprobar_actualizacion");
-      actualizacionComprobada = true;
-      if (manual && !actualizacionDisponible) showToast("Tienes la última versión.");
+      estadoActualizacion = "comprobada";
+      ultimaComprobacion = new Date().toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+      if (manual) {
+        avisoPospuesto = "";
+        if (!actualizacionDisponible) showToast("Tienes la última versión.");
+      }
     } catch (e) {
-      actualizacionComprobada = true;
+      estadoActualizacion = "error";
       if (manual) showToast(`No se pudo comprobar: ${String(e)}`);
     }
     renderAvisoActualizacion();
   }
+  async function instalarActualizacionPrincipal() {
+    if (!actualizacionDisponible || descargaActualizacion !== null) return;
+    descargaActualizacion = 0;
+    renderAvisoActualizacion();
+    try {
+      await invoke("instalar_actualizacion"); // la app se reinicia sola al terminar
+    } catch (e) {
+      descargaActualizacion = null;
+      renderAvisoActualizacion();
+      showToast(`No se pudo instalar: ${String(e)}`);
+    }
+  }
   if (esTauri) {
     document.getElementById("notice-demo-tag")?.remove();
     void getVersion().then((v) => { versionApp = `v${v}`; renderAvisoActualizacion(); });
-    void listen("actualizacion-disponible", (ev) => { actualizacionDisponible = ev.payload; actualizacionComprobada = true; renderAvisoActualizacion(); });
+    // El núcleo busca una versión nueva cada media hora y avisa con este evento.
+    void listen("actualizacion-disponible", (ev) => {
+      actualizacionDisponible = ev.payload;
+      estadoActualizacion = "comprobada";
+      renderAvisoActualizacion();
+    });
+    void listen("actualizacion-progreso", (ev) => {
+      if (!actualizacionDisponible) return;
+      descargaActualizacion = ev.payload;
+      renderAvisoActualizacion();
+    });
     void comprobarActualizacionPrincipal(false);
     renderAvisosPob();
     void renderAvisoTrade();
     setInterval(() => void renderAvisoTrade(), 3000);
   }
 
-  document.getElementById("btn-check-update").addEventListener("click", () => {
-    if (!esTauri) {
-      showToast("Las actualizaciones se gestionan desde los ajustes del overlay.");
-      return;
-    }
-    if (actualizacionDisponible) {
-      showToast(`Descargando On my Path ${actualizacionDisponible.version}… la app se reiniciará sola.`);
-      void invoke("instalar_actualizacion").catch((e) => showToast(`No se pudo instalar: ${String(e)}`));
-      return;
-    }
-    void comprobarActualizacionPrincipal(true);
+  for (const id of ["btn-check-update", "btn-ajustes-update"]) {
+    document.getElementById(id).addEventListener("click", () => {
+      if (!esTauri) return showToast("Solo disponible en la aplicación de escritorio.");
+      if (actualizacionDisponible) void instalarActualizacionPrincipal();
+      else void comprobarActualizacionPrincipal(true);
+    });
+  }
+  document.getElementById("btn-aviso-instalar").addEventListener("click", () => void instalarActualizacionPrincipal());
+  document.getElementById("btn-aviso-luego").addEventListener("click", () => {
+    avisoPospuesto = actualizacionDisponible?.version ?? "";
+    renderAvisoActualizacion();
   });
+  renderAvisoActualizacion();
 
   /* =======================================================================
      PANEL DERECHO: ÚLTIMO ITEM COPIADO (MODO DEMO)
@@ -2386,6 +2511,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
       buildMeta.textContent = partesMeta.length ? `${partesMeta.join(" · ")} · Path of Building PoE2` : "Path of Building PoE2 (local)";
     }
 
+    renderEquipoGuardado();
     const m = realMejora;
     if (!m || m.estado === "sin-pob") {
       if (iconWrap) iconWrap.innerHTML = iconoItemReal(null, 64);
@@ -2423,7 +2549,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
       badge.className = "verdict-word v-igual";
       setPips(null);
       headline.textContent = "Aún no has copiado ningún item";
-      summary.textContent = "Pasa el ratón por un objeto equipable en Path of Exile 2 y pulsa Ctrl+C para evaluarlo contra tu build.";
+      summary.textContent = "Pasa el ratón por un objeto equipable en Path of Exile 2 y pulsa Ctrl+C para compararlo con lo que llevas.";
       grid.classList.add("single-col");
       grid.innerHTML = `<div class="panel empty-item-box">Pulsa <span class="kbd">Ctrl+C</span> sobre un arma, armadura o accesorio en PoE2.</div>`;
       return;
@@ -2441,7 +2567,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
       headline.textContent = tituloItem;
       summary.textContent = "Solo se comparan objetos equipables (armas, armaduras, anillos, amuletos, cinturones). No aplica a divisas, gemas, mapas, waystones ni tablets.";
       grid.classList.add("single-col");
-      grid.innerHTML = `<div class="panel empty-item-box">Este objeto no se puede equipar en Path of Building 2.</div>`;
+      grid.innerHTML = `<div class="panel empty-item-box">Este objeto no se puede equipar.</div>`;
       return;
     }
 
@@ -2464,6 +2590,27 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
       summary.textContent = m.mensaje;
       grid.classList.add("single-col");
       grid.innerHTML = `<div class="panel empty-item-box mejora-error-txt">${escHtml(m.mensaje)}</div>`;
+      return;
+    }
+
+    if (m.estado === "basica") {
+      const mejor = mejorHueco(m.huecos);
+      badge.textContent = mejor ? etiquetaBasica(mejor) : "Sin comparar";
+      badge.className = "verdict-word " + (mejor && !mejor.basico?.mismo ? verdictClassReal(mejor.veredicto) : "v-igual");
+      setPips(null);
+      headline.textContent = tituloItem;
+      summary.textContent = mejor
+        ? "Mods que suben y bajan frente a lo que llevas. No calcula el DPS ni las defensas de tu personaje."
+        : "Copia en el juego lo que llevas puesto y guárdalo: los demás items se compararán con ello.";
+      grid.classList.toggle("single-col", m.huecos.length < 2);
+      grid.innerHTML = m.huecos.map((h) => `
+          <div class="panel compare-card">
+            <div class="panel-title"><span>vs ${escHtml(h.hueco)}</span><span class="${h.basico?.mismo ? "tag" : verdictTagClassReal(h.veredicto)}">${escHtml(etiquetaBasica(h))}</span></div>
+            <div class="c-muted" style="font-size: var(--fs-sm); margin: -4px 0 8px 0;">Equipado: ${escHtml(h.actual || "")}</div>
+            ${h.lineas.length ? `<table class="poe-table"><thead><tr><th>Del item</th><th class="ta-r">Cambio</th></tr></thead><tbody>${h.lineas.map((l) =>
+              `<tr><td>${escHtml(l.etiqueta)}</td><td class="ta-r num ${l.sentido === "mejor" ? "c-good" : "c-bad"}" style="font-weight: 600;">${escHtml(formatearValorLinea(l))}</td></tr>`).join("")}</tbody></table>` : ""}
+            <div class="basica-mods">${modsComparadosHtml(m.item, h.modsActual || [])}</div>
+          </div>`).join("");
       return;
     }
 
@@ -2548,7 +2695,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
       if (!realEstadoPob) {
         statusEl.textContent = "Comprobando instalación de PoB2…";
       } else if (!realEstadoPob.instalado) {
-        statusEl.textContent = "Instala Path of Building PoE2 para usar ¿Me mejora?";
+        statusEl.textContent = "PoB2 no detectado (es opcional): los items se comparan con tu equipo guardado";
       } else {
         const n = builds.length;
         statusEl.textContent = `Path of Building PoE2 detectado · ${n} ${n === 1 ? "build" : "builds"}`;
@@ -2574,7 +2721,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
     });
 
     if (realInfoBuild?.ascendencia || realInfoBuild?.clase) {
-      void aplicarFondoClase(realInfoBuild.ascendencia || realInfoBuild.clase);
+      aplicarFondoClase(realInfoBuild.ascendencia || realInfoBuild.clase);
     }
   }
 
@@ -2606,10 +2753,10 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
     }
   }
 
-  // Avatar: retrato de la ascendencia (o de la clase) recortado de la lámina background-<clase>.webp de PoB2.
+  // Avatar: retrato de la ascendencia (o de la clase) recortado de la lámina background-<clase>.webp.
   // Coordenadas sacadas de TreeData/1_0/tree.lua → src/datos-retratos-clase.json [lámina, x, y, lado, ancho, alto, caraX, caraY].
   let retratoActual = "";
-  async function aplicarRetratoClase(nombre) {
+  function aplicarRetratoClase(nombre) {
     const emblema = document.querySelector(".char-emblem");
     if (!emblema || nombre === retratoActual) return;
     retratoActual = nombre;
@@ -2621,8 +2768,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
     };
     if (!celda) return quitar();
     const [lamina, x, y, lado, ancho, alto, caraX = 0.48, caraY = 0.29] = celda;
-    const url = await cargarArte(`background-${lamina}`);
-    if (retratoActual !== nombre) return;
+    const url = urlArte(`background-${lamina}`);
     if (!url) return quitar();
     emblema.classList.add("con-retrato");
     // Encuadre tipo retrato: un 18 % del lado centrado en la cara (posición medida a mano en cada ilustración),
@@ -4490,45 +4636,22 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
     }
   });
 
-  function mostrarAvisoArtePob2() {
-    const pie = document.getElementById("footer-pob2-art");
-    const ajustes = document.getElementById("ajustes-pob2-art");
-    if (pie) pie.hidden = false;
-    if (ajustes) ajustes.hidden = false;
-  }
-
-  async function aplicarFondoClase(ascendencia) {
+  function aplicarFondoClase(ascendencia) {
     const banner = document.querySelector(".char-banner");
     if (!banner) return;
     const clase = claseDeAscendencia(ascendencia);
-    if (!clase) {
-      banner.classList.remove("con-arte-clase");
-      banner.style.removeProperty("--bg-clase");
-      return;
-    }
-    const url = await cargarArte(`background-${clase}`);
-    if (!url) {
-      banner.classList.remove("con-arte-clase");
-      banner.style.removeProperty("--bg-clase");
-      return;
-    }
-    banner.style.setProperty("--bg-clase", `url("${url}")`);
-    banner.classList.add("con-arte-clase");
+    const url = clase ? urlArte(`background-${clase}`) : null;
+    if (url) banner.style.setProperty("--bg-clase", `url("${url}")`);
+    else banner.style.removeProperty("--bg-clase");
+    banner.classList.toggle("con-arte-clase", !!url);
   }
 
-  async function iniciarArtePob2() {
-    if (!esTauri) return;
-    const [, fondoUrl] = await Promise.all([
-      aplicarArteRarezas(),
-      cargarArte("background"),
-      aplicarFondoClase("Deadeye"),
-    ]);
-    if (!document.documentElement.classList.contains("arte-pob2")) return;
-    if (fondoUrl) {
-      document.documentElement.style.setProperty("--bg-principal", `url("${fondoUrl}")`);
-      document.documentElement.classList.add("con-fondo-pob2");
-    }
-    mostrarAvisoArtePob2();
+  function iniciarArte() {
+    aplicarArteRarezas();
+    document.documentElement.style.setProperty("--bg-principal", `url("${urlArte("background")}")`);
+    document.documentElement.classList.add("con-fondo");
+    // En Tauri, si la clase real ya se conoce, la ha puesto antes el pintado de la cabecera.
+    if (!document.querySelector(".char-banner.con-arte-clase")) aplicarFondoClase("Deadeye");
   }
 
   document.getElementById("setting-pob-build").addEventListener("change", (e) => {
@@ -4545,7 +4668,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
     });
     const palabras = String(e.target.value).replace(/\(.*$/, "").trim().split(/\s+/);
     const detectada = palabras.find((p) => claseDeAscendencia(p)) || "Deadeye";
-    void aplicarFondoClase(detectada);
+    aplicarFondoClase(detectada);
     showToast("Build activa de PoB2 actualizada.");
   });
 
@@ -4600,6 +4723,8 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
       alAvisar: showToast,
     });
   }
+
+  iniciarArte();
 
   if (esTauri) {
     // Modo real en Tauri: liga de solo lectura desde el overlay, historial real, eventos y divisas reales.
@@ -4664,7 +4789,6 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
     renderStashReal();
     renderChequeoMapa();
     renderAjustesMapas();
-    void iniciarArtePob2();
 
     // Delegación de eventos del trade oficial en la vista Precio (solo Tauri).
     // Los mismos manejadores sirven para el panel de búsqueda y para los filtros dentro de la tarjeta del item.
@@ -4870,6 +4994,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
         realMejora = mejora;
         renderMejoraReal();
         renderRightRailReal(realCurrentItem);
+        if (mejora.estado === "basica") renderPriceReal(realCurrentItem);
       },
       alCambiarCrafteo(crafteo) {
         realCrafteo = crafteo;

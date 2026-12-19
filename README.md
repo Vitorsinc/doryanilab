@@ -84,7 +84,7 @@ Al jugar a _Path of Exile 2_, valorar objetos raros, saber si una pieza mejora d
     <td width="50%" valign="top">
       <h3>Chequeo de Waystones, sesión y mapas</h3>
       <ul>
-        <li><strong>Alerta inmediata en mapas y Tablets:</strong> al copiar un Waystone o Precursor Tablet, evalúa peligros configurables (sin regeneración, reducción de resistencias máximas, reflejo, maldiciones, daño extra…) con veredicto <strong>Evitar / Precaución / OK</strong>.</li>
+        <li><strong>Alerta inmediata en mapas y Tablets:</strong> al copiar un Waystone o Precursor Tablet, evalúa peligros configurables (menos resistencias máximas, penetración, menos recuperación, maldiciones, daño extra, críticos…) con veredicto <strong>Evitar / Precaución / OK</strong>.</li>
         <li><strong>Registro real de sesión:</strong> lee el final de <code>Client.txt</code> para mostrar tu zona actual, reparto de tiempo (mapas, escondite, ciudad), mapas por hora, tiempo medio y muertes.</li>
         <li><strong>Beneficio estimado:</strong> cruza tu sesión con el histórico de Patrimonio para estimar beneficio neto y ritmo por hora.</li>
       </ul>
@@ -103,7 +103,7 @@ Al jugar a _Path of Exile 2_, valorar objetos raros, saber si una pieza mejora d
       <h3>Comodidad y personalización</h3>
       <ul>
         <li><strong>Atajos globales editables:</strong> configura tus teclas para cerrar el overlay, abrir el panel principal o reabrir el último item.</li>
-        <li><strong>Tipografía y aspecto:</strong> elige entre <strong>Exo 2</strong> (por defecto), Alegreya, Inter, Source Sans 3 o Segoe UI; opacidad ajustable con <code>Ctrl+rueda</code> y lectura local del arte de rarezas y retratos de PoB2 (si lo tienes instalado).</li>
+        <li><strong>Tipografía y aspecto:</strong> elige entre <strong>Exo 2</strong> (por defecto), Alegreya, Inter, Source Sans 3 o Segoe UI; opacidad ajustable con <code>Ctrl+rueda</code> y marcos de rareza y retratos de clase incluidos.</li>
         <li><strong>Convive con otras herramientas:</strong> opción activa por defecto para ignorar copias generadas por otros overlays.</li>
         <li><strong>Actualizaciones firmadas:</strong> aviso automático y actualización en un clic desde la v0.2.</li>
       </ul>
@@ -191,7 +191,7 @@ Se abre junto al objeto al pulsar `Ctrl+C`, sin interrumpir el movimiento ni el 
 - **Configuración de Path of Exile 2:**
   - **Modo de pantalla:** _Ventana sin bordes_ (_Windowed Fullscreen_). En pantalla completa exclusiva Windows no permite dibujar overlays encima.
   - **Idioma del cliente:** **Inglés** _(necesario para interpretar el texto copiado y consultar poe.ninja y el trade oficial)_.
-- **Opcional:** [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) instalado en tu PC para activar **«¿Me mejora?»**, la estimación de tiers/crafteo y los retratos locales de clase.
+- **Opcional:** [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) instalado en tu PC para activar **«¿Me mejora?»** y la estimación de tiers/crafteo. Sin él, la app compara los mods con lo que marques como equipado.
 
 ### Descargar e instalar (recomendado)
 
@@ -239,7 +239,6 @@ On my Path está diseñado desde la primera línea de código para cumplir estri
 - **Cero automatización en el juego:** nunca envía pulsaciones de teclas, macros ni clics al cliente de Path of Exile 2.
 - **Sin intrusión:** no lee la memoria del proceso del juego ni modifica ninguno de sus archivos.
 - **Respeto a las APIs:** cumple de forma estricta las cabeceras `X-Rate-Limit-*` y `Retry-After` del trade oficial, usa caché local de 15 minutos en poe.ninja y envía un `User-Agent` identificable.
-- **Sin redistribución de arte propietario:** los marcos de rareza y retratos de clase se cargan en tiempo de ejecución desde tu propia instalación de PoB2 si está presente.
 - **Privacidad total:** sin cuentas propias, sin analíticas y sin telemetría.
 
 > **Aviso legal:** _On my Path es un proyecto independiente de código abierto y no está afiliado, respaldado ni patrocinado por Grinding Gear Games de ninguna manera. Path of Exile y sus activos son marcas registradas de Grinding Gear Games._
@@ -286,6 +285,6 @@ Más detalles de planificación y arquitectura en [**docs/plan.md**](docs/plan.m
 
 ## Licencia y créditos
 
-Distribuido bajo licencia **GNU General Public License v3.0 (GPL-3.0)**. Consulta el archivo [LICENSE](LICENSE) para más detalles.
+Distribuido bajo licencia **GNU General Public License v3.0 (GPL-3.0)**. Consulta el archivo [LICENSE](LICENSE) para más detalles. Las imágenes de `app/src/arte-poe/` (marcos de rareza e ilustraciones de clase) son arte de _Path of Exile 2_, © Grinding Gear Games, y no están cubiertas por esa licencia.
 
 Gracias a los proyectos de la comunidad que hacen posible el ecosistema de Path of Exile 2: **Path of Building Community (PoE2)**, **poe.ninja** y **RePoE**.

@@ -1,5 +1,5 @@
 //! Actualizaciones de la app: busca una versión nueva en las releases de GitHub (latest.json firmado)
-//! al arrancar y cada 6 horas, avisa a la interfaz y la instala cuando el usuario lo pide.
+//! al arrancar y cada media hora, avisa a la interfaz y la instala cuando el usuario lo pide.
 //! El instalador se verifica con la clave pública de tauri.conf.json antes de ejecutarse.
 
 use std::time::Duration;
@@ -21,7 +21,7 @@ async fn buscar(app: &AppHandle) -> Result<Option<Disponible>, String> {
     Ok(nueva.map(|u| Disponible { version: u.version.clone(), actual: u.current_version.clone(), notas: u.body.clone() }))
 }
 
-/// Comprueba al arrancar (tras un minuto, para no competir con el juego) y luego cada 6 horas.
+/// Comprueba al arrancar (tras un minuto, para no competir con el juego) y luego cada media hora.
 pub fn vigilar(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(60)).await;
@@ -29,7 +29,7 @@ pub fn vigilar(app: AppHandle) {
             if let Ok(Some(d)) = buscar(&app).await {
                 let _ = app.emit("actualizacion-disponible", d);
             }
-            tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
+            tokio::time::sleep(Duration::from_secs(30 * 60)).await;
         }
     });
 }

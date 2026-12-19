@@ -194,18 +194,18 @@ Waystone (Tier 15)
 Waystone Tier: 15
 Revives Available: 2
 Monster Pack Size: +28% (augmented)
-Magic Monsters: +35% (augmented)
-Rare Monsters: +42% (augmented)
+Monster Rarity: +35% (augmented)
+Monster Effectiveness: +42% (augmented)
 Item Rarity: +95% (augmented)
 Waystone Drop Chance: +180% (augmented)
 --------
 Item Level: 80
 --------
-Players cannot Regenerate Life, Mana or Energy Shield
-Players have -12% to all maximum Resistances
-Monsters deal 26% extra Damage as Lightning
+Players have 38% less Recovery Rate of Life and Energy Shield
+-4% maximum Player Resistances
+Monsters deal 18% of Damage as Extra Lightning
 Monsters take 35% reduced Extra Damage from Critical Hits
-Area contains 18 additional packs of Beasts
+Area contains 16 additional Abysses
 --------
 Can be used in a Map Device, allowing you to enter a Map. Waystones can only be used once.`;
 
@@ -249,22 +249,21 @@ Item Level: 79
 --------
 Area contains 16 additional packs of Undead
 Monsters have 30% increased Accuracy Rating
-22% increased Monster Movement Speed
+Monsters have 35% increased Stun Buildup
 --------
 Can be used in a Map Device, allowing you to enter a Map. Waystones can only be used once.`;
 
 // Precursor Tablet mágico (PoE2 Atlas).
 export const PRECURSOR_TABLET = `Item Class: Tablet
 Rarity: Magic
-Bountiful Breach Precursor Tablet of the Expedition
+Brimming Breach Tablet of the Collector
 --------
-Uses Remaining: 10
---------
-6 Maps in Range are affected by Breach (implicit)
+Adds an Otherworldy Breach to a Map (implicit)
+10 uses remaining (implicit)
 --------
 Item Level: 79
 --------
-Breaches in your Maps contain 1 additional Clasped Hand
-Monsters in your Maps have 18% increased Item Rarity
+Breaches in Map have 18% increased Pack Size
+15% increased Rarity of Items found in Map
 --------
 Can be used in a Completed Tower on your Atlas to influence surrounding Maps. Tablets are consumed once placed into a Tower.`;

@@ -531,7 +531,7 @@
               <h1 class="view-title" id="heading-mejora">¿Me mejora?</h1>
               <span class="tag tag-est" id="mejora-demo-tag">Datos de ejemplo</span>
             </div>
-            <p class="view-sub">Simulación local con Path of Building 2 · Comparativa contra equipo actual</p>
+            <p class="view-sub" id="mejora-view-sub">Simulación local con Path of Building 2 · Comparativa contra equipo actual</p>
           </div>
 
           <!-- Selector rápido para probar los 4 niveles de veredicto y huecos dobles -->
@@ -567,7 +567,10 @@
           </div>
 
           <!-- Nota de PoB2 -->
-          <div class="panel pob-note">
+          <!-- Sin PoB2: piezas guardadas con «Lo llevo puesto» -->
+          <div class="panel" id="equipo-guardado" hidden></div>
+
+          <div class="panel pob-note" id="mejora-pob-note">
             <span>Calculado con tu build de PoB2: <strong style="color: var(--text-main);" id="pob-build-note">Ranger Deadeye (archivo builds/Deadeye.xml)</strong></span>
             <span id="pob-build-meta">Configuración activa: Jefe de mapa (Pináculo) · Cargas de frenesí activas · PoB2 0.26.0</span>
           </div>
@@ -1228,9 +1231,21 @@
                 </span>
               </div>
               <div class="setting-desc" style="margin-bottom: 10px;">
-                Sincronizado con los ajustes del overlay. Los mods marcados se resaltan en rojo («Evitar») al copiar un Waystone o Precursor Tablet; los avisos sin marcar aparecen en ámbar («Precaución»).
+                Sincronizado con los ajustes del overlay. Los mods marcados se resaltan en rojo («Evitar») al copiar un Waystone o Precursor Tablet; los de riesgo medio sin marcar aparecen en ámbar («Precaución») y el resto no cuenta.
               </div>
               <div class="mapas-evitar-grid is-wide" id="ajustes-mapas-list"></div>
+            </div>
+
+            <!-- Sección Actualizaciones -->
+            <div class="panel settings-full">
+              <div class="panel-title"><span>Actualizaciones</span></div>
+              <div class="setting-row">
+                <div>
+                  <div id="ajustes-update-estado" role="status">Comprobando…</div>
+                  <div class="setting-desc">Se comprueba al abrir la app y cada media hora. Solo se instala cuando tú lo pides.</div>
+                </div>
+                <button type="button" id="btn-ajustes-update">Comprobar actualizaciones</button>
+              </div>
             </div>
 
             <!-- Sección Privacidad y aviso legal -->
@@ -1248,8 +1263,8 @@
               <p style="margin: 0; font-size: var(--fs-sm); color: var(--text-muted);">
                 Este producto no está afiliado ni respaldado por Grinding Gear Games.
               </p>
-              <p id="ajustes-pob2-art" hidden style="margin: 4px 0 0 0; font-size: var(--fs-sm); color: var(--text-muted);">
-                Arte de Path of Exile 2 © Grinding Gear Games, leído de tu instalación de Path of Building 2
+              <p style="margin: 4px 0 0 0; font-size: var(--fs-sm); color: var(--text-muted);">
+                Arte de Path of Exile 2 © Grinding Gear Games.
               </p>
             </div>
           </div>
@@ -1287,9 +1302,18 @@
 
     <!-- Pie de aplicación -->
     <footer class="app-footer">
-      <span class="app-footer-left"><span id="footer-status"><span class="demo-badge">Datos de ejemplo</span> · Vista previa web · No afiliado con Grinding Gear Games · Iconos © GGG</span><span id="footer-pob2-art" hidden> · Arte de Path of Exile 2 © Grinding Gear Games, leído de tu instalación de Path of Building 2</span></span>
-      <span>On my Path · Todo en local · Sin telemetría</span>
+      <span class="app-footer-left"><span id="footer-status"><span class="demo-badge">Datos de ejemplo</span> · Vista previa web · No afiliado con Grinding Gear Games · Iconos y arte © GGG</span></span>
+      <span><span id="footer-version">On my Path</span> · Todo en local · Sin telemetría</span>
     </footer>
+  </div>
+
+  <!-- Aviso de versión nueva (visible en cualquier vista) -->
+  <div class="aviso-actualizacion" id="aviso-actualizacion" role="status" hidden>
+    <div id="aviso-actualizacion-texto"></div>
+    <div class="aviso-actualizacion-botones" id="aviso-actualizacion-botones">
+      <button type="button" id="btn-aviso-luego">Más tarde</button>
+      <button type="button" class="btn-primary" id="btn-aviso-instalar">Descargar e instalar</button>
+    </div>
   </div>
 
   <!-- Aviso sutil accesible -->

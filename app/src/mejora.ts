@@ -64,7 +64,8 @@ export interface RespuestaDeltaPob {
 export type VeredictoMejora = 'mejora' | 'empeora' | 'mixto' | 'igual';
 
 export interface LineaMejora {
-  clave: ClaveStat | 'DPS';
+  /** `item:…` = propiedad del propio item (comparación básica sin PoB2, en equipado.ts). */
+  clave: ClaveStat | 'DPS' | `item:${string}`;
   etiqueta: string;
   antes: number;
   despues: number;
@@ -81,6 +82,8 @@ export interface ResumenHuecoMejora {
   modsActual?: string[];
   lineas: LineaMejora[];
   veredicto: VeredictoMejora;
+  /** Solo en la comparación básica (sin PoB2): mods que suben y bajan, y si es la propia pieza equipada. */
+  basico?: { suben: number; bajan: number; mismo: boolean };
 }
 
 const MENOS = '−'; // signo menos tipográfico (U+2212)
@@ -364,6 +367,11 @@ const PRIORIDAD_VEREDICTO: Readonly<Record<VeredictoMejora, number>> = {
 export function mejorHueco(huecos: readonly ResumenHuecoMejora[]): ResumenHuecoMejora | undefined {
   if (huecos.length === 0) return undefined;
   return huecos.reduce((mejor, actual) => {
+    if (actual.basico && mejor.basico) {
+      if (actual.basico.mismo !== mejor.basico.mismo) return actual.basico.mismo ? actual : mejor;
+      const neto = (h: ResumenHuecoMejora) => h.basico!.suben - h.basico!.bajan;
+      return neto(actual) > neto(mejor) ? actual : mejor;
+    }
     const pA = PRIORIDAD_VEREDICTO[actual.veredicto];
     const pM = PRIORIDAD_VEREDICTO[mejor.veredicto];
     if (pA !== pM) return pA > pM ? actual : mejor;
@@ -456,9 +464,16 @@ function fmtDelta(d: number, pct: boolean): string {
  * equipado entre paréntesis, en verde si gana y en rojo si pierde («(+4)», «(−12%)»). Un mod que lo equipado
  * no tiene suma su valor entero. `antes` queda vacío (se mantiene por compatibilidad de llamadas).
  */
-export function marcasEquipado(texto: string, ref: ReferenciaEquipado | undefined): { antes: string; despues: string } {
+export function marcasEquipado(texto: string, ref: ReferenciaEquipado | undefined, modsItem: readonly string[] = []): { antes: string; despues: string } {
   const vacio = { antes: '', despues: '' };
   if (!ref) return vacio;
+  // Mod repetido en el item (runa + explícito): se compara la suma y se muestra solo en la primera línea.
+  const plantilla = plantillaMod(texto);
+  const iguales = modsItem.filter((m) => plantillaMod(m) === plantilla);
+  if (iguales.length > 1) {
+    if (iguales[0] !== texto) return vacio;
+    return { antes: '', despues: marcasContraItem(iguales, ref.mods)[0] };
+  }
   const c = compararConEquipado(texto, ref.mods);
   if (!c || c.estado === 'igual' || c.delta === undefined) return vacio;
   const donde = `${ref.hueco}${ref.actual ? ` (${ref.actual})` : ''}`;
@@ -519,14 +534,14 @@ export function marcasContraItem(modsOferta: readonly string[], modsItem: readon
 }
 
 /** Mods del item analizado que la oferta no tiene, en rojo. Vacío si la oferta no trae mods (p. ej. sin identificar). */
-export function faltanEnOfertaHtml(modsOferta: readonly string[], modsItem: readonly string[]): string {
+export function faltanEnOfertaHtml(modsOferta: readonly string[], modsItem: readonly string[], titulo = 'Le falta de tu item'): string {
   if (!modsOferta.length) return '';
   const faltan = modsPerdidos(modsOferta, { hueco: '', mods: [...modsItem] });
   if (!faltan.length) return '';
   const filas = faltan
     .map((m) => `<div class="perdido-linea"><span class="perdido-txt">${escAttr(limpiarMod(m))}</span> <span class="cmp-delta baja">(${fmtDelta(-valorMedio(m)!, /%/.test(m))})</span></div>`)
     .join('');
-  return `<div class="faltan-oferta"><div class="faltan-tit">Le falta de tu item</div>${filas}</div>`;
+  return `<div class="faltan-oferta"><div class="faltan-tit">${titulo}</div>${filas}</div>`;
 }
 
 const CLAVE_PERDIDOS_ABIERTO = 'onmypath.perdidosAbierto';

@@ -384,12 +384,12 @@ describe('ajustes compartidos de Stash (ligaTrade y cuentaPoe)', () => {
     });
     expect(leerMapasPeligroOverlay(storage)).toEqual(idsPeligroPorDefecto());
 
-    guardarMapasPeligroOverlay(['reflect', 'menos-frascos'], storage);
-    expect(leerMapasPeligroOverlay(storage)).toEqual(['reflect', 'menos-frascos']);
+    guardarMapasPeligroOverlay(['maldicion', 'menos-frascos'], storage);
+    expect(leerMapasPeligroOverlay(storage)).toEqual(['maldicion', 'menos-frascos']);
     expect(JSON.parse(storage.datos.get('ajustes')!)).toEqual({
       ligaTrade: 'Standard',
       opacidad: 0.94,
-      mapasPeligro: ['reflect', 'menos-frascos'],
+      mapasPeligro: ['maldicion', 'menos-frascos'],
     });
 
     guardarMapasPeligroOverlay([], storage);

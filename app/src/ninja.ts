@@ -80,6 +80,19 @@ interface LineaItem {
   flavourText?: string | string[];
 }
 
+/** Páginas de poe.ninja cuyo nombre en la web no es el tipo de la API; el resto es el tipo en minúsculas con guiones. */
+const PAGINAS_NINJA: Readonly<Record<string, string>> = {
+  Abyss: 'abyssal-bones',
+  Breach: 'breach-catalyst',
+  Delirium: 'liquid-emotions',
+  Ritual: 'omens',
+  UniqueSanctumRelics: 'unique-relics',
+};
+
+export function paginaNinja(tipo: string): string {
+  return PAGINAS_NINJA[tipo] ?? tipo.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase();
+}
+
 /** Slug de liga en las URL de poe.ninja (campo `url` de su index-state): sin espacios ni guiones y "HC " pasa a sufijo "hc". */
 export function slugLiga(liga: string): string {
   const hc = /^hc\s+/i.test(liga);
@@ -142,8 +155,7 @@ export class Ninja {
   }
 
   private enlace(tipo: string, detailsId?: string) {
-    const ruta = tipo.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase();
-    return `https://poe.ninja/poe2/economy/${slugLiga(this.liga)}/${ruta}${detailsId ? `/${detailsId}` : ''}`;
+    return `https://poe.ninja/poe2/economy/${slugLiga(this.liga)}/${paginaNinja(tipo)}${detailsId ? `/${detailsId}` : ''}`;
   }
 
   private async get(ruta: string, tipo: string): Promise<Record<string, unknown> | null> {

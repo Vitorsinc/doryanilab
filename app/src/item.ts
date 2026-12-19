@@ -114,6 +114,8 @@ function extraerMods(secciones: string[][], rareza: Rareza): Mod[] {
   const mods: Mod[] = [];
   let pasadoNivel = false;
   const sinIdentificar = secciones.some((sec) => sec.includes('Unidentified'));
+  // En la copia avanzada todos los mods llevan cabecera «{ … }» en su sección.
+  const avanzada = secciones.some((sec) => sec.some((l) => /^\{.*\}$/.test(l)));
   let explicitosVistos = false;
   for (const sec of secciones) {
     if (sec.some((l) => l.startsWith('Item Level:'))) {
@@ -123,7 +125,7 @@ function extraerMods(secciones: string[][], rareza: Rareza): Mod[] {
     if (!pasadoNivel) continue;
     // Texto de ambientación de los únicos: va en su propia sección, detrás de la de los explícitos (o solo, si
     // no está identificado). Ahí solo se aceptan líneas con cabecera de copia avanzada o con etiqueta «(rune)», etc.
-    const esAmbientacion = rareza === 'Unique' && (explicitosVistos || sinIdentificar) && !sec.some((l) => /^\{.*\}$/.test(l));
+    const esAmbientacion = rareza === 'Unique' && (avanzada || explicitosVistos || sinIdentificar) && !sec.some((l) => /^\{.*\}$/.test(l));
     let pendiente: Pick<Mod, 'tier' | 'afijo'> = {};
     // En la copia avanzada de PoE2 los implícitos NO llevan "(implicit)": solo la cabecera
     // "{ Implicit Modifier }" dice qué son. El tipo de la cabecera vale para todas sus líneas.
@@ -182,6 +184,8 @@ export function leerMod(lineaOriginal: string): Mod | null {
   // Copia avanzada: "+52(40-60) to maximum Life" → "+52 to maximum Life". Con un solo número cuando el valor
   // base es fijo y la corrupción lo ha cambiado: "23(20)% increased Movement Speed" → "23% increased…".
   linea = linea.replace(/(\d+(?:\.\d+)?)\(\s*[+-]?\d+(?:\.\d+)?(?:\s*[-–]\s*[+-]?\d+(?:\.\d+)?)?\s*\)/g, '$1');
+  // Copia avanzada: los mods de elección acaban en "(...)": "Grants Lesser Entropy Affinity(...)".
+  linea = linea.replace(/\s*\((?:\.{2,}|…)\)/g, '');
   if (!linea || linea.length > 200) return null;
   const valores = [...linea.matchAll(/\d+(?:\.\d+)?/g)].map((m) => Number(m[0]));
   return { texto: linea, tipo, valores };

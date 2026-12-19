@@ -194,45 +194,45 @@ body:not(.lat-izq):not(.lat-der) .tip-item { visibility: hidden; }
 .tip-item .mod.coincide::before { content: '✓ '; color: #6fbf73; }
 .tip-pie { margin-top: 6px; padding-top: 4px; border-top: 1px solid #3a2f1d; font-size: 12px; color: var(--tenue); }
 
-/* Arte local de PoB2 (solo activo si <html class="arte-pob2">) */
-.arte-pob2 .top.arte-white { --hdr-l: var(--hdr-white-l); --hdr-m: var(--hdr-white-m); --hdr-r: var(--hdr-white-r); --sep-arte: var(--sep-white); --hdr-h: 44px; --hdr-cap: 38px; }
-.arte-pob2 .top.arte-magic { --hdr-l: var(--hdr-magic-l); --hdr-m: var(--hdr-magic-m); --hdr-r: var(--hdr-magic-r); --sep-arte: var(--sep-magic); --hdr-h: 62px; --hdr-cap: 50px; }
-.arte-pob2 .top.arte-rare { --hdr-l: var(--hdr-rare-l); --hdr-m: var(--hdr-rare-m); --hdr-r: var(--hdr-rare-r); --sep-arte: var(--sep-rare); --hdr-h: 62px; --hdr-cap: 50px; }
-.arte-pob2 .top.arte-unique { --hdr-l: var(--hdr-unique-l); --hdr-m: var(--hdr-unique-m); --hdr-r: var(--hdr-unique-r); --sep-arte: var(--sep-unique); --hdr-h: 62px; --hdr-cap: 50px; }
-.arte-pob2 .top.arte-gem { --hdr-l: var(--hdr-gem-l); --hdr-m: var(--hdr-gem-m); --hdr-r: var(--hdr-gem-r); --sep-arte: var(--sep-gem); --hdr-h: 44px; --hdr-cap: 38px; }
-.arte-pob2 .top.arte-foil { --hdr-l: var(--hdr-foil-l); --hdr-m: var(--hdr-foil-m); --hdr-r: var(--hdr-foil-r); --sep-arte: var(--sep-foil); --hdr-h: 62px; --hdr-cap: 50px; }
-.arte-pob2 .top[class*="arte-"] { padding: 4px 4px 0; background: none; border-bottom: none; }
-.arte-pob2 .top[class*="arte-"] .cab-banda {
+/* Marcos por rareza: imágenes de src/arte-poe, puestas por arte.ts (<html class="arte-item">) */
+.arte-item .top.arte-white { --hdr-l: var(--hdr-white-l); --hdr-m: var(--hdr-white-m); --hdr-r: var(--hdr-white-r); --sep-arte: var(--sep-white); --hdr-h: 44px; --hdr-cap: 38px; }
+.arte-item .top.arte-magic { --hdr-l: var(--hdr-magic-l); --hdr-m: var(--hdr-magic-m); --hdr-r: var(--hdr-magic-r); --sep-arte: var(--sep-magic); --hdr-h: 62px; --hdr-cap: 50px; }
+.arte-item .top.arte-rare { --hdr-l: var(--hdr-rare-l); --hdr-m: var(--hdr-rare-m); --hdr-r: var(--hdr-rare-r); --sep-arte: var(--sep-rare); --hdr-h: 62px; --hdr-cap: 50px; }
+.arte-item .top.arte-unique { --hdr-l: var(--hdr-unique-l); --hdr-m: var(--hdr-unique-m); --hdr-r: var(--hdr-unique-r); --sep-arte: var(--sep-unique); --hdr-h: 62px; --hdr-cap: 50px; }
+.arte-item .top.arte-gem { --hdr-l: var(--hdr-gem-l); --hdr-m: var(--hdr-gem-m); --hdr-r: var(--hdr-gem-r); --sep-arte: var(--sep-gem); --hdr-h: 44px; --hdr-cap: 38px; }
+.arte-item .top.arte-foil { --hdr-l: var(--hdr-foil-l); --hdr-m: var(--hdr-foil-m); --hdr-r: var(--hdr-foil-r); --sep-arte: var(--sep-foil); --hdr-h: 62px; --hdr-cap: 50px; }
+.arte-item .top[class*="arte-"] { padding: 4px 4px 0; background: none; border-bottom: none; }
+.arte-item .top[class*="arte-"] .cab-banda {
   position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center;
   min-height: var(--hdr-h); padding: 0 calc(var(--hdr-cap) - 1px);
   background-image: var(--hdr-m); background-repeat: repeat-x; background-size: auto 100%;
   background-origin: content-box; background-clip: content-box;
 }
-.arte-pob2 .top[class*="arte-"] .cab-banda::before,
-.arte-pob2 .top[class*="arte-"] .cab-banda::after {
+.arte-item .top[class*="arte-"] .cab-banda::before,
+.arte-item .top[class*="arte-"] .cab-banda::after {
   content: ''; position: absolute; top: 0; bottom: 0; width: var(--hdr-cap);
   background-repeat: no-repeat; background-size: 100% 100%; pointer-events: none; z-index: 0;
 }
-.arte-pob2 .top[class*="arte-"] .cab-banda::before { left: 0; background-image: var(--hdr-l); }
-.arte-pob2 .top[class*="arte-"] .cab-banda::after { right: 0; background-image: var(--hdr-r); }
-.arte-pob2 .top[class*="arte-"] .cab-banda > * { position: relative; z-index: 1; }
-.arte-pob2 .top[class*="arte-"] .cab-banda > :first-child { margin-top: 4px; }
-.arte-pob2 .top[class*="arte-"] .cab-banda > :last-child { margin-bottom: 4px; }
-.arte-pob2 .top[class*="arte-"] h1,
-.arte-pob2 .top[class*="arte-"] .base { text-shadow: 0 1px 3px #000, 0 0 6px rgba(0, 0, 0, 0.85); }
-.arte-pob2 .top.arte-white:not(.currency):not(.gem) h1,
-.arte-pob2 .top.arte-white:not(.currency):not(.gem) .base { color: #c8c8c8; }
-.arte-pob2 .top.gem .base { color: #1ba29b; }
-.arte-pob2 .top[class*="arte-"] .sub { padding: 4px 14px 2px; margin-top: 0; }
-.arte-pob2 .top[class*="arte-"]::after {
+.arte-item .top[class*="arte-"] .cab-banda::before { left: 0; background-image: var(--hdr-l); }
+.arte-item .top[class*="arte-"] .cab-banda::after { right: 0; background-image: var(--hdr-r); }
+.arte-item .top[class*="arte-"] .cab-banda > * { position: relative; z-index: 1; }
+.arte-item .top[class*="arte-"] .cab-banda > :first-child { margin-top: 4px; }
+.arte-item .top[class*="arte-"] .cab-banda > :last-child { margin-bottom: 4px; }
+.arte-item .top[class*="arte-"] h1,
+.arte-item .top[class*="arte-"] .base { text-shadow: 0 1px 3px #000, 0 0 6px rgba(0, 0, 0, 0.85); }
+.arte-item .top.arte-white:not(.currency):not(.gem) h1,
+.arte-item .top.arte-white:not(.currency):not(.gem) .base { color: #c8c8c8; }
+.arte-item .top.gem .base { color: #1ba29b; }
+.arte-item .top[class*="arte-"] .sub { padding: 4px 14px 2px; margin-top: 0; }
+.arte-item .top[class*="arte-"]::after {
   content: ''; display: block; height: 12px; margin: 4px 14px 0;
   background-image: var(--sep-arte); background-position: center; background-repeat: no-repeat; background-size: contain;
 }
-.arte-pob2 .ov:has(.top.arte-white) { --sep-arte: var(--sep-white); }
-.arte-pob2 .ov:has(.top.arte-magic) { --sep-arte: var(--sep-magic); }
-.arte-pob2 .ov:has(.top.arte-rare) { --sep-arte: var(--sep-rare); }
-.arte-pob2 .ov:has(.top.arte-unique) { --sep-arte: var(--sep-unique); }
-.arte-pob2 .ov:has(.top.arte-gem) { --sep-arte: var(--sep-gem); }
-.arte-pob2 .ov:has(.top.arte-foil) { --sep-arte: var(--sep-foil); }
-.arte-pob2 .ov:has(.top[class*="arte-"]) div.sep { height: 12px; background: var(--sep-arte) center / contain no-repeat; }
-.arte-pob2 .ov:has(.top[class*="arte-"]) div.sep::after { display: none; }
+.arte-item .ov:has(.top.arte-white) { --sep-arte: var(--sep-white); }
+.arte-item .ov:has(.top.arte-magic) { --sep-arte: var(--sep-magic); }
+.arte-item .ov:has(.top.arte-rare) { --sep-arte: var(--sep-rare); }
+.arte-item .ov:has(.top.arte-unique) { --sep-arte: var(--sep-unique); }
+.arte-item .ov:has(.top.arte-gem) { --sep-arte: var(--sep-gem); }
+.arte-item .ov:has(.top.arte-foil) { --sep-arte: var(--sep-foil); }
+.arte-item .ov:has(.top[class*="arte-"]) div.sep { height: 12px; background: var(--sep-arte) center / contain no-repeat; }
+.arte-item .ov:has(.top[class*="arte-"]) div.sep::after { display: none; }
