@@ -4,7 +4,7 @@ import './estilo.css';
 import './derivados.css';
 import './propiedades.css';
 import './mejora.css';
-import { alCambiarEquipado, botonesEquipar, compararBasica, etiquetaBasica, guardarPieza, huecosPosibles, leerEquipado, modsComparadosHtml } from './equipado';
+import { alCambiarEquipado, botonesEquipar, guardarSiPuesta, compararBasica, etiquetaBasica, guardarPieza, huecosPosibles, leerEquipado, modsComparadosHtml } from './equipado';
 import './crafteo.css';
 import './mapas.css';
 import { FUENTES, guardarFuente, iniciarFuente, leerFuente, esFuente } from './fuentes';
@@ -12,7 +12,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { ACCIONES_ATAJO, enviarAtajos, formatearAtajo, leerAtajos } from './atajos';
+import { ACCIONES_ATAJO, enviarAtajos, formatearAtajo, leerAtajos, teclaAnalizar } from './atajos';
 import { aplicarModo, minimoSegunModo, type ModoPrecio } from './amplio';
 import { type Item, parsearItem, valorMod } from './item';
 import { aplicarArteRarezas, rarezaDeArte } from './arte';
@@ -67,13 +67,11 @@ interface Ajustes {
   ligaNinja: string;
   ligaTrade: string;
   opacidad: number;
-  auto: boolean;
   soloJuego: boolean;
   tomarFoco: boolean;
   fijado: boolean;
   fijadoMigrado?: boolean;
   /** No abrir el panel con copias de otras herramientas (p. ej. PoE Overlay II con Alt+E). */
-  ignorarOtros: boolean;
   tolerancia: number;
   /** Opción `status` del trade2: ids verificados contra la API (un id desconocido da "Unknown status type"). */
   estado: EstadoTrade;
@@ -90,7 +88,7 @@ interface Ajustes {
 }
 
 const POR_DEFECTO: Ajustes = {
-  ligaNinja: '', ligaTrade: '', opacidad: 0.94, auto: true, soloJuego: true, tomarFoco: false, fijado: true, ignorarOtros: true,
+  ligaNinja: '', ligaTrade: '', opacidad: 0.94, soloJuego: true, tomarFoco: false, fijado: true,
   tolerancia: 0.1, estado: 'online', mismaBase: false, modoPrecio: 'rapido', divisa: '', tiempo: '', buildPob: '',
   mapasPeligro: idsPeligroPorDefecto(),
 };
@@ -196,7 +194,7 @@ function guardar() {
   // El panel nunca más alto que la pantalla (o 900 px): lo que sobre se desplaza dentro.
   document.documentElement.style.setProperty('--alto-max', `${Math.min(900, screen.availHeight - 24)}px`);
   if (esTauri) {
-    void invoke('configurar', { auto: ajustes.auto, soloJuego: ajustes.soloJuego, tomarFoco: ajustes.tomarFoco, fijado: ajustes.fijado, ignorarOtros: ajustes.ignorarOtros });
+    void invoke('configurar', { soloJuego: ajustes.soloJuego, tomarFoco: ajustes.tomarFoco, fijado: ajustes.fijado });
   }
 }
 
@@ -362,7 +360,7 @@ function crearFiltros(it: Item): Filtro[] {
 function cabecera(): string {
   if (!item) {
     return `<div class="top" data-tauri-drag-region><h1>On my Path</h1><div class="sub">${
-      textoCrudo ? 'El portapapeles no contiene un item de PoE2' : 'Pasa el ratón por un item y pulsa Ctrl+C'
+      textoCrudo ? 'El portapapeles no contiene un item de PoE2' : `Pasa el ratón por un item y pulsa ${esc(teclaAnalizar())}`
     }</div></div>`;
   }
   const clase = { Normal: 'normal', Magic: 'magic', Rare: 'rare', Unique: 'unique', Currency: 'currency', Gem: 'gem' }[item.rareza as string] ?? '';
@@ -444,6 +442,13 @@ function etiquetaMejora(): string {
   const varios = mejora.length > 1 ? ` · ${mejora.length}` : '';
   return `<div class="mejora-tag v-${mejor.veredicto}" tabindex="0">${esc(etiquetaVeredicto(mejor.veredicto))}${varios}
     <div class="mejora-pop" role="tooltip">${detalleMejora()}</div></div>`;
+}
+
+/** Sin PoB2 y sin pieza guardada para ese hueco: se dice a la vista qué falta para poder comparar. */
+function avisoSinEquipado(): string {
+  if (usaPob() || !item || !Array.isArray(mejora) || mejora.length || !huecosPosibles(item).length) return '';
+  return `<div class="sin-equipado"><div>Para comparar, analiza con <b>${esc(teclaAnalizar())}</b> la pieza que llevas puesta. Si esta es la que llevas:</div>
+    ${botonesEquipar(item, leerEquipado())}</div>`;
 }
 
 /** Sin PoB2: cuántos mods suben y bajan frente a lo guardado, y los botones «Lo llevo puesto» al pasar el ratón. */
@@ -604,24 +609,23 @@ function iconosDivisa(v: string): string {
 }
 
 function desplegable(id: MenuTrade, etiqueta: string, opciones: Array<[string, string, string]>, actual: string,
-  icono?: (v: string) => string): { boton: string; menu: string } {
+  icono?: (v: string) => string): string {
   const abierto = menuAbierto === id;
   const elegida = opciones.find(([v]) => v === actual) ?? opciones[0];
-  const boton = `<div class="desp">
+  const ops = opciones.map(([v, corto, largo]) => {
+    const sel = v === elegida[0];
+    return `<button type="button" class="desp-op${sel ? ' activo' : ''}" role="option" aria-selected="${sel}" title="${esc(largo)}" data-opcion="${id}" data-valor="${esc(v)}">
+      <span class="desp-op-txt">${icono ? icono(v) : ''}<span>${esc(corto)}</span></span>
+    </button>`;
+  }).join('');
+  return `<div class="desp">
     <span class="desp-etq">${esc(etiqueta)}</span>
     <button type="button" class="desp-btn desp-${id}${abierto ? ' abierto' : ''}" data-menu="${id}"
       aria-haspopup="listbox" aria-expanded="${abierto}" title="${esc(etiqueta)}: ${esc(elegida[2])}">
       ${icono ? icono(elegida[0]) : ''}<span class="desp-txt">${esc(elegida[1])}</span><span class="desp-chev" aria-hidden="true">${abierto ? '˄' : '˅'}</span>
     </button>
+    ${abierto ? `<div class="desp-menu menu-${id}" role="listbox" aria-label="${esc(etiqueta)}">${ops}</div>` : ''}
   </div>`;
-  if (!abierto) return { boton, menu: '' };
-  const ops = opciones.map(([v, , largo]) => {
-    const sel = v === elegida[0];
-    return `<button type="button" class="desp-op${sel ? ' activo' : ''}" role="option" aria-selected="${sel}" data-opcion="${id}" data-valor="${esc(v)}">
-      <span class="desp-op-txt">${icono ? icono(v) : ''}${esc(largo)}</span>${sel ? '<span class="desp-ok" aria-hidden="true">✓</span>' : ''}
-    </button>`;
-  }).join('');
-  return { boton, menu: `<div class="desp-menu menu-${id}" role="listbox" aria-label="${esc(etiqueta)}">${ops}</div>` };
 }
 
 /** Barra compacta de desplegables propios encima de «Buscar» (estilo PoE Overlay II). */
@@ -633,8 +637,7 @@ function barraTrade(): string {
     desplegable('tiempo', 'Listado', TIEMPOS_TRADE, ajustes.tiempo),
   ];
   return `<div class="barra-trade">
-    <div class="barra-desplegables">${partes.map((p) => p.boton).join('')}</div>
-    ${partes.map((p) => p.menu).join('')}
+    <div class="barra-desplegables">${partes.join('')}</div>
   </div>`;
 }
 
@@ -842,8 +845,6 @@ function seccionAjustes(): string {
       <label>Fuente<select data-fuente-sel>
         ${FUENTES.map((f) => `<option value="${f.id}" ${leerFuente() === f.id ? 'selected' : ''}>${f.nombre}</option>`).join('')}</select></label>
       <label>Opacidad del fondo <input type="range" min="0.4" max="1" step="0.02" value="${ajustes.opacidad}" data-ajuste="opacidad"></label>
-      ${check('auto', 'Abrir al copiar un item (Ctrl+C)')}
-      ${check('ignorarOtros', 'Ignorar copias de otras herramientas (PoE Overlay II…)')}
       ${check('soloJuego', 'Solo con el juego activo')}
       ${check('mismaBase', 'Buscar raros con la misma base')}
       ${check('fijado', 'Mantener el panel abierto al mover el ratón')}
@@ -894,8 +895,7 @@ function atajosHtml(): string {
   const a = leerAtajos(ajustes as unknown as Record<string, unknown>);
   const filas = ACCIONES_ATAJO.map(({ clave, etiqueta }) =>
     `<div class="fila-atajo"><span class="kbd">${esc(formatearAtajo(a[clave]))}</span> ${esc(etiqueta)}</div>`).join('');
-  return `<div class="atajos-ov"><div class="nota">Atajos de teclado</div>
-    <div class="fila-atajo"><span class="kbd">Ctrl+C</span> Analizar item (copia del juego)</div>${filas}
+  return `<div class="atajos-ov"><div class="nota">Atajos de teclado</div>${filas}
     <div class="acciones"><button data-accion="principal">Editar en la ventana principal</button></div></div>`;
 }
 
@@ -906,15 +906,54 @@ function pintar() {
   // La cabecera va fuera de la zona con scroll: así su fondo llega a los bordes (el hueco reservado para
   // la barra de desplazamiento solo afecta al cuerpo).
   const cab = vista === 'ajustes' ? '' : `<div class="ov-cab">${cabecera()}</div>`;
-  const cuerpo = vista === 'ajustes' ? seccionAjustes() : `${seccionMapa()}${propiedadesHtml()}${seccionPrecio()}`;
+  const cuerpo = vista === 'ajustes' ? seccionAjustes() : `${avisoSinEquipado()}${seccionMapa()}${propiedadesHtml()}${seccionPrecio()}`;
   app.innerHTML = `<div class="ov">${cab}<div class="ov-cuerpo">${cuerpo}</div>${avisoActualizacion()}
-    <div class="foot"><span>Ctrl+C sobre un item · Esc cierra</span>
+    <div class="foot"><span>${esc(teclaAnalizar())} sobre un item · ${esc(formatearAtajo(leerAtajos(ajustes as unknown as Record<string, unknown>).atajoCerrar))} cierra</span>
       <span class="iconos">
         <button data-accion="principal" title="Abrir la ventana principal">▣</button>
         <button data-accion="fijar" class="${ajustes.fijado ? 'on' : ''}" title="${ajustes.fijado ? 'Fijado: no se oculta al mover el ratón' : 'Sin fijar: se oculta al apartar el ratón'}">⚲</button>
         <button data-accion="ajustes" title="Ajustes">⚙</button>
         <button data-accion="cerrar" title="Ocultar">✕</button>
       </span></div></div>`;
+  colocarMenu();
+}
+
+/** Repinta sin perder la posición de desplazamiento del cuerpo (abrir o elegir en un desplegable). */
+function pintarSinMover() {
+  const antes = app.querySelector('.ov-cuerpo')?.scrollTop ?? 0;
+  pintar();
+  const cuerpo = app.querySelector('.ov-cuerpo');
+  if (cuerpo) cuerpo.scrollTop = antes;
+  colocarMenu();
+}
+
+let ventanaCrecida = false; // la ventana sobresale por debajo del panel para que quepa un menú
+
+/**
+ * Coloca el menú abierto justo debajo de su botón, flotando: el panel no cambia de alto. Si el menú pasa del borde del
+ * panel, la ventana (transparente) crece hacia abajo mientras está abierto, sin moverse, y vuelve a su alto al cerrarlo.
+ */
+function colocarMenu() {
+  const menu = app.querySelector<HTMLElement>('.desp-menu');
+  const btn = app.querySelector<HTMLElement>('.desp-btn.abierto');
+  const altoPanel = Math.ceil(app.getBoundingClientRect().height) + 2;
+  if (!menu || !btn) {
+    if (ventanaCrecida && esTauri) void invoke('ajustar_menu', { alto: altoPanel });
+    ventanaCrecida = false;
+    return;
+  }
+  const b = btn.getBoundingClientRect();
+  const arriba = b.bottom + 2;
+  menu.style.left = `${b.left}px`;
+  menu.style.width = `${b.width}px`;
+  menu.style.top = `${arriba}px`;
+  if (!esTauri) return;
+  const necesario = Math.ceil(arriba + Math.min(236, menu.scrollHeight + 2) + 10);
+  ventanaCrecida = true;
+  // El núcleo devuelve el alto que ha podido dar (hasta el borde de la pantalla): si falta sitio, el menú se desplaza.
+  void invoke<number>('ajustar_menu', { alto: Math.max(altoPanel, necesario) }).then((alto) => {
+    if (menu.isConnected) menu.style.maxHeight = `${Math.max(60, Math.min(236, alto - arriba - 6))}px`;
+  });
 }
 
 // ---------- Eventos ----------
@@ -931,6 +970,7 @@ function cerrarMenu() {
     if (chev) chev.textContent = '˅';
   }
   app.querySelector('.desp-menu')?.remove();
+  colocarMenu();
 }
 
 app.addEventListener('click', (e) => {
@@ -939,7 +979,7 @@ app.addEventListener('click', (e) => {
   if (menu) {
     e.stopPropagation();
     menuAbierto = menuAbierto === menu ? null : menu;
-    return pintar();
+    return pintarSinMover();
   }
   const opcion = el.closest<HTMLElement>('[data-opcion]');
   if (opcion) {
@@ -951,7 +991,7 @@ app.addEventListener('click', (e) => {
     else if (cual === 'tiempo' && TIEMPOS_TRADE.some(([v]) => v === valor)) ajustes.tiempo = valor;
     else if (cual === 'estado' && valor in ESTADOS_CORTOS) ajustes.estado = valor as EstadoTrade;
     guardar();
-    return pintar();
+    return pintarSinMover();
   }
   if (menuAbierto && !el.closest('.barra-trade')) cerrarMenu();
   const mejoraMas = el.closest('[data-mejora-mas]')?.getAttribute('data-mejora-mas');
@@ -1137,6 +1177,16 @@ app.addEventListener('wheel', (e) => {
   guardar();
 }, { passive: false });
 
+// El menú flotante sigue a su botón al desplazar el cuerpo, y se cierra si el botón deja de verse.
+app.addEventListener('scroll', (e) => {
+  const cuerpo = e.target as HTMLElement;
+  const btn = app.querySelector('.desp-btn.abierto');
+  if (!btn || !cuerpo.classList.contains('ov-cuerpo')) return;
+  const b = btn.getBoundingClientRect();
+  const c = cuerpo.getBoundingClientRect();
+  if (b.top < c.top || b.bottom > c.bottom + 1) cerrarMenu(); else colocarMenu();
+}, true);
+
 document.addEventListener('click', (e) => {
   if (menuAbierto && !(e.target instanceof Element && e.target.closest('.barra-trade'))) cerrarMenu();
 });
@@ -1150,6 +1200,7 @@ window.addEventListener('blur', () => { if (esTauri && ajustes.tomarFoco && !aju
 // La ventana mide lo mismo que el panel: así no hay zonas transparentes que capturen clics del juego.
 new ResizeObserver(() => {
   if (esTauri) void invoke('ajustar_alto', { alto: Math.ceil(app.getBoundingClientRect().height) + 2 });
+  if (menuAbierto) colocarMenu();
 }).observe(app);
 
 // Pieza guardada o quitada (aquí o en la ventana principal): se repite la comparación básica.
@@ -1160,6 +1211,8 @@ async function arrancar() {
   pintar();
   if (esTauri) {
     void cargarEstadoPob();
+    // Iconos de divisa para el desplegable (también se usan en los precios): una sola petición, en caché 6 h.
+    void cargarIconos(http).then(() => { if (item) pintar(); });
     // Atajos globales guardados (Esc por defecto): el núcleo arranca con Esc y aquí se aplican los del usuario.
     void enviarAtajos(invoke, leerAtajos(ajustes as unknown as Record<string, unknown>)).catch(() => {});
     // Precalienta PoB2 (~3 s la primera vez) para que el primer item no espere.
@@ -1175,6 +1228,9 @@ async function arrancar() {
           document.documentElement.style.setProperty('--opacidad', String(ajustes.opacidad));
           repintar = vista === 'ajustes';
         }
+        // Atajos cambiados en la ventana principal: sin copiarlos aquí, el próximo guardar() los perdería.
+        Object.assign(ajustes, leerAtajos(nuevos as Record<string, unknown>));
+        if (vista === 'ajustes') repintar = true;
         const nuevaBuild = typeof nuevos.buildPob === 'string' ? nuevos.buildPob : '';
         if (nuevaBuild !== ajustes.buildPob) {
           ajustes.buildPob = nuevaBuild;
@@ -1190,7 +1246,10 @@ async function arrancar() {
         if (repintar) pintar();
       } catch { /* ignorar JSON inválido */ }
     });
-    await listen<{ texto: string; origen: string }>('item-copiado', (e) => void procesar(e.payload.texto));
+    await listen<{ texto: string; origen: string; puesto?: 'izq' | 'der' | null }>('item-copiado', (e) => {
+      void procesar(e.payload.texto);
+      guardarSiPuesta(item, e.payload.puesto);
+    });
     await listen<{ version: string }>('actualizacion-disponible', (e) => {
       // Se repite cada media hora: si ya se avisó de esa versión o se está descargando, no se repinta nada.
       if (actualizacion.progreso !== undefined || actualizacion.version === e.payload.version) return;
@@ -1203,6 +1262,7 @@ async function arrancar() {
     // Vista previa en el navegador (npm run web:dev): datos de ejemplo, sin red.
     const demo = await import('./demo');
     http = demo.httpDemo;
+    void cargarIconos(http).then(() => { if (item) pintar(); });
     void procesar(demo.itemDemo(new URLSearchParams(location.search).get('item')));
   }
 }

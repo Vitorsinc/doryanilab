@@ -36,7 +36,8 @@
         "visible": false,
         "center": true,
         "resizable": true,
-        "decorations": true
+        "decorations": false,
+        "shadow": true
       }
     ],
     "security": {

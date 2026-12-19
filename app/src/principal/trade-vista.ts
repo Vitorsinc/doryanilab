@@ -1,5 +1,6 @@
 // Vista y lógica compartida de búsqueda en el trade oficial para la ventana principal.
 // Reutiliza los mismos módulos puros y convenciones del overlay (main.ts) sin modificar main.ts.
+import { teclaAnalizar } from '../atajos';
 import { aplicarModo, type ModoPrecio } from '../amplio';
 import { faltanEnOfertaHtml, marcasContraItem, marcasEquipado, perdidosHtml, type ReferenciaEquipado } from '../mejora';
 import { modsCoincidentes } from '../comparar';
@@ -298,29 +299,25 @@ function desplegableHtml(
   actual: string,
   menuAbierto: MenuTrade | null,
   icono?: (v: string) => string,
-): { boton: string; menu: string } {
+): string {
   const abierto = menuAbierto === id;
   const elegida = opciones.find(([v]) => v === actual) ?? opciones[0];
-  const boton = `<div class="desp">
+  const ops = opciones
+    .map(([v, corto, largo]) => {
+      const sel = v === elegida[0];
+      return `<button type="button" class="desp-op${sel ? ' activo' : ''}" role="option" aria-selected="${sel}" title="${esc(largo)}" data-trade-opcion="${id}" data-trade-valor="${esc(v)}">
+        <span class="desp-op-txt">${icono ? icono(v) : ''}<span>${esc(corto)}</span></span>
+      </button>`;
+    })
+    .join('');
+  return `<div class="desp">
     <span class="desp-etq">${esc(etiqueta)}</span>
     <button type="button" class="desp-btn desp-${id}${abierto ? ' abierto' : ''}" data-trade-menu="${id}"
       aria-haspopup="listbox" aria-expanded="${abierto}" title="${esc(etiqueta)}: ${esc(elegida[2])}">
       ${icono ? icono(elegida[0]) : ''}<span class="desp-txt">${esc(elegida[1])}</span><span class="desp-chev" aria-hidden="true">${abierto ? '˄' : '˅'}</span>
     </button>
+    ${abierto ? `<div class="desp-menu menu-${id}" role="listbox" aria-label="${esc(etiqueta)}">${ops}</div>` : ''}
   </div>`;
-  if (!abierto) return { boton, menu: '' };
-  const ops = opciones
-    .map(([v, , largo]) => {
-      const sel = v === elegida[0];
-      return `<button type="button" class="desp-op${sel ? ' activo' : ''}" role="option" aria-selected="${sel}" data-trade-opcion="${id}" data-trade-valor="${esc(v)}">
-        <span class="desp-op-txt">${icono ? icono(v) : ''}${esc(largo)}</span>${sel ? '<span class="desp-ok" aria-hidden="true">✓</span>' : ''}
-      </button>`;
-    })
-    .join('');
-  return {
-    boton,
-    menu: `<div class="desp-menu menu-${id}" role="listbox" aria-label="${esc(etiqueta)}">${ops}</div>`,
-  };
 }
 
 export interface OpcionesRenderFiltrosTrade {
@@ -380,7 +377,7 @@ export function renderPanelFiltrosTrade(opts: OpcionesRenderFiltrosTrade): strin
         <span class="c-muted" style="font-size: var(--fs-sm);">Una búsqueda por pulsación</span>
       </div>
       <div class="empty-item-box">
-        Copia un item con <span class="kbd">Ctrl+C</span> o elige uno del Historial para ajustar filtros y buscar en el trade.
+        Copia un item con <span class="kbd">${esc(teclaAnalizar())}</span> o elige uno del Historial para ajustar filtros y buscar en el trade.
       </div>
     `;
   }
@@ -411,8 +408,7 @@ export function renderPanelFiltrosTrade(opts: OpcionesRenderFiltrosTrade): strin
     desplegableHtml('tiempo', 'Listado', TIEMPOS_TRADE, ajustes.tiempo, menuAbierto),
   ];
   const barraHtml = `<div class="barra-trade">
-    <div class="barra-desplegables">${desplegables.map((p) => p.boton).join('')}</div>
-    ${desplegables.map((p) => p.menu).join('')}
+    <div class="barra-desplegables">${desplegables.join('')}</div>
   </div>`;
 
   const modoHtml = filtros.some((f) => f.minBase !== undefined)

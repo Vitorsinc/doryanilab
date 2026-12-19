@@ -4,27 +4,61 @@
 
 #[cfg(windows)]
 mod imp {
-    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
+    use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
     use windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber;
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        GetAsyncKeyState, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC,
+    };
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetWindowLongPtrW, GetWindowTextW, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+        GetClientRect, GetForegroundWindow, GetWindowLongPtrW, GetWindowTextW, SetWindowLongPtrW, SetWindowPos, ShowWindow,
         GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE,
         SW_SHOWNORMAL, WS_EX_NOACTIVATE,
     };
 
-    /// true si hay pulsada alguna tecla que no sea Ctrl, Alt, Shift, Windows ni C. Sirve para reconocer las
-    /// copias que hacen otras herramientas (p. ej. PoE Overlay II copia el item mientras mantienes Alt+E).
-    /// Solo consulta el estado del teclado; no envía nada al juego.
+    /// true si hay pulsada alguna tecla que delate una copia hecha por otra herramienta (p. ej. PoE Overlay II copia
+    /// el item mientras mantienes Alt+E). Solo consulta el estado del teclado; no envía nada al juego.
     pub fn otra_tecla_pulsada() -> bool {
-        const PERMITIDAS: [i32; 12] = [0x10, 0x11, 0x12, 0x14, 0x5B, 0x5C, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5];
-        (0x08..=0xFE).filter(|vk| *vk != 0x43 && !PERMITIDAS.contains(vk)).any(|vk| {
-            // SAFETY: GetAsyncKeyState solo lee el estado de una tecla virtual.
-            (unsafe { GetAsyncKeyState(vk) } as u16) & 0x8000 != 0
-        })
+        // SAFETY: GetAsyncKeyState solo lee el estado de una tecla virtual.
+        let pulsada = |vk: i32| (unsafe { GetAsyncKeyState(vk) } as u16) & 0x8000 != 0;
+        let con_alt = pulsada(0x12);
+        (0x08..=0xFE).any(|vk| super::tecla_ajena(vk, con_alt) && pulsada(vk))
     }
 
+    fn tecla(vk: u16, soltar: bool) -> INPUT {
+        // SAFETY: MapVirtualKeyW solo traduce un código de tecla.
+        let scan = unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) } as u16;
+        let ki = KEYBDINPUT { wVk: vk, wScan: scan, dwFlags: if soltar { KEYEVENTF_KEYUP } else { 0 }, time: 0, dwExtraInfo: 0 };
+        INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } }
+    }
+
+    /// Envía UN Ctrl+C a la ventana activa (quien llama comprueba que es el juego). Se tienen en cuenta los
+    /// modificadores que el usuario mantiene por su atajo: Ctrl no se repite ni se suelta, Shift se suelta porque
+    /// cambiaría la copia, y con Alt el juego hace su copia avanzada, que la app también entiende.
+    pub fn enviar_copia() {
+        const SHIFTS: [u16; 2] = [0xA0, 0xA1];
+        const CTRL: u16 = 0x11;
+        const C: u16 = 0x43;
+        // SAFETY: GetAsyncKeyState solo lee el estado de una tecla virtual.
+        let pulsada = |vk: u16| (unsafe { GetAsyncKeyState(vk as i32) } as u16) & 0x8000 != 0;
+        let mut teclas: Vec<INPUT> = SHIFTS.into_iter().filter(|vk| pulsada(*vk)).map(|vk| tecla(vk, true)).collect();
+        let con_ctrl = pulsada(CTRL);
+        if !con_ctrl {
+            teclas.push(tecla(CTRL, false));
+        }
+        teclas.push(tecla(C, false));
+        teclas.push(tecla(C, true));
+        if !con_ctrl {
+            teclas.push(tecla(CTRL, true));
+        }
+        // SAFETY: puntero y longitud corresponden al vector, que vive durante la llamada.
+        unsafe {
+            SendInput(teclas.len() as u32, teclas.as_ptr(), std::mem::size_of::<INPUT>() as i32);
+        }
+    }
+
+    /// Cambia cada vez que algún programa escribe en el portapapeles. Leerlo no lee el portapapeles.
     /// Cambia cada vez que algún programa escribe en el portapapeles. Leerlo no lee el portapapeles.
     pub fn secuencia_portapapeles() -> u32 {
         unsafe { GetClipboardSequenceNumber() }
@@ -40,6 +74,19 @@ mod imp {
             let mut buf = [0u16; 256];
             let n = GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
             String::from_utf16_lossy(&buf[..n.max(0) as usize])
+        }
+    }
+
+    /// Zona de juego (x, y, ancho, alto en px físicos) de la ventana activa.
+    pub fn rect_ventana_activa() -> Option<(i32, i32, i32, i32)> {
+        unsafe {
+            let hwnd = GetForegroundWindow();
+            let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+            let mut p = POINT { x: 0, y: 0 };
+            if hwnd.is_null() || GetClientRect(hwnd, &mut r) == 0 || ClientToScreen(hwnd, &mut p) == 0 {
+                return None;
+            }
+            (r.right > 0 && r.bottom > 0).then_some((p.x, p.y, r.right, r.bottom))
         }
     }
 
@@ -81,6 +128,7 @@ mod imp {
 
 #[cfg(not(windows))]
 mod imp {
+    pub fn enviar_copia() {}
     pub fn otra_tecla_pulsada() -> bool {
         false
     }
@@ -89,6 +137,9 @@ mod imp {
     }
     pub fn titulo_ventana_activa() -> String {
         String::new()
+    }
+    pub fn rect_ventana_activa() -> Option<(i32, i32, i32, i32)> {
+        None
     }
     pub fn no_activar(_hwnd: isize, _activo: bool) {}
     pub fn mostrar_sin_foco(_hwnd: isize) {}
@@ -100,8 +151,41 @@ mod imp {
 
 pub use imp::*;
 
+/// Teclas que no forman parte de un Ctrl+C hecho a mano: todas menos los modificadores, la C y WASD, que se mantienen
+/// para moverse. Con Alt, WASD sí cuentan: es el atajo de otra herramienta (Alt+D…).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn tecla_ajena(vk: i32, con_alt: bool) -> bool {
+    const PERMITIDAS: [i32; 13] = [0x10, 0x11, 0x12, 0x14, 0x43, 0x5B, 0x5C, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5];
+    const WASD: [i32; 4] = [0x57, 0x41, 0x53, 0x44];
+    !PERMITIDAS.contains(&vk) && (con_alt || !WASD.contains(&vk))
+}
+
 /// true si la ventana activa es el juego.
 pub fn juego_activo() -> bool {
     let t = titulo_ventana_activa();
     t == "Path of Exile 2" || t.starts_with("Path of Exile")
+}
+
+/// Zona de juego si el juego es la ventana activa.
+pub fn rect_juego_activo() -> Option<(i32, i32, i32, i32)> {
+    if juego_activo() {
+        rect_ventana_activa()
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::tecla_ajena;
+
+    #[test]
+    fn moverse_con_wasd_no_parece_otra_herramienta() {
+        for vk in [0x57, 0x41, 0x53, 0x44] {
+            assert!(!tecla_ajena(vk, false));
+            assert!(tecla_ajena(vk, true));
+        }
+        assert!(!tecla_ajena(0x43, false) && !tecla_ajena(0x11, false));
+        assert!(tecla_ajena(0x45, false)); // E
+    }
 }

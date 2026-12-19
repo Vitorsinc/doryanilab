@@ -100,7 +100,11 @@ a { color: #c9b27a; cursor: pointer; text-decoration: underline dotted; }
 .foot button.on { color: #fff0c0; border-color: #c9a04a; }
 
 .ajustes label { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 5px 0; font-size: 14px; }
-.ajustes select { max-width: 230px; font-family: var(--cuerpo); font-size: 13px; }
+.ajustes select { width: 270px; font-family: var(--cuerpo); font-size: 13px; }
+/* La lista la pinta el sistema: sin fondo propio salía blanca con la letra dorada. */
+select { color-scheme: dark; }
+select option { background-color: #181613; color: #d8cfb8; font-family: var(--cuerpo); }
+select option:checked { background-color: #3a2f1d; color: #f5ebd4; }
 .ajustes input[type='range'] { width: 160px; accent-color: #b8925a; }
 .ajustes .nota { margin-top: 8px; }
 pre.crudo { white-space: pre-wrap; font: 12px/1.35 Consolas, monospace; color: #a39c8c; max-height: 200px; overflow: auto; margin: 0; }

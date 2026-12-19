@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { botonesEquipar, compararBasica, etiquetaBasica, huecosPosibles, leerEquipado } from './equipado';
+import { botonesEquipar, compararBasica, etiquetaBasica, huecosPosibles, leerEquipado, huecoPorLado } from './equipado';
 import { parsearItem } from './item';
 import { marcasEquipado, mejorHueco, referenciaEquipado } from './mejora';
 
@@ -72,5 +72,17 @@ describe('equipo guardado y comparación básica', () => {
     const mios = ['36% increased Physical Damage', '110% increased Physical Damage'];
     expect(marcasEquipado(mios[0], ref, mios).despues).toContain('(+8%)');
     expect(marcasEquipado(mios[1], ref, mios).despues).toBe('');
+  });
+});
+
+describe('hueco de una pieza copiada desde el equipo', () => {
+  const it0 = (clase: string) => ({ idioma: 'en' as const, rareza: 'Rare' as const, clase, sinIdentificar: false });
+  it('usa el lado solo si hay dos huecos', () => {
+    expect(huecoPorLado(it0('Rings'), 'der')).toBe('Ring 2');
+    expect(huecoPorLado(it0('One Hand Maces'), 'izq')).toBe('Weapon 1');
+    expect(huecoPorLado(it0('Bows'), 'der')).toBe('Weapon 1');
+    expect(huecoPorLado(it0('Quivers'), 'izq')).toBe('Weapon 2');
+    expect(huecoPorLado(it0('Charms'), 'izq')).toBeUndefined();
+    expect(huecoPorLado(it0('Rings'), null)).toBeUndefined();
   });
 });

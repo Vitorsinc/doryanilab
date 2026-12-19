@@ -2,8 +2,8 @@
 //!
 //! Flujo: con el juego activo, el usuario pulsa Ctrl+C sobre un item. El juego copia el texto del item
 //! al portapapeles; el núcleo ve que el portapapeles ha cambiado (sin leerlo), lo lee UNA vez y muestra
-//! el panel; Esc o la ✕ lo cierran. La app nunca envía teclas al
-//! juego ni lee su memoria o sus archivos.
+//! el panel; Esc o la ✕ lo cierran. Si el usuario configura otro atajo para analizar, cada pulsación envía al juego
+//! un único Ctrl+C (como Awakened PoE Trade); es lo único que se le envía. Nunca se lee su memoria.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod actualizar;
@@ -17,7 +17,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri_plugin_window_state::AppHandleExt;
@@ -31,16 +31,12 @@ const ANCHO: f64 = 540.0;
 
 /// Ajustes que manda la interfaz al arrancar y cada vez que cambian.
 struct Ajustes {
-    /// Mostrar el panel al copiar un item con Ctrl+C (si no, solo desde la bandeja).
-    auto: AtomicBool,
     /// Solo reaccionar al portapapeles cuando el juego es la ventana activa.
     solo_juego: AtomicBool,
     /// Si es false, el panel nunca toma el foco (el teclado sigue en el juego).
     tomar_foco: AtomicBool,
     /// Si es true, el panel no se oculta al alejar el ratón.
     fijado: AtomicBool,
-    /// No abrir el panel con copias de otras herramientas (otra tecla pulsada además de Ctrl/Alt/Shift/C).
-    ignorar_otros: AtomicBool,
 }
 
 #[derive(Default)]
@@ -72,6 +68,8 @@ struct Atajos {
     principal: Option<Shortcut>,
     /// Vuelve a mostrar el último item del portapapeles (siempre registrado si está definido).
     ultimo: Option<Shortcut>,
+    /// Copia y analiza el item bajo el ratón. None = el Ctrl+C del juego; si hay otro, sustituye a Ctrl+C. Solo se registra con el juego activo.
+    analizar: Option<Shortcut>,
 }
 
 struct Estado {
@@ -80,12 +78,16 @@ struct Estado {
     panel: Mutex<EstadoPanel>,
     /// true mientras nuestra propia llamada a `set_position` está en curso.
     moviendo_app: AtomicBool,
+    /// Última vez que el atajo de analizar envió Ctrl+C al juego.
+    copia_pedida: Mutex<Option<Instant>>,
 }
 
 #[derive(Serialize, Clone)]
 struct ItemCopiado {
     texto: String,
     origen: &'static str,
+    /// Si el ratón estaba sobre los huecos de equipo del inventario, en qué mitad ("izq" o "der").
+    puesto: Option<&'static str>,
 }
 
 fn ventana(app: &AppHandle) -> Option<WebviewWindow> {
@@ -212,6 +214,18 @@ fn colocar(app: &AppHandle, v: &WebviewWindow, cursor: (f64, f64)) {
     mover_ventana(estado.inner(), v, x - desfase, y);
 }
 
+/// Mitad de los huecos de equipo del inventario en la que está el cursor, si está sobre ellos. El inventario de
+/// PoE2 ocupa la derecha de la ventana y escala con su alto: arriba los huecos de equipo y debajo la mochila.
+fn lado_equipo(cursor: (f64, f64), (x, y, w, h): (i32, i32, i32, i32)) -> Option<&'static str> {
+    let alto = h as f64;
+    let desde_derecha = (x + w) as f64 - cursor.0;
+    let desde_arriba = (cursor.1 - y as f64) / alto;
+    if !(0.0..=alto * 0.61).contains(&desde_derecha) || !(0.10..=0.53).contains(&desde_arriba) {
+        return None;
+    }
+    Some(if desde_derecha > alto * 0.305 { "izq" } else { "der" })
+}
+
 fn mostrar(app: &AppHandle, texto: String, origen: &'static str) {
     let estado = app.state::<Arc<Estado>>();
     let Some(v) = ventana(app) else { return };
@@ -232,7 +246,9 @@ fn mostrar(app: &AppHandle, texto: String, origen: &'static str) {
         let _ = v.show();
     }
     registrar_escape(app, true);
-    let _ = app.emit("item-copiado", ItemCopiado { texto, origen });
+    // Solo al copiar con Ctrl+C dentro del juego: desde la bandeja o un atajo el ratón puede estar en cualquier sitio.
+    let puesto = (origen == "ctrl+c").then(sistema::rect_juego_activo).flatten().and_then(|r| lado_equipo(cursor, r));
+    let _ = app.emit("item-copiado", ItemCopiado { texto, origen, puesto });
 }
 
 /// El atajo de cerrar (Esc por defecto) cierra el panel aunque no tenga el foco. Solo se registra mientras
@@ -258,11 +274,59 @@ fn leer_atajo(texto: &str) -> Result<Option<Shortcut>, String> {
     t.parse::<Shortcut>().map(Some).map_err(|_| format!("Atajo no válido: {t}"))
 }
 
+/// Tiempo que se espera la copia del juego tras pulsar el atajo de analizar.
+const ESPERA_COPIA: Duration = Duration::from_millis(1000);
+
+/// El atajo de analizar solo existe mientras el juego es la ventana activa: fuera, la tecla es de los demás programas.
+fn sincronizar_analizar(app: &AppHandle) {
+    let Some(atajo) = app.state::<Arc<Estado>>().atajos.lock().unwrap().analizar else { return };
+    let gs = app.global_shortcut();
+    match (sistema::juego_activo(), gs.is_registered(atajo)) {
+        (true, false) => {
+            let _ = gs.register(atajo);
+        }
+        (false, true) => {
+            let _ = gs.unregister(atajo);
+        }
+        _ => {}
+    }
+}
+
+/// Una pulsación del usuario = un Ctrl+C al juego. El panel lo abre `vigilar_portapapeles` al llegar la copia.
+fn pedir_copia(app: &AppHandle) {
+    if !sistema::juego_activo() {
+        return;
+    }
+    let estado = app.state::<Arc<Estado>>();
+    let mut pedida = estado.copia_pedida.lock().unwrap();
+    // Mantener la tecla pulsada no repite la copia.
+    if pedida.is_some_and(|t| t.elapsed() < Duration::from_millis(300)) {
+        return;
+    }
+    *pedida = Some(Instant::now());
+    sistema::enviar_copia();
+}
+
 /// Cambia los atajos globales. Si alguno no se puede registrar (lo usa otro programa), no cambia nada.
 #[tauri::command]
-fn configurar_atajos(app: AppHandle, cerrar: String, principal: String, ultimo: String) -> Result<(), String> {
-    let nuevos = Atajos { cerrar: leer_atajo(&cerrar)?, principal: leer_atajo(&principal)?, ultimo: leer_atajo(&ultimo)? };
-    let lista: Vec<Shortcut> = [nuevos.cerrar, nuevos.principal, nuevos.ultimo].into_iter().flatten().collect();
+fn configurar_atajos(app: AppHandle, cerrar: String, principal: String, ultimo: String, analizar: Option<String>) -> Result<(), String> {
+    let r = cambiar_atajos(&app, &cerrar, &principal, &ultimo, analizar.as_deref().unwrap_or_default());
+    sincronizar_analizar(&app);
+    r
+}
+
+fn cambiar_atajos(app: &AppHandle, cerrar: &str, principal: &str, ultimo: &str, analizar: &str) -> Result<(), String> {
+    let nuevos = Atajos {
+        cerrar: leer_atajo(cerrar)?,
+        principal: leer_atajo(principal)?,
+        ultimo: leer_atajo(ultimo)?,
+        analizar: leer_atajo(analizar)?,
+    };
+    // Con la C, el Ctrl+C que enviamos al juego volvería a disparar el propio atajo.
+    if nuevos.analizar.is_some_and(|a| a.key == Code::KeyC) {
+        return Err("El atajo de analizar no puede usar la tecla C".into());
+    }
+    let lista: Vec<Shortcut> = [nuevos.cerrar, nuevos.principal, nuevos.ultimo, nuevos.analizar].into_iter().flatten().collect();
     for (i, a) in lista.iter().enumerate() {
         if lista[i + 1..].contains(a) {
             return Err("Dos acciones no pueden usar el mismo atajo".into());
@@ -276,11 +340,11 @@ fn configurar_atajos(app: AppHandle, cerrar: String, principal: String, ultimo: 
     let gs = app.global_shortcut();
     let mut actuales = estado.atajos.lock().unwrap();
     // Quita los atajos actuales y registra los nuevos; si falla, vuelve a los anteriores.
-    let anteriores: Vec<Shortcut> = [if visible { actuales.cerrar } else { None }, actuales.principal, actuales.ultimo].into_iter().flatten().collect();
+    let anteriores: Vec<Shortcut> = [if visible { actuales.cerrar } else { None }, actuales.principal, actuales.ultimo, actuales.analizar].into_iter().flatten().collect();
     for a in &anteriores {
         let _ = gs.unregister(*a);
     }
-    let a_registrar: Vec<Shortcut> = [if visible { nuevos.cerrar } else { None }, nuevos.principal, nuevos.ultimo].into_iter().flatten().collect();
+    let a_registrar: Vec<Shortcut> = [if visible { nuevos.cerrar } else { None }, nuevos.principal, nuevos.ultimo, nuevos.analizar].into_iter().flatten().collect();
     for (i, a) in a_registrar.iter().enumerate() {
         if let Err(e) = gs.register(*a) {
             for hecho in &a_registrar[..i] {
@@ -313,26 +377,34 @@ fn ocultar_panel(app: &AppHandle) {
 }
 
 /// Vigila el número de secuencia del portapapeles. Solo lee el portapapeles cuando ha cambiado y el
-/// juego está activo, es decir, una lectura por cada Ctrl+C del usuario.
+/// juego está activo, es decir, una lectura por cada copia del usuario (Ctrl+C o su atajo de analizar).
 fn vigilar_portapapeles(app: AppHandle) {
     thread::spawn(move || {
         let mut ultima = sistema::secuencia_portapapeles();
+        let mut en_juego = false;
         loop {
             thread::sleep(Duration::from_millis(100));
+            if sistema::juego_activo() != en_juego {
+                en_juego = !en_juego;
+                let app2 = app.clone();
+                let _ = app.run_on_main_thread(move || sincronizar_analizar(&app2));
+            }
             let actual = sistema::secuencia_portapapeles();
             if actual == ultima {
                 continue;
             }
             ultima = actual;
             let estado = app.state::<Arc<Estado>>();
-            if !estado.ajustes.auto.load(Ordering::Relaxed) {
+            let pedida = estado.copia_pedida.lock().unwrap().is_some_and(|t| t.elapsed() < ESPERA_COPIA);
+            // Con un atajo propio solo vale ese: un Ctrl+C a mano ya no abre el panel.
+            if !pedida && estado.atajos.lock().unwrap().analizar.is_some() {
                 continue;
             }
             if estado.ajustes.solo_juego.load(Ordering::Relaxed) && !sistema::juego_activo() {
                 continue;
             }
             // Copia hecha por otra herramienta mientras mantienes su atajo (PoE Overlay II: Alt+E…).
-            if estado.ajustes.ignorar_otros.load(Ordering::Relaxed) && sistema::otra_tecla_pulsada() {
+            if !pedida && sistema::otra_tecla_pulsada() {
                 continue;
             }
             let Ok(texto) = app.clipboard().read_text() else { continue };
@@ -397,11 +469,9 @@ fn ocultar(app: AppHandle) {
 }
 
 #[tauri::command]
-fn configurar(app: AppHandle, auto: bool, solo_juego: bool, tomar_foco: bool, fijado: bool, ignorar_otros: Option<bool>) {
+fn configurar(app: AppHandle, solo_juego: bool, tomar_foco: bool, fijado: bool) {
     let estado = app.state::<Arc<Estado>>();
     let a = &estado.ajustes;
-    a.ignorar_otros.store(ignorar_otros.unwrap_or(true), Ordering::Relaxed);
-    a.auto.store(auto, Ordering::Relaxed);
     a.solo_juego.store(solo_juego, Ordering::Relaxed);
     a.fijado.store(fijado, Ordering::Relaxed);
     a.tomar_foco.store(tomar_foco, Ordering::Relaxed);
@@ -495,6 +565,22 @@ fn ajustar_alto(app: AppHandle, alto: f64) {
     }
 }
 
+/// Alto de la ventana con un desplegable abierto, que puede sobresalir por debajo del panel. A diferencia de
+/// `ajustar_alto`, no mueve la ventana. Devuelve el alto concedido: nunca pasa del borde inferior de la pantalla.
+#[tauri::command]
+fn ajustar_menu(app: AppHandle, alto: f64) -> f64 {
+    let Some(v) = ventana(&app) else { return alto };
+    let escala = v.scale_factor().unwrap_or(1.0);
+    let (Ok(pos), Ok(tam)) = (v.outer_position(), v.outer_size()) else { return alto };
+    let maximo = match v.current_monitor() {
+        Ok(Some(m)) => (m.position().y + m.size().height as i32 - pos.y) as f64 / escala,
+        _ => alto,
+    };
+    let alto = alto.min(maximo).max(80.0);
+    let _ = v.set_size(Size::Logical(LogicalSize::new(tam.width as f64 / escala, alto)));
+    alto
+}
+
 #[tauri::command]
 fn restablecer_posicion(app: AppHandle) {
     let Some(v) = ventana(&app) else { return };
@@ -518,9 +604,12 @@ fn restablecer_posicion(app: AppHandle) {
     colocar(&app, &v, ancla);
 }
 
-/// Qué se recuerda de la ventana principal: todo salvo la visibilidad (arranca oculta en la bandeja).
+/// Qué se recuerda de la ventana principal: todo salvo la visibilidad (arranca oculta en la bandeja) y la barra
+/// de título (la pinta la propia app; un estado guardado por una versión anterior devolvería la de Windows).
 fn estado_ventana() -> tauri_plugin_window_state::StateFlags {
-    tauri_plugin_window_state::StateFlags::all() - tauri_plugin_window_state::StateFlags::VISIBLE
+    tauri_plugin_window_state::StateFlags::all()
+        - tauri_plugin_window_state::StateFlags::VISIBLE
+        - tauri_plugin_window_state::StateFlags::DECORATIONS
 }
 
 fn mostrar_principal(app: &AppHandle) {
@@ -563,15 +652,14 @@ fn main() {
     }
     let estado = Arc::new(Estado {
         ajustes: Ajustes {
-            auto: AtomicBool::new(true),
             solo_juego: AtomicBool::new(true),
             tomar_foco: AtomicBool::new(false),
             fijado: AtomicBool::new(true),
-            ignorar_otros: AtomicBool::new(true),
         },
-        atajos: Mutex::new(Atajos { cerrar: Some(Shortcut::new(None, Code::Escape)), principal: None, ultimo: None }),
+        atajos: Mutex::new(Atajos { cerrar: Some(Shortcut::new(None, Code::Escape)), principal: None, ultimo: None, analizar: None }),
         panel: Mutex::default(),
         moviendo_app: AtomicBool::new(false),
+        copia_pedida: Mutex::new(None),
     });
 
     tauri::Builder::default()
@@ -594,15 +682,17 @@ fn main() {
                     if event.state() != ShortcutState::Pressed {
                         return;
                     }
-                    let (cerrar, principal, ultimo) = {
+                    let (cerrar, principal, ultimo, analizar) = {
                         let a = app.state::<Arc<Estado>>();
                         let a = a.atajos.lock().unwrap();
-                        (a.cerrar, a.principal, a.ultimo)
+                        (a.cerrar, a.principal, a.ultimo, a.analizar)
                     };
                     if Some(*shortcut) == cerrar {
                         ocultar_panel(app);
                     } else if Some(*shortcut) == principal {
                         mostrar_principal(app);
+                    } else if Some(*shortcut) == analizar {
+                        pedir_copia(app);
                     } else if Some(*shortcut) == ultimo {
                         // Una lectura del portapapeles por pulsación del usuario, como «Mostrar el último item».
                         let texto = app.clipboard().read_text().unwrap_or_default();
@@ -706,6 +796,7 @@ fn main() {
             ocultar,
             configurar,
             ajustar_alto,
+            ajustar_menu,
             configurar_atajos,
             ajustar_ancho,
             restablecer_posicion,
@@ -742,6 +833,16 @@ mod tests {
         assert!(super::raton_lejos(900.0, 230.0, 0.0));
         // Alejarse del item en dirección contraria al panel lo oculta.
         assert!(super::raton_lejos(230.0, 1030.0, 800.0));
+    }
+
+    #[test]
+    fn reconoce_los_huecos_de_equipo() {
+        let r = (0, 0, 1920, 1080);
+        assert_eq!(super::lado_equipo((1350.0, 250.0), r), Some("izq")); // arma
+        assert_eq!(super::lado_equipo((1830.0, 250.0), r), Some("der")); // mano izquierda
+        assert_eq!(super::lado_equipo((1600.0, 700.0), r), None); // mochila
+        assert_eq!(super::lado_equipo((400.0, 300.0), r), None); // alijo
+        assert_eq!(super::lado_equipo((1920.0 + 2560.0 - 800.0, 330.0), (1920, 0, 2560, 1440)), Some("izq"));
     }
 
     #[test]

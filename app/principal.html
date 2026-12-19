@@ -10,7 +10,7 @@
     <!-- =====================================================================
          BARRA SUPERIOR
          ===================================================================== -->
-    <header class="topbar">
+    <header class="topbar" id="topbar">
       <div class="brand-group">
         <div class="brand">
           <!-- Emblema SVG sencillo en bronce -->
@@ -21,9 +21,13 @@
           </svg>
           <span>On my Path</span>
         </div>
+      </div>
 
+      <div class="status-strip" aria-label="Estado del sistema">
+        <span class="status-item"><span class="status-dot dot-ok" aria-hidden="true"></span><strong>PoE2</strong></span>
+        <span class="status-item"><span class="status-dot dot-ok" aria-hidden="true"></span><span id="topbar-ninja-status">poe.ninja <strong>listo</strong></span></span>
+        <span class="status-item num" id="price-rate-summary" title="Cambio actual según poe.ninja"><span data-currency-text="1 div">1 div</span> = <span data-currency-text="277,5 ex">277,5 ex</span></span>
         <label class="league-picker" for="topbar-league">
-          <span>Liga:</span>
           <select id="topbar-league" aria-label="Liga activa">
             <option value="Conquerors of Wraeclast" selected>Conquerors of Wraeclast</option>
             <option value="Standard">Standard</option>
@@ -31,10 +35,14 @@
         </label>
       </div>
 
-      <div class="status-strip" aria-label="Estado del sistema">
-        <span class="status-item"><span class="status-dot dot-ok" aria-hidden="true"></span><strong>PoE2</strong></span>
-        <span class="status-item"><span class="status-dot dot-ok" aria-hidden="true"></span><span id="topbar-ninja-status">poe.ninja <strong>listo</strong></span></span>
-        <span class="status-item num" id="price-rate-summary" title="Cambio actual según poe.ninja"><span data-currency-text="1 div">1 div</span> = <span data-currency-text="277,5 ex">277,5 ex</span></span>
+      <!-- Botones de la ventana (solo en la app: sustituyen a la barra de título de Windows) -->
+      <div class="window-buttons" id="window-buttons" hidden>
+        <button type="button" id="win-min" title="Minimizar" aria-label="Minimizar"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 6.5h9"/></svg></button>
+        <button type="button" id="win-max" title="Maximizar" aria-label="Maximizar">
+          <svg class="ico-max" viewBox="0 0 12 12" aria-hidden="true"><rect x="1.5" y="1.5" width="9" height="9"/></svg>
+          <svg class="ico-rest" viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3.5v-2h7v7h-2M1.5 3.5h7v7h-7z"/></svg>
+        </button>
+        <button type="button" id="win-close" class="is-close" title="Cerrar (la app sigue en la bandeja)" aria-label="Cerrar"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg></button>
       </div>
     </header>
 
@@ -1069,7 +1077,7 @@
         <section class="view-section" id="view-historial" aria-labelledby="heading-historial">
           <div class="view-header">
             <h1 class="view-title" id="heading-historial">Historial de consultas</h1>
-            <p class="view-sub">Items copiados con Ctrl+C · Haz clic en cualquiera para verlo en el panel derecho</p>
+            <p class="view-sub">Items analizados · Haz clic en cualquiera para verlo en el panel derecho</p>
           </div>
 
           <div class="panel">

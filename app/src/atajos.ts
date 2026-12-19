@@ -1,17 +1,23 @@
-// Atajos de teclado globales editables en Ajustes. Se guardan en localStorage 'ajustes' (atajoCerrar,
+// Atajos de teclado globales editables en Ajustes. Se guardan en localStorage 'ajustes' (atajoAnalizar, atajoCerrar,
 // atajoPrincipal, atajoUltimo) con el formato que entiende el núcleo: modificadores + código de tecla
 // (KeyboardEvent.code), p. ej. "Ctrl+Alt+KeyD" o "Escape". "" = sin atajo.
-// Ctrl+C no es un atajo nuestro: es la copia del juego y no se puede cambiar.
+// Analizar usa por defecto Ctrl+C, la copia del propio juego. Si el usuario elige otra tecla, solo vale esa: con el
+// juego activo, cada pulsación le envía un Ctrl+C (así lo hacen las demás apps de precios).
 
-export type AccionAtajo = 'atajoCerrar' | 'atajoPrincipal' | 'atajoUltimo';
+export type AccionAtajo = 'atajoAnalizar' | 'atajoCerrar' | 'atajoPrincipal' | 'atajoUltimo';
 
 export const ACCIONES_ATAJO: Array<{ clave: AccionAtajo; etiqueta: string; ayuda: string }> = [
+  { clave: 'atajoAnalizar', etiqueta: 'Analizar item', ayuda: 'Con el ratón sobre el item, dentro del juego' },
   { clave: 'atajoCerrar', etiqueta: 'Cerrar overlay', ayuda: 'Solo está activo mientras el overlay se ve' },
   { clave: 'atajoPrincipal', etiqueta: 'Abrir la ventana principal', ayuda: 'Global: funciona también dentro del juego' },
   { clave: 'atajoUltimo', etiqueta: 'Mostrar el último item', ayuda: 'Vuelve a abrir el overlay con el item copiado' },
 ];
 
+/** Copia del propio juego: el atajo de analizar por defecto. */
+export const COPIA_JUEGO = 'Ctrl+KeyC';
+
 export const ATAJOS_POR_DEFECTO: Record<AccionAtajo, string> = {
+  atajoAnalizar: COPIA_JUEGO,
   atajoCerrar: 'Escape',
   atajoPrincipal: '',
   atajoUltimo: '',
@@ -43,7 +49,12 @@ export function formatearAtajo(combo: string): string {
 /** Valida en la interfaz lo que el núcleo también rechaza. Devuelve el error o undefined. */
 export function validarAtajos(atajos: Record<AccionAtajo, string>): string | undefined {
   const usados = Object.values(atajos).filter(Boolean);
-  if (usados.includes('Ctrl+KeyC')) return 'Ctrl+C es la copia del juego: no se puede usar como atajo';
+  if (Object.entries(atajos).some(([k, v]) => k !== 'atajoAnalizar' && v === COPIA_JUEGO)) return 'Ctrl+C es la copia del juego: solo sirve para analizar';
+  const analizar = atajos.atajoAnalizar;
+  if (analizar !== COPIA_JUEGO && /(^|\+)KeyC$/.test(analizar)) return 'Con la tecla C, el atajo de analizar solo puede ser Ctrl+C';
+  if (analizar && !/^(.*\+)?F\d+$/.test(analizar) && !/(Ctrl|Alt|Super)\+/.test(analizar)) {
+    return 'Usa una tecla de función (F1…F12) o una combinación con Ctrl o Alt: una tecla suelta te impediría escribir en el juego';
+  }
   if (new Set(usados).size !== usados.length) return 'Dos acciones no pueden usar el mismo atajo';
   return undefined;
 }
@@ -52,10 +63,20 @@ export function validarAtajos(atajos: Record<AccionAtajo, string>): string | und
 export function leerAtajos(ajustes: Partial<Record<AccionAtajo, unknown>>): Record<AccionAtajo, string> {
   const r = { ...ATAJOS_POR_DEFECTO };
   for (const { clave } of ACCIONES_ATAJO) if (typeof ajustes[clave] === 'string') r[clave] = ajustes[clave] as string;
+  if (!r.atajoAnalizar) r.atajoAnalizar = COPIA_JUEGO;
   return r;
 }
 
-/** Envía los atajos al núcleo. Rechaza con el mensaje del núcleo si alguno no se puede registrar. */
-export function enviarAtajos(invocar: (cmd: string, args: Record<string, unknown>) => Promise<unknown>, a: Record<AccionAtajo, string>) {
-  return invocar('configurar_atajos', { cerrar: a.atajoCerrar, principal: a.atajoPrincipal, ultimo: a.atajoUltimo });
+/** Tecla con la que se analiza un item, para los textos de ayuda: "Ctrl+C" o la que haya elegido el usuario. */
+export function teclaAnalizar(): string {
+  try {
+    return formatearAtajo(leerAtajos(JSON.parse(localStorage.getItem('ajustes') ?? '{}') ?? {}).atajoAnalizar);
+  } catch {
+    return 'Ctrl+C';
+  }
+}
+
+/** Envía los atajos al núcleo ("" en analizar = la copia del juego, que no hay que registrar). Rechaza con el mensaje del núcleo si alguno no se puede registrar. */
+export async function enviarAtajos(invocar: (cmd: string, args: Record<string, unknown>) => Promise<unknown>, a: Record<AccionAtajo, string>) {
+  await invocar('configurar_atajos', { cerrar: a.atajoCerrar, principal: a.atajoPrincipal, ultimo: a.atajoUltimo, analizar: a.atajoAnalizar === COPIA_JUEGO ? '' : a.atajoAnalizar });
 }

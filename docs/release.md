@@ -2,13 +2,18 @@ Versión de prueba de On my Path: overlay de precios para Path of Exile 2 (Windo
 
 **Instalar:** descarga `OnMyPath_<versión>_x64-setup.exe` y ejecútalo. Desde la 0.2 la app se actualiza sola. Si Windows SmartScreen avisa (el programa no está firmado): «Más información» > «Ejecutar de todas formas».
 
-**Usar:** PoE2 en ventana sin bordes; Ctrl+C sobre un item muestra su precio. Esc cierra el panel; se sale desde el icono de la bandeja.
+**Usar:** PoE2 en ventana sin bordes; Ctrl+C (o tu atajo) sobre un item muestra su precio. Esc cierra el panel; se sale desde el icono de la bandeja.
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/on-my-path/blob/main/docs/instalacion.md).
 
 Novedades de la 0.2.2:
 - El overlay se queda abierto al mover el ratón: sale fijado por defecto y se cierra con Esc o ✕. Con el botón ⚲ puedes volver a que se oculte solo.
 - Arreglado: sin fijar, el panel desaparecía antes de poder llegar a él con el ratón.
+- Atajo para analizar a tu gusto: Ctrl+C por defecto, o la tecla que elijas en Ajustes > Atajos de teclado (la app envía entonces un Ctrl+C al juego por pulsación).
+- La barra de la ventana está integrada en la app.
+- Desplegables del trade flotantes, justo bajo su casilla y con los iconos de las divisas: ya no cambian el alto del overlay.
+- Sin PoB2, la pieza que copias desde tus huecos de equipo se guarda sola para comparar; si falta, el overlay lo avisa.
+- Ctrl+C funciona también mientras te mueves con WASD, y las listas de los ajustes del overlay se leen bien.
 - El estado de PoB2, el trade y la versión se ven ahora en el pie de la ventana principal, en todas las pantallas.
 
 Novedades de la 0.2.1:
