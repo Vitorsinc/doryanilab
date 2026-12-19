@@ -997,7 +997,7 @@ app.addEventListener('mousedown', (e) => {
   if (!esTauri || e.button !== 0) return;
   const el = e.target instanceof Element ? e.target : null;
   if (!el || !el.closest('[data-tauri-drag-region]')) return;
-  if (el.closest('button, a, input, select, .mejora-tag')) return;
+  if (el.closest('button, a, input, select, summary, .mejora-tag')) return;
   if (!el.hasAttribute('data-tauri-drag-region')) {
     void getCurrentWindow().startDragging();
   }

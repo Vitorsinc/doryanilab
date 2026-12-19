@@ -200,7 +200,11 @@ button.mejora-mas:hover {
 
 /* Mods de lo equipado que se perderían con el cambio (en rojo). */
 .perdidos { margin: 6px 12px 2px; padding-top: 5px; border-top: 1px dashed rgba(210, 83, 74, 0.35); text-align: left; }
-.perdidos-tit { letter-spacing: 0.04em; color: #b0625a; margin-bottom: 2px; }
+.perdidos-tit { letter-spacing: 0.04em; color: #b0625a; margin-bottom: 2px; cursor: pointer; list-style: none; user-select: none; }
+.perdidos-tit::-webkit-details-marker { display: none; }
+.perdidos-tit::before { content: '▸'; display: inline-block; width: 1em; transition: transform 0.12s; }
+.perdidos[open] > .perdidos-tit::before { transform: rotate(90deg); }
+.perdidos-tit:hover { color: #d0766c; }
 .perdidos-donde { color: #7d7462; }
 .perdido-linea { color: #c0645a; line-height: 1.35; }
 .perdido-txt { text-decoration: line-through; text-decoration-color: rgba(210, 83, 74, 0.5); }

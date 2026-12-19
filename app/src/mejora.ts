@@ -488,5 +488,34 @@ export function perdidosHtml(modsItem: readonly string[], ref: ReferenciaEquipad
       return `<div class="perdido-linea"><span class="perdido-txt">${escAttr(m)}</span> <span class="cmp-delta baja">(${fmtDelta(-v, /%/.test(m))})</span></div>`;
     })
     .join('');
-  return `<div class="perdidos" title="${escAttr(`Mods de lo equipado en ${donde} que este item no tiene`)}"><div class="perdidos-tit">Pierdes de lo equipado <span class="perdidos-donde">(${escAttr(donde)})</span></div>${filas}</div>`;
+  // Desplegable, cerrado por defecto; se recuerda si el usuario lo deja abierto (los repintados no lo cierran).
+  const abierto = leerPerdidosAbierto() ? ' open' : '';
+  return `<details class="perdidos" data-perdidos${abierto} title="${escAttr(`Mods de lo equipado en ${donde} que este item no tiene`)}"><summary class="perdidos-tit">Pierdes de lo equipado: ${perdidos.length} mod${perdidos.length === 1 ? '' : 's'} <span class="perdidos-donde">(${escAttr(donde)})</span></summary>${filas}</details>`;
+}
+
+const CLAVE_PERDIDOS_ABIERTO = 'onmypath.perdidosAbierto';
+
+function leerPerdidosAbierto(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(CLAVE_PERDIDOS_ABIERTO) === '1';
+  } catch {
+    return false;
+  }
+}
+
+// «toggle» no burbujea: se escucha en captura para todos los desplegables de mods perdidos.
+if (typeof document !== 'undefined') {
+  document.addEventListener(
+    'toggle',
+    (ev) => {
+      const el = ev.target;
+      if (!(el instanceof HTMLDetailsElement) || !el.hasAttribute('data-perdidos')) return;
+      try {
+        localStorage.setItem(CLAVE_PERDIDOS_ABIERTO, el.open ? '1' : '0');
+      } catch {
+        /* sin almacenamiento */
+      }
+    },
+    true,
+  );
 }
