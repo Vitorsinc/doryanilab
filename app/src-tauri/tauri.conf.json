@@ -14,7 +14,7 @@
       {
         "label": "overlay",
         "title": "On my Path",
-        "width": 460,
+        "width": 540,
         "height": 300,
         "transparent": true,
         "decorations": false,
@@ -40,7 +40,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data: https://web.poecdn.com https://assets.poe.ninja; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
+      "csp": "default-src 'self'; img-src 'self' data: https://web.poecdn.com https://assets.poe.ninja https://cdn.poe2db.tw; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
     }
   },
   "bundle": {

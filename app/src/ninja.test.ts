@@ -177,3 +177,23 @@ describe('Ninja.icono y Ninja.ambientacion', () => {
     expect(ninja.ambientacion({ rareza: 'Unique', nombre: 'Bad Icon Unique' })).toBe('Line one\nLine two');
   });
 });
+
+describe('Ninja.mayoresCambios', () => {
+  it('ordena por cambio de 7 días y filtra lo de poco valor o sin mercado', () => {
+    const ninja = new Ninja(httpSinUso, 'Liga');
+    const linea = (name: string, primaryValue: number, totalChange: number, listingCount = 50) =>
+      ({ name, baseType: 'X', primaryValue, listingCount, sparkLine: { totalChange, data: [0, totalChange] } });
+    ninja.indexarUnicos('UniqueWeapons', {
+      lines: [
+        linea('Sube mucho', 2, 80),
+        linea('Sube poco', 2, 5),
+        linea('Baja', 3, -40),
+        linea('Barato', 0.001, 900),
+        linea('Sin mercado', 5, 300, 2),
+      ],
+    });
+    const { subidas, bajadas } = ninja.mayoresCambios(5);
+    expect(subidas.map((p) => p.nombre)).toEqual(['Sube mucho', 'Sube poco']);
+    expect(bajadas.map((p) => p.nombre)).toEqual(['Baja']);
+  });
+});

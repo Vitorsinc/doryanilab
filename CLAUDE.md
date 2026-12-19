@@ -14,4 +14,4 @@ On my Path es una herramienta de escritorio para Path of Exile 2 (Windows 10/11,
 
 ## Comprobaciones (en `app/`)
 - `npm test`, `npm run typecheck`, y `cargo build` en `app/src-tauri/` si cambia Rust.
-- `npm run dev` para que Vitor pruebe; la app no admite dos instancias a la vez.
+- `npm run dev` para que Vitor pruebe; la app no admite dos instancias a la vez (tauri-plugin-single-instance: la segunda se cierra y abre la ventana principal de la primera).

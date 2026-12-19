@@ -275,3 +275,17 @@ describe('textosMods', () => {
     expect(textosMods(undefined)).toEqual([]);
   });
 });
+
+describe('consulta: divisa y antigüedad del anuncio', () => {
+  it('añade trade_filters.price e indexed solo si se eligen', async () => {
+    const { Trade } = await import('./trade');
+    const { parsearItem } = await import('./item');
+    const { MONTANTE_RARO: ARMA_RARA } = await import('./test/ejemplos');
+    const it = parsearItem(ARMA_RARA)!;
+    const t = Object.create(Trade.prototype) as InstanceType<typeof Trade>;
+    const sin = t.consulta(it, [], { estado: 'online', mismaBase: false }) as unknown as { query: { filters: Record<string, unknown> } };
+    expect(sin.query.filters.trade_filters).toBeUndefined();
+    const con = t.consulta(it, [], { estado: 'online', mismaBase: false, divisa: 'divine', tiempo: '3days' }) as unknown as { query: { filters: Record<string, { filters: Record<string, unknown> }> } };
+    expect(con.query.filters.trade_filters.filters).toEqual({ price: { option: 'divine' }, indexed: { option: '3days' } });
+  });
+});

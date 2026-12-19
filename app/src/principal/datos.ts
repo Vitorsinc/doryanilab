@@ -3,13 +3,46 @@
 // y obtiene las divisas reales de la liga configurada en el overlay.
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { aplicarModo, minimoSegunModo } from '../amplio';
+import { analizarCrafteo, esCrafteable, type EstadoCrafteo, type RespuestaModsPob } from '../crafteo';
 import { formatearCambio } from '../grafico';
+import { iconoBase } from '../iconos-bases';
 import { cargarIconos, type IconoDivisa, iconosCargados, urlIconoSegura } from '../iconos';
 import { type Item, type Mod, parsearItem, type Rareza } from '../item';
-import { Ninja, redondear } from '../ninja';
-import { type Valoracion, valorar } from '../precio';
-import { leerPropiedades, type Propiedades } from '../propiedades';
+import {
+  esMapa,
+  evaluarMapa,
+  leerMapa,
+  normalizarMapasPeligro,
+  PATRONES_MAPA_DEFECTO,
+  type EvaluacionMapa,
+  type InfoMapa,
+} from '../mapas';
+import {
+  esEquipableParaPob,
+  resumirMejora,
+  type BuildPob,
+  type EstadoPob,
+  type InfoBuildPob,
+  type RespuestaBuildPob,
+  type RespuestaDeltaPob,
+  type ResumenHuecoMejora,
+} from '../mejora';
+import { type Divisas, Ninja, redondear } from '../ninja';
+import { resumirOfertas, type Valoracion, valorar } from '../precio';
+import { formatearPropiedades, leerPropiedades, type LineaPropiedad, type Propiedades } from '../propiedades';
+export { formatearPropiedades, type LineaPropiedad, type OpcionesFormatoPropiedades, type TipoLineaPropiedad } from '../propiedades';
 import { peticion } from '../red';
+import {
+  CLAVE_HISTORICO_STASH,
+  type EntradaHistoricoStash,
+  leerListados,
+  obtenerHistoricoLiga,
+  registrarHistoricoLiga,
+  valorar as valorarStash,
+  type ValoracionStash,
+} from '../stash';
+import { type Filtro, parsearLimite, type ResultadoTrade, Trade } from '../trade';
 import {
   actualizarIconoHistorial,
   actualizarPrecioHistorial,
@@ -19,6 +52,22 @@ import {
   formatearHora,
   guardarHistorial,
 } from './historial';
+import {
+  type AjustesTrade,
+  type AjustesTradeEditable,
+  type AlmacenamientoAjustes,
+  crearFiltrosItem,
+  type EstadoBusquedaTrade,
+  guardarAjustesTrade,
+  leerAjustesTrade,
+} from './trade-vista';
+export {
+  type AjustesTrade,
+  type AjustesTradeEditable,
+  type AlmacenamientoAjustes,
+  guardarAjustesTrade,
+  leerAjustesTrade,
+} from './trade-vista';
 
 export const esTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
@@ -28,14 +77,6 @@ export interface ModVista {
   text: string;
   tier?: number;
   kind: 'P' | 'S' | 'I' | 'U' | 'E';
-}
-
-export type TipoLineaPropiedad = 'normal' | 'mod' | 'secundario' | 'separador';
-
-export interface LineaPropiedad {
-  etiqueta: string;
-  valor: string;
-  tipo: TipoLineaPropiedad;
 }
 
 export interface ItemVistaReal {
@@ -85,11 +126,67 @@ export interface TasasDivisasReales {
   actualizado: string;
 }
 
+export type EstadoMejoraReal =
+  | { estado: 'sin-pob' }
+  | { estado: 'sin-build' }
+  | { estado: 'sin-item' }
+  | { estado: 'no-equipable'; item: Item }
+  | { estado: 'cargando'; item: Item; buildNombre: string }
+  | { estado: 'error'; item: Item; buildNombre: string; mensaje: string }
+  | { estado: 'listo'; item: Item; build: InfoBuildPob; buildNombre: string; huecos: ResumenHuecoMejora[] };
+
+export type EstadoCrafteoReal =
+  | { estado: 'sin-pob' }
+  | { estado: 'sin-item' }
+  | { estado: 'no-crafteable'; item: Item }
+  | { estado: 'cargando'; item: Item }
+  | { estado: 'error'; item: Item; mensaje: string }
+  | { estado: 'listo'; item: Item; crafteo: EstadoCrafteo };
+
+export interface EstadoStashReal {
+  estado: 'reposo' | 'leyendo' | 'listo' | 'error';
+  ligaTrade: string;
+  cuentaPoe: string;
+  progreso?: { leidos: number; total: number };
+  totalListados?: number;
+  leidos?: number;
+  avisoLimite?: string;
+  valoracion?: ValoracionStash;
+  historico: EntradaHistoricoStash[];
+  actualizado?: string;
+  error?: string;
+}
+
+export interface EstadoMapaReal {
+  item: Item | null;
+  hora?: string;
+  mapa: InfoMapa | null;
+  evaluacion: EvaluacionMapa | null;
+  mapasPeligro: string[];
+}
+
+export interface EstadoTradeReal {
+  item: Item | null;
+  itemTexto: string;
+  ajustes: AjustesTrade;
+  cargandoStats: boolean;
+  filtros: Filtro[];
+  busqueda: EstadoBusquedaTrade;
+  enlaceWeb?: string;
+  divisas?: Divisas;
+}
+
 export interface CallbacksPrincipal {
   alCambiarItem: (item: ItemVistaReal | null) => void;
   alCambiarHistorial: (lista: EntradaHistorial[]) => void;
   alCambiarDivisas: (tasas: TasasDivisasReales) => void;
   alCambiarLiga: (liga: string) => void;
+  alCambiarEstadoPob?: (estado: EstadoPob, buildPob: string, infoBuild?: InfoBuildPob) => void;
+  alCambiarMejora?: (mejora: EstadoMejoraReal) => void;
+  alCambiarCrafteo?: (crafteo: EstadoCrafteoReal) => void;
+  alCambiarStash?: (stash: EstadoStashReal) => void;
+  alCambiarMapa?: (mapa: EstadoMapaReal) => void;
+  alCambiarTrade?: (trade: EstadoTradeReal) => void;
 }
 
 export interface ControladorPrincipal {
@@ -98,6 +195,19 @@ export interface ControladorPrincipal {
   revalorarActual: () => Promise<void>;
   abrirUrl: (url: string) => void;
   obtenerIcono: (item: Pick<Item, 'rareza' | 'nombre' | 'base'> & { icono?: string }) => string | undefined;
+  obtenerNinja: () => Ninja | undefined;
+  asegurarPreciosCrafteo: () => Promise<void>;
+  seleccionarBuildPob: (ruta: string) => Promise<void>;
+  recargarEstadoPob: () => Promise<EstadoPob>;
+  guardarCuentaPoe: (cuenta: string) => void;
+  actualizarStash: (cuentaOverride?: string) => Promise<void>;
+  guardarMapasPeligro: (ids: string[]) => void;
+  actualizarAjusteTrade: (parcial: Partial<AjustesTradeEditable>) => void;
+  alternarFiltroTrade: (indice: number, activo: boolean) => void;
+  actualizarMinFiltroTrade: (indice: number, valorTexto: string) => Filtro | undefined;
+  actualizarMaxFiltroTrade: (indice: number, valorTexto: string) => Filtro | undefined;
+  buscarEnTrade: () => Promise<void>;
+  buscarHistorialEnTrade: (indice: number) => Promise<void>;
 }
 
 const RAREZA_CSS: Record<Rareza, RarezaCss> = {
@@ -124,10 +234,15 @@ export function rarezaACss(r: Rareza): RarezaCss {
   return RAREZA_CSS[r] ?? 'normal';
 }
 
+function storageAjustesPorDefecto(): AlmacenamientoAjustes | undefined {
+  return typeof localStorage !== 'undefined' ? localStorage : undefined;
+}
+
 /** Lee la liga guardada por el overlay en localStorage ("ajustes"). */
-export function leerLigaOverlay(): string {
+export function leerLigaOverlay(storage: AlmacenamientoAjustes | undefined = storageAjustesPorDefecto()): string {
+  if (!storage) return '';
   try {
-    const raw = localStorage.getItem('ajustes');
+    const raw = storage.getItem('ajustes');
     if (!raw) return '';
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return '';
@@ -138,6 +253,137 @@ export function leerLigaOverlay(): string {
   } catch {
     return '';
   }
+}
+
+/** Lee la liga del trade oficial guardada en localStorage ("ajustes").ligaTrade (con respaldo en ligaNinja). */
+export function leerLigaTradeOverlay(storage: AlmacenamientoAjustes | undefined = storageAjustesPorDefecto()): string {
+  if (!storage) return '';
+  try {
+    const raw = storage.getItem('ajustes');
+    if (!raw) return '';
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return '';
+    const rec = parsed as Record<string, unknown>;
+    if (typeof rec.ligaTrade === 'string' && rec.ligaTrade.trim()) return rec.ligaTrade.trim();
+    if (typeof rec.ligaNinja === 'string' && rec.ligaNinja.trim()) return rec.ligaNinja.trim();
+    return '';
+  } catch {
+    return '';
+  }
+}
+
+/** Lee la cuenta de PoE2 ("Nombre#1234") guardada en localStorage ("ajustes").cuentaPoe. */
+export function leerCuentaPoeOverlay(storage: AlmacenamientoAjustes | undefined = storageAjustesPorDefecto()): string {
+  if (!storage) return '';
+  try {
+    const raw = storage.getItem('ajustes');
+    if (!raw) return '';
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return '';
+    const rec = parsed as Record<string, unknown>;
+    return typeof rec.cuentaPoe === 'string' ? rec.cuentaPoe : '';
+  } catch {
+    return '';
+  }
+}
+
+/** Guarda solo la clave `cuentaPoe` dentro del objeto JSON de localStorage ("ajustes"). */
+export function guardarCuentaPoeOverlay(
+  cuenta: string,
+  storage: AlmacenamientoAjustes | undefined = storageAjustesPorDefecto(),
+): void {
+  if (!storage) return;
+  try {
+    const raw = storage.getItem('ajustes');
+    let obj: Record<string, unknown> = {};
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        obj = parsed as Record<string, unknown>;
+      }
+    }
+    obj.cuentaPoe = cuenta.trim();
+    storage.setItem('ajustes', JSON.stringify(obj));
+  } catch {
+    // Ignorar errores de cuota o JSON en localStorage.
+  }
+}
+
+/** Lee la ruta de build de PoB2 guardada en localStorage ("ajustes").buildPob. */
+export function leerBuildPobOverlay(): string {
+  try {
+    const raw = localStorage.getItem('ajustes');
+    if (!raw) return '';
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return '';
+    const rec = parsed as Record<string, unknown>;
+    return typeof rec.buildPob === 'string' ? rec.buildPob : '';
+  } catch {
+    return '';
+  }
+}
+
+/** Guarda solo la clave `buildPob` dentro del objeto JSON de localStorage ("ajustes"). */
+export function guardarBuildPobOverlay(ruta: string): void {
+  try {
+    const raw = localStorage.getItem('ajustes');
+    let obj: Record<string, unknown> = {};
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        obj = parsed as Record<string, unknown>;
+      }
+    }
+    obj.buildPob = ruta;
+    localStorage.setItem('ajustes', JSON.stringify(obj));
+  } catch {
+    // Ignorar errores de cuota o JSON en localStorage.
+  }
+}
+
+/** Lee los ids de mods de mapa a evitar guardados en localStorage ("ajustes").mapasPeligro. */
+export function leerMapasPeligroOverlay(
+  storage: AlmacenamientoAjustes | undefined = storageAjustesPorDefecto(),
+): string[] {
+  if (!storage) return normalizarMapasPeligro(undefined);
+  try {
+    const raw = storage.getItem('ajustes');
+    if (!raw) return normalizarMapasPeligro(undefined);
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return normalizarMapasPeligro(undefined);
+    return normalizarMapasPeligro((parsed as Record<string, unknown>).mapasPeligro);
+  } catch {
+    return normalizarMapasPeligro(undefined);
+  }
+}
+
+/** Guarda solo la clave `mapasPeligro` dentro del objeto JSON de localStorage ("ajustes"). */
+export function guardarMapasPeligroOverlay(
+  ids: readonly string[],
+  storage: AlmacenamientoAjustes | undefined = storageAjustesPorDefecto(),
+): void {
+  if (!storage) return;
+  try {
+    const raw = storage.getItem('ajustes');
+    let obj: Record<string, unknown> = {};
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        obj = parsed as Record<string, unknown>;
+      }
+    }
+    obj.mapasPeligro = normalizarMapasPeligro(ids);
+    storage.setItem('ajustes', JSON.stringify(obj));
+  } catch {
+    // Ignorar errores de cuota o JSON en localStorage.
+  }
+}
+
+export function nombreBuildDesdeRuta(ruta: string, builds?: BuildPob[]): string {
+  if (!ruta) return '';
+  const encontrada = builds?.find((b) => b.ruta === ruta);
+  if (encontrada) return encontrada.nombre;
+  return ruta.split(/[/\\]/).pop()?.replace(/\.xml$/i, '') ?? ruta;
 }
 
 export function abrirUrlExterna(url: string): void {
@@ -206,6 +452,8 @@ export function resolverIconoItem(
     if (item.nombre && iconosPrototipo[item.nombre]) return iconosPrototipo[item.nombre];
     if (item.base && iconosPrototipo[item.base]) return iconosPrototipo[item.base];
   }
+  // Raros, mágicos y normales: icono de su base (los únicos tienen arte propio, no el de la base).
+  if (item.rareza === 'Rare' || item.rareza === 'Magic' || item.rareza === 'Normal') return iconoBase(item.base, item.nombre);
   return undefined;
 }
 
@@ -285,108 +533,6 @@ export function extraerAmbientacion(
     ? item.mods.filter((m) => !lineasExcluir.has(limpiarLineaAmb(m.texto)))
     : item.mods;
   return { ambientacion, mods };
-}
-
-function formatearDecimal2(n: number): string {
-  return n.toFixed(2);
-}
-
-function esAumentado(texto: string | undefined, patron: RegExp): boolean {
-  return Boolean(texto && patron.test(texto));
-}
-
-/**
- * Convierte `Propiedades` (de `leerPropiedades`) en líneas centradas estilo tooltip de PoE2
- * (etiquetas en inglés como en el juego) con separadores de rareza solo entre bloques presentes.
- * Si se pasa `texto`, detecta líneas con `(augmented)` para marcarlas como `mod` (#8888FF).
- */
-export function formatearPropiedades(prop: Propiedades, texto?: string): LineaPropiedad[] {
-  const grupoCabecera: LineaPropiedad[] = [];
-  if (prop.rareza) {
-    grupoCabecera.push({ etiqueta: 'Item Rarity', valor: prop.rareza, tipo: 'normal' });
-  }
-  if (prop.nivelItem !== undefined) {
-    grupoCabecera.push({ etiqueta: 'Item Level', valor: String(prop.nivelItem), tipo: 'normal' });
-  }
-  if (prop.nivelRequerido !== undefined) {
-    grupoCabecera.push({ etiqueta: 'Requires Level', valor: String(prop.nivelRequerido), tipo: 'normal' });
-  }
-
-  const grupoRunas: LineaPropiedad[] = [];
-  if (prop.huecosRuna !== undefined && prop.huecosRuna > 0) {
-    grupoRunas.push({ etiqueta: 'Rune Sockets', valor: String(prop.huecosRuna), tipo: 'normal' });
-  }
-
-  const grupoStats: LineaPropiedad[] = [];
-  if (prop.calidad !== undefined && prop.calidad > 0) {
-    grupoStats.push({ etiqueta: 'Quality', valor: `+${prop.calidad}%`, tipo: 'mod' });
-  }
-
-  if (prop.arma) {
-    const { arma } = prop;
-    if (arma.dps > 0) {
-      grupoStats.push({ etiqueta: 'DPS', valor: formatearDecimal2(arma.dps), tipo: 'mod' });
-    }
-    if (arma.dpsFisico > 0) {
-      grupoStats.push({ etiqueta: 'Physical DPS', valor: formatearDecimal2(arma.dpsFisico), tipo: 'mod' });
-    }
-    if (arma.dpsElemental > 0) {
-      grupoStats.push({ etiqueta: 'Elemental DPS', valor: formatearDecimal2(arma.dpsElemental), tipo: 'mod' });
-    }
-    if (arma.dpsCaos > 0) {
-      grupoStats.push({ etiqueta: 'Chaos DPS', valor: formatearDecimal2(arma.dpsCaos), tipo: 'mod' });
-    }
-    if ((prop.calidad ?? 0) < 20 && arma.dpsQ20 !== undefined && arma.dpsQ20 > 0) {
-      grupoStats.push({ etiqueta: 'DPS a Q20', valor: formatearDecimal2(arma.dpsQ20), tipo: 'secundario' });
-    }
-    if (arma.critico !== undefined) {
-      const tipoCrit: TipoLineaPropiedad = esAumentado(texto, /^\s*Critical (?:Hit|Strike) Chance:[^\r\n]*\(augmented\)/im)
-        ? 'mod'
-        : 'normal';
-      grupoStats.push({ etiqueta: 'Critical Hit Chance', valor: `${formatearDecimal2(arma.critico)}%`, tipo: tipoCrit });
-    }
-    if (arma.ataquesPorSegundo !== undefined) {
-      const tipoAps: TipoLineaPropiedad = esAumentado(texto, /^\s*Attacks per Second:[^\r\n]*\(augmented\)/im)
-        ? 'mod'
-        : 'normal';
-      grupoStats.push({ etiqueta: 'Attacks per Second', valor: formatearDecimal2(arma.ataquesPorSegundo), tipo: tipoAps });
-    }
-    if (arma.recarga !== undefined) {
-      const tipoRec: TipoLineaPropiedad = esAumentado(texto, /^\s*Reload Time:[^\r\n]*\(augmented\)/im)
-        ? 'mod'
-        : 'normal';
-      grupoStats.push({ etiqueta: 'Reload Time', valor: `${formatearDecimal2(arma.recarga)}s`, tipo: tipoRec });
-    }
-  }
-
-  if (prop.armadura !== undefined) {
-    const tipoArm: TipoLineaPropiedad = esAumentado(texto, /^\s*Armour:[^\r\n]*\(augmented\)/im) ? 'mod' : 'normal';
-    grupoStats.push({ etiqueta: 'Armour', valor: String(prop.armadura), tipo: tipoArm });
-  }
-  if (prop.evasion !== undefined) {
-    const tipoEva: TipoLineaPropiedad = esAumentado(texto, /^\s*Evasion Rating:[^\r\n]*\(augmented\)/im) ? 'mod' : 'normal';
-    grupoStats.push({ etiqueta: 'Evasion Rating', valor: String(prop.evasion), tipo: tipoEva });
-  }
-  if (prop.escudoEnergia !== undefined) {
-    const tipoEs: TipoLineaPropiedad = esAumentado(texto, /^\s*Energy Shield:[^\r\n]*\(augmented\)/im) ? 'mod' : 'normal';
-    grupoStats.push({ etiqueta: 'Energy Shield', valor: String(prop.escudoEnergia), tipo: tipoEs });
-  }
-  if (prop.bloqueo !== undefined) {
-    const tipoBloq: TipoLineaPropiedad = esAumentado(texto, /^\s*Block Chance:[^\r\n]*\(augmented\)/im) ? 'mod' : 'normal';
-    grupoStats.push({ etiqueta: 'Block chance', valor: `${prop.bloqueo}%`, tipo: tipoBloq });
-  }
-  if (prop.espiritu !== undefined) {
-    const tipoEsp: TipoLineaPropiedad = esAumentado(texto, /^\s*Spirit:[^\r\n]*\(augmented\)/im) ? 'mod' : 'normal';
-    grupoStats.push({ etiqueta: 'Spirit', valor: String(prop.espiritu), tipo: tipoEsp });
-  }
-
-  const grupos = [grupoCabecera, grupoRunas, grupoStats].filter((g) => g.length > 0);
-  const lineas: LineaPropiedad[] = [];
-  for (let i = 0; i < grupos.length; i++) {
-    if (i > 0) lineas.push({ etiqueta: '', valor: '', tipo: 'separador' });
-    lineas.push(...grupos[i]);
-  }
-  return lineas;
 }
 
 export function construirItemVista(
@@ -500,12 +646,12 @@ function resumirValoracion(item: Item, v: Valoracion, ninja: Ninja): {
     }
     case 'trade': {
       const texto = item.rareza === 'Rare'
-        ? 'Precio del raro: usa Buscar en el trade del overlay'
-        : 'Precio en el trade: usa Buscar en el trade del overlay';
+        ? 'Sin consultar en el trade'
+        : 'Precio en el trade oficial';
       return {
         estadoPrecio: 'trade-raro',
         precioTexto: texto,
-        precioDetalle: 'La búsqueda en el trade oficial está disponible desde el overlay.',
+        precioDetalle: 'Pulsa «Buscar» para consultar ofertas comparables en el trade oficial.',
         confianza: 'Trade oficial',
         confCls: 'tag tag-warn',
       };
@@ -604,10 +750,446 @@ function construirTasasDivisas(ninja: Ninja): TasasDivisasReales {
  */
 export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<ControladorPrincipal> {
   let liga = leerLigaOverlay();
+  let ligaTrade = leerLigaTradeOverlay() || liga;
+  let cuentaPoe = leerCuentaPoeOverlay();
+  let mapasPeligro = leerMapasPeligroOverlay();
   let ninja: Ninja | undefined;
   let historial = cargarHistorial();
   let itemActual: { item: Item; hora: string } | null = null;
+  let ultimoMapa: { item: Item; hora: string } | null = null;
   let secuencia = 0;
+
+  let estadoPob: EstadoPob = { instalado: false, builds: [] };
+  let estadoPobCargado = false;
+  let buildPob = leerBuildPobOverlay();
+  let infoBuild: InfoBuildPob | undefined;
+  let seqMejora = 0;
+  let seqCrafteo = 0;
+  let crafteoActual: EstadoCrafteoReal = { estado: 'sin-item' };
+  let estadoStash: EstadoStashReal = {
+    estado: 'reposo',
+    ligaTrade,
+    cuentaPoe,
+    historico: obtenerHistoricoLiga(ligaTrade),
+  };
+
+  let ajustesTrade: AjustesTrade = leerAjustesTrade();
+  let trade: Trade | undefined;
+  let filtrosTrade: Filtro[] = [];
+  let cargandoStatsTrade = false;
+  let busquedaTrade: EstadoBusquedaTrade = null;
+  let seqTrade = 0;
+  let seqBusquedaTrade = 0;
+  let promesaStatsActual: Promise<void> | null = null;
+
+  function calcularEnlaceWebTrade(): string | undefined {
+    if (!itemActual || !trade) return undefined;
+    try {
+      return trade.enlaceWeb(trade.consulta(itemActual.item, filtrosTrade, ajustesTrade));
+    } catch {
+      return undefined;
+    }
+  }
+
+  function notificarTrade(): void {
+    cb.alCambiarTrade?.({
+      item: itemActual?.item ?? null,
+      itemTexto: itemActual?.item.texto ?? '',
+      ajustes: { ...ajustesTrade },
+      cargandoStats: cargandoStatsTrade,
+      filtros: filtrosTrade,
+      busqueda: busquedaTrade,
+      enlaceWeb: calcularEnlaceWebTrade(),
+      divisas: ninja?.divisas,
+    });
+  }
+
+  async function asegurarTrade(): Promise<Trade> {
+    const guardada = leerLigaTradeOverlay();
+    if (guardada && guardada !== ligaTrade) {
+      ligaTrade = guardada;
+      ajustesTrade = { ...ajustesTrade, ligaTrade };
+    }
+    let ligaElegida = ajustesTrade.ligaTrade || ligaTrade || liga;
+    if (!ligaElegida) {
+      try {
+        const ligasT = await Trade.ligas(peticion);
+        const mismo = ligasT.find((l) => l.id === liga || l.text === liga);
+        const normal = ligasT.find((l) => !/Hardcore|HC|SSF|Standard/i.test(l.id));
+        ligaElegida = (mismo ?? normal ?? ligasT[0])?.id ?? liga ?? 'Standard';
+      } catch {
+        ligaElegida = liga || 'Standard';
+      }
+      ligaTrade = ligaElegida;
+      ajustesTrade = { ...ajustesTrade, ligaTrade: ligaElegida };
+    }
+    if (!trade || trade.liga !== ligaElegida) {
+      trade = new Trade(peticion, ligaElegida);
+    }
+    return trade;
+  }
+
+  function prepararFiltrosTrade(item: Item): Promise<void> {
+    const mio = ++seqTrade;
+    seqBusquedaTrade++;
+    filtrosTrade = [];
+    busquedaTrade = null;
+    cargandoStatsTrade = true;
+    notificarTrade();
+    const tarea = (async () => {
+      try {
+        const t = await asegurarTrade();
+        await t.cargarStats();
+        if (mio !== seqTrade || itemActual?.item.texto !== item.texto) return;
+        filtrosTrade = crearFiltrosItem(t, item, ajustesTrade);
+        cargandoStatsTrade = false;
+        notificarTrade();
+      } catch (e) {
+        if (mio !== seqTrade || itemActual?.item.texto !== item.texto) return;
+        filtrosTrade = [];
+        cargandoStatsTrade = false;
+        if (busquedaTrade !== 'buscando') {
+          busquedaTrade = { error: String(e) };
+        }
+        notificarTrade();
+      }
+    })();
+    promesaStatsActual = tarea;
+    return tarea;
+  }
+
+  function actualizarAjusteTrade(parcial: Partial<AjustesTradeEditable>): void {
+    guardarAjustesTrade(parcial);
+    const modoAnterior = ajustesTrade.modoPrecio;
+    const leido = leerAjustesTrade();
+    ajustesTrade = {
+      ...leido,
+      ligaTrade: leido.ligaTrade || ajustesTrade.ligaTrade,
+    };
+    if (parcial.modoPrecio && ajustesTrade.modoPrecio !== modoAnterior) {
+      aplicarModo(filtrosTrade, ajustesTrade.modoPrecio);
+    }
+    notificarTrade();
+  }
+
+  function alternarFiltroTrade(indice: number, activo: boolean): void {
+    const f = filtrosTrade[indice];
+    if (!f) return;
+    f.activo = activo;
+    notificarTrade();
+  }
+
+  function actualizarMinFiltroTrade(indice: number, valorTexto: string): Filtro | undefined {
+    const f = filtrosTrade[indice];
+    if (!f) return undefined;
+    f.min = parsearLimite(valorTexto);
+    f.editado = f.min !== minimoSegunModo(f, ajustesTrade.modoPrecio);
+    return f;
+  }
+
+  function actualizarMaxFiltroTrade(indice: number, valorTexto: string): Filtro | undefined {
+    const f = filtrosTrade[indice];
+    if (!f) return undefined;
+    f.max = parsearLimite(valorTexto);
+    return f;
+  }
+
+  async function buscarEnTrade(): Promise<void> {
+    if (!itemActual) return;
+    if (busquedaTrade === 'buscando') return;
+    const objetivo = itemActual.item;
+    const mio = ++seqBusquedaTrade;
+    busquedaTrade = 'buscando';
+    notificarTrade();
+    try {
+      if (promesaStatsActual) {
+        await promesaStatsActual;
+      }
+      if (mio !== seqBusquedaTrade || itemActual?.item.texto !== objetivo.texto) return;
+      const [n, t] = await Promise.all([asegurarNinja(), asegurarTrade()]);
+      await Promise.all([n.cargarDivisas(), cargarIconos(peticion), t.cargarStats()]);
+      if (mio !== seqBusquedaTrade || itemActual?.item.texto !== objetivo.texto) return;
+      if (filtrosTrade.length === 0 && (objetivo.mods.length > 0 || cargandoStatsTrade)) {
+        filtrosTrade = crearFiltrosItem(t, objetivo, ajustesTrade);
+        cargandoStatsTrade = false;
+      }
+      const res: ResultadoTrade = await t.buscar(t.consulta(objetivo, filtrosTrade, ajustesTrade));
+      if (mio !== seqBusquedaTrade || itemActual?.item.texto !== objetivo.texto) return;
+      busquedaTrade = res;
+      const resumen = resumirOfertas(res.ofertas, n.divisas);
+      if (
+        resumen.estimado !== undefined &&
+        (objetivo.rareza === 'Rare' || objetivo.rareza === 'Magic' || objetivo.rareza === 'Normal')
+      ) {
+        const precioFmt = n.divisas.formatear(resumen.estimado);
+        historial = actualizarPrecioHistorial(historial, objetivo.texto, precioFmt);
+        guardarHistorial(historial);
+        cb.alCambiarHistorial(historial);
+      }
+      notificarTrade();
+    } catch (e) {
+      if (mio !== seqBusquedaTrade || itemActual?.item.texto !== objetivo.texto) return;
+      busquedaTrade = { error: String(e) };
+      notificarTrade();
+    }
+  }
+
+  async function buscarHistorialEnTrade(indice: number): Promise<void> {
+    const entrada = historial[indice];
+    if (!entrada) return;
+    seleccionarEntradaHistorial(indice);
+    await buscarEnTrade();
+  }
+
+  function notificarStash(estado: EstadoStashReal): void {
+    estadoStash = estado;
+    cb.alCambiarStash?.(estado);
+  }
+
+  function notificarMapa(): void {
+    if (!ultimoMapa) {
+      cb.alCambiarMapa?.({
+        item: null,
+        mapa: null,
+        evaluacion: null,
+        mapasPeligro: [...mapasPeligro],
+      });
+      return;
+    }
+    const mapa = leerMapa(ultimoMapa.item);
+    const evaluacion = evaluarMapa(mapa, PATRONES_MAPA_DEFECTO, mapasPeligro);
+    cb.alCambiarMapa?.({
+      item: ultimoMapa.item,
+      hora: ultimoMapa.hora,
+      mapa,
+      evaluacion,
+      mapasPeligro: [...mapasPeligro],
+    });
+  }
+
+  function guardarMapasPeligro(ids: string[]): void {
+    const normalizados = normalizarMapasPeligro(ids);
+    guardarMapasPeligroOverlay(normalizados);
+    mapasPeligro = normalizados;
+    notificarMapa();
+  }
+
+  function buscarUltimoMapaEnHistorial(): { item: Item; hora: string } | null {
+    for (const entrada of historial) {
+      const parsed = parsearItem(entrada.texto);
+      if (parsed && esMapa(parsed)) return { item: parsed, hora: entrada.hora };
+    }
+    return null;
+  }
+
+  function guardarCuentaPoe(cuenta: string): void {
+    const limpia = cuenta.trim();
+    guardarCuentaPoeOverlay(limpia);
+    cuentaPoe = limpia;
+    notificarStash({ ...estadoStash, cuentaPoe });
+  }
+
+  async function actualizarStash(cuentaOverride?: string): Promise<void> {
+    if (estadoStash.estado === 'leyendo') return;
+    if (cuentaOverride !== undefined) {
+      const limpia = cuentaOverride.trim();
+      guardarCuentaPoeOverlay(limpia);
+      cuentaPoe = limpia;
+    }
+    const ligaActual = leerLigaTradeOverlay() || ligaTrade || liga;
+    if (ligaActual) ligaTrade = ligaActual;
+
+    if (!cuentaPoe) {
+      notificarStash({
+        ...estadoStash,
+        estado: 'error',
+        ligaTrade,
+        cuentaPoe,
+        progreso: undefined,
+        historico: obtenerHistoricoLiga(ligaTrade),
+        error: 'Introduce tu cuenta de Path of Exile 2 (Nombre#1234).',
+      });
+      return;
+    }
+
+    notificarStash({
+      ...estadoStash,
+      estado: 'leyendo',
+      ligaTrade,
+      cuentaPoe,
+      progreso: { leidos: 0, total: 0 },
+      error: undefined,
+    });
+
+    try {
+      const n = await asegurarNinja();
+      await n.cargarDivisas();
+      if (!ligaTrade) {
+        const ligasT = await Trade.ligas(peticion);
+        ligaTrade = ligasT[0]?.id || n.liga || 'Standard';
+      }
+
+      const res = await leerListados(peticion, ligaTrade, cuentaPoe, (leidos, total) => {
+        notificarStash({
+          ...estadoStash,
+          estado: 'leyendo',
+          ligaTrade,
+          cuentaPoe,
+          progreso: { leidos, total },
+          error: undefined,
+        });
+      });
+
+      const valoracion = valorarStash(res.items, n.divisas);
+      const historico = registrarHistoricoLiga(ligaTrade, valoracion.total);
+      notificarStash({
+        estado: 'listo',
+        ligaTrade,
+        cuentaPoe,
+        totalListados: res.total,
+        leidos: res.leidos,
+        avisoLimite: res.aviso,
+        valoracion,
+        historico,
+        actualizado: formatearHora(),
+      });
+    } catch (e) {
+      const mensaje = e instanceof Error ? e.message : String(e);
+      notificarStash({
+        ...estadoStash,
+        estado: 'error',
+        ligaTrade,
+        cuentaPoe,
+        progreso: undefined,
+        historico: obtenerHistoricoLiga(ligaTrade),
+        error: mensaje,
+      });
+    }
+  }
+
+  function notificarMejora(estado: EstadoMejoraReal): void {
+    cb.alCambiarMejora?.(estado);
+  }
+
+  function notificarCrafteo(estado: EstadoCrafteoReal): void {
+    crafteoActual = estado;
+    cb.alCambiarCrafteo?.(estado);
+  }
+
+  async function asegurarPreciosCrafteo(): Promise<void> {
+    try {
+      const n = await asegurarNinja();
+      await n.cargarExchange();
+      if (crafteoActual.estado === 'listo') {
+        cb.alCambiarCrafteo?.(crafteoActual);
+      }
+    } catch {
+      // Silencioso: sin precios de exchange, Crafteo muestra igualmente intentos esperados.
+    }
+  }
+
+  async function calcularCrafteoActual(): Promise<void> {
+    const mio = ++seqCrafteo;
+    if (estadoPobCargado && !estadoPob.instalado) {
+      notificarCrafteo({ estado: 'sin-pob' });
+      return;
+    }
+    if (!itemActual) {
+      notificarCrafteo({ estado: 'sin-item' });
+      return;
+    }
+    const it = itemActual.item;
+    if (!esCrafteable(it)) {
+      notificarCrafteo({ estado: 'no-crafteable', item: it });
+      return;
+    }
+    notificarCrafteo({ estado: 'cargando', item: it });
+    try {
+      const resp = await invoke<RespuestaModsPob>('pob_mods', { texto: it.texto });
+      if (mio !== seqCrafteo) return;
+      const estado = analizarCrafteo(it, resp);
+      notificarCrafteo({ estado: 'listo', item: it, crafteo: estado });
+      void asegurarPreciosCrafteo();
+    } catch (e) {
+      if (mio !== seqCrafteo) return;
+      notificarCrafteo({ estado: 'error', item: it, mensaje: String(e) });
+    }
+  }
+
+  async function calcularMejoraActual(): Promise<void> {
+    const mio = ++seqMejora;
+    if (estadoPobCargado && !estadoPob.instalado) {
+      notificarMejora({ estado: 'sin-pob' });
+      return;
+    }
+    if (!buildPob) {
+      notificarMejora({ estado: 'sin-build' });
+      return;
+    }
+    if (!itemActual) {
+      notificarMejora({ estado: 'sin-item' });
+      return;
+    }
+    const it = itemActual.item;
+    if (!esEquipableParaPob(it)) {
+      notificarMejora({ estado: 'no-equipable', item: it });
+      return;
+    }
+    const buildNombre = infoBuild?.nombre || nombreBuildDesdeRuta(buildPob, estadoPob.builds);
+    notificarMejora({ estado: 'cargando', item: it, buildNombre });
+    try {
+      const resp = await invoke<RespuestaDeltaPob>('pob_delta', { build: buildPob, texto: it.texto });
+      if (mio !== seqMejora) return;
+      infoBuild = resp.build;
+      cb.alCambiarEstadoPob?.(estadoPob, buildPob, infoBuild);
+      notificarMejora({
+        estado: 'listo',
+        item: it,
+        build: resp.build,
+        buildNombre: resp.build.nombre || buildNombre,
+        huecos: resumirMejora(resp),
+      });
+    } catch (e) {
+      if (mio !== seqMejora) return;
+      notificarMejora({ estado: 'error', item: it, buildNombre, mensaje: String(e) });
+    }
+  }
+
+  async function recargarEstadoPob(): Promise<EstadoPob> {
+    try {
+      estadoPob = await invoke<EstadoPob>('pob_estado');
+    } catch {
+      estadoPob = { instalado: false, builds: [] };
+    }
+    estadoPobCargado = true;
+    cb.alCambiarEstadoPob?.(estadoPob, buildPob, infoBuild);
+    void calcularMejoraActual();
+    void calcularCrafteoActual();
+    return estadoPob;
+  }
+
+  async function seleccionarBuildPob(ruta: string): Promise<void> {
+    guardarBuildPobOverlay(ruta);
+    buildPob = ruta;
+    infoBuild = undefined;
+    cb.alCambiarEstadoPob?.(estadoPob, buildPob, infoBuild);
+    if (ruta && itemActual && esEquipableParaPob(itemActual.item)) {
+      void calcularMejoraActual();
+      return;
+    }
+    void calcularMejoraActual();
+    if (ruta && estadoPob.instalado) {
+      try {
+        const res = await invoke<RespuestaBuildPob>('pob_build', { build: ruta });
+        if (buildPob === ruta) {
+          infoBuild = res.build;
+          cb.alCambiarEstadoPob?.(estadoPob, buildPob, infoBuild);
+        }
+      } catch {
+        // Silencioso: si falla la build, el error saldrá al evaluar el próximo item.
+      }
+    }
+  }
 
   async function asegurarNinja(): Promise<Ninja> {
     const ligaGuardada = leerLigaOverlay();
@@ -620,6 +1202,14 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       const ligas = await Ninja.ligas(peticion);
       liga = ligas[0]?.name ?? 'Standard';
       cb.alCambiarLiga(liga);
+      if (!ligaTrade) {
+        ligaTrade = liga;
+        notificarStash({
+          ...estadoStash,
+          ligaTrade,
+          historico: obtenerHistoricoLiga(ligaTrade),
+        });
+      }
     }
     if (!ninja || ninja.liga !== liga) {
       ninja = new Ninja(peticion, liga);
@@ -633,6 +1223,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       await n.cargarDivisas();
       cb.alCambiarDivisas(construirTasasDivisas(n));
       if (historial.length > 0) cb.alCambiarHistorial(historial);
+      notificarTrade();
     } catch (e) {
       console.warn('No se pudieron cargar las divisas de poe.ninja:', e);
     }
@@ -711,7 +1302,16 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     historial = anadirAlHistorial(historial, entrada);
     guardarHistorial(historial);
     cb.alCambiarHistorial(historial);
+    if (esMapa(item)) {
+      ultimoMapa = { item, hora };
+      notificarMapa();
+    }
     void valorarYNotificar(item, hora);
+    void prepararFiltrosTrade(item);
+    if (estadoPobCargado) {
+      void calcularMejoraActual();
+      void calcularCrafteoActual();
+    }
   }
 
   async function enriquecerDesdeHistorial(item: Item, entrada: EntradaHistorial, mio: number): Promise<void> {
@@ -755,11 +1355,19 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     if (!item) return;
     const mio = ++secuencia;
     itemActual = { item, hora: entrada.hora };
+    if (esMapa(item)) {
+      ultimoMapa = { item, hora: entrada.hora };
+      notificarMapa();
+    }
     const iconoUrl = resolverIconoItem(item, ninja, iconosCargados()) ?? entrada.icono;
     const ambNinja = ninja?.ambientacion(item);
     if (entrada.precio) {
+      const detalleHist =
+        item.rareza === 'Rare' || item.rareza === 'Magic'
+          ? 'Último precio consultado en el trade oficial'
+          : 'Último precio guardado en el historial · poe.ninja';
       cb.alCambiarItem(
-        construirItemVista(item, entrada.hora, 'listo', entrada.precio, 'Último precio guardado en el historial · poe.ninja', {
+        construirItemVista(item, entrada.hora, 'listo', entrada.precio, detalleHist, {
           confianza: 'Historial',
           confCls: 'tag tag-good',
           iconoUrl,
@@ -775,27 +1383,43 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
           item,
           entrada.hora,
           'trade-raro',
-          'Precio del raro: usa Buscar en el trade del overlay',
-          'La búsqueda en el trade oficial está disponible desde el overlay.',
+          'Sin consultar en el trade',
+          'Pulsa «Buscar» para consultar ofertas comparables en el trade oficial.',
           { confianza: 'Trade oficial', confCls: 'tag tag-warn', iconoUrl },
         ),
       );
     } else {
       void valorarYNotificar(item, entrada.hora);
     }
+    void prepararFiltrosTrade(item);
+    if (estadoPobCargado) {
+      void calcularMejoraActual();
+      void calcularCrafteoActual();
+    }
   }
 
-  // Emitir estado inicial (liga, historial y último item si existe).
+  // Emitir estado inicial (liga, historial, histórico de stash local, último mapa y último item si existe).
   if (liga) cb.alCambiarLiga(liga);
   cb.alCambiarHistorial(historial);
+  cb.alCambiarStash?.(estadoStash);
+  ultimoMapa = buscarUltimoMapaEnHistorial();
+  notificarMapa();
   if (historial.length > 0) {
     seleccionarEntradaHistorial(0);
   } else {
     cb.alCambiarItem(null);
+    notificarTrade();
   }
 
   // Escuchar cambios de ajustes del overlay en otra ventana (mismo origen localStorage).
   window.addEventListener('storage', (ev) => {
+    if (ev.key === CLAVE_HISTORICO_STASH) {
+      notificarStash({
+        ...estadoStash,
+        historico: obtenerHistoricoLiga(ligaTrade),
+      });
+      return;
+    }
     if (ev.key !== 'ajustes') return;
     const nuevaLiga = leerLigaOverlay();
     if (nuevaLiga && nuevaLiga !== liga) {
@@ -804,6 +1428,62 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       cb.alCambiarLiga(liga);
       void refrescarDivisas();
     }
+    const nuevaLigaTrade = leerLigaTradeOverlay();
+    const nuevaCuenta = leerCuentaPoeOverlay();
+    if ((nuevaLigaTrade && nuevaLigaTrade !== ligaTrade) || nuevaCuenta !== cuentaPoe) {
+      const cambioLigaTrade = Boolean(nuevaLigaTrade && nuevaLigaTrade !== ligaTrade);
+      if (cambioLigaTrade) ligaTrade = nuevaLigaTrade;
+      cuentaPoe = nuevaCuenta;
+      notificarStash({
+        ...estadoStash,
+        estado: cambioLigaTrade && estadoStash.estado !== 'leyendo' ? 'reposo' : estadoStash.estado,
+        ligaTrade,
+        cuentaPoe,
+        ...(cambioLigaTrade ? { valoracion: undefined, avisoLimite: undefined, error: undefined } : {}),
+        historico: obtenerHistoricoLiga(ligaTrade),
+      });
+    }
+    const nuevaBuild = leerBuildPobOverlay();
+    if (nuevaBuild !== buildPob) {
+      buildPob = nuevaBuild;
+      infoBuild = undefined;
+      cb.alCambiarEstadoPob?.(estadoPob, buildPob, infoBuild);
+      void calcularMejoraActual();
+    }
+    const nuevosMapas = leerMapasPeligroOverlay();
+    if (nuevosMapas.join('|') !== mapasPeligro.join('|')) {
+      mapasPeligro = nuevosMapas;
+      notificarMapa();
+    }
+    const leidoTrade = leerAjustesTrade();
+    const nuevosTrade: AjustesTrade = {
+      ...leidoTrade,
+      ligaTrade: leidoTrade.ligaTrade || ligaTrade || ajustesTrade.ligaTrade,
+    };
+    const cambioLigaT = nuevosTrade.ligaTrade !== ajustesTrade.ligaTrade;
+    const cambioTol = nuevosTrade.tolerancia !== ajustesTrade.tolerancia;
+    const cambioModo = nuevosTrade.modoPrecio !== ajustesTrade.modoPrecio;
+    const cambioOtros =
+      nuevosTrade.estado !== ajustesTrade.estado ||
+      nuevosTrade.divisa !== ajustesTrade.divisa ||
+      nuevosTrade.tiempo !== ajustesTrade.tiempo ||
+      nuevosTrade.mismaBase !== ajustesTrade.mismaBase;
+    if (cambioLigaT || cambioTol || cambioModo || cambioOtros) {
+      ajustesTrade = nuevosTrade;
+      if (cambioLigaT) {
+        trade = undefined;
+        if (itemActual && busquedaTrade !== 'buscando') {
+          void prepararFiltrosTrade(itemActual.item);
+          return;
+        }
+      }
+      if (cambioTol && itemActual && trade && !cargandoStatsTrade) {
+        filtrosTrade = crearFiltrosItem(trade, itemActual.item, ajustesTrade);
+      } else if (cambioModo) {
+        aplicarModo(filtrosTrade, ajustesTrade.modoPrecio);
+      }
+      notificarTrade();
+    }
   });
 
   // Escuchar items copiados emitidos por el núcleo Rust.
@@ -811,9 +1491,10 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     procesarItemCopiado(ev.payload.texto);
   });
 
-  // Cargar divisas reales e iconos estáticos de divisas en segundo plano.
+  // Cargar divisas reales, iconos estáticos de divisas y estado de PoB2 en segundo plano.
   void refrescarDivisas();
-  void cargarIconos(peticion);
+  void cargarIconos(peticion).then(() => notificarTrade());
+  void recargarEstadoPob();
 
   return {
     obtenerHistorial: () => historial,
@@ -825,5 +1506,18 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     },
     abrirUrl: abrirUrlExterna,
     obtenerIcono: (item) => resolverIconoItem(item, ninja, iconosCargados()) ?? item.icono,
+    obtenerNinja: () => ninja,
+    asegurarPreciosCrafteo,
+    seleccionarBuildPob,
+    recargarEstadoPob,
+    guardarCuentaPoe,
+    actualizarStash,
+    guardarMapasPeligro,
+    actualizarAjusteTrade,
+    alternarFiltroTrade,
+    actualizarMinFiltroTrade,
+    actualizarMaxFiltroTrade,
+    buscarEnTrade,
+    buscarHistorialEnTrade,
   };
 }

@@ -35,8 +35,9 @@ describe('parsearItem', () => {
       ['explicit', 'Adds 5 to 7 Fire damage to Attacks', 7],
       ['explicit', '32% increased Damage with Bow Skills', 3],
     ]);
-    // La línea suelta tras la última cabecera de otra sección no hereda el tipo del bloque.
-    expect(it_.mods.at(-1)).toMatchObject({ tipo: 'explicit', texto: 'Can only be equipped if you are wielding a Bow' });
+    // "Can only be equipped if you are wielding a Bow" es un requisito del carcaj, no un mod.
+    expect(it_.mods.at(-1)).toMatchObject({ tipo: 'explicit', texto: '+6 to Dexterity', afijo: 'suffix', tier: 8 });
+    expect(it_.mods.some((m) => m.texto.startsWith('Can only be equipped'))).toBe(false);
   });
 
   it('tipo según la cabecera y "Unscalable Value"', () => {

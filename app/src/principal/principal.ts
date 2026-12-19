@@ -1,9 +1,70 @@
 // @ts-nocheck
 import './principal.css';
+import { FUENTES, guardarFuente, iniciarFuente, leerFuente, esFuente } from '../fuentes';
+import { invoke } from '@tauri-apps/api/core';
+import { getVersion } from '@tauri-apps/api/app';
+import { listen } from '@tauri-apps/api/event';
 import { aplicarArteRarezas, cargarArte, claseDeAscendencia, rarezaDeArte } from '../arte';
-import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
+import {
+  evaluarCostes,
+  formatearIntentos,
+  formatearProbabilidad,
+  formatearRangos,
+  gruposDisponibles,
+  metodosVisiblesParaRareza,
+  NOTA_ESTIMACION,
+  probabilidades,
+  resumenHuecosTexto,
+  tituloTierEstimado,
+} from '../crafteo';
+import { formatearCambio, svgSparkline } from '../grafico';
+import { iconosCargados, urlIconoSegura } from '../iconos';
+import { iconoBase } from '../iconos-bases';
+import retratosClase from '../datos-retratos-clase.json';
+import { actualizarBase, calcularBeneficio, CLAVE_BASE_SESION, formatearDuracion, leerBase, mapasDeSesion, resumirSesion } from '../sesion';
+import { parsearItem } from '../item';
+import {
+  etiquetaVeredictoMapa,
+  evaluarMapa,
+  formatearPropiedadesMapa,
+  idsPeligroPorDefecto,
+  leerMapa,
+  PATRONES_MAPA_DEFECTO,
+  patronesEvitables,
+} from '../mapas';
+import { etiquetaVeredicto, formatearValorLinea, marcasEquipado, mejorHueco, perdidosHtml, referenciaEquipado } from '../mejora';
+import { abreviar, redondear } from '../ninja';
+import { evaluarFavorito, guardarFavoritos, leerFavoritos, parsearObjetivo } from '../favoritos';
+import { resumirOfertas } from '../precio';
+import { textoSeleccion } from '../seleccion';
+import { NOTA_STASH_PUBLICO, serieHistoricoStash } from '../stash';
+import { WAYSTONE_PELIGROSO } from '../test/ejemplos';
+import { haceCuanto, rangoInvalido } from '../trade';
+import {
+  esTauri,
+  guardarMapasPeligroOverlay,
+  iniciarDatosReales,
+  leerMapasPeligroOverlay,
+  nombreBuildDesdeRuta,
+  rarezaACss,
+} from './datos';
+import { iniciarEditorAtajos } from './atajos-vista';
+import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosTrade } from './trade-vista';
 
 (function () {
+  // Fuente de la interfaz (compartida con el overlay).
+  iniciarFuente((id) => {
+    const sel = document.getElementById("setting-font");
+    if (sel) sel.value = id;
+  });
+  const selFuente = document.getElementById("setting-font");
+  if (selFuente) {
+    selFuente.innerHTML = FUENTES.map((f) => `<option value="${f.id}">${f.nombre}</option>`).join("");
+    selFuente.value = leerFuente();
+    selFuente.addEventListener("change", () => {
+      if (esFuente(selFuente.value)) guardarFuente(selFuente.value);
+    });
+  }
   "use strict";
 
   /* =======================================================================
@@ -56,6 +117,10 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
   document.addEventListener("error", (e) => {
     const img = e.target;
     if (!(img instanceof HTMLImageElement)) return;
+    if (img.classList.contains("moneda")) {
+      img.replaceWith(document.createTextNode(` ${img.alt}`));
+      return;
+    }
     if (img.classList.contains("curr-ico")) {
       const s = document.createElement("span");
       s.className = "curr-ico-empty";
@@ -79,6 +144,7 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
     return typeof url === "string" && (
       url.startsWith("https://web.poecdn.com/") ||
       url.startsWith("https://assets.poe.ninja/") ||
+      url.startsWith("https://cdn.poe2db.tw/") ||
       url.startsWith("data:image/")
     ) ? url : undefined;
   }
@@ -98,7 +164,8 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
       controladorReal?.obtenerIcono(item) ||
       item.icono ||
       (nombre && ICONOS[nombre]) ||
-      (base && ICONOS[base])
+      (base && ICONOS[base]) ||
+      (esRarezaSinIconoBase(item.rareza) ? iconoBase(base, nombre) : undefined)
     );
     const tituloVacio = esRarezaSinIconoBase(item.rareza)
       ? TITULO_ICONO_TRADE
@@ -152,7 +219,8 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
             return `<div class="item-prop-line is-secondary"><span class="prop-label">${escHtml(l.etiqueta)}: </span><span class="prop-val num">${escHtml(l.valor)}</span></div>`;
           }
           const valCls = l.tipo === "mod" ? "prop-val is-mod num" : "prop-val num";
-          return `<div class="item-prop-line"><span class="prop-label">${escHtml(l.etiqueta)}: </span><span class="${valCls}">${escHtml(l.valor)}</span></div>`;
+          const extra = l.extra ? ` <span class="prop-extra">(${escHtml(l.extra)})</span>` : "";
+          return `<div class="item-prop-line"><span class="prop-label">${escHtml(l.etiqueta)}: </span><span class="${valCls}">${escHtml(l.valor)}</span>${extra}</div>`;
         })
         .join("");
       return `<div class="item-props-block">${contenido}</div>`;
@@ -172,22 +240,45 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
       estados.map((e) => `<div class="item-status-flag c-bad">${e}</div>`).join("");
   }
 
-  function renderModsYAmbientacionReal(item, sinModsTexto, mostrarKind = false) {
+  // Flechas ▲/▼ frente al item equipado: solo si «¿Me mejora?» ya calculó este mismo item.
+  function referenciaEquipadoReal(item) {
+    if (!esTauri || !item || realMejora?.estado !== "listo") return undefined;
+    if (realMejora.item !== item && realMejora.item?.texto !== item.texto) return undefined;
+    return referenciaEquipado(realMejora.huecos);
+  }
+
+  function renderModsYAmbientacionReal(item, sinModsTexto, mostrarKind = false, conPerdidos = true) {
     const tieneMods = Boolean(item.mods && item.mods.length);
     const tieneAmb = Boolean(item.ambientacion && item.ambientacion.length);
+    const emparejadosItem = esTauri && realCrafteo?.estado === "listo" && realCrafteo.item.texto === item.texto
+      ? realCrafteo.crafteo.emparejados
+      : null;
     let html = "";
     if (tieneMods) {
       const modsHtml = item.mods
-        .map((m) => {
-          const tierCls = m.tier === 1 ? "tier-badge tier-1" : m.tier >= 6 ? "tier-badge tier-low" : "tier-badge";
-          const kindHtml = mostrarKind && (m.kind === "P" || m.kind === "S")
-            ? `<span class="affix-kind" title="${m.kind === "P" ? "Prefijo" : "Sufijo"}">${m.kind}</span>`
+        .map((m, idx) => {
+          const emp = emparejadosItem
+            ? (emparejadosItem[idx]?.mod.texto === m.text ? emparejadosItem[idx] : emparejadosItem.find((e) => e.mod.texto === m.text))
+            : null;
+          const tierVal = m.tier ?? emp?.tier;
+          const kindVal = (m.kind === "P" || m.kind === "S")
+            ? m.kind
+            : (emp?.afijo === "prefix" ? "P" : emp?.afijo === "suffix" ? "S" : m.kind);
+          const tierCls = tierVal === 1 ? "tier-badge tier-1" : tierVal >= 6 ? "tier-badge tier-low" : "tier-badge";
+          const estCls = !m.tier && emp?.tier !== undefined ? " is-est" : "";
+          const tierTitle = emp && tierVal !== undefined ? tituloTierEstimado(emp) : "";
+          const kindHtml = mostrarKind && (kindVal === "P" || kindVal === "S")
+            ? `<span class="affix-kind" title="${kindVal === "P" ? "Prefijo" : "Sufijo"}${m.kind === kindVal ? "" : " estimado"}">${kindVal}</span>`
             : "";
-          const badge = m.tier ? `<span class="${tierCls}">T${m.tier}</span>` : "";
-          return `<li class="mod-row"><span>${escHtml(m.text)}</span><span class="mod-meta">${kindHtml}${badge}</span></li>`;
+          const badge = tierVal !== undefined
+            ? `<span class="${tierCls}${estCls}"${tierTitle ? ` title="${escHtml(tierTitle)}"` : ""}>T${tierVal}</span>`
+            : "";
+          const cmp = marcasEquipado(m.text, referenciaEquipadoReal(item));
+          return `<li class="mod-row"><span>${cmp.antes}${escHtml(m.text)}${cmp.despues}</span><span class="mod-meta">${kindHtml}${badge}</span></li>`;
         })
         .join("");
       html += `<ul class="mod-list">${modsHtml}</ul>`;
+      if (conPerdidos) html += perdidosHtml(item.mods.map((m) => m.text), referenciaEquipadoReal(item));
     } else if (!tieneAmb) {
       html += `<ul class="mod-list"><li class="c-muted" style="font-size: var(--fs-sm); text-align: center;">${escHtml(sinModsTexto)}</li></ul>`;
     }
@@ -701,6 +792,27 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
   let realCurrentItem = null;
   let realHistory = [];
   let selectedRealHistoryIndex = 0;
+  let realEstadoPob = null;
+  let realBuildPob = "";
+  let realInfoBuild = null;
+  let realMejora = null;
+  let realCrafteo = null;
+  let realCraftGrupo = "";
+  let realCraftTierMin = 1;
+  let realCraftUltimoTexto = "";
+  let realStash = null;
+  let selectedRealStashTab = "";
+  let realMapa = null;
+  let mapasPeligroActual = leerMapasPeligroOverlay();
+  const demoWaystoneItem = parsearItem(WAYSTONE_PELIGROSO);
+  let realTrade = null;
+  let realTradeMenuAbierto = null;
+  let realTradeVerDerivados = false;
+  let realTradeVerPropiedades = false;
+  let realTradeSeleccion = new Set();
+  let realTradeSeleccionCopiada = false;
+  let realTradeWhisperCopiado = null;
+  let realTradeUltimoTexto = "";
 
   /* =======================================================================
      UTILIDADES
@@ -747,6 +859,23 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
   const viewSections = document.querySelectorAll(".view-section");
   const workspaceEl = document.getElementById("workspace");
 
+  // El overlay pide abrir una vista (p. ej. «Crafteo ›»): escribe 'onmypath.irA' en localStorage.
+  const irA = (valor: string | null) => {
+    if (!valor) return;
+    try {
+      const { vista, t } = JSON.parse(valor);
+      // Al abrir la ventana desde cero solo vale una petición reciente (no una antigua que quedó guardada).
+      if (typeof t === "number" && Date.now() - t > 10_000) return;
+      if (typeof vista === "string" && document.getElementById(`view-${vista}`)) switchView(vista);
+    } catch {
+      /* valor no válido: se ignora */
+    }
+  };
+  window.addEventListener("storage", (ev) => {
+    if (ev.key === "onmypath.irA") irA(ev.newValue);
+  });
+  irA(localStorage.getItem("onmypath.irA"));
+
   function switchView(viewName) {
     activeView = viewName;
     navButtons.forEach((btn) => {
@@ -760,9 +889,27 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
     viewSections.forEach((sec) => {
       sec.classList.toggle("is-visible", sec.id === "view-" + viewName);
     });
-    // El panel derecho se muestra en todas las vistas salvo Inicio y Ajustes
-    workspaceEl.classList.toggle("hide-inspector", viewName === "ajustes" || viewName === "inicio");
+    // Sin panel derecho en ninguna vista: el item ya se ve en Precio, ¿Me mejora? y Crafteo.
+    workspaceEl.classList.add("hide-inspector");
     document.getElementById("main-stage").scrollTop = 0;
+    if (esTauri && viewName === "precio") {
+      renderPriceReal(realCurrentItem);
+      renderTradeReal();
+    }
+    if (esTauri && viewName === "crafteo") {
+      void controladorReal?.asegurarPreciosCrafteo();
+      renderCrafteoReal();
+    }
+    if (esTauri && viewName === "stash") {
+      renderStashReal();
+    }
+    if (viewName === "mapas") {
+      renderChequeoMapa();
+      renderAjustesMapas();
+    }
+    if (viewName === "ajustes") {
+      renderAjustesMapas();
+    }
   }
 
   navButtons.forEach((btn) => {
@@ -770,8 +917,322 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
   });
 
   /* =======================================================================
-     RENDERIZADO DE ITEM REAL (INICIO, PANEL DERECHO Y PRECIO)
+     RENDERIZADO DE ITEM REAL (INICIO, PANEL DERECHO, PRECIO Y ¿ME MEJORA?)
      ======================================================================= */
+  function verdictClassReal(v) {
+    if (v === "mejora") return "v-mejora";
+    if (v === "empeora") return "v-empeora";
+    if (v === "mixto") return "v-mixto";
+    return "v-igual";
+  }
+
+  function verdictTagClassReal(v) {
+    if (v === "mejora") return "tag tag-good";
+    if (v === "empeora") return "tag tag-bad";
+    if (v === "mixto") return "tag tag-warn";
+    return "tag";
+  }
+
+  function veredictoMapaTagCls(v) {
+    if (v === "evitar") return "tag tag-bad";
+    if (v === "precaucion") return "tag tag-warn";
+    if (v === "ok") return "tag tag-good";
+    return "tag";
+  }
+
+  function mapaDeItemActual(item) {
+    if (!item || !realMapa || !realMapa.item || !realMapa.mapa || !realMapa.evaluacion) return null;
+    return realMapa.item.texto === item.texto ? realMapa : null;
+  }
+
+  function formatearDespuesLinea(l) {
+    if (l.clave === "EffectiveMovementSpeedMod") {
+      const sign = l.despues > 0 ? "+" : l.despues < 0 ? "−" : "";
+      const dec = Math.abs(l.despues - Math.round(l.despues)) > 0.05 ? 1 : 0;
+      return `${sign}${Math.abs(l.despues).toFixed(dec).replace(".", ",")} %`;
+    }
+    if (l.unidad === "%") {
+      return `${Math.round(l.despues)} %`;
+    }
+    if (l.clave === "DPS" && Math.abs(l.despues) < 1000) {
+      return l.despues.toFixed(1).replace(".", ",");
+    }
+    return fmtIntDots(l.despues);
+  }
+
+  function resumenMejoraCorto(mejora) {
+    if (!mejora) {
+      return { tagTexto: "—", tagCls: "tag", detalleHtml: '<div class="c-muted">Comprobando Path of Building 2…</div>' };
+    }
+    switch (mejora.estado) {
+      case "sin-pob":
+        return {
+          tagTexto: "Sin PoB2",
+          tagCls: "tag",
+          detalleHtml: '<div class="c-muted">Instala Path of Building PoE2 para usar ¿Me mejora?.</div>',
+        };
+      case "sin-build":
+        return {
+          tagTexto: "Sin build",
+          tagCls: "tag",
+          detalleHtml: '<div class="c-muted">Elige una build de PoB2 en Ajustes para comparar.</div>',
+        };
+      case "sin-item":
+        return { tagTexto: "—", tagCls: "tag", detalleHtml: '<div class="c-muted">Copia un item equipable con Ctrl+C.</div>' };
+      case "no-equipable":
+        return {
+          tagTexto: "No equipable",
+          tagCls: "tag",
+          detalleHtml: '<div class="c-muted">No aplicable a divisas, gemas, mapas ni tablets.</div>',
+        };
+      case "cargando":
+        return {
+          tagTexto: "Calculando…",
+          tagCls: "tag",
+          detalleHtml: '<div class="trade-loading-state" style="font-size: var(--fs-sm);"><span class="trade-spinner" aria-hidden="true"></span><span>Calculando con PoB2…</span></div>',
+        };
+      case "error":
+        return {
+          tagTexto: "Error",
+          tagCls: "tag",
+          detalleHtml: `<div class="mejora-error-txt">${escHtml(mejora.mensaje)}</div>`,
+        };
+      case "listo": {
+        const best = mejorHueco(mejora.huecos);
+        if (!best) {
+          return {
+            tagTexto: "Sin hueco",
+            tagCls: "tag",
+            detalleHtml: '<div class="c-muted">No encaja en ningún hueco de la build.</div>',
+          };
+        }
+        const prefijo = mejora.huecos.length > 1 ? `<span class="c-muted">${escHtml(best.hueco)}:</span> ` : "";
+        const lineasHtml = best.lineas.length
+          ? `<div class="home-mejora-lineas num">${prefijo}${best.lineas.slice(0, 3).map((l) => {
+              const cls = l.sentido === "mejor" ? "c-good" : "c-bad";
+              return `<span class="home-mejora-item"><span class="c-muted">${escHtml(l.etiqueta)}</span> <strong class="${cls}">${escHtml(formatearValorLinea(l))}</strong></span>`;
+            }).join("")}</div>`
+          : `<div class="c-muted">${prefijo}Sin cambios apreciables respecto a tu equipo.</div>`;
+        return {
+          tagTexto: etiquetaVeredicto(best.veredicto),
+          tagCls: verdictTagClassReal(best.veredicto),
+          detalleHtml: lineasHtml,
+        };
+      }
+    }
+  }
+
+  function resumenCrafteoCorto(estado) {
+    if (!estado) {
+      return { tagTexto: "—", tagCls: "tag", detalleHtml: '<div class="c-muted">Comprobando Path of Building 2…</div>' };
+    }
+    switch (estado.estado) {
+      case "sin-pob":
+        return {
+          tagTexto: "Sin PoB2",
+          tagCls: "tag",
+          detalleHtml: '<div class="c-muted">Instala Path of Building PoE2 para ver tiers y probabilidades de crafteo.</div>',
+        };
+      case "sin-item":
+        return { tagTexto: "—", tagCls: "tag", detalleHtml: '<div class="c-muted">Copia un item equipable con Ctrl+C.</div>' };
+      case "no-crafteable":
+        return {
+          tagTexto: "No aplicable",
+          tagCls: "tag",
+          detalleHtml: '<div class="c-muted">Solo aplicable a items normales, mágicos o raros equipables.</div>',
+        };
+      case "cargando":
+        return {
+          tagTexto: "Analizando…",
+          tagCls: "tag",
+          detalleHtml: '<div class="trade-loading-state" style="font-size: var(--fs-sm);"><span class="trade-spinner" aria-hidden="true"></span><span>Leyendo pool de mods en PoB2…</span></div>',
+        };
+      case "error":
+        return {
+          tagTexto: "Error",
+          tagCls: "tag",
+          detalleHtml: `<div class="mejora-error-txt">${escHtml(estado.mensaje)}</div>`,
+        };
+      case "listo": {
+        const c = estado.crafteo;
+        const h = c.huecos;
+        if (estado.item.corrupto) {
+          return {
+            tagTexto: "Corrupto",
+            tagCls: "tag tag-bad",
+            detalleHtml: `<div class="c-muted">${escHtml(resumenHuecosTexto(h))} · No admite crafteo.</div>`,
+          };
+        }
+        const libres = h.prefijosLibres + h.sufijosLibres;
+        const tagTexto = resumenHuecosTexto(h);
+        const tagCls = libres > 0 ? "tag tag-good" : "tag";
+        const partes = [];
+        if (estado.item.rareza === "Normal") {
+          partes.push("Base normal lista para esencia o transmutación");
+        } else if (libres === 0) {
+          partes.push("Sin huecos libres (requiere Chaos Orb)");
+        } else {
+          const detLibres = [];
+          if (h.prefijosLibres > 0) detLibres.push(`${h.prefijosLibres} ${h.prefijosLibres === 1 ? "prefijo libre" : "prefijos libres"}`);
+          if (h.sufijosLibres > 0) detLibres.push(`${h.sufijosLibres} ${h.sufijosLibres === 1 ? "sufijo libre" : "sufijos libres"}`);
+          partes.push(detLibres.join(" · "));
+        }
+        const buenos = c.emparejados.filter((e) => e.tier !== undefined && e.tier <= 2).length;
+        if (buenos > 0) partes.push(`${buenos} ${buenos === 1 ? "mod T1–T2" : "mods T1–T2"}`);
+        return {
+          tagTexto,
+          tagCls,
+          detalleHtml: `<div class="c-muted">${escHtml(partes.join(" · "))}</div>`,
+        };
+      }
+    }
+  }
+
+  function resumenTradeActualParaItem(item) {
+    if (
+      !esTauri ||
+      !item ||
+      !realTrade ||
+      realTrade.itemTexto !== item.texto ||
+      !realTrade.busqueda ||
+      typeof realTrade.busqueda !== "object" ||
+      !("ofertas" in realTrade.busqueda) ||
+      !realTrade.divisas
+    ) {
+      return null;
+    }
+    return {
+      busqueda: realTrade.busqueda,
+      resumen: resumirOfertas(realTrade.busqueda.ofertas, realTrade.divisas),
+      divisas: realTrade.divisas,
+    };
+  }
+
+  function estaBuscandoTrade() {
+    return Boolean(esTauri && realTrade && realTrade.busqueda === "buscando");
+  }
+
+  function cerrarMenuTradeReal() {
+    if (!realTradeMenuAbierto) return;
+    realTradeMenuAbierto = null;
+    const panel = document.getElementById("price-filters-panel");
+    if (!panel) return;
+    const btn = panel.querySelector(".desp-btn.abierto");
+    if (btn) {
+      btn.classList.remove("abierto");
+      btn.setAttribute("aria-expanded", "false");
+      const chev = btn.querySelector(".desp-chev");
+      if (chev) chev.textContent = "˅";
+    }
+    panel.querySelector(".desp-menu")?.remove();
+  }
+
+  function marcarLimitesTradeDom(inputEl, filtro) {
+    if (!inputEl || !filtro) return;
+    const mal = rangoInvalido(filtro);
+    const wrap = inputEl.closest(".limites");
+    if (!wrap) return;
+    wrap.querySelectorAll("input").forEach((x) => x.classList.toggle("invalido", mal));
+    if (mal) {
+      wrap.setAttribute("title", "El mínimo supera al máximo: se intercambian al buscar");
+    } else {
+      wrap.removeAttribute("title");
+    }
+  }
+
+  /** Hay filtros del trade para el item que muestra la tarjeta de Precio (se pintan dentro de ella). */
+  function filtrosTradeEnItem(item) {
+    return Boolean(esTauri && item && realTrade?.item && realTrade.itemTexto === item.texto);
+  }
+
+  function opcionesFiltrosTrade() {
+    const st = realTrade;
+    const crafteoListo =
+      realCrafteo?.estado === "listo" && st?.item && realCrafteo.item.texto === st.item.texto
+        ? realCrafteo.crafteo
+        : undefined;
+    return {
+      item: st?.item ?? null,
+      filtros: st?.filtros ?? [],
+      ajustes: st?.ajustes,
+      cargandoStats: st?.cargandoStats ?? false,
+      busqueda: st?.busqueda ?? null,
+      menuAbierto: realTradeMenuAbierto,
+      verDerivados: realTradeVerDerivados,
+      verPropiedades: realTradeVerPropiedades,
+      enlaceWeb: st?.enlaceWeb,
+      crafteo: crafteoListo,
+      equipado: referenciaEquipadoReal(st?.item),
+    };
+  }
+
+  function renderTradeReal() {
+    if (!esTauri) return;
+    const filtersPanel = document.getElementById("price-filters-panel");
+    const listingsPanel = document.getElementById("price-listings-panel");
+    if (!filtersPanel || !listingsPanel) return;
+    const enItem = filtrosTradeEnItem(realCurrentItem);
+    // Con los filtros marcados en el propio item, el panel (divisa, ofertas, buscar) va arriba a la derecha:
+    // primero se configura y se busca, debajo sale la estimación y abajo los anuncios.
+    const destino = enItem ? document.getElementById("price-right-col") : document.getElementById("price-filters-home");
+    if (destino && filtersPanel.parentElement !== destino) {
+      if (enItem) destino.prepend(filtersPanel);
+      else destino.after(filtersPanel);
+    }
+    // Los botones Buscar / Abrir de la estimación repiten los del panel: fuera mientras el panel está al lado.
+    const accionesHero = document.getElementById("price-hero-acciones");
+    if (accionesHero) accionesHero.style.display = enItem ? "none" : "flex";
+    const filtrosItem = document.getElementById("price-item-filters");
+    if (enItem && filtrosItem) filtrosItem.innerHTML = renderFiltrosItemTrade(opcionesFiltrosTrade());
+
+    const st = realTrade || {
+      item: null,
+      itemTexto: "",
+      ajustes: {
+        ligaTrade: "",
+        estado: "online",
+        divisa: "",
+        tiempo: "",
+        modoPrecio: "rapido",
+        tolerancia: 0.1,
+        mismaBase: false,
+      },
+      cargandoStats: false,
+      filtros: [],
+      busqueda: null,
+    };
+    const crafteoListo =
+      realCrafteo?.estado === "listo" && st.item && realCrafteo.item.texto === st.item.texto
+        ? realCrafteo.crafteo
+        : undefined;
+
+    filtersPanel.innerHTML = renderPanelFiltrosTrade({
+      item: st.item,
+      filtros: st.filtros,
+      ajustes: st.ajustes,
+      cargandoStats: st.cargandoStats,
+      busqueda: st.busqueda,
+      menuAbierto: realTradeMenuAbierto,
+      verDerivados: realTradeVerDerivados,
+      verPropiedades: realTradeVerPropiedades,
+      enlaceWeb: st.enlaceWeb,
+      crafteo: crafteoListo,
+      equipado: referenciaEquipadoReal(st.item),
+      filtrosEnItem: enItem,
+    });
+
+    listingsPanel.innerHTML = renderPanelResultadosTrade({
+      item: st.item,
+      filtros: st.filtros,
+      ajustes: st.ajustes,
+      busqueda: st.busqueda,
+      divisas: st.divisas || controladorReal?.obtenerNinja()?.divisas,
+      seleccion: realTradeSeleccion,
+      seleccionCopiada: realTradeSeleccionCopiada,
+      whisperCopiado: realTradeWhisperCopiado,
+    });
+  }
+
   function renderRealPriceInline(item, tamano = 18) {
     if (item.estadoPrecio === "cargando") {
       return '<span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>Buscando precio…</span></span>';
@@ -780,6 +1241,13 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
       return precioConIcono(item.precioTexto, tamano);
     }
     if (item.estadoPrecio === "trade-raro") {
+      if (estaBuscandoTrade() && realTrade?.itemTexto === item.texto) {
+        return '<span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>Buscando en el trade…</span></span>';
+      }
+      const tradeRes = resumenTradeActualParaItem(item);
+      if (tradeRes && tradeRes.resumen.estimado !== undefined) {
+        return precioConIcono(tradeRes.divisas.formatear(tradeRes.resumen.estimado), tamano);
+      }
       return `<span class="price-trade-notice">${escHtml(item.precioTexto)}</span>`;
     }
     return `<span class="c-muted" style="font-family: var(--font-body); font-variant: normal; font-size: var(--fs-md); font-weight: 500;">${escHtml(item.precioTexto)}</span>`;
@@ -799,7 +1267,7 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
           </div>
           <div class="home-btn-row">
             <button type="button" class="btn-primary" id="home-btn-view-price">Ver precio</button>
-            <button type="button" disabled title="Próximamente">Buscar en el trade</button>
+            <button type="button" id="home-btn-search-trade" disabled title="Copia un item para buscar en el trade">Buscar</button>
           </div>
         </div>
       `;
@@ -818,6 +1286,28 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
         : '<div class="c-muted">Sin mods equipables detectados.</div>';
     const linkHtml = item.enlaceNinja
       ? `<a class="ninja-link" id="home-ninja-link">Ver en poe.ninja</a>`
+      : "";
+    const mejoraResumen = resumenMejoraCorto(realMejora);
+    const craftResumen = resumenCrafteoCorto(realCrafteo);
+    const mapaActual = mapaDeItemActual(item);
+    const buscando = estaBuscandoTrade();
+    const mapaResumenHtml = mapaActual
+      ? (() => {
+          const ev = mapaActual.evaluacion;
+          const partes = [
+            ev.peligros ? `${ev.peligros} ${ev.peligros === 1 ? "peligro" : "peligros"}` : "",
+            ev.avisos ? `${ev.avisos} ${ev.avisos === 1 ? "aviso" : "avisos"}` : "",
+            ev.buenos ? `${ev.buenos} ${ev.buenos === 1 ? "bueno" : "buenos"}` : "",
+          ].filter(Boolean).join(" · ") || "Sin mods destacados";
+          return `
+            <div class="home-diff-row">
+              <span class="c-muted">Chequeo de mapa</span>
+              <span class="${veredictoMapaTagCls(ev.veredicto)}">${escHtml(etiquetaVeredictoMapa(ev.veredicto))}</span>
+            </div>
+            <div class="c-muted num">${escHtml(partes)}</div>
+            <div class="poe-sep" style="margin: 2px 0;" aria-hidden="true"><span class="poe-sep-diamond"></span></div>
+          `;
+        })()
       : "";
 
     box.innerHTML = `
@@ -839,23 +1329,59 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
         </div>
 
         <div class="home-diff-box">
+          ${mapaResumenHtml}
           <div class="home-diff-row">
-            <span class="c-muted">Resumen</span>
-            <span class="c-muted">${escHtml(item.precioDetalle)}</span>
+            <span class="c-muted">¿Me mejora? (PoB2)</span>
+            <span class="${escHtml(mejoraResumen.tagCls)}">${escHtml(mejoraResumen.tagTexto)}</span>
           </div>
+          ${mejoraResumen.detalleHtml}
+          <div class="poe-sep" style="margin: 2px 0;" aria-hidden="true"><span class="poe-sep-diamond"></span></div>
+          <div class="home-diff-row">
+            <span class="c-muted">Crafteo</span>
+            <span class="${escHtml(craftResumen.tagCls)}">${escHtml(craftResumen.tagTexto)}</span>
+          </div>
+          ${craftResumen.detalleHtml}
+          <div class="poe-sep" style="margin: 2px 0;" aria-hidden="true"><span class="poe-sep-diamond"></span></div>
           ${modsPreview}
         </div>
 
         <div class="home-btn-row">
           <button type="button" class="btn-primary" id="home-btn-view-price">Ver precio</button>
-          <button type="button" id="home-btn-search-trade" disabled title="Próximamente">Buscar en el trade</button>
+          <button type="button" id="home-btn-search-trade" ${buscando ? "disabled" : ""}>${buscando ? "Buscando…" : "Buscar"}</button>
+          ${mapaActual
+            ? '<button type="button" id="home-btn-view-mapas">Ver en Mapas</button>'
+            : '<button type="button" id="home-btn-view-mejora">¿Me mejora?</button><button type="button" id="home-btn-view-crafteo">Crafteo</button>'}
         </div>
       </div>
     `;
 
     document.getElementById("home-btn-view-price").addEventListener("click", () => {
       renderPriceReal(realCurrentItem);
+      renderTradeReal();
       switchView("precio");
+    });
+
+    document.getElementById("home-btn-search-trade")?.addEventListener("click", () => {
+      renderPriceReal(realCurrentItem);
+      renderTradeReal();
+      switchView("precio");
+      void controladorReal?.buscarEnTrade();
+    });
+
+    document.getElementById("home-btn-view-mapas")?.addEventListener("click", () => {
+      renderChequeoMapa();
+      renderAjustesMapas();
+      switchView("mapas");
+    });
+
+    document.getElementById("home-btn-view-mejora")?.addEventListener("click", () => {
+      renderMejoraReal();
+      switchView("mejora");
+    });
+
+    document.getElementById("home-btn-view-crafteo")?.addEventListener("click", () => {
+      renderCrafteoReal();
+      switchView("crafteo");
     });
 
     const ninjaLink = document.getElementById("home-ninja-link");
@@ -880,8 +1406,15 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
     }
 
     priceEl.innerHTML = renderRealPriceInline(item, 16);
-    verdictEl.textContent = "Próximamente";
-    verdictEl.className = "tag tag-est";
+    const mapaActual = mapaDeItemActual(item);
+    if (mapaActual) {
+      verdictEl.textContent = `Mapa: ${etiquetaVeredictoMapa(mapaActual.evaluacion.veredicto)}`;
+      verdictEl.className = veredictoMapaTagCls(mapaActual.evaluacion.veredicto);
+    } else {
+      const mejoraResumen = resumenMejoraCorto(realMejora);
+      verdictEl.textContent = mejoraResumen.tagTexto;
+      verdictEl.className = mejoraResumen.tagCls;
+    }
 
     const propsHtml = renderPropiedadesReal(item);
     const propsSep = propsHtml ? '<div class="poe-sep" aria-hidden="true"><span class="poe-sep-diamond"></span></div>' : "";
@@ -891,7 +1424,7 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
          <div class="poe-sep" aria-hidden="true"><span class="poe-sep-diamond"></span></div>`
       : "";
 
-    const bodyModsHtml = renderModsYAmbientacionReal(item, "Sin mods", false);
+    const bodyModsHtml = renderModsYAmbientacionReal(item, "Sin mods", false, false);
     const statusHtml = renderEstadoFinalReal(item);
     const arte = rarezaDeArte(item.rareza);
 
@@ -941,8 +1474,8 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
       variantsWrap.style.display = "none";
       variantsWrap.innerHTML = "";
       btnOpen.disabled = true;
-      btnOpen.title = "Próximamente";
-      btnOpenLabel.textContent = "Abrir búsqueda en el trade";
+      btnOpen.title = "Copia un item para buscar en el trade";
+      btnOpenLabel.textContent = "Buscar";
       return;
     }
 
@@ -954,7 +1487,12 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
          <div class="poe-sep" aria-hidden="true"><span class="poe-sep-diamond"></span></div>`
       : "";
 
-    const bodyModsHtml = renderModsYAmbientacionReal(item, "Sin mods equipables", true);
+    // Como en el overlay: si el trade tiene este item, sus mods son los propios filtros (casilla + mín/máx).
+    const filtrosEnItem = filtrosTradeEnItem(item);
+    const bodyModsHtml = filtrosEnItem
+      ? `<div class="item-filtros" id="price-item-filters">${renderFiltrosItemTrade(opcionesFiltrosTrade())}</div>${
+          item.ambientacion?.length ? `<div class="poe-sep" aria-hidden="true"><span class="poe-sep-diamond"></span></div><div class="item-flavour">${item.ambientacion.map((l) => `<div>${escHtml(l)}</div>`).join("")}</div>` : ""}`
+      : renderModsYAmbientacionReal(item, "Sin mods equipables", true);
     const statusHtml = renderEstadoFinalReal(item);
     const arte = rarezaDeArte(item.rareza);
 
@@ -966,11 +1504,92 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
           <div class="item-icon-row">${iconoItemReal(item, 64)}</div>
           ${propsHtml}
           ${propsSep}
-          ${implicitHtml}
+          ${filtrosEnItem ? "" : implicitHtml}
           ${bodyModsHtml}
           ${statusHtml}
         </div>
       `;
+    }
+
+    const tradeRes = resumenTradeActualParaItem(item);
+    const buscando = estaBuscandoTrade() && realTrade?.itemTexto === item.texto;
+    const tradeError =
+      realTrade?.itemTexto === item.texto &&
+      realTrade.busqueda &&
+      typeof realTrade.busqueda === "object" &&
+      "error" in realTrade.busqueda
+        ? realTrade.busqueda.error
+        : null;
+
+    if (item.estadoPrecio === "trade-raro" || (!item.enlaceNinja && (buscando || tradeRes || tradeError))) {
+      if (buscando) {
+        confBadge.textContent = "Buscando…";
+        confBadge.className = "tag";
+        rangeVal.innerHTML = '<span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>Buscando en el trade…</span></span>';
+        exaltVal.textContent = "Consultando ofertas en el trade oficial…";
+        explainEl.innerHTML = `<span><strong>Fuente:</strong> Trade oficial</span><span class="c-muted num">Copiado a las ${escHtml(item.hora)}</span>`;
+        btnOpen.disabled = true;
+        btnOpen.title = "Buscando en el trade…";
+        btnOpenLabel.textContent = "Buscando…";
+      } else if (tradeRes) {
+        const { busqueda, resumen, divisas } = tradeRes;
+        const fmt = (v) => divisas.formatear(v);
+        if (resumen.estimado !== undefined) {
+          const maxVal = resumen.valores[resumen.valores.length - 1];
+          rangeVal.innerHTML = precioConIcono(fmt(resumen.estimado), 18);
+          exaltVal.textContent =
+            maxVal !== undefined && maxVal !== resumen.minimo
+              ? `desde ${fmt(resumen.minimo)} · rango ${fmt(resumen.minimo)} – ${fmt(maxVal)}`
+              : `desde ${fmt(resumen.minimo)}`;
+          if (sideMetrics) sideMetrics.style.display = "block";
+          const medEl = document.getElementById("price-median-val");
+          const cntEl = document.getElementById("price-count-val");
+          if (medEl) medEl.innerHTML = precioConIcono(fmt(resumen.estimado), 16);
+          if (cntEl) cntEl.textContent = busqueda.total.toLocaleString("es-ES");
+          const confMap = {
+            alta: ["Confianza: Alta", "tag tag-good"],
+            media: ["Confianza: Media", "tag tag-warn"],
+            baja: ["Confianza: Baja", "tag tag-bad"],
+          };
+          const [cTxt, cCls] = confMap[resumen.confianza] || ["Trade oficial", "tag"];
+          confBadge.textContent = cTxt;
+          confBadge.className = cCls;
+        } else {
+          rangeVal.innerHTML = '<span class="c-muted" style="font-family: var(--font-body); font-variant: normal; font-size: var(--fs-md);">Sin ofertas comparables</span>';
+          exaltVal.textContent = busqueda.total
+            ? "Hay ofertas pero sin precio convertible."
+            : realTrade?.ajustes?.modoPrecio === "amplio"
+              ? "No hay ofertas parecidas: prueba con menos mods o mínimos más bajos."
+              : "No hay ofertas parecidas: prueba el modo Amplio o con menos mods.";
+          confBadge.textContent = `${busqueda.total.toLocaleString("es-ES")} ofertas`;
+          confBadge.className = "tag";
+        }
+        explainEl.innerHTML = `<span><strong>Fuente:</strong> Trade oficial (${busqueda.total.toLocaleString("es-ES")} ofertas)</span><span class="c-muted num">Copiado a las ${escHtml(item.hora)}</span>`;
+        btnOpen.disabled = false;
+        btnOpen.title = "Abrir resultados en pathofexile.com/trade2";
+        btnOpenLabel.textContent = "Abrir en el trade";
+      } else if (tradeError) {
+        confBadge.textContent = "Error";
+        confBadge.className = "tag tag-bad";
+        rangeVal.innerHTML = '<span class="c-bad" style="font-family: var(--font-body); font-variant: normal; font-size: var(--fs-md); font-weight: 600;">Error al buscar</span>';
+        exaltVal.textContent = tradeError;
+        explainEl.innerHTML = `<span><strong>Fuente:</strong> Trade oficial</span><span class="c-muted num">Copiado a las ${escHtml(item.hora)}</span>`;
+        btnOpen.disabled = false;
+        btnOpen.title = "Volver a buscar en el trade oficial";
+        btnOpenLabel.textContent = "Buscar";
+      } else {
+        confBadge.textContent = item.confianza;
+        confBadge.className = item.confCls;
+        rangeVal.innerHTML = renderRealPriceInline(item, 18);
+        exaltVal.textContent = item.precioTotal || item.precioDetalle;
+        explainEl.innerHTML = `<span><strong>Fuente:</strong> ${escHtml(item.precioDetalle)}</span><span class="c-muted num">Copiado a las ${escHtml(item.hora)}</span>`;
+        btnOpen.disabled = false;
+        btnOpen.title = "Buscar ofertas en el trade oficial";
+        btnOpenLabel.textContent = "Buscar";
+      }
+      variantsWrap.style.display = "none";
+      variantsWrap.innerHTML = "";
+      return;
     }
 
     confBadge.textContent = item.confianza;
@@ -999,9 +1618,9 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
       btnOpen.title = "Abrir en poe.ninja";
       btnOpenLabel.textContent = "Ver en poe.ninja";
     } else {
-      btnOpen.disabled = true;
-      btnOpen.title = "Próximamente";
-      btnOpenLabel.textContent = "Abrir búsqueda en el trade";
+      btnOpen.disabled = buscando;
+      btnOpen.title = buscando ? "Buscando en el trade…" : "Buscar ofertas en el trade oficial";
+      btnOpenLabel.textContent = buscando ? "Buscando…" : "Buscar";
     }
   }
 
@@ -1044,7 +1663,7 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
 
         <div class="home-btn-row">
           <button type="button" class="btn-primary" id="home-btn-view-price">Ver precio</button>
-          <button type="button" id="home-btn-search-trade">Buscar en el trade</button>
+          <button type="button" id="home-btn-search-trade">Buscar</button>
         </div>
       </div>
     `;
@@ -1160,6 +1779,70 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
     }).join("");
   }
 
+  // Mayores subidas/bajadas reales: cambio de 7 días de poe.ninja (exchange y únicos ya descargados).
+  let moversCargando = false;
+  async function renderHomeMoversReal() {
+    const n = controladorReal?.obtenerNinja();
+    if (!n || moversCargando) return;
+    moversCargando = true;
+    try {
+      await Promise.all([n.cargarExchange(), n.cargarUnicos()]);
+    } catch {
+      /* se pinta con lo que haya */
+    }
+    moversCargando = false;
+    const { subidas, bajadas } = n.mayoresCambios(5);
+    const fila = (p, cls) => {
+      const url = urlIconoSegura(p.icono);
+      const ico = url
+        ? `<span class="item-slot" style="width:32px;height:32px"><img src="${escHtml(url)}" alt="" loading="lazy" width="26" height="26"></span>`
+        : `<span class="item-slot is-empty" style="width:32px;height:32px"></span>`;
+      const nombre = p.enlace
+        ? `<a class="home-list-name" data-url="${escHtml(p.enlace)}" title="Ver en poe.ninja" style="cursor:pointer">${escHtml(p.nombre)}</a>`
+        : `<div class="home-list-name">${escHtml(p.nombre)}</div>`;
+      return `<div class="home-list-row">
+          <div class="home-list-main">${ico}
+            <div style="min-width: 0;">${nombre}
+              <div class="c-muted num">${precioConIcono(formatearEnPrimaria(p.valor), 16)}${p.variante ? ` · ${escHtml(p.variante)}` : ""}</div>
+            </div>
+          </div>
+          <div class="home-list-right num ${cls}" style="font-weight: 700;">${escHtml(formatearCambio(p.serie.cambio))}</div>
+        </div>`;
+    };
+    const vacio = '<div class="c-muted" style="font-size: var(--fs-sm); padding: 8px 0;">Sin datos suficientes en poe.ninja.</div>';
+    const up = document.getElementById("home-movers-up");
+    const down = document.getElementById("home-movers-down");
+    if (up) up.innerHTML = subidas.map((p) => fila(p, "c-good")).join("") || vacio;
+    if (down) down.innerHTML = bajadas.map((p) => fila(p, "c-bad")).join("") || vacio;
+    document.getElementById("movers-up-demo-tag")?.remove();
+    document.getElementById("movers-down-demo-tag")?.remove();
+    for (const id of ["movers-up-source", "movers-down-source"]) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = `poe.ninja · liga ${n.liga} · cambio de 7 días (mín. ${formatearEnPrimaria(0.05)} y 10 ofertas)`;
+    }
+  }
+
+  for (const id of ["home-movers-up", "home-movers-down"]) {
+    document.getElementById(id)?.addEventListener("click", (e) => {
+      const a = e.target instanceof Element ? e.target.closest("[data-url]") : null;
+      if (a) controladorReal?.abrirUrl(a.getAttribute("data-url"));
+    });
+  }
+
+  document.getElementById("home-fav-list")?.addEventListener("click", (e) => {
+    if (!(e.target instanceof Element)) return;
+    const quitar = e.target.closest("[data-fav-quitar]");
+    if (quitar) {
+      const lista = leerFavoritos();
+      lista.splice(Number(quitar.getAttribute("data-fav-quitar")), 1);
+      guardarFavoritos(lista);
+      renderHomeFavoritesReal();
+      return;
+    }
+    const a = e.target.closest("[data-url]");
+    if (a) controladorReal?.abrirUrl(a.getAttribute("data-url"));
+  });
+
   function renderHomeMovers() {
     const renderList = (elId, items, dirCls) => {
       const el = document.getElementById(elId);
@@ -1181,7 +1864,69 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
     renderList("home-movers-down", MERCADO_BAJADAS, "c-bad");
   }
 
+  /* Favoritos reales (Tauri): guardados en local y comparados con los precios de poe.ninja ya descargados. */
+  let favAvisados = new Set();
+  function renderHomeFavoritesReal() {
+    const container = document.getElementById("home-fav-list");
+    if (!container) return;
+    document.getElementById("fav-demo-tag")?.remove();
+    const n = controladorReal?.obtenerNinja();
+    const lista = leerFavoritos();
+    // Sugerencias del formulario: todo lo que poe.ninja conoce en la liga.
+    const sug = document.getElementById("fav-sugerencias");
+    if (n && sug && sug.dataset.cargado !== "1") {
+      const nombres = n.nombresConocidos();
+      if (nombres.length) {
+        sug.innerHTML = nombres.map((x) => `<option value="${escHtml(x)}"></option>`).join("");
+        sug.dataset.cargado = "1";
+      }
+    }
+    if (!lista.length) {
+      container.innerHTML = `<div class="c-muted" style="padding: 8px 0;">Sin favoritos. Pulsa «+ Añadir favorito» para vigilar el precio de una currency o un único.</div>`;
+      return;
+    }
+    container.innerHTML = lista.map((f, i) => {
+      const est = n ? evaluarFavorito(f, n) : { favorito: f, alcanzado: false };
+      const objetivoTxt = `≤ ${redondear(f.cantidad)} ${abreviar(f.divisa)}`;
+      let estado = "Sin precio en poe.ninja";
+      if (est.actual !== undefined && est.objetivo !== undefined) {
+        estado = est.alcanzado ? "En el objetivo" : `A +${formatearEnPrimaria(est.actual - est.objetivo)}`;
+      } else if (!n) estado = "Cargando precios…";
+      const url = urlIconoSegura(est.precio?.icono);
+      const ico = url
+        ? `<span class="item-slot" style="width:32px;height:32px"><img src="${escHtml(url)}" alt="" loading="lazy" width="26" height="26"></span>`
+        : icono(f.nombre, 32);
+      const nombre = est.precio?.enlace
+        ? `<a class="home-list-name" data-url="${escHtml(est.precio.enlace)}" title="Ver en poe.ninja" style="cursor:pointer">${escHtml(f.nombre)}</a>`
+        : `<div class="home-list-name">${escHtml(f.nombre)}</div>`;
+      const actual = est.actual !== undefined ? precioConIcono(formatearEnPrimaria(est.actual), 15) : "—";
+      return `<div class="home-list-row ${est.alcanzado ? "is-hit" : ""}">
+          <div class="home-list-main">${ico}
+            <div style="min-width: 0;">${nombre}
+              <div class="c-muted num">Actual ${actual} · Obj. ${escHtml(objetivoTxt)}</div>
+            </div>
+          </div>
+          <div class="home-list-right">
+            <span class="tag ${est.alcanzado ? "tag-good" : ""}">${escHtml(estado)}</span>
+            <button type="button" class="btn-link" data-fav-quitar="${i}" title="Quitar favorito" aria-label="Quitar ${escHtml(f.nombre)}">✕</button>
+          </div>
+        </div>`;
+    }).join("");
+    // Aviso discreto (toast) la primera vez que un favorito llega al objetivo.
+    if (n) {
+      for (const f of lista) {
+        const k = `${f.nombre}|${f.cantidad}|${f.divisa}`;
+        const est = evaluarFavorito(f, n);
+        if (est.alcanzado && !favAvisados.has(k)) {
+          favAvisados.add(k);
+          showToast(`${f.nombre} está en tu precio objetivo`);
+        } else if (!est.alcanzado) favAvisados.delete(k);
+      }
+    }
+  }
+
   function renderHomeFavorites() {
+    if (esTauri) { renderHomeFavoritesReal(); return; }
     const container = document.getElementById("home-fav-list");
     if (!container) return;
     container.innerHTML = FAVORITOS.map((f) => `
@@ -1210,8 +1955,21 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
 
   document.getElementById("fav-add-form").addEventListener("submit", (e) => {
     e.preventDefault();
-    const itemName = document.getElementById("fav-item-select").value;
+    const itemName = document.getElementById("fav-item-select").value.trim();
     const targetRaw = document.getElementById("fav-target-input").value.trim() || "1,0 div";
+    if (esTauri) {
+      const obj = parsearObjetivo(targetRaw);
+      if (!itemName) { showToast("Escribe el nombre del item"); return; }
+      if (!obj) { showToast("Precio no válido: usa por ejemplo 0,6 div o 25 ex"); return; }
+      const lista = leerFavoritos().filter((f) => f.nombre.toLowerCase() !== itemName.toLowerCase());
+      lista.unshift({ nombre: itemName, ...obj });
+      guardarFavoritos(lista.slice(0, 12));
+      renderHomeFavoritesReal();
+      document.getElementById("fav-add-form").classList.remove("is-open");
+      document.getElementById("fav-item-select").value = "";
+      showToast("Favorito añadido: " + itemName + " (≤ " + targetRaw + ")");
+      return;
+    }
     const refPrices = {
       "Omen of Dextral Erasure": { cur: "0,68 div", rarity: "currency" },
       "Orb of Annulment": { cur: "22 ex", rarity: "currency" },
@@ -1234,8 +1992,89 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
     showToast("Favorito añadido: " + itemName + " (≤ " + targetRaw + ")");
   });
 
+  /* -----------------------------------------------------------------------
+     Avisos del sistema (Inicio): PoB2, límite del trade y actualizaciones, con datos reales.
+     ----------------------------------------------------------------------- */
+  let actualizacionDisponible = null; // { version, actual, notas } | null
+  let actualizacionComprobada = false;
+  let versionApp = "";
+  function pill(id, nivel, html) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.innerHTML = `<span class="status-dot ${nivel === "ok" ? "dot-ok" : nivel === "mal" ? "dot-bad" : "dot-warn"}" aria-hidden="true"></span><span>${html}</span>`;
+  }
+  function renderAvisosPob() {
+    if (!esTauri) return;
+    const est = realEstadoPob;
+    if (!est) return pill("notice-pob", "warn", "PoB2: comprobando…");
+    if (!est.instalado) return pill("notice-pob", "mal", "PoB2 no encontrado · «¿Me mejora?» desactivado");
+    const build = realInfoBuild?.nombre || nombreBuildDesdeRuta(realBuildPob, est.builds);
+    const ver = est.version ? ` ${escHtml(est.version)}` : "";
+    pill("notice-pob", build ? "ok" : "warn", build
+      ? `<strong>PoB2${ver}</strong> · build ${escHtml(build)}`
+      : `<strong>PoB2${ver}</strong> · sin build elegida (Ajustes)`);
+  }
+  async function renderAvisoTrade() {
+    if (!esTauri || document.hidden) return;
+    try {
+      const l = await invoke("trade_limites");
+      if (l.bloqueado > 0) {
+        pill("notice-trade", "mal", `Trade: <strong class="num">en pausa ${l.bloqueado} s</strong> por el límite de GGG`);
+      } else if (l.restantes == null) {
+        pill("notice-trade", "ok", "Trade: sin búsquedas aún · límite de GGG respetado");
+      } else {
+        const nivel = l.restantes === 0 ? "mal" : l.restantes <= Math.ceil(l.maximo / 4) ? "warn" : "ok";
+        pill("notice-trade", nivel, `Trade: <strong class="num">${l.restantes}/${l.maximo}</strong> búsquedas libres (ventana de ${l.periodo} s)`);
+      }
+    } catch {
+      /* sin núcleo: se deja como esté */
+    }
+  }
+  function renderAvisoActualizacion() {
+    if (!esTauri) return;
+    const btn = document.getElementById("btn-check-update");
+    if (actualizacionDisponible) {
+      pill("notice-update", "warn", `Actualización disponible: <strong>On my Path ${escHtml(actualizacionDisponible.version)}</strong>`);
+      if (btn) btn.textContent = "Instalar";
+    } else {
+      pill("notice-update", "ok", actualizacionComprobada
+        ? `On my Path ${escHtml(versionApp)} · al día`
+        : `On my Path ${escHtml(versionApp)} · comprobando actualizaciones…`);
+      if (btn) btn.textContent = "Buscar actualizaciones";
+    }
+  }
+  async function comprobarActualizacionPrincipal(manual) {
+    try {
+      actualizacionDisponible = await invoke("comprobar_actualizacion");
+      actualizacionComprobada = true;
+      if (manual && !actualizacionDisponible) showToast("Tienes la última versión.");
+    } catch (e) {
+      actualizacionComprobada = true;
+      if (manual) showToast(`No se pudo comprobar: ${String(e)}`);
+    }
+    renderAvisoActualizacion();
+  }
+  if (esTauri) {
+    document.getElementById("notice-demo-tag")?.remove();
+    void getVersion().then((v) => { versionApp = `v${v}`; renderAvisoActualizacion(); });
+    void listen("actualizacion-disponible", (ev) => { actualizacionDisponible = ev.payload; actualizacionComprobada = true; renderAvisoActualizacion(); });
+    void comprobarActualizacionPrincipal(false);
+    renderAvisosPob();
+    void renderAvisoTrade();
+    setInterval(() => void renderAvisoTrade(), 3000);
+  }
+
   document.getElementById("btn-check-update").addEventListener("click", () => {
-    showToast("Las actualizaciones se gestionan desde los ajustes del overlay.");
+    if (!esTauri) {
+      showToast("Las actualizaciones se gestionan desde los ajustes del overlay.");
+      return;
+    }
+    if (actualizacionDisponible) {
+      showToast(`Descargando On my Path ${actualizacionDisponible.version}… la app se reiniciará sola.`);
+      void invoke("instalar_actualizacion").catch((e) => showToast(`No se pudo instalar: ${String(e)}`));
+      return;
+    }
+    void comprobarActualizacionPrincipal(true);
   });
 
   /* =======================================================================
@@ -1296,6 +2135,8 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
       const target = btn.dataset.jump;
       if (esTauri) {
         if (target === "precio") renderPriceReal(realCurrentItem);
+        if (target === "mejora") renderMejoraReal();
+        if (target === "crafteo") renderCrafteoReal();
         switchView(target);
         return;
       }
@@ -1422,9 +2263,17 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
 
   document.getElementById("btn-open-trade").addEventListener("click", () => {
     if (esTauri) {
-      if (realCurrentItem?.enlaceNinja) {
+      if (!realCurrentItem) return;
+      if (realCurrentItem.enlaceNinja) {
         controladorReal?.abrirUrl(realCurrentItem.enlaceNinja);
+        return;
       }
+      const b = realTrade && realTrade.itemTexto === realCurrentItem.texto ? realTrade.busqueda : null;
+      if (b && typeof b === "object" && "enlace" in b && b.enlace) {
+        controladorReal?.abrirUrl(b.enlace);
+        return;
+      }
+      void controladorReal?.buscarEnTrade();
       return;
     }
     showToast("En el programa real abre pathofexile.com/trade2 con los filtros activos.");
@@ -1505,6 +2354,479 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
         `;
       })
       .join("");
+  }
+
+  function renderMejoraReal() {
+    if (!esTauri) return;
+
+    const iconWrap = document.getElementById("verdict-item-icon");
+    const badge = document.getElementById("verdict-badge");
+    const headline = document.getElementById("verdict-headline");
+    const summary = document.getElementById("verdict-summary");
+    const grid = document.getElementById("compare-columns");
+    const buildNote = document.getElementById("pob-build-note");
+    const buildMeta = document.getElementById("pob-build-meta");
+
+    const setPips = (activo) => {
+      document.querySelectorAll("#verdict-scale .verdict-pip").forEach((pip) => {
+        pip.classList.toggle("is-current", Boolean(activo) && pip.dataset.vlevel === activo);
+      });
+    };
+
+    const nombreBuildActivo =
+      realInfoBuild?.nombre ||
+      nombreBuildDesdeRuta(realBuildPob, realEstadoPob?.builds) ||
+      "Ninguna";
+    if (buildNote) buildNote.textContent = nombreBuildActivo;
+    if (buildMeta) {
+      const partesMeta = [
+        realInfoBuild?.ascendencia || realInfoBuild?.clase || "",
+        realInfoBuild?.nivel ? `Nivel ${realInfoBuild.nivel}` : "",
+      ].filter(Boolean);
+      buildMeta.textContent = partesMeta.length ? `${partesMeta.join(" · ")} · Path of Building PoE2` : "Path of Building PoE2 (local)";
+    }
+
+    const m = realMejora;
+    if (!m || m.estado === "sin-pob") {
+      if (iconWrap) iconWrap.innerHTML = iconoItemReal(null, 64);
+      badge.textContent = m ? "Sin PoB2" : "Cargando…";
+      badge.className = "verdict-word v-igual";
+      setPips(null);
+      headline.textContent = m ? "Path of Building PoE2 no detectado" : "Comprobando instalación de PoB2…";
+      summary.textContent = m
+        ? "Instala Path of Building PoE2 para usar ¿Me mejora?."
+        : "Leyendo la lista de builds locales.";
+      grid.classList.add("single-col");
+      grid.innerHTML = `<div class="panel empty-item-box">${escHtml(summary.textContent)}</div>`;
+      return;
+    }
+
+    if (m.estado === "sin-build") {
+      if (iconWrap) iconWrap.innerHTML = iconoItemReal(realCurrentItem, 64);
+      badge.textContent = "Sin build";
+      badge.className = "verdict-word v-igual";
+      setPips(null);
+      headline.textContent = "Elige una build de Path of Building 2";
+      summary.textContent = "Selecciona tu build activa en Ajustes para comparar automáticamente cada item que copies con Ctrl+C.";
+      grid.classList.add("single-col");
+      grid.innerHTML = `<div class="panel empty-item-box">
+        <div style="margin-bottom: 10px;">No hay ninguna build de PoB2 seleccionada.</div>
+        <button type="button" class="btn-primary" id="mejora-btn-ir-ajustes">Elegir build en Ajustes</button>
+      </div>`;
+      document.getElementById("mejora-btn-ir-ajustes")?.addEventListener("click", () => switchView("ajustes"));
+      return;
+    }
+
+    if (m.estado === "sin-item") {
+      if (iconWrap) iconWrap.innerHTML = iconoItemReal(null, 64);
+      badge.textContent = "Sin item";
+      badge.className = "verdict-word v-igual";
+      setPips(null);
+      headline.textContent = "Aún no has copiado ningún item";
+      summary.textContent = "Pasa el ratón por un objeto equipable en Path of Exile 2 y pulsa Ctrl+C para evaluarlo contra tu build.";
+      grid.classList.add("single-col");
+      grid.innerHTML = `<div class="panel empty-item-box">Pulsa <span class="kbd">Ctrl+C</span> sobre un arma, armadura o accesorio en PoE2.</div>`;
+      return;
+    }
+
+    const tituloItem = m.item.base && m.item.base !== m.item.nombre
+      ? `${m.item.nombre} / ${m.item.base}`
+      : (m.item.nombre || m.item.base || "Item");
+    if (iconWrap) iconWrap.innerHTML = iconoItemReal(realCurrentItem || m.item, 64);
+
+    if (m.estado === "no-equipable") {
+      badge.textContent = "No equipable";
+      badge.className = "verdict-word v-igual";
+      setPips(null);
+      headline.textContent = tituloItem;
+      summary.textContent = "Solo se comparan objetos equipables (armas, armaduras, anillos, amuletos, cinturones). No aplica a divisas, gemas, mapas, waystones ni tablets.";
+      grid.classList.add("single-col");
+      grid.innerHTML = `<div class="panel empty-item-box">Este objeto no se puede equipar en Path of Building 2.</div>`;
+      return;
+    }
+
+    if (m.estado === "cargando") {
+      badge.textContent = "Calculando…";
+      badge.className = "verdict-word v-igual";
+      setPips(null);
+      headline.textContent = tituloItem;
+      summary.textContent = `Calculando con PoB2 sobre «${m.buildNombre}»…`;
+      grid.classList.add("single-col");
+      grid.innerHTML = `<div class="panel empty-item-box"><span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>Calculando con PoB2…</span></span></div>`;
+      return;
+    }
+
+    if (m.estado === "error") {
+      badge.textContent = "Error";
+      badge.className = "verdict-word v-igual";
+      setPips(null);
+      headline.textContent = tituloItem;
+      summary.textContent = m.mensaje;
+      grid.classList.add("single-col");
+      grid.innerHTML = `<div class="panel empty-item-box mejora-error-txt">${escHtml(m.mensaje)}</div>`;
+      return;
+    }
+
+    // Estado: 'listo'
+    const huecos = m.huecos;
+    if (!huecos.length) {
+      badge.textContent = "Sin hueco";
+      badge.className = "verdict-word v-igual";
+      setPips(null);
+      headline.textContent = tituloItem;
+      summary.textContent = "PoB2 no ha encontrado ningún hueco principal donde equipar este item.";
+      grid.classList.add("single-col");
+      grid.innerHTML = `<div class="panel empty-item-box">No encaja en ningún hueco principal de la build.</div>`;
+      return;
+    }
+
+    const best = mejorHueco(huecos);
+    const etiquetaGlobal = etiquetaVeredicto(best.veredicto);
+    badge.textContent = etiquetaGlobal;
+    badge.className = "verdict-word " + verdictClassReal(best.veredicto);
+    setPips(etiquetaGlobal);
+
+    const sufijoHueco = huecos.length > 1 && best.veredicto === "mejora" ? ` — conviene en ${best.hueco}` : "";
+    headline.textContent = `${tituloItem}${sufijoHueco}`;
+    summary.textContent = best.lineas.length
+      ? best.lineas.slice(0, 4).map((l) => `${l.etiqueta} ${formatearValorLinea(l)}`).join(" · ")
+      : "Sin cambios apreciables respecto a tu equipo actual.";
+
+    grid.classList.toggle("single-col", huecos.length === 1);
+    grid.innerHTML = huecos
+      .map((h) => {
+        const recomendado = huecos.length > 1 && h === best && h.veredicto === "mejora";
+        const rowsHtml = h.lineas.length
+          ? h.lineas
+              .map((l) => {
+                const cls = l.sentido === "mejor" ? "c-good" : "c-bad";
+                return `
+                  <tr>
+                    <td>${escHtml(l.etiqueta)}</td>
+                    <td class="ta-r num ${cls}" style="font-weight: 600;">${escHtml(formatearValorLinea(l))}</td>
+                    <td class="ta-r num c-muted">${escHtml(formatearDespuesLinea(l))}</td>
+                  </tr>
+                `;
+              })
+              .join("")
+          : '<tr><td colspan="3" class="ta-c c-muted" style="padding: 14px;">Sin cambios apreciables</td></tr>';
+
+        const actualSub = h.actual
+          ? `<div class="c-muted" style="font-size: var(--fs-sm); margin: -4px 0 8px 0;">Equipado: ${escHtml(h.actual)}</div>`
+          : "";
+
+        return `
+          <div class="panel compare-card ${recomendado ? "is-recommended" : ""}">
+            <div class="panel-title">
+              <span>vs ${escHtml(h.hueco)}</span>
+              <span class="${verdictTagClassReal(h.veredicto)}">${escHtml(etiquetaVeredicto(h.veredicto))}</span>
+            </div>
+            ${actualSub}
+            <table class="poe-table">
+              <thead>
+                <tr>
+                  <th>Estadística</th>
+                  <th class="ta-r">Cambio</th>
+                  <th class="ta-r">Después</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  function renderAjustesPobReal() {
+    if (!esTauri) return;
+    const select = document.getElementById("setting-pob-build");
+    const statusEl = document.getElementById("setting-pob-status");
+    const builds = realEstadoPob?.builds ?? [];
+
+    if (statusEl) {
+      if (!realEstadoPob) {
+        statusEl.textContent = "Comprobando instalación de PoB2…";
+      } else if (!realEstadoPob.instalado) {
+        statusEl.textContent = "Instala Path of Building PoE2 para usar ¿Me mejora?";
+      } else {
+        const n = builds.length;
+        statusEl.textContent = `Path of Building PoE2 detectado · ${n} ${n === 1 ? "build" : "builds"}`;
+      }
+    }
+
+    if (select) {
+      const faltaActual = Boolean(realBuildPob) && !builds.some((b) => b.ruta === realBuildPob);
+      const opts = [
+        `<option value="">Ninguna</option>`,
+        ...(faltaActual ? [`<option value="${escHtml(realBuildPob)}">${escHtml(nombreBuildDesdeRuta(realBuildPob))}</option>`] : []),
+        ...builds.map((b) => `<option value="${escHtml(b.ruta)}">${escHtml(b.nombre)}</option>`),
+      ];
+      select.innerHTML = opts.join("");
+      select.value = realBuildPob || "";
+    }
+
+    const nombreVisible = realInfoBuild?.nombre || nombreBuildDesdeRuta(realBuildPob, builds) || "Ninguna";
+    const pobNote = document.getElementById("pob-build-note");
+    if (pobNote) pobNote.textContent = nombreVisible;
+    document.querySelectorAll("[data-bind-pob-build]").forEach((el) => {
+      el.textContent = nombreVisible;
+    });
+
+    if (realInfoBuild?.ascendencia || realInfoBuild?.clase) {
+      void aplicarFondoClase(realInfoBuild.ascendencia || realInfoBuild.clase);
+    }
+  }
+
+  // Cabecera de Inicio con datos reales: cuenta (Patrimonio) y clase/nivel de la build activa de PoB2.
+  // La zona necesitaría leer Client.txt, que aún no se hace: se oculta en lugar de inventarla.
+  function renderCharBannerReal() {
+    if (!esTauri) return;
+    document.getElementById("char-demo-tag")?.remove();
+    const cuenta = String(realStash?.cuentaPoe || "").trim();
+    const nombre = cuenta.replace(/#\d+$/, "") || "Exiliado";
+    const titulo = document.getElementById("heading-inicio");
+    if (titulo) titulo.textContent = nombre;
+    const iniciales = document.getElementById("char-initials");
+    if (iniciales) iniciales.textContent = nombre.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 2).toUpperCase() || "?";
+    void aplicarRetratoClase(realInfoBuild?.ascendencia || realInfoBuild?.clase || "");
+    const claseTag = document.getElementById("char-class-tag");
+    if (claseTag) {
+      const clase = realInfoBuild?.ascendencia || realInfoBuild?.clase || "";
+      const nivel = realInfoBuild?.nivel ? `Nivel ${realInfoBuild.nivel}` : "";
+      const texto = [clase, nivel].filter(Boolean).join(" · ");
+      claseTag.textContent = texto;
+      claseTag.hidden = !texto;
+    }
+    const fuente = document.getElementById("char-source");
+    if (fuente) {
+      fuente.innerHTML = cuenta
+        ? `Cuenta: <strong>${escHtml(cuenta)}</strong>`
+        : `Cuenta: <strong>sin indicar</strong> (ponla en Patrimonio)`;
+    }
+  }
+
+  // Avatar: retrato de la ascendencia (o de la clase) recortado de la lámina background-<clase>.webp de PoB2.
+  // Coordenadas sacadas de TreeData/1_0/tree.lua → src/datos-retratos-clase.json [lámina, x, y, lado, ancho, alto, caraX, caraY].
+  let retratoActual = "";
+  async function aplicarRetratoClase(nombre) {
+    const emblema = document.querySelector(".char-emblem");
+    if (!emblema || nombre === retratoActual) return;
+    retratoActual = nombre;
+    const celda = retratosClase[nombre];
+    const quitar = () => {
+      emblema.classList.remove("con-retrato");
+      emblema.style.removeProperty("background-image");
+      emblema.removeAttribute("title");
+    };
+    if (!celda) return quitar();
+    const [lamina, x, y, lado, ancho, alto, caraX = 0.48, caraY = 0.29] = celda;
+    const url = await cargarArte(`background-${lamina}`);
+    if (retratoActual !== nombre) return;
+    if (!url) return quitar();
+    emblema.classList.add("con-retrato");
+    // Encuadre tipo retrato: un 18 % del lado centrado en la cara (posición medida a mano en cada ilustración),
+    // algo desplazado hacia abajo para que entren también los hombros.
+    const px = emblema.clientWidth || 64;
+    const zoom = 0.18;
+    const k = px / (lado * zoom);
+    const ox = x + lado * (caraX - zoom / 2);
+    const oy = y + lado * (caraY - zoom * 0.4);
+    emblema.style.backgroundImage = `url("${url}")`;
+    emblema.style.backgroundSize = `${ancho * k}px ${alto * k}px`;
+    emblema.style.backgroundPosition = `${-ox * k}px ${-oy * k}px`;
+    emblema.title = nombre;
+  }
+
+  // «Sesión de hoy» real: tiempos desde Client.txt (desde la última apertura del juego) y beneficio estimado
+  // como la diferencia de Patrimonio desde la primera lectura hecha durante la sesión.
+  let sesionRust = null;
+  function lecturaPatrimonioActual() {
+    const hist = realStash?.historico ?? [];
+    const ultima = hist[hist.length - 1];
+    return realStash?.estado === "listo" && ultima ? ultima : null;
+  }
+  function fijarBaseSesion() {
+    const inicio = sesionRust?.sesion?.inicio;
+    const lectura = lecturaPatrimonioActual();
+    if (!inicio || !lectura || !realStash?.ligaTrade) return;
+    // Solo vale una lectura hecha después de abrir el juego.
+    const inicioMs = new Date(inicio.replace(/\//g, "-").replace(" ", "T")).getTime();
+    if (Date.parse(lectura.fecha) < inicioMs) return;
+    const base = leerBase(localStorage);
+    const nueva = actualizarBase(base, inicio, realStash.ligaTrade, lectura.total, lectura.fecha);
+    if (nueva !== base) localStorage.setItem(CLAVE_BASE_SESION, JSON.stringify(nueva));
+  }
+  function renderSesionReal() {
+    if (!esTauri) return;
+    const $ = (id) => document.getElementById(id);
+    $("home-session-demo-tag")?.remove();
+    const resumen = sesionRust ? resumirSesion(sesionRust) : null;
+    const nota = $("home-session-note");
+    if (!resumen) {
+      $("home-session-duration").textContent = "—";
+      $("home-session-maps-share").hidden = true;
+      $("home-session-bar").innerHTML = "";
+      $("home-session-legend").innerHTML = "";
+      $("home-session-profit").textContent = "—";
+      $("home-session-rate").textContent = "—";
+      if (nota) {
+        nota.hidden = false;
+        nota.textContent = sesionRust?.archivo ? "Aún no hay actividad en el registro del juego." : "No se encontró logs/Client.txt de Path of Exile 2.";
+      }
+      return;
+    }
+    $("home-session-title").textContent = resumen.enCurso ? "Sesión actual" : "Última sesión";
+    const hInicio = new Date(resumen.inicioMs).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+    $("home-session-label").textContent = `Duración · desde las ${hInicio}`;
+    $("home-session-duration").textContent = formatearDuracion(resumen.totalS);
+    const total = Math.max(1, resumen.totalS);
+    const pct = (s) => Math.round((s / total) * 100);
+    const share = $("home-session-maps-share");
+    share.hidden = false;
+    share.textContent = `${pct(resumen.porTipo.mapas)} % en mapas`;
+    const tramos = [
+      ["seg-maps", "Mapas", resumen.porTipo.mapas],
+      ["seg-hideout", "Escondite", resumen.porTipo.escondite],
+      ["seg-town", "Ciudad", resumen.porTipo.ciudad],
+      ["seg-campaign", "Campaña y otros", resumen.porTipo.campana + resumen.porTipo.otros],
+    ].filter(([, , seg], i) => i < 3 || seg >= 60);
+    const bar = $("home-session-bar");
+    bar.innerHTML = tramos
+      .map(([cls, nombre, seg]) => `<span class="${cls}" style="width: ${(seg / total) * 100}%;" title="${nombre}: ${formatearDuracion(seg)} (${pct(seg)}%)"></span>`)
+      .join("");
+    bar.setAttribute("aria-label", "Distribución de tiempo: " + tramos.map(([, n, seg]) => `${pct(seg)}% ${n.toLowerCase()}`).join(", "));
+    $("home-session-legend").innerHTML = tramos
+      .map(([cls, nombre, seg]) => `<div class="legend-item">
+        <div class="legend-head"><span class="legend-swatch ${cls}"></span><span>${nombre}</span></div>
+        <div class="num" style="color: var(--text-strong); font-weight: 600;">${formatearDuracion(seg)}</div>
+        <div class="c-muted num">${pct(seg)} %</div></div>`)
+      .join("");
+
+    const lectura = lecturaPatrimonioActual();
+    const ben = calcularBeneficio(
+      leerBase(localStorage),
+      sesionRust.sesion.inicio,
+      realStash?.ligaTrade || "",
+      lectura?.total,
+      lectura ? Date.parse(lectura.fecha) : Date.now(),
+    );
+    const profitEl = $("home-session-profit");
+    const rateEl = $("home-session-rate");
+    profitEl.removeAttribute("data-currency-text");
+    rateEl.removeAttribute("data-currency-text");
+    const signo = (v) => (v > 0 ? "+" : v < 0 ? "−" : "");
+    if (ben.valor === null) {
+      profitEl.textContent = "—";
+      rateEl.textContent = "—";
+    } else {
+      profitEl.innerHTML = precioConIcono(`${signo(ben.valor)}${formatearEnPrimaria(Math.abs(ben.valor))}`);
+      profitEl.className = `num ${ben.valor >= 0 ? "c-rare" : "c-bad"}`;
+      rateEl.innerHTML = ben.porHora === null ? "—" : precioConIcono(`${signo(ben.porHora)}${formatearEnPrimaria(Math.abs(ben.porHora))}/h`);
+    }
+    if (nota) {
+      nota.hidden = false;
+      const muertes = resumen.muertes ? ` · ${resumen.muertes} ${resumen.muertes === 1 ? "muerte" : "muertes"}` : "";
+      const base = ben.valor === null
+        ? "Beneficio: pulsa «Actualizar» en Patrimonio al empezar y otra vez después; se compara el valor de tus pestañas públicas."
+        : "Beneficio estimado: diferencia de Patrimonio (pestañas públicas) desde la primera lectura de esta sesión.";
+      nota.textContent = `${resumen.mapas} ${resumen.mapas === 1 ? "mapa" : "mapas"}${muertes} · ${base}`;
+    }
+  }
+  // «Mapas de la sesión» real: mapas distintos desde Client.txt; el beneficio medio solo si hay
+  // beneficio de Patrimonio en esta sesión (no se sabe qué deja cada mapa por separado).
+  function renderMapasSesionReal() {
+    if (!esTauri) return;
+    document.getElementById("home-maps-demo-tag")?.remove();
+    const kpis = document.getElementById("home-map-kpis");
+    const body = document.getElementById("home-maps-body");
+    if (!kpis || !body) return;
+    const resumen = sesionRust ? resumirSesion(sesionRust) : null;
+    const mapas = sesionRust ? mapasDeSesion(sesionRust) : [];
+    const n = mapas.length;
+    const tEnMapas = mapas.reduce((a, m) => a + m.segundos, 0);
+    const horas = resumen ? resumen.totalS / 3600 : 0;
+    const muertes = mapas.reduce((a, m) => a + m.muertes, 0);
+    const lectura = lecturaPatrimonioActual();
+    const ben = resumen ? calcularBeneficio(leerBase(localStorage), sesionRust.sesion.inicio, realStash?.ligaTrade || "", lectura?.total, lectura ? Date.parse(lectura.fecha) : Date.now()) : { valor: null };
+    const mmss = (seg) => `${Math.floor(seg / 60)}m ${String(Math.round(seg % 60)).padStart(2, "0")}s`;
+    const celda = (label, valor, cls = "") => `<div class="home-kpi-cell"><div class="kpi-label">${label}</div><div class="home-kpi-val num ${cls}">${valor}</div></div>`;
+    kpis.innerHTML = [
+      celda("Completados", String(n)),
+      celda("Mapas / hora", horas >= 0.1 ? fmtComma(n / horas, 1) : "—"),
+      celda("Tiempo medio", n ? mmss(tEnMapas / n) : "—"),
+      celda("Muertes", String(muertes), muertes ? "c-bad" : ""),
+      celda("Benef. medio", ben.valor !== null && n ? precioConIcono(`${ben.valor >= 0 ? "+" : "−"}${formatearEnPrimaria(Math.abs(ben.valor) / n)}`) : "—", ben.valor !== null && ben.valor < 0 ? "c-bad" : "c-good"),
+    ].join("");
+    const thTier = document.getElementById("home-maps-th-tier");
+    if (thTier) thTier.textContent = "Nivel";
+    document.getElementById("home-maps-th-tablet")?.remove();
+    const ultimos = mapas.slice(-3).reverse();
+    body.innerHTML = ultimos.length
+      ? ultimos.map((m) => `<tr>
+          <td>${escHtml(m.nombre)}</td>
+          <td class="num">${m.nivel}</td>
+          <td class="ta-r num">${mmss(m.segundos)}</td>
+          <td class="ta-c num ${m.muertes ? "c-bad" : ""}">${m.muertes}</td>
+          <td class="ta-r c-muted">—</td>
+        </tr>`).join("")
+      : `<tr><td colspan="5" class="ta-c c-muted" style="padding: 12px;">${sesionRust?.archivo ? "Aún no has entrado en ningún mapa en esta sesión." : "No se encontró logs/Client.txt."}</td></tr>`;
+  }
+
+  async function refrescarSesion() {
+    if (document.hidden) return;
+    try {
+      sesionRust = await invoke("sesion_actual");
+    } catch {
+      sesionRust = null;
+    }
+    fijarBaseSesion();
+    renderSesionReal();
+    renderMapasSesionReal();
+    renderVistaMapasReal();
+  }
+  if (esTauri) {
+    void refrescarSesion();
+    setInterval(() => void refrescarSesion(), 60_000);
+    document.addEventListener("visibilitychange", () => void refrescarSesion());
+  }
+
+  // Zona actual desde logs/Client.txt (solo lectura del final del registro, en Rust). Se consulta cada 5 s
+  // mientras la ventana está visible; el texto sale en el idioma del juego.
+  function tipoZona(area) {
+    const a = String(area || "").toLowerCase();
+    if (a.startsWith("hideout")) return "Escondite";
+    if (a.includes("town")) return "Ciudad";
+    if (a.startsWith("map")) return "Mapa";
+    return "";
+  }
+  async function refrescarZona() {
+    const tag = document.getElementById("char-zone-tag");
+    if (!tag || document.hidden) return;
+    try {
+      const res = await invoke("zona_actual");
+      const z = res?.zona;
+      if (!z) {
+        tag.hidden = false;
+        tag.className = "tag tag-est";
+        tag.textContent = res?.archivo ? "Zona: sin datos aún" : "Zona: Client.txt no encontrado";
+        tag.title = res?.archivo || "Busca en las carpetas de instalación de PoE2 (Steam y cliente independiente)";
+        return;
+      }
+      const tipo = tipoZona(z.area);
+      const nivel = z.nivel && tipo !== "Escondite" && tipo !== "Ciudad" ? ` · Nv ${z.nivel}` : "";
+      tag.hidden = false;
+      tag.className = tipo === "Escondite" || tipo === "Ciudad" ? "tag tag-good" : "tag";
+      tag.innerHTML = `<span class="status-dot ${tipo === "Escondite" || tipo === "Ciudad" ? "dot-ok" : "dot-warn"}" aria-hidden="true"></span>Zona: ${escHtml(z.nombre)}${escHtml(nivel)}`;
+      tag.title = `${tipo ? tipo + " · " : ""}desde ${z.hora} (Client.txt)`;
+    } catch {
+      tag.hidden = true;
+    }
+  }
+  if (esTauri) {
+    void refrescarZona();
+    setInterval(() => void refrescarZona(), 5000);
+    document.addEventListener("visibilitychange", () => void refrescarZona());
   }
 
   document.querySelectorAll("[data-compare-preset]").forEach((btn) => {
@@ -1646,9 +2968,348 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
   }
 
   document.getElementById("btn-toggle-open-affix").addEventListener("click", () => {
+    if (esTauri) return;
     craftOpenAffix = !craftOpenAffix;
     renderCraftCurrency();
   });
+
+  function renderPipsCraft(ocupados, max) {
+    if (max <= 0) return '<span class="c-muted">—</span>';
+    let html = "";
+    for (let i = 0; i < max; i++) {
+      html += `<span class="slot-pip${i < ocupados ? " is-filled" : ""}"></span>`;
+    }
+    return html;
+  }
+
+  function iconoMonedaCraft(nombre, tamano = 28) {
+    if (!nombre) return "";
+    const url = urlIconoPermitida(
+      controladorReal?.obtenerIcono({ rareza: "Currency", nombre, base: nombre }) || ICONOS[nombre]
+    );
+    if (!url) {
+      return `<span class="item-slot is-empty" style="width:${tamano}px;height:${tamano}px" title="${escHtml(nombre)}"></span>`;
+    }
+    const imgSize = Math.max(12, tamano - 8);
+    return `<span class="item-slot" style="width:${tamano}px;height:${tamano}px"><img src="${escHtml(url)}" alt="${escHtml(nombre)}" loading="lazy" width="${imgSize}" height="${imgSize}"></span>`;
+  }
+
+  function efectoMetodoCraft(f) {
+    if (f.nota && f.prob <= 0) return f.nota;
+    switch (f.metodo) {
+      case "exalted":
+        return "Añade 1 modificador aleatorio a un hueco libre";
+      case "chaos":
+        return "Quita 1 mod explícito no fracturado al azar y añade 1 nuevo";
+      case "regal":
+        return "Convierte el item mágico en raro y añade 1 modificador";
+      case "augmentation":
+        return "Añade 1 modificador al hueco libre del item mágico";
+      case "transmutation":
+        return "Convierte la base normal en mágica con 1 modificador";
+      case "alchemy":
+        return "Convierte la base normal en rara con 4 modificadores";
+      case "essence":
+        return f.aplicable
+          ? `Garantiza el mod objetivo (T${f.tierEsencia ?? 1}) sobre este item`
+          : `Garantiza T${f.tierEsencia ?? 1} partiendo de una base normal o mágica`;
+      default:
+        return "";
+    }
+  }
+
+  function renderCrafteoReal() {
+    if (!esTauri) return;
+
+    const iconEl = document.getElementById("craft-item-icon");
+    const titleEl = document.getElementById("craft-item-title");
+    const noteEl = document.getElementById("craft-affix-note");
+    const preCount = document.getElementById("craft-pre-count");
+    const prePips = document.getElementById("craft-pre-pips");
+    const sufCount = document.getElementById("craft-suf-count");
+    const sufPips = document.getElementById("craft-suf-pips");
+    const modsTitle = document.getElementById("craft-mods-title");
+    const modsSub = document.getElementById("craft-mods-sub");
+    const modsBody = document.getElementById("craft-mods-body");
+    const currTitle = document.getElementById("craft-currency-title");
+    const currTag = document.getElementById("craft-currency-est-tag");
+    const controlsEl = document.getElementById("craft-real-controls");
+    const currHead = document.getElementById("craft-currency-head");
+    const currBody = document.getElementById("craft-currency-body");
+    const estNoteEl = document.getElementById("craft-real-est-note");
+
+    if (currHead) {
+      currHead.innerHTML = `
+        <tr>
+          <th>Método</th>
+          <th>Efecto</th>
+          <th class="ta-r">Prob. por intento</th>
+          <th class="ta-r">Intentos esperados</th>
+          <th class="ta-r">Coste esperado</th>
+        </tr>
+      `;
+    }
+    if (currTag) currTag.textContent = "Estimado (mismo peso por mod)";
+    if (estNoteEl) {
+      estNoteEl.style.display = "block";
+      estNoteEl.textContent = NOTA_ESTIMACION;
+    }
+
+    const est = realCrafteo;
+    const ponerEstadoSimple = (titulo, nota, cuerpoMods, cuerpoCurr, itemRef = null) => {
+      if (iconEl) iconEl.innerHTML = iconoItemReal(itemRef, 48);
+      if (titleEl) {
+        titleEl.style.color = "var(--text-strong)";
+        titleEl.textContent = titulo;
+      }
+      if (noteEl) noteEl.textContent = nota;
+      if (preCount) preCount.textContent = "—";
+      if (prePips) prePips.innerHTML = "";
+      if (sufCount) sufCount.textContent = "—";
+      if (sufPips) sufPips.innerHTML = "";
+      if (modsTitle) modsTitle.textContent = "Mods actuales";
+      if (modsSub) modsSub.textContent = "";
+      if (modsBody) modsBody.innerHTML = `<tr><td colspan="5" class="ta-c c-muted" style="padding: 16px;">${cuerpoMods}</td></tr>`;
+      if (controlsEl) {
+        controlsEl.style.display = "none";
+        controlsEl.innerHTML = "";
+      }
+      if (currTitle) currTitle.textContent = "Probabilidades por método";
+      if (currBody) currBody.innerHTML = `<tr><td colspan="5" class="ta-c c-muted" style="padding: 16px;">${cuerpoCurr}</td></tr>`;
+    };
+
+    if (!est || est.estado === "sin-pob") {
+      const msg = est
+        ? "Instala Path of Building PoE2 para leer los tiers y el pool de mods."
+        : "Comprobando instalación de Path of Building PoE2…";
+      ponerEstadoSimple(
+        est ? "Path of Building PoE2 no detectado" : "Cargando…",
+        msg,
+        escHtml(msg),
+        escHtml(msg),
+      );
+      return;
+    }
+
+    if (est.estado === "sin-item") {
+      ponerEstadoSimple(
+        "Aún no has copiado ningún item",
+        "Pasa el ratón por un objeto Normal, Mágico o Raro en Path of Exile 2 y pulsa Ctrl+C.",
+        'Pulsa <span class="kbd">Ctrl+C</span> sobre un item equipable en PoE2.',
+        "Copia un item para simular probabilidades de crafteo.",
+      );
+      return;
+    }
+
+    const it = est.item;
+    const tituloItem = it.base && it.base !== it.nombre ? `${it.nombre} — ${it.base}` : (it.nombre || it.base || "Item");
+    const itemVisual = realCurrentItem || it;
+
+    if (est.estado === "no-crafteable") {
+      ponerEstadoSimple(
+        tituloItem,
+        "El laboratorio de crafteo solo aplica a items equipables de rareza Normal, Mágico o Raro.",
+        "Los únicos, divisas, gemas, mapas y tablets no tienen pool de afijos crafteables.",
+        "No aplicable a este tipo de objeto.",
+        itemVisual,
+      );
+      return;
+    }
+
+    if (est.estado === "cargando") {
+      const sp = '<span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>Consultando pool de mods en PoB2…</span></span>';
+      ponerEstadoSimple(tituloItem, "Leyendo pool de afijos y esencias aplicables…", sp, sp, itemVisual);
+      return;
+    }
+
+    if (est.estado === "error") {
+      ponerEstadoSimple(
+        tituloItem,
+        est.mensaje,
+        `<span class="mejora-error-txt">${escHtml(est.mensaje)}</span>`,
+        `<span class="mejora-error-txt">${escHtml(est.mensaje)}</span>`,
+        itemVisual,
+      );
+      return;
+    }
+
+    // Estado: 'listo'
+    const c = est.crafteo;
+    const h = c.huecos;
+    const ilvl = it.nivelItem ?? c.modsPob.nivelItem;
+    const rarityVar = it.rareza === "Rare" ? "var(--rarity-rare)" : it.rareza === "Magic" ? "var(--rarity-magic)" : "var(--rarity-normal)";
+
+    if (iconEl) iconEl.innerHTML = iconoItemReal(itemVisual, 48);
+    if (titleEl) {
+      titleEl.style.color = rarityVar;
+      const meta = [c.modsPob.tipo, ilvl ? `ilvl ${ilvl}` : "", it.corrupto ? "Corrupto" : ""].filter(Boolean).join(" · ");
+      titleEl.innerHTML = `${escHtml(tituloItem)} <span class="c-muted" style="font-family: var(--font-body); font-variant: normal;">(${escHtml(meta)})</span>`;
+    }
+
+    if (noteEl) {
+      if (it.corrupto) {
+        noteEl.textContent = "Item corrupto: no admite orbs ni esencias.";
+      } else if (it.rareza === "Normal") {
+        noteEl.textContent = "Base normal: admite Esencia directa, Transmutation o Alchemy.";
+      } else if (it.rareza === "Magic") {
+        const libres = h.prefijosLibres + h.sufijosLibres;
+        noteEl.textContent = libres > 0
+          ? "Item mágico con hueco libre: admite Orb of Augmentation, Regal Orb o Esencia."
+          : "Item mágico completo (1/1 P · 1/1 S): admite Regal Orb o Esencia para subir a raro.";
+      } else if (h.prefijosLibres === 0 && h.sufijosLibres === 0) {
+        noteEl.textContent = "Item raro completo (3/3 P · 3/3 S): sin huecos para Exalted Orb; requiere Chaos Orb o abrir hueco.";
+      } else {
+        const partes = [];
+        if (h.prefijosLibres > 0) partes.push(`${h.prefijosLibres} ${h.prefijosLibres === 1 ? "prefijo libre" : "prefijos libres"}`);
+        if (h.sufijosLibres > 0) partes.push(`${h.sufijosLibres} ${h.sufijosLibres === 1 ? "sufijo libre" : "sufijos libres"}`);
+        noteEl.textContent = `Huecos disponibles para Exalted Orb: ${partes.join(" y ")}.`;
+      }
+    }
+
+    if (preCount) preCount.textContent = `${h.prefijosOcupados}/${h.maxPrefijos}`;
+    if (prePips) prePips.innerHTML = renderPipsCraft(h.prefijosOcupados, h.maxPrefijos);
+    if (sufCount) sufCount.textContent = `${h.sufijosOcupados}/${h.maxSufijos}`;
+    if (sufPips) sufPips.innerHTML = renderPipsCraft(h.sufijosOcupados, h.maxSufijos);
+
+    if (modsTitle) modsTitle.textContent = ilvl ? `Mods actuales y techo de ilvl ${ilvl}` : "Mods actuales";
+    if (modsSub) {
+      const tieneAvanzado = c.emparejados.some((e) => e.tierEstimado === false);
+      modsSub.textContent = tieneAvanzado
+        ? "Tiers de copia avanzada (Ctrl+Alt+C) combinados con rangos de PoB2"
+        : "Tiers estimados a partir de los rangos de PoB2 (copia con Ctrl+Alt+C para ver el tier exacto del juego)";
+    }
+
+    if (modsBody) {
+      if (c.emparejados.length === 0) {
+        modsBody.innerHTML = '<tr><td colspan="5" class="ta-c c-muted" style="padding: 14px;">Este item no tiene modificadores explícitos.</td></tr>';
+      } else {
+        modsBody.innerHTML = c.emparejados
+          .map((e) => {
+            const tipoTxt = e.afijo === "prefix" ? "Prefijo" : e.afijo === "suffix" ? "Sufijo" : "—";
+            const fractTag = e.mod.tipo === "fractured" ? ' <span class="tag tag-warn">Fracturado</span>' : "";
+            const tierCls = e.tier === 1 ? "tier-badge tier-1" : (e.totalTiers && e.tier >= Math.max(5, e.totalTiers - 1)) ? "tier-badge tier-low" : "tier-badge";
+            const estCls = e.tierEstimado ? " is-est" : "";
+            const title = tituloTierEstimado(e);
+            const tierHtml = e.tier !== undefined
+              ? `<span class="${tierCls}${estCls}"${title ? ` title="${escHtml(title)}"` : ""}>T${e.tier}</span>`
+              : '<span class="c-muted">—</span>';
+            const rangoTxt = formatearRangos(e.rangos) || "—";
+            const posiblesHtml = e.totalTiers
+              ? `T1–T${e.totalTiers}${e.tier === 1 ? ' <span class="c-good">(máximo)</span>' : ""}`
+              : '<span class="c-muted">No encontrado en el pool</span>';
+            return `
+              <tr>
+                <td class="c-muted">${tipoTxt}</td>
+                <td class="c-mod">${escHtml(e.mod.texto)}${fractTag}</td>
+                <td>${tierHtml}</td>
+                <td class="num">${escHtml(rangoTxt)}</td>
+                <td class="c-muted">${posiblesHtml}</td>
+              </tr>
+            `;
+          })
+          .join("");
+      }
+    }
+
+    const grupos = gruposDisponibles(c);
+    if (currTitle) currTitle.textContent = "Probabilidad y coste esperado por método";
+
+    if (grupos.length === 0) {
+      if (controlsEl) {
+        controlsEl.style.display = "none";
+        controlsEl.innerHTML = "";
+      }
+      if (currBody) {
+        currBody.innerHTML = '<tr><td colspan="5" class="ta-c c-muted" style="padding: 14px;">No hay mods disponibles en el pool para este item.</td></tr>';
+      }
+      return;
+    }
+
+    const elegido = grupos.find((g) => g.grupo === realCraftGrupo) ?? grupos[0];
+    realCraftGrupo = elegido.grupo;
+    const tierMin = Math.min(Math.max(1, realCraftTierMin), elegido.totalTiers);
+    realCraftTierMin = tierMin;
+
+    if (controlsEl) {
+      const prefijos = grupos.filter((g) => g.tipo === "Prefix");
+      const sufijos = grupos.filter((g) => g.tipo === "Suffix");
+      const optsGrupo = [
+        prefijos.length
+          ? `<optgroup label="Prefijos">${prefijos.map((g) => `<option value="${escHtml(g.grupo)}" ${g.grupo === elegido.grupo ? "selected" : ""}>${escHtml(g.etiqueta)}</option>`).join("")}</optgroup>`
+          : "",
+        sufijos.length
+          ? `<optgroup label="Sufijos">${sufijos.map((g) => `<option value="${escHtml(g.grupo)}" ${g.grupo === elegido.grupo ? "selected" : ""}>${escHtml(g.etiqueta)}</option>`).join("")}</optgroup>`
+          : "",
+      ].join("");
+      const optsTier = elegido.tiers
+        .map((t) => {
+          const label = t.tier === 1
+            ? `T1${t.rangoTexto ? ` (${t.rangoTexto})` : ""}`
+            : `T1–T${t.tier}${t.rangoTexto ? ` (${t.rangoTexto})` : ""}`;
+          return `<option value="${t.tier}" ${t.tier === tierMin ? "selected" : ""}>${escHtml(label)}</option>`;
+        })
+        .join("");
+
+      controlsEl.style.display = "grid";
+      controlsEl.innerHTML = `
+        <label class="craft-control-field">
+          <span>Mod objetivo</span>
+          <select id="craft-real-grupo">${optsGrupo}</select>
+        </label>
+        <label class="craft-control-field">
+          <span>Tier mínimo</span>
+          <select id="craft-real-tier">${optsTier}</select>
+        </label>
+      `;
+
+      document.getElementById("craft-real-grupo")?.addEventListener("change", (ev) => {
+        realCraftGrupo = ev.target.value;
+        const g = grupos.find((x) => x.grupo === realCraftGrupo);
+        if (g) realCraftTierMin = Math.min(realCraftTierMin, g.totalTiers);
+        renderCrafteoReal();
+      });
+      document.getElementById("craft-real-tier")?.addEventListener("change", (ev) => {
+        realCraftTierMin = Math.max(1, Number(ev.target.value) || 1);
+        renderCrafteoReal();
+      });
+    }
+
+    if (currBody) {
+      if (it.corrupto) {
+        currBody.innerHTML = '<tr><td colspan="5" class="ta-c c-bad" style="padding: 14px;">Item corrupto: no admite crafteo.</td></tr>';
+        return;
+      }
+      const probs = probabilidades(c, { grupo: elegido.grupo, tierMinimo: tierMin, tipo: elegido.tipo });
+      const filas = metodosVisiblesParaRareza(evaluarCostes(probs, controladorReal?.obtenerNinja()), it.rareza);
+      if (filas.length === 0) {
+        currBody.innerHTML = '<tr><td colspan="5" class="ta-c c-muted" style="padding: 14px;">No hay esencia directa para este mod en una base normal; usa Orb of Transmutation o Orb of Alchemy.</td></tr>';
+        return;
+      }
+      currBody.innerHTML = filas
+        .map((f) => {
+          const costeHtml = f.costeTexto
+            ? precioConIcono(f.costeTexto, 16)
+            : '<span class="c-muted">—</span>';
+          const probCls = f.prob > 0 ? "c-mod" : "c-muted";
+          const rowStyle = f.prob <= 0 ? ' style="opacity: 0.62;"' : "";
+          return `
+            <tr${rowStyle}>
+              <td class="c-currency" style="font-weight: 600;">
+                <span class="item-cell">
+                  ${iconoMonedaCraft(f.monedaNinja, 28)}
+                  <span>${escHtml(f.nombre)}</span>
+                </span>
+              </td>
+              <td class="c-muted">${escHtml(efectoMetodoCraft(f))}</td>
+              <td class="ta-r num ${probCls}" style="font-weight: 600;">${escHtml(formatearProbabilidad(f.prob))}</td>
+              <td class="ta-r num">${escHtml(formatearIntentos(f.intentos))}</td>
+              <td class="ta-r num" style="color: var(--text-strong);">${costeHtml}</td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+  }
 
   document.querySelectorAll("#craft-goal-chips .chip").forEach((chip) => {
     chip.addEventListener("click", () => {
@@ -1737,6 +3398,7 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
   }
 
   function triggerStashCapture() {
+    if (esTauri) return;
     const tab = STASH_TABS.find((t) => t.id === selectedStashId) || STASH_TABS[0];
     tab.captured = "hace unos segundos";
     renderStashTabs();
@@ -1745,10 +3407,634 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
 
   document.getElementById("btn-capture-stash").addEventListener("click", triggerStashCapture);
 
+  function formatearFechaCortaStash(iso) {
+    if (!iso || typeof iso !== "string") return "";
+    const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return iso;
+    return `${m[3]}/${m[2]}`;
+  }
+
+  function formatearFechaLargaStash(iso) {
+    if (!iso || typeof iso !== "string") return "";
+    const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return iso;
+    return `${m[3]}/${m[2]}/${m[1]}`;
+  }
+
+  function divisaPrimariaActual() {
+    return controladorReal?.obtenerNinja()?.divisas?.primaria || realStash?.valoracion?.divisaPrimaria || "divine";
+  }
+
+  function formatearEnPrimaria(valor) {
+    const prim = divisaPrimariaActual();
+    return `${redondear(valor)} ${abreviar(prim)}`;
+  }
+
+  function iconoMonedaTrade(divisaId, tamano = 16) {
+    const mapa = iconosCargados();
+    const entrada = mapa.get(divisaId);
+    const url = urlIconoSegura(entrada?.url);
+    if (url) {
+      const alt = escHtml(entrada?.texto || divisaId);
+      return `<img class="curr-ico" src="${escHtml(url)}" alt="${alt}" title="${alt}" loading="lazy" width="${tamano}" height="${tamano}">`;
+    }
+    if (DIVISA_NOMBRE[divisaId] || ICONOS[divisaId]) {
+      return iconoDivisa(divisaId, tamano);
+    }
+    return "";
+  }
+
+  function precioListadoHtml(precio, tamano = 16) {
+    const texto = `${redondear(precio.cantidad)} ${abreviar(precio.divisa)}`;
+    const ico = iconoMonedaTrade(precio.divisa, tamano);
+    if (ico) {
+      return `<span class="price-inline"><span>${escHtml(texto)}</span>${ico}</span>`;
+    }
+    return escHtml(texto);
+  }
+
+  function iconoListadoStash(item, tamano = 32) {
+    const url = urlIconoPermitida(item.icono) ||
+      (item.nombre && ICONOS[item.nombre]) ||
+      (item.base && ICONOS[item.base]);
+    const alt = escHtml(item.nombre || item.base || "Item");
+    if (!url) {
+      return `<span class="item-slot is-empty" style="width:${tamano}px;height:${tamano}px" title="${alt}" aria-label="${alt}"></span>`;
+    }
+    const imgSize = Math.max(12, tamano - 8);
+    return `<span class="item-slot" style="width:${tamano}px;height:${tamano}px"><img src="${escHtml(url)}" alt="${alt}" data-empty-title="${alt}" loading="lazy" width="${imgSize}" height="${imgSize}"></span>`;
+  }
+
+  function renderHomeWealthReal() {
+    if (!esTauri) return;
+    const totalEl = document.getElementById("home-wealth-total");
+    const deltaEl = document.getElementById("home-wealth-delta");
+    const subEl = document.getElementById("home-wealth-sub");
+    const chartBox = document.getElementById("home-wealth-chart-box");
+    if (!totalEl || !deltaEl || !subEl || !chartBox) return;
+
+    const historico = realStash?.historico ?? [];
+    const ligaTrade = realStash?.ligaTrade || "";
+
+    if (historico.length === 0) {
+      totalEl.textContent = "—";
+      deltaEl.className = "tag";
+      deltaEl.textContent = "Sin lecturas";
+      subEl.textContent = ligaTrade
+        ? `Pestañas públicas (${ligaTrade}) · Pulsa «Actualizar» en Stash.`
+        : "Abre Stash y pulsa «Actualizar» para valorar tus pestañas públicas.";
+      chartBox.innerHTML = '<div class="empty-item-box" style="padding: 16px 8px;">El gráfico aparecerá tras tu primera actualización en Stash.</div>';
+      return;
+    }
+
+    const ultimo = historico[historico.length - 1];
+    totalEl.innerHTML = precioConIcono(formatearEnPrimaria(ultimo.total), 18);
+
+    if (historico.length >= 2) {
+      const anterior = historico[historico.length - 2];
+      const diff = ultimo.total - anterior.total;
+      const pct = anterior.total > 0 ? (diff / anterior.total) * 100 : null;
+      const signo = diff > 0.005 ? "+" : diff < -0.005 ? "−" : "";
+      const cls = diff > 0.005 ? "tag tag-good num" : diff < -0.005 ? "tag tag-bad num" : "tag num";
+      const diffTxt = `${signo}${formatearEnPrimaria(Math.abs(diff))}`;
+      const pctTxt = pct !== null ? ` (${formatearCambio(pct)})` : "";
+      deltaEl.className = cls;
+      deltaEl.innerHTML = precioConIcono(`${diffTxt}${pctTxt}`, 15);
+    } else {
+      deltaEl.className = "tag num";
+      deltaEl.textContent = "1 día registrado";
+    }
+
+    const partesSub = [`Última lectura: ${formatearFechaLargaStash(ultimo.fecha)}`];
+    if (ligaTrade) partesSub.push(ligaTrade);
+    if (realStash?.valoracion) {
+      const nTabs = realStash.valoracion.pestañas.length;
+      partesSub.push(`${nTabs} ${nTabs === 1 ? "pestaña" : "pestañas"}`);
+    }
+    subEl.textContent = partesSub.join(" · ");
+
+    const serie = serieHistoricoStash(historico);
+    const prim = abreviar(divisaPrimariaActual());
+    const etiqueta = `${historico.length} ${historico.length === 1 ? "día" : "días"} · ${redondear(ultimo.total)} ${prim}`;
+    const spark = serie ? svgSparkline(serie, etiqueta, 320, 76) : "";
+    const readout = historico.length >= 2
+      ? `Histórico (${historico.length} días): ${redondear(historico[0].total)} → ${redondear(ultimo.total)} ${prim}`
+      : `Registro del ${formatearFechaCortaStash(ultimo.fecha)}: ${redondear(ultimo.total)} ${prim}`;
+
+    chartBox.innerHTML = `
+      <div class="home-wealth-spark">${spark}</div>
+      <div class="c-muted num" style="font-size: var(--fs-sm); text-align: right;">${escHtml(readout)}</div>
+    `;
+  }
+
+  function renderStashReal() {
+    if (!esTauri) return;
+    const subView = document.getElementById("stash-view-sub");
+    const totalEl = document.getElementById("stash-real-total");
+    const secEl = document.getElementById("stash-real-secondary");
+    const countEl = document.getElementById("stash-real-count");
+    const statusEl = document.getElementById("stash-real-status");
+    const inputEl = document.getElementById("stash-account-input");
+    const btnEl = document.getElementById("btn-refresh-stash");
+    const alertsEl = document.getElementById("stash-real-alerts");
+    const fixedNoteEl = document.getElementById("stash-fixed-note");
+    const chartReadoutEl = document.getElementById("stash-real-chart-readout");
+    const sparkEl = document.getElementById("stash-real-spark");
+    const datesEl = document.getElementById("stash-real-chart-dates");
+    const tabsSubEl = document.getElementById("stash-real-tabs-sub");
+    const tabsBodyEl = document.getElementById("stash-real-tabs-body");
+    const itemsTitleEl = document.getElementById("stash-real-items-title");
+    const itemsSubEl = document.getElementById("stash-real-items-sub");
+    const itemsBodyEl = document.getElementById("stash-real-items-body");
+
+    if (fixedNoteEl) fixedNoteEl.textContent = NOTA_STASH_PUBLICO;
+
+    const st = realStash || {
+      estado: "reposo",
+      ligaTrade: "",
+      cuentaPoe: "",
+      historico: [],
+    };
+    const ligaTrade = st.ligaTrade || "Sin liga";
+    if (subView) {
+      subView.textContent = `Pestañas públicas del trade oficial · Liga ${ligaTrade}`;
+    }
+
+    if (inputEl && document.activeElement !== inputEl && inputEl.value !== (st.cuentaPoe || "")) {
+      inputEl.value = st.cuentaPoe || "";
+    }
+
+    const leyendo = st.estado === "leyendo";
+    if (btnEl) {
+      btnEl.disabled = leyendo;
+      if (leyendo) {
+        const l = st.progreso?.leidos ?? 0;
+        const t = st.progreso?.total ?? 0;
+        const label = t > 0 ? `Leyendo ${l}/${t}…` : "Buscando listados…";
+        btnEl.innerHTML = `<span class="trade-spinner" aria-hidden="true"></span><span>${escHtml(label)}</span>`;
+      } else {
+        btnEl.textContent = "Actualizar";
+      }
+    }
+    if (inputEl) inputEl.disabled = leyendo;
+
+    const divisas = controladorReal?.obtenerNinja()?.divisas;
+    const historico = st.historico || [];
+    const val = st.valoracion;
+    const totalMostrar = val
+      ? val.total
+      : (historico.length > 0 ? historico[historico.length - 1].total : null);
+
+    if (totalEl) {
+      totalEl.innerHTML = totalMostrar !== null
+        ? precioConIcono(formatearEnPrimaria(totalMostrar), 18)
+        : "—";
+    }
+
+    if (secEl) {
+      const tasaSec = divisas?.tasas?.get(divisas.secundaria);
+      if (totalMostrar !== null && tasaSec && tasaSec > 0 && divisas.secundaria !== divisas.primaria) {
+        secEl.innerHTML = precioConIcono(`≈ ${redondear(totalMostrar * tasaSec)} ${abreviar(divisas.secundaria)}`, 16);
+      } else {
+        secEl.textContent = "";
+      }
+    }
+
+    if (countEl) {
+      if (leyendo) {
+        const l = st.progreso?.leidos ?? 0;
+        const t = st.progreso?.total ?? 0;
+        countEl.className = "tag tag-warn num";
+        countEl.textContent = t > 0 ? `Leyendo ${l}/${t}…` : "Consultando trade…";
+      } else if (val) {
+        const nItems = val.items.length;
+        const nTabs = val.pestañas.length;
+        countEl.className = "tag tag-good num";
+        countEl.textContent = `${nItems} ${nItems === 1 ? "item" : "items"} · ${nTabs} ${nTabs === 1 ? "pestaña" : "pestañas"}`;
+      } else if (historico.length > 0) {
+        countEl.className = "tag num";
+        countEl.textContent = `Último histórico (${formatearFechaCortaStash(historico[historico.length - 1].fecha)})`;
+      } else {
+        countEl.className = "tag";
+        countEl.textContent = "Sin lectura";
+      }
+    }
+
+    if (statusEl) {
+      if (leyendo) {
+        const l = st.progreso?.leidos ?? 0;
+        const t = st.progreso?.total ?? 0;
+        statusEl.textContent = t > 0
+          ? `Leyendo listados públicos en lotes de 10 (${l}/${t}) respetando los límites de GGG…`
+          : `Consultando listados públicos de ${st.cuentaPoe} en ${ligaTrade}…`;
+      } else if (val && st.actualizado) {
+        const extraSinVal = val.sinValorar > 0
+          ? ` · ${val.sinValorar} sin tasa de cambio conocida`
+          : "";
+        statusEl.textContent = `Actualizado a las ${st.actualizado} · ${st.cuentaPoe}${extraSinVal}`;
+      } else if (historico.length > 0) {
+        const ult = historico[historico.length - 1];
+        statusEl.textContent = `Mostrando último total guardado (${formatearFechaLargaStash(ult.fecha)}). Pulsa «Actualizar» para ver el desglose por pestaña.`;
+      } else {
+        statusEl.textContent = "Introduce tu cuenta (Nombre#1234) y pulsa «Actualizar». No se realizan consultas automáticas.";
+      }
+    }
+
+    if (alertsEl) {
+      const avisos = [];
+      if (st.error) {
+        avisos.push(`<div class="stash-alert is-error">${escHtml(st.error)}</div>`);
+      }
+      if (st.avisoLimite) {
+        avisos.push(`<div class="stash-alert is-warn">${escHtml(st.avisoLimite)}</div>`);
+      }
+      if (avisos.length > 0) {
+        alertsEl.hidden = false;
+        alertsEl.innerHTML = avisos.join("");
+      } else {
+        alertsEl.hidden = true;
+        alertsEl.innerHTML = "";
+      }
+    }
+
+    // Gráfico del histórico con grafico.ts (svgSparkline)
+    if (sparkEl && chartReadoutEl && datesEl) {
+      const serie = serieHistoricoStash(historico);
+      if (!serie) {
+        chartReadoutEl.textContent = "Sin histórico en esta liga";
+        sparkEl.innerHTML = '<div class="empty-item-box">Pulsa «Actualizar» para registrar el primer punto del histórico.</div>';
+        datesEl.innerHTML = "";
+      } else {
+        const primero = historico[0];
+        const ultimo = historico[historico.length - 1];
+        const primAbr = abreviar(divisaPrimariaActual());
+        const cambioTxt = historico.length >= 2 ? ` (${formatearCambio(serie.cambio)})` : "";
+        chartReadoutEl.textContent = historico.length >= 2
+          ? `${historico.length} días · ${redondear(primero.total)} → ${redondear(ultimo.total)} ${primAbr}${cambioTxt}`
+          : `${formatearFechaLargaStash(ultimo.fecha)} · ${redondear(ultimo.total)} ${primAbr}`;
+        sparkEl.innerHTML = svgSparkline(serie, chartReadoutEl.textContent, 720, 112);
+
+        if (historico.length === 1) {
+          datesEl.innerHTML = `<span>${escHtml(formatearFechaCortaStash(ultimo.fecha))}</span><span>${escHtml(redondear(ultimo.total))} ${escHtml(primAbr)}</span>`;
+        } else {
+          const medio = historico.length >= 3 ? historico[Math.floor(historico.length / 2)] : null;
+          datesEl.innerHTML = [
+            `<span>${escHtml(formatearFechaCortaStash(primero.fecha))}</span>`,
+            medio ? `<span>${escHtml(formatearFechaCortaStash(medio.fecha))}</span>` : "",
+            `<span>${escHtml(formatearFechaCortaStash(ultimo.fecha))}</span>`,
+          ].join("");
+        }
+      }
+    }
+
+    // Tabla por pestaña y lista de items de la pestaña seleccionada
+    if (!tabsBodyEl || !itemsBodyEl) return;
+
+    if (!val) {
+      if (tabsSubEl) tabsSubEl.textContent = "Pulsa «Actualizar» para leer tus pestañas";
+      tabsBodyEl.innerHTML = '<tr><td colspan="3" class="ta-c c-muted" style="padding: 18px;">Aún no has actualizado tu stash en esta sesión.</td></tr>';
+      if (itemsTitleEl) itemsTitleEl.textContent = "Items de la pestaña";
+      if (itemsSubEl) itemsSubEl.textContent = "";
+      itemsBodyEl.innerHTML = '<tr><td colspan="3" class="ta-c c-muted" style="padding: 18px;">Aquí aparecerán los items de la pestaña seleccionada.</td></tr>';
+      return;
+    }
+
+    if (val.pestañas.length === 0) {
+      if (tabsSubEl) tabsSubEl.textContent = "0 listados con precio";
+      tabsBodyEl.innerHTML = `<tr><td colspan="3" class="ta-c c-muted" style="padding: 18px;">No se encontraron items con precio en pestañas públicas para «${escHtml(st.cuentaPoe)}» en ${escHtml(ligaTrade)}.</td></tr>`;
+      if (itemsTitleEl) itemsTitleEl.textContent = "Items de la pestaña";
+      if (itemsSubEl) itemsSubEl.textContent = "";
+      itemsBodyEl.innerHTML = '<tr><td colspan="3" class="ta-c c-muted" style="padding: 18px;">Sin items que mostrar.</td></tr>';
+      return;
+    }
+
+    if (!val.pestañas.some((p) => p.nombre === selectedRealStashTab)) {
+      selectedRealStashTab = val.pestañas[0].nombre;
+    }
+
+    if (tabsSubEl) {
+      tabsSubEl.textContent = `${val.pestañas.length} ${val.pestañas.length === 1 ? "pestaña" : "pestañas"} · ordenadas por valor`;
+    }
+
+    tabsBodyEl.innerHTML = val.pestañas
+      .map((p, idx) => {
+        const activa = p.nombre === selectedRealStashTab;
+        const valorHtml = p.valor > 0
+          ? precioConIcono(formatearEnPrimaria(p.valor), 16)
+          : '<span class="c-muted">—</span>';
+        return `
+          <tr class="${activa ? "is-selected" : ""}" data-real-stash-idx="${idx}" style="cursor: pointer;">
+            <td style="color: var(--text-strong); font-weight: 600;">${escHtml(p.nombre)}</td>
+            <td class="ta-r num c-muted">${p.items.length}</td>
+            <td class="ta-r num c-rare" style="font-weight: 600;">${valorHtml}</td>
+          </tr>
+        `;
+      })
+      .join("");
+
+    tabsBodyEl.querySelectorAll("tr[data-real-stash-idx]").forEach((row) => {
+      row.addEventListener("click", () => {
+        const idx = Number(row.dataset.realStashIdx);
+        const tab = val.pestañas[idx];
+        if (tab) {
+          selectedRealStashTab = tab.nombre;
+          renderStashReal();
+        }
+      });
+    });
+
+    const pestanaActiva = val.pestañas.find((p) => p.nombre === selectedRealStashTab) || val.pestañas[0];
+    if (itemsTitleEl) itemsTitleEl.textContent = `Pestaña: ${pestanaActiva.nombre}`;
+    if (itemsSubEl) {
+      const n = pestanaActiva.items.length;
+      itemsSubEl.textContent = `${n} ${n === 1 ? "item" : "items"} · ${formatearEnPrimaria(pestanaActiva.valor)}`;
+    }
+
+    itemsBodyEl.innerHTML = pestanaActiva.items
+      .map((it) => {
+        const rCls = it.rareza ? rarityColorClass(it.rareza) : "";
+        const baseVisible = it.base && it.base !== it.nombre
+          ? `<div class="stash-item-base">${escHtml(it.base)}</div>`
+          : "";
+        const edad = it.indexado ? haceCuanto(it.indexado) : "";
+        const edadTexto = edad === "ahora" ? "ahora" : `hace ${edad}`;
+        const subPrecio = it.cantidad > 1 && it.valorPrimaria !== undefined
+          ? `<div class="stash-item-base num">Total: ${escHtml(formatearEnPrimaria(it.valorPrimaria))}</div>`
+          : (edad && edad !== "—" ? `<div class="stash-item-base num">${escHtml(edadTexto)}</div>` : "");
+        return `
+          <tr>
+            <td>
+              <span class="item-cell">
+                ${iconoListadoStash(it, 32)}
+                <span style="min-width: 0;">
+                  <div class="stash-item-name ${rCls}">${escHtml(it.nombre)}</div>
+                  ${baseVisible}
+                </span>
+              </span>
+            </td>
+            <td class="ta-r num">${it.cantidad}</td>
+            <td class="ta-r num c-rare" style="font-weight: 600;">
+              ${precioListadoHtml(it.precio, 16)}
+              ${subPrecio}
+            </td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+
+  document.getElementById("stash-account-input")?.addEventListener("change", (e) => {
+    if (!esTauri) return;
+    controladorReal?.guardarCuentaPoe(e.target.value);
+  });
+
+  document.getElementById("stash-account-form")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!esTauri) return;
+    const input = document.getElementById("stash-account-input");
+    void controladorReal?.actualizarStash(input ? input.value : undefined);
+  });
+
   /* =======================================================================
-     VISTA 5: MAPAS
+     VISTA 5: MAPAS (CHEQUEO REAL DE WAYSTONES / TABLETS + REGISTRO DE EJEMPLO)
      ======================================================================= */
+  function actualizarMapasPeligroUi(nuevosIds) {
+    mapasPeligroActual = nuevosIds;
+    if (esTauri && controladorReal) {
+      controladorReal.guardarMapasPeligro(nuevosIds);
+    } else {
+      guardarMapasPeligroOverlay(nuevosIds);
+      renderChequeoMapa();
+      renderAjustesMapas();
+    }
+  }
+
+  function renderChecklistMapas(containerId, countId) {
+    const container = document.getElementById(containerId);
+    const countEl = document.getElementById(countId);
+    if (!container) return;
+    const lista = patronesEvitables();
+    const activos = new Set(mapasPeligroActual);
+    if (countEl) countEl.textContent = `${activos.size}/${lista.length} activos`;
+
+    container.innerHTML = lista
+      .map((p) => {
+        const checked = activos.has(p.id);
+        return `
+          <label class="mapas-evitar-item${checked ? " is-checked" : ""}">
+            <span class="mapas-evitar-izq">
+              <input type="checkbox" data-mapa-peligro-id="${escHtml(p.id)}" ${checked ? "checked" : ""}>
+              <span>${escHtml(p.etiqueta)}</span>
+            </span>
+            <span class="mapas-evitar-cat">${escHtml(p.categoria)}</span>
+          </label>
+        `;
+      })
+      .join("");
+
+    container.querySelectorAll("input[data-mapa-peligro-id]").forEach((input) => {
+      input.addEventListener("change", (e) => {
+        const id = e.target.dataset.mapaPeligroId;
+        const set = new Set(mapasPeligroActual);
+        if (e.target.checked) set.add(id);
+        else set.delete(id);
+        actualizarMapasPeligroUi([...set]);
+      });
+    });
+  }
+
+  function renderAjustesMapas() {
+    renderChecklistMapas("mapas-evitar-list", "mapas-evitar-count");
+    renderChecklistMapas("ajustes-mapas-list", "ajustes-mapas-count");
+  }
+
+  function renderChequeoMapa() {
+    const bodyEl = document.getElementById("mapas-check-body");
+    const verdictEl = document.getElementById("mapas-check-verdict");
+    const titleEl = document.getElementById("mapas-check-title");
+    if (!bodyEl || !verdictEl) return;
+
+    let itemMapa = null;
+    let horaMapa = "";
+    let infoMapa = null;
+    let evMapa = null;
+
+    if (esTauri) {
+      if (realMapa && realMapa.item && realMapa.mapa && realMapa.evaluacion) {
+        itemMapa = realMapa.item;
+        horaMapa = realMapa.hora || "";
+        infoMapa = realMapa.mapa;
+        evMapa = realMapa.evaluacion;
+      }
+    } else if (demoWaystoneItem) {
+      itemMapa = demoWaystoneItem;
+      infoMapa = leerMapa(demoWaystoneItem);
+      evMapa = evaluarMapa(infoMapa, PATRONES_MAPA_DEFECTO, mapasPeligroActual);
+    }
+
+    if (!itemMapa || !infoMapa || !evMapa) {
+      if (titleEl) titleEl.textContent = "Último waystone / tablet copiado";
+      verdictEl.textContent = "Sin mapa";
+      verdictEl.className = "tag";
+      bodyEl.innerHTML = `
+        <div class="empty-item-box" style="padding: 20px 14px;">
+          <div style="color: var(--text-strong); font-weight: 600; margin-bottom: 4px;">Aún no has copiado ningún waystone ni tablet</div>
+          <div>Pasa el ratón por un Waystone o Precursor Tablet en Path of Exile 2 y pulsa <span class="kbd">Ctrl+C</span> para evaluar sus mods aquí y en el overlay.</div>
+        </div>
+      `;
+      return;
+    }
+
+    if (titleEl) {
+      titleEl.textContent = infoMapa.tipo === "tablet" ? "Último tablet copiado" : "Último waystone copiado";
+    }
+    verdictEl.textContent = etiquetaVeredictoMapa(evMapa.veredicto);
+    verdictEl.className = veredictoMapaTagCls(evMapa.veredicto);
+
+    const rCss = rarezaACss(itemMapa.rareza);
+    const baseVisible = itemMapa.base && itemMapa.base !== itemMapa.nombre ? itemMapa.base : "";
+    const resumenPartes = [
+      evMapa.peligros ? `${evMapa.peligros} ${evMapa.peligros === 1 ? "peligro" : "peligros"}` : "",
+      evMapa.avisos ? `${evMapa.avisos} ${evMapa.avisos === 1 ? "aviso" : "avisos"}` : "",
+      evMapa.buenos ? `${evMapa.buenos} ${evMapa.buenos === 1 ? "bueno" : "buenos"}` : "",
+    ].filter(Boolean).join(" · ") || "Sin mods destacados";
+    const metaExtras = [
+      resumenPartes,
+      itemMapa.corrupto ? "Corrupto" : "",
+      itemMapa.sinIdentificar ? "Sin identificar" : "",
+      horaMapa ? `Copiado a las ${horaMapa}` : "",
+    ].filter(Boolean).join(" · ");
+
+    const cifras = formatearPropiedadesMapa(infoMapa);
+    const cifrasHtml = cifras.length
+      ? `<div class="mapas-cifras-row num">${cifras.map((c) =>
+          `<span class="mapas-cifra-pill"><span class="c-muted">${escHtml(c.etiqueta)}</span><strong>${escHtml(c.valor)}</strong></span>`
+        ).join("")}</div>`
+      : "";
+
+    const modsHtml = evMapa.mods.length
+      ? `<div class="mapas-mods-list">${evMapa.mods.map((m) => {
+          const tag = m.patrones[0] ? `<span class="mapas-mod-tag">${escHtml(m.patrones[0].etiqueta)}</span>` : "";
+          return `<div class="mapas-mod-item is-${m.nivel}"><span>${escHtml(m.texto)}</span>${tag}</div>`;
+        }).join("")}</div>`
+      : `<div class="empty-item-box" style="padding: 12px;">${itemMapa.sinIdentificar ? "Mapa sin identificar: identifícalo para revisar sus mods." : "Sin mods de mapa."}</div>`;
+
+    bodyEl.innerHTML = `
+      <div class="mapas-check-head">
+        <div>
+          <div class="mapas-check-name ${rarityColorClass(rCss)}">${escHtml(itemMapa.nombre || itemMapa.base || "Waystone")}</div>
+          ${baseVisible ? `<div class="mapas-check-base">${escHtml(baseVisible)}</div>` : ""}
+        </div>
+        <div class="mapas-check-meta num">${escHtml(metaExtras)}</div>
+      </div>
+      ${cifrasHtml}
+      ${modsHtml}
+    `;
+  }
+
+  document.getElementById("btn-reset-mapas-vista")?.addEventListener("click", () => {
+    actualizarMapasPeligroUi(idsPeligroPorDefecto());
+    showToast("Mods de mapa a evitar restablecidos por defecto.");
+  });
+
+  document.getElementById("btn-reset-mapas-ajustes")?.addEventListener("click", () => {
+    actualizarMapasPeligroUi(idsPeligroPorDefecto());
+    showToast("Mods de mapa a evitar restablecidos por defecto.");
+  });
+
+  /* Vista Mapas con datos reales: Client.txt (mapas, tiempos, muertes) + Patrimonio (beneficio). */
+  let filtroMapasReal = "all";
+  function renderVistaMapasReal() {
+    if (!esTauri) return;
+    for (const id of ["mapas-demo-tag", "mapas-tabla-demo-tag"]) document.getElementById(id)?.remove();
+    const resumen = sesionRust ? resumirSesion(sesionRust) : null;
+    const mapas = sesionRust ? mapasDeSesion(sesionRust) : [];
+    const lectura = lecturaPatrimonioActual();
+    const ben = resumen
+      ? calcularBeneficio(leerBase(localStorage), sesionRust.sesion.inicio, realStash?.ligaTrade || "", lectura?.total, lectura ? Date.parse(lectura.fecha) : Date.now())
+      : { valor: null };
+    const horas = resumen ? resumen.totalS / 3600 : 0;
+    const mmss = (seg) => `${Math.floor(seg / 60)}m ${String(Math.round(seg % 60)).padStart(2, "0")}s`;
+    const signo = (v) => `${v >= 0 ? "+" : "−"}${formatearEnPrimaria(Math.abs(v))}`;
+    const fuente = document.getElementById("mapas-fuente");
+    if (fuente) fuente.textContent = sesionRust?.archivo ? "Client.txt + Patrimonio" : "No se encontró logs/Client.txt";
+
+    const kpis = document.getElementById("mapas-kpis");
+    if (kpis) {
+      const panel = (label, valor, cls, sub, estilo = "") =>
+        `<div class="panel"><div class="kpi-label">${label}</div><div class="kpi-val num ${cls}" style="${estilo}">${valor}</div><div class="c-muted num" style="font-size: var(--fs-sm);">${sub}</div></div>`;
+      const sinBen = "Fija «Mi cuenta» en Patrimonio para medirlo";
+      const porHora = ben.valor !== null && horas >= 0.1 ? ben.valor / horas : null;
+      const rapido = mapas.filter((m) => m.segundos >= 30).sort((a, b) => a.segundos - b.segundos)[0];
+      kpis.innerHTML = [
+        panel("Beneficio por hora", porHora !== null ? precioConIcono(`${signo(porHora)}/h`) : "—", porHora !== null && porHora < 0 ? "c-bad" : "c-good",
+          porHora !== null ? `${mapas.length} mapas · ${fmtComma(horas, 1)} h de sesión` : sinBen),
+        panel("Beneficio de la sesión", ben.valor !== null ? precioConIcono(signo(ben.valor)) : "—", ben.valor !== null && ben.valor < 0 ? "c-bad" : "c-rare",
+          resumen ? `${formatearDuracion(resumen.totalS)} · ${resumen.muertes} muerte${resumen.muertes === 1 ? "" : "s"}${resumen.enCurso ? " · en curso" : ""}` : "Sin sesión en el registro"),
+        panel("Mapa más rápido", rapido ? escHtml(rapido.nombre) : "—", "c-good",
+          rapido ? `${mmss(rapido.segundos)} · nivel ${rapido.nivel}${rapido.muertes ? ` · ${rapido.muertes} muerte${rapido.muertes === 1 ? "" : "s"}` : ""}` : "Aún sin mapas en esta sesión",
+          "font-size: var(--fs-md); margin-top: 8px;"),
+      ].join("");
+    }
+
+    // En lugar de Tablets (el registro no las recoge), reparto del tiempo de la sesión por tipo de zona.
+    const titulo = document.getElementById("mapas-reparto-titulo");
+    if (titulo) titulo.textContent = "En qué se fue el tiempo de la sesión";
+    const der = document.getElementById("mapas-reparto-derecha");
+    if (der) der.innerHTML = `<span class="c-muted" style="font-family: var(--font-body); font-variant: normal; font-size: var(--fs-sm);">Según las zonas de Client.txt</span>`;
+    const reparto = document.getElementById("mapas-reparto");
+    if (reparto) {
+      const tipos = [["mapas", "Mapas"], ["escondite", "Escondite"], ["ciudad", "Ciudades"], ["campana", "Campaña"], ["otros", "Otros"]];
+      const total = resumen ? Math.max(1, resumen.totalS) : 1;
+      const filas = resumen ? tipos.filter(([k]) => (resumen.porTipo[k] ?? 0) > 0) : [];
+      const mayor = filas.length ? filas.reduce((a, b) => (resumen.porTipo[b[0]] > resumen.porTipo[a[0]] ? b : a))[0] : "";
+      reparto.innerHTML = filas.length
+        ? filas.map(([k, nombre]) => {
+            const s = resumen.porTipo[k];
+            return `<div class="tablet-card ${k === mayor ? "is-best" : ""}">
+                <strong style="color: var(--text-strong);">${nombre}</strong>
+                <div class="num" style="margin-top: 4px; font-weight: 600;">${escHtml(formatearDuracion(s))}</div>
+                <div class="c-muted num">${Math.round((s / total) * 100)} % de la sesión</div>
+              </div>`;
+          }).join("")
+        : `<div class="c-muted" style="padding: 8px 0;">Sin actividad registrada en esta sesión.</div>`;
+    }
+
+    const head = document.getElementById("maps-table-head");
+    if (head) head.innerHTML = `<tr><th>Mapa</th><th>Nivel</th><th>Entrada</th><th class="ta-r">Tiempo</th><th class="ta-c">Muertes</th></tr>`;
+    const filtros = document.getElementById("mapas-filtros");
+    if (filtros) {
+      const conMuertes = mapas.filter((m) => m.muertes > 0).length;
+      const boton = (k, txt) => `<button type="button" class="${filtroMapasReal === k ? "is-active" : ""}" data-map-filter="${k}">${txt}</button>`;
+      filtros.innerHTML = boton("all", `Todos (${mapas.length})`) + boton("limpios", `Sin muertes (${mapas.length - conMuertes})`) + boton("muertes", `Con muertes (${conMuertes})`);
+    }
+    const lista = mapas
+      .filter((m) => (filtroMapasReal === "limpios" ? m.muertes === 0 : filtroMapasReal === "muertes" ? m.muertes > 0 : true))
+      .reverse();
+    const body = document.getElementById("maps-table-body");
+    if (body) {
+      body.innerHTML = lista.length
+        ? lista.map((m) => `<tr>
+            <td><strong style="color: var(--text-strong);">${escHtml(m.nombre)}</strong></td>
+            <td><span class="tag num">${m.nivel}</span></td>
+            <td class="c-muted num">${new Date(m.inicioMs).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</td>
+            <td class="ta-r num">${mmss(m.segundos)}</td>
+            <td class="ta-c num ${m.muertes ? "c-bad" : "c-muted"}">${m.muertes}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="5" class="ta-c c-muted" style="padding: 12px;">${sesionRust?.archivo ? "Aún no has entrado en ningún mapa en esta sesión." : "No se encontró logs/Client.txt."}</td></tr>`;
+    }
+  }
+
+  document.getElementById("mapas-filtros")?.addEventListener("click", (e) => {
+    if (!esTauri || !(e.target instanceof Element)) return;
+    const b = e.target.closest("[data-map-filter]");
+    if (!b) return;
+    filtroMapasReal = b.getAttribute("data-map-filter");
+    renderVistaMapasReal();
+  });
+
   function renderMaps(filterMode) {
+    if (esTauri) { renderVistaMapasReal(); return; }
     const list = MAPS_LOG.filter((m) => {
       if (filterMode === "t16") return m.tier === "T16";
       if (filterMode === "breach") return m.tablet === "Breach";
@@ -1776,6 +4062,7 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
 
   document.querySelectorAll("[data-map-filter]").forEach((btn) => {
     btn.addEventListener("click", () => {
+      if (esTauri) return;
       document.querySelectorAll("[data-map-filter]").forEach((b) => b.classList.remove("is-active"));
       btn.classList.add("is-active");
       renderMaps(btn.dataset.mapFilter);
@@ -2002,6 +4289,7 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
       return;
     }
 
+    const buscando = estaBuscandoTrade();
     tbody.innerHTML = filtered
       .map(({ entry, idx }) => {
         const isActive = idx === selectedRealHistoryIndex;
@@ -2021,7 +4309,7 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
             <td class="ta-r num c-rare">${priceHtml}</td>
             <td class="ta-c"><span class="tag">—</span></td>
             <td class="ta-r">
-              <button type="button" class="btn-trade-row" disabled title="Próximamente" aria-label="Buscar ${escHtml(entry.nombre)} en el trade (próximamente)">
+              <button type="button" class="btn-trade-row" data-real-trade-idx="${idx}" ${buscando ? "disabled" : ""} title="Buscar en el trade" aria-label="Buscar ${escHtml(entry.nombre)} en el trade">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
                   <circle cx="10.5" cy="10.5" r="6.5"/>
                   <path d="M15.5 15.5L20 20"/>
@@ -2040,6 +4328,18 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
         selectedRealHistoryIndex = idx;
         controladorReal?.seleccionarEntradaHistorial(idx);
         renderRealHistory();
+      });
+    });
+
+    tbody.querySelectorAll("button[data-real-trade-idx]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const idx = Number(btn.dataset.realTradeIdx);
+        if (!Number.isFinite(idx)) return;
+        selectedRealHistoryIndex = idx;
+        renderRealHistory();
+        switchView("precio");
+        void controladorReal?.buscarHistorialEnTrade(idx);
       });
     });
   }
@@ -2164,11 +4464,30 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
   });
 
   const opacitySlider = document.getElementById("setting-opacity");
-  opacitySlider.addEventListener("input", () => {
-    const val = opacitySlider.value;
+  const pintarOpacidad = (val) => {
     document.getElementById("setting-opacity-val").textContent = val + " %";
     document.getElementById("preview-op-text").textContent = val + " %";
     document.getElementById("overlay-preview").style.backgroundColor = `rgba(20, 15, 10, ${(val / 100).toFixed(2)})`;
+  };
+  // Opacidad real del overlay: se guarda en sus ajustes («ajustes».opacidad, 0,4–1) y el overlay la aplica al momento.
+  const leerAjustesOverlay = () => {
+    try { return JSON.parse(localStorage.getItem("ajustes") || "{}") || {}; } catch { return {}; }
+  };
+  if (esTauri) {
+    const op = Number(leerAjustesOverlay().opacidad);
+    const val = Math.round((Number.isFinite(op) && op > 0 ? op : 0.94) * 100);
+    opacitySlider.min = "40";
+    opacitySlider.value = String(val);
+    pintarOpacidad(val);
+  }
+  opacitySlider.addEventListener("input", () => {
+    const val = Number(opacitySlider.value);
+    pintarOpacidad(val);
+    if (esTauri) {
+      const a = leerAjustesOverlay();
+      a.opacidad = Math.round(val) / 100;
+      localStorage.setItem("ajustes", JSON.stringify(a));
+    }
   });
 
   function mostrarAvisoArtePob2() {
@@ -2213,6 +4532,13 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
   }
 
   document.getElementById("setting-pob-build").addEventListener("change", (e) => {
+    if (esTauri) {
+      const ruta = e.target.value;
+      void controladorReal?.seleccionarBuildPob(ruta);
+      const nombre = nombreBuildDesdeRuta(ruta, realEstadoPob?.builds) || "Ninguna";
+      showToast(ruta ? `Build de PoB2: ${nombre}` : "Build de PoB2 desactivada.");
+      return;
+    }
     document.getElementById("pob-build-note").textContent = e.target.value;
     document.querySelectorAll("[data-bind-pob-build]").forEach((el) => {
       el.textContent = e.target.value;
@@ -2224,6 +4550,17 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
   });
 
   document.getElementById("btn-rescan-pob").addEventListener("click", () => {
+    if (esTauri) {
+      void controladorReal?.recargarEstadoPob().then((est) => {
+        if (!est.instalado) {
+          showToast("No se encontró Path of Building PoE2 instalado.");
+        } else {
+          const n = est.builds.length;
+          showToast(`PoB2 detectado: ${n} ${n === 1 ? "build encontrada" : "builds encontradas"}.`);
+        }
+      });
+      return;
+    }
     showToast("Integración con Path of Building 2 prevista en una fase posterior.");
   });
 
@@ -2254,6 +4591,16 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
   renderMaps("all");
   syncTradeRateUi();
 
+  const ajustesAtajosPanel = document.getElementById("ajustes-atajos-panel");
+  if (ajustesAtajosPanel) {
+    iniciarEditorAtajos({
+      panelEl: ajustesAtajosPanel,
+      sidebarEl: document.getElementById("sidebar-shortcuts"),
+      invocar: esTauri ? invoke : undefined,
+      alAvisar: showToast,
+    });
+  }
+
   if (esTauri) {
     // Modo real en Tauri: liga de solo lectura desde el overlay, historial real, eventos y divisas reales.
     const topLeague = document.getElementById("topbar-league");
@@ -2270,18 +4617,236 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
     const simBtn = document.getElementById("btn-sim-ctrlc");
     if (simBtn) simBtn.style.display = "none";
 
+    // Quitar etiquetas «Datos de ejemplo» y controles de ejemplo donde ya hay datos reales de PoB2 y Stash.
+    document.getElementById("mejora-demo-tag")?.remove();
+    document.getElementById("mejora-preset-bar")?.remove();
+    document.getElementById("ajustes-pob-demo-tag")?.remove();
+    document.getElementById("crafteo-demo-tag")?.remove();
+    document.getElementById("stash-demo-tag")?.remove();
+    document.getElementById("home-wealth-demo-tag")?.remove();
+    document.getElementById("mapas-demo-header-tag")?.remove();
+    document.getElementById("mapas-check-demo-tag")?.remove();
+    const stashDemoWrap = document.getElementById("stash-demo-wrap");
+    if (stashDemoWrap) stashDemoWrap.hidden = true;
+    const stashRealWrap = document.getElementById("stash-real-wrap");
+    if (stashRealWrap) stashRealWrap.hidden = false;
+    const btnToggleAffix = document.getElementById("btn-toggle-open-affix");
+    if (btnToggleAffix) btnToggleAffix.style.display = "none";
+    const plannerGrid = document.getElementById("craft-planner-grid");
+    if (plannerGrid) plannerGrid.style.display = "none";
+    const craftSub = document.getElementById("crafteo-view-sub");
+    if (craftSub) craftSub.textContent = "Tiers estimados y probabilidades locales con Path of Building 2 · Precios de poe.ninja";
+
+    const scaleEl = document.getElementById("verdict-scale");
+    if (scaleEl) {
+      scaleEl.innerHTML = ["Mejora", "Mixto", "Igual", "Empeora"]
+        .map((v) => `<span class="verdict-pip" data-vlevel="${v}">${v}</span>`)
+        .join("");
+    }
+
     const footerStatus = document.getElementById("footer-status");
     if (footerStatus) {
-      footerStatus.innerHTML = 'No afiliado con Grinding Gear Games · Iconos © GGG · Las secciones marcadas llevan «Datos de ejemplo»';
+      footerStatus.innerHTML = 'No afiliado con Grinding Gear Games · Iconos © GGG · Datos del juego (Client.txt), Path of Building 2, poe.ninja y el trade oficial';
     }
 
     const ratesStatus = document.getElementById("home-rates-status");
     if (ratesStatus) ratesStatus.textContent = "poe.ninja · cargando…";
 
+    renderCharBannerReal();
     renderRightRailReal(null);
     renderPriceReal(null);
+    renderTradeReal();
     renderRealHistory();
+    renderAjustesPobReal();
+    renderMejoraReal();
+    renderCrafteoReal();
+    renderHomeWealthReal();
+    renderStashReal();
+    renderChequeoMapa();
+    renderAjustesMapas();
     void iniciarArtePob2();
+
+    // Delegación de eventos del trade oficial en la vista Precio (solo Tauri).
+    // Los mismos manejadores sirven para el panel de búsqueda y para los filtros dentro de la tarjeta del item.
+    const panelesFiltros = [document.getElementById("price-filters-panel"), document.querySelector("#view-precio .item-card")];
+    const priceFiltersPanel = {
+      addEventListener: (tipo, fn) => panelesFiltros.forEach((el) => el?.addEventListener(tipo, fn)),
+    };
+    const priceListingsPanel = document.getElementById("price-listings-panel");
+
+    priceFiltersPanel?.addEventListener("click", (e) => {
+      const el = e.target;
+      if (!(el instanceof Element)) return;
+      const menuBtn = el.closest("[data-trade-menu]");
+      if (menuBtn) {
+        e.stopPropagation();
+        const id = menuBtn.getAttribute("data-trade-menu");
+        realTradeMenuAbierto = realTradeMenuAbierto === id ? null : id;
+        renderTradeReal();
+        return;
+      }
+      const opcion = el.closest("[data-trade-opcion]");
+      if (opcion) {
+        e.stopPropagation();
+        const cual = opcion.getAttribute("data-trade-opcion");
+        const valor = opcion.getAttribute("data-trade-valor") ?? "";
+        realTradeMenuAbierto = null;
+        if (cual === "divisa" || cual === "estado" || cual === "tiempo") {
+          controladorReal?.actualizarAjusteTrade({ [cual]: valor });
+        }
+        return;
+      }
+      if (realTradeMenuAbierto && !el.closest(".barra-trade")) {
+        cerrarMenuTradeReal();
+      }
+      const urlEl = el.closest("[data-trade-url]");
+      if (urlEl) {
+        const url = urlEl.getAttribute("data-trade-url");
+        if (url) controladorReal?.abrirUrl(url);
+        return;
+      }
+      const accion = el.closest("[data-trade-accion]")?.getAttribute("data-trade-accion");
+      if (accion === "propiedades") {
+        realTradeVerPropiedades = !realTradeVerPropiedades;
+        renderTradeReal();
+      } else if (accion === "derivados") {
+        realTradeVerDerivados = !realTradeVerDerivados;
+        renderTradeReal();
+      } else if (accion === "buscar") {
+        realTradeMenuAbierto = null;
+        realTradeSeleccion = new Set();
+        realTradeSeleccionCopiada = false;
+        realTradeWhisperCopiado = null;
+        void controladorReal?.buscarEnTrade();
+      }
+    });
+
+    priceFiltersPanel?.addEventListener("change", (e) => {
+      const el = e.target;
+      if (!(el instanceof HTMLInputElement)) return;
+      if (el.dataset.tradeModo === "rapido" || el.dataset.tradeModo === "amplio") {
+        controladorReal?.actualizarAjusteTrade({ modoPrecio: el.dataset.tradeModo });
+        return;
+      }
+      if (el.dataset.tradeFiltro !== undefined) {
+        controladorReal?.alternarFiltroTrade(Number(el.dataset.tradeFiltro), el.checked);
+        return;
+      }
+      if (el.dataset.tradeMin !== undefined) {
+        const f = controladorReal?.actualizarMinFiltroTrade(Number(el.dataset.tradeMin), el.value);
+        if (f) {
+          el.classList.toggle("editado", Boolean(f.editado));
+          marcarLimitesTradeDom(el, f);
+        }
+        return;
+      }
+      if (el.dataset.tradeMax !== undefined) {
+        const f = controladorReal?.actualizarMaxFiltroTrade(Number(el.dataset.tradeMax), el.value);
+        if (f) marcarLimitesTradeDom(el, f);
+      }
+    });
+
+    priceFiltersPanel?.addEventListener("input", (e) => {
+      const el = e.target;
+      if (!(el instanceof HTMLInputElement)) return;
+      if (el.dataset.tradeMin !== undefined) {
+        const f = controladorReal?.actualizarMinFiltroTrade(Number(el.dataset.tradeMin), el.value);
+        if (f) {
+          el.classList.toggle("editado", Boolean(f.editado));
+          marcarLimitesTradeDom(el, f);
+        }
+        return;
+      }
+      if (el.dataset.tradeMax !== undefined) {
+        const f = controladorReal?.actualizarMaxFiltroTrade(Number(el.dataset.tradeMax), el.value);
+        if (f) marcarLimitesTradeDom(el, f);
+      }
+    });
+
+    priceListingsPanel?.addEventListener("click", (e) => {
+      const el = e.target;
+      if (!(el instanceof Element)) return;
+      const urlEl = el.closest("[data-trade-url]");
+      if (urlEl) {
+        e.stopPropagation();
+        const url = urlEl.getAttribute("data-trade-url");
+        if (url) controladorReal?.abrirUrl(url);
+        return;
+      }
+      const whisperEl = el.closest("[data-trade-whisper]");
+      if (whisperEl) {
+        e.stopPropagation();
+        const idx = Number(whisperEl.getAttribute("data-trade-whisper"));
+        const ofertas =
+          realTrade?.busqueda && typeof realTrade.busqueda === "object" && "ofertas" in realTrade.busqueda
+            ? realTrade.busqueda.ofertas
+            : null;
+        const w = ofertas?.[idx]?.whisper;
+        if (w && navigator.clipboard) {
+          void navigator.clipboard.writeText(w).then(() => {
+            realTradeWhisperCopiado = idx;
+            renderTradeReal();
+            showToast("Whisper copiado al portapapeles");
+            setTimeout(() => {
+              if (realTradeWhisperCopiado === idx) {
+                realTradeWhisperCopiado = null;
+                renderTradeReal();
+              }
+            }, 1500);
+          });
+        }
+        return;
+      }
+      const accion = el.closest("[data-trade-accion]")?.getAttribute("data-trade-accion");
+      if (accion === "limpiar-seleccion") {
+        realTradeSeleccion = new Set();
+        realTradeSeleccionCopiada = false;
+        renderTradeReal();
+        return;
+      }
+      if (accion === "copiar-seleccion") {
+        const ofertas =
+          realTrade?.busqueda && typeof realTrade.busqueda === "object" && "ofertas" in realTrade.busqueda
+            ? realTrade.busqueda.ofertas
+            : null;
+        const divisas = realTrade?.divisas || controladorReal?.obtenerNinja()?.divisas;
+        if (!ofertas || !divisas || !navigator.clipboard) return;
+        const texto = textoSeleccion(ofertas, realTradeSeleccion, divisas);
+        if (!texto) return;
+        void navigator.clipboard.writeText(texto).then(() => {
+          realTradeSeleccionCopiada = true;
+          renderTradeReal();
+          showToast("Selección copiada al portapapeles");
+          setTimeout(() => {
+            if (realTradeSeleccionCopiada) {
+              realTradeSeleccionCopiada = false;
+              renderTradeReal();
+            }
+          }, 1500);
+        });
+        return;
+      }
+      const ofertaEl = el.closest("[data-trade-oferta]");
+      if (ofertaEl) {
+        const idx = Number(ofertaEl.getAttribute("data-trade-oferta"));
+        if (realTradeSeleccion.has(idx)) realTradeSeleccion.delete(idx);
+        else realTradeSeleccion.add(idx);
+        realTradeSeleccionCopiada = false;
+        renderTradeReal();
+      }
+    });
+
+    document.addEventListener("click", (e) => {
+      if (realTradeMenuAbierto && !(e.target instanceof Element && e.target.closest(".barra-trade"))) {
+        cerrarMenuTradeReal();
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && realTradeMenuAbierto) {
+        cerrarMenuTradeReal();
+      }
+    });
 
     void iniciarDatosReales({
       alCambiarLiga(liga) {
@@ -2291,6 +4856,70 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
         realCurrentItem = item;
         renderRightRailReal(item);
         renderPriceReal(item);
+      },
+      alCambiarEstadoPob(estado, buildPob, infoBuild) {
+        realEstadoPob = estado;
+        realBuildPob = buildPob;
+        realInfoBuild = infoBuild || null;
+        renderCharBannerReal();
+        renderAvisosPob();
+        renderAjustesPobReal();
+        renderMejoraReal();
+      },
+      alCambiarMejora(mejora) {
+        realMejora = mejora;
+        renderMejoraReal();
+        renderRightRailReal(realCurrentItem);
+      },
+      alCambiarCrafteo(crafteo) {
+        realCrafteo = crafteo;
+        if (crafteo.estado === "listo" && crafteo.item.texto !== realCraftUltimoTexto) {
+          realCraftUltimoTexto = crafteo.item.texto;
+          const grupos = gruposDisponibles(crafteo.crafteo);
+          const primero = grupos[0];
+          realCraftGrupo = primero?.grupo ?? "";
+          realCraftTierMin = primero ? Math.min(2, primero.totalTiers) : 1;
+        }
+        renderCrafteoReal();
+        renderRightRailReal(realCurrentItem);
+        renderPriceReal(realCurrentItem);
+        renderTradeReal();
+      },
+      alCambiarTrade(estado) {
+        const cambioItem = estado.itemTexto !== realTradeUltimoTexto;
+        realTrade = estado;
+        if (cambioItem) {
+          realTradeUltimoTexto = estado.itemTexto;
+          realTradeMenuAbierto = null;
+          realTradeVerDerivados = false;
+          realTradeVerPropiedades = false;
+          realTradeSeleccion = new Set();
+          realTradeSeleccionCopiada = false;
+          realTradeWhisperCopiado = null;
+        } else if (estado.busqueda === "buscando" || estado.busqueda === null) {
+          realTradeSeleccion = new Set();
+          realTradeSeleccionCopiada = false;
+          realTradeWhisperCopiado = null;
+        }
+        renderTradeReal();
+        renderPriceReal(realCurrentItem);
+        renderRightRailReal(realCurrentItem);
+        renderRealHistory();
+      },
+      alCambiarStash(stash) {
+        realStash = stash;
+        fijarBaseSesion();
+        renderSesionReal();
+        renderCharBannerReal();
+        renderHomeWealthReal();
+        renderStashReal();
+      },
+      alCambiarMapa(estado) {
+        realMapa = estado;
+        mapasPeligroActual = estado.mapasPeligro;
+        renderChequeoMapa();
+        renderAjustesMapas();
+        if (realCurrentItem) renderRightRailReal(realCurrentItem);
       },
       alCambiarHistorial(lista) {
         realHistory = lista;
@@ -2303,7 +4932,7 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
           DIV_TO_EX = tasas.divAEx;
           const rateSummary = document.getElementById("price-rate-summary");
           if (rateSummary) {
-            rateSummary.innerHTML = `${precioConIcono("1 div", 16)} = ${precioConIcono(`${fmtComma(tasas.divAEx, 1)} ex`, 16)}`;
+            rateSummary.innerHTML = `${precioConIcono("1 div", 15)} = ${precioConIcono(`${fmtComma(tasas.divAEx, 1)} ex`, 15)}`;
           }
         }
         if (tasas.filas.length) {
@@ -2314,6 +4943,10 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
         if (rs) rs.textContent = tasas.actualizado;
         const topNinja = document.getElementById("topbar-ninja-status");
         if (topNinja) topNinja.innerHTML = `poe.ninja <strong>${escHtml(tasas.actualizado.replace(/^poe\.ninja\s*·\s*/, ""))}</strong>`;
+        if (realCrafteo?.estado === "listo") renderCrafteoReal();
+        renderHomeWealthReal();
+        renderStashReal();
+        void renderHomeMoversReal().then(() => renderHomeFavoritesReal());
       }
     }).then((ctrl) => {
       controladorReal = ctrl;
@@ -2327,5 +4960,7 @@ import { esTauri, iniciarDatosReales, rarezaACss } from './datos';
     renderPriceItemCard(SAMPLE_ITEMS[0]);
     renderRightRail(SAMPLE_ITEMS[0]);
     renderHistory();
+    renderChequeoMapa();
+    renderAjustesMapas();
   }
 })();

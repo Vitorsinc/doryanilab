@@ -162,7 +162,7 @@ input[type='checkbox'] { accent-color: #b8925a; }
 .detalle-acciones button { padding: 2px 9px; font-size: 12px; }
 
 /* Iconos de divisa, selección de filas y tarjeta lateral del objeto */
-#app { width: 460px; }
+#app { width: 540px; }
 body.lat-izq #app { margin-left: 340px; }
 .moneda { width: 18px; height: 18px; vertical-align: middle; margin-left: 3px; object-fit: contain; }
 .oferta-fila.seleccionada { background: rgba(201, 160, 74, 0.22); box-shadow: inset 3px 0 0 #c9a04a; }

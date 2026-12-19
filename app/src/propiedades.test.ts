@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { leerPropiedades } from './propiedades';
-import { ANILLO_RARO, ESPANOL, UNICO } from './test/ejemplos';
+import { formatearPropiedades, leerPropiedades } from './propiedades';
+import { ANILLO_RARO, ESPANOL, EXALTED, UNICO } from './test/ejemplos';
 
 const ESPADA_Q20 = `Item Class: Two Hand Swords
 Rarity: Rare
@@ -231,5 +231,48 @@ describe('leerPropiedades', () => {
     expect(leerPropiedades('hola mundo')).toEqual({});
     expect(leerPropiedades('')).toEqual({});
     expect(leerPropiedades(ESPANOL)).toEqual({});
+  });
+});
+
+describe('formatearPropiedades (modo overlay y casos complementarios)', () => {
+  it('omite Item Rarity con incluirRareza: false y devuelve [] para divisas', () => {
+    expect(formatearPropiedades(leerPropiedades(EXALTED), EXALTED, { incluirRareza: false })).toEqual([]);
+  });
+
+  it('no inserta separador inicial cuando incluirRareza: false deja vacío el grupo de cabecera', () => {
+    const lineas = formatearPropiedades(
+      {
+        rareza: 'Rare',
+        calidad: 20,
+        arma: { elemental: [], dps: 160, dpsFisico: 160, dpsElemental: 0, dpsCaos: 0 },
+      },
+      undefined,
+      { incluirRareza: false },
+    );
+    expect(lineas).toEqual([
+      { etiqueta: 'Quality', valor: '+20%', tipo: 'mod' },
+      { etiqueta: 'DPS', valor: '160.00', tipo: 'mod' },
+      { etiqueta: 'Physical DPS', valor: '160.00', tipo: 'mod' },
+    ]);
+  });
+
+  it('formatea Reload Time normal y aumentado en ballestas omitiendo Item Rarity', () => {
+    expect(formatearPropiedades(leerPropiedades(BALLESTA), BALLESTA, { incluirRareza: false })).toEqual([
+      { etiqueta: 'Item Level', valor: '68', tipo: 'normal' },
+      { etiqueta: 'Requires Level', valor: '52', tipo: 'normal' },
+      { etiqueta: '', valor: '', tipo: 'separador' },
+      { etiqueta: 'Quality', valor: '+20%', tipo: 'mod' },
+      { etiqueta: 'DPS', valor: '160.00', tipo: 'mod' },
+      { etiqueta: 'Physical DPS', valor: '160.00', tipo: 'mod' },
+      { etiqueta: 'Critical Hit Chance', valor: '5.00%', tipo: 'normal' },
+      { etiqueta: 'Attacks per Second', valor: '1.60', tipo: 'normal' },
+      { etiqueta: 'Reload Time', valor: '0.80s', tipo: 'normal' },
+    ]);
+
+    const ballestaAumentada = BALLESTA.replace('Reload Time: 0.8', 'Reload Time: 0.8 (augmented)');
+    const lineaRecarga = formatearPropiedades(leerPropiedades(ballestaAumentada), ballestaAumentada, {
+      incluirRareza: false,
+    }).find((l) => l.etiqueta === 'Reload Time');
+    expect(lineaRecarga).toEqual({ etiqueta: 'Reload Time', valor: '0.80s', tipo: 'mod' });
   });
 });

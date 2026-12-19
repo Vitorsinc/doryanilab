@@ -20,9 +20,10 @@ export function minimoAmpliado(min: number, rebaja = REBAJA_AMPLIO): number {
 }
 
 /** Mínimo que corresponde a un filtro en un modo (sin mirar si está editado). */
-export function minimoSegunModo(f: Pick<Filtro, 'minBase' | 'derivado'>, modo: ModoPrecio): number | undefined {
+export function minimoSegunModo(f: Pick<Filtro, 'minBase' | 'derivado' | 'propiedad'>, modo: ModoPrecio): number | undefined {
   if (f.minBase === undefined) return undefined;
-  if (modo === 'rapido' || f.derivado === 'contador') return f.minBase;
+  // Contadores y propiedades exactas (sockets, calidad, nivel de item) no se rebajan.
+  if (modo === 'rapido' || f.derivado === 'contador' || f.propiedad?.exacto) return f.minBase;
   return minimoAmpliado(f.minBase);
 }
 

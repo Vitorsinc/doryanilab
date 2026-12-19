@@ -8,6 +8,8 @@
 
 mod actualizar;
 mod arte;
+mod pob;
+mod registro;
 mod red;
 mod sistema;
 
@@ -19,13 +21,14 @@ use std::thread;
 use std::time::Duration;
 
 use serde::Serialize;
+use tauri_plugin_window_state::AppHandleExt;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, Monitor, PhysicalPosition, Position, Size, WebviewWindow, WindowEvent};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutState};
 
-const ANCHO: f64 = 460.0;
+const ANCHO: f64 = 540.0;
 
 /// Ajustes que manda la interfaz al arrancar y cada vez que cambian.
 struct Ajustes {
@@ -37,6 +40,8 @@ struct Ajustes {
     tomar_foco: AtomicBool,
     /// Si es true, el panel no se oculta al alejar el ratón.
     fijado: AtomicBool,
+    /// No abrir el panel con copias de otras herramientas (otra tecla pulsada además de Ctrl/Alt/Shift/C).
+    ignorar_otros: AtomicBool,
 }
 
 #[derive(Default)]
@@ -58,8 +63,19 @@ struct EstadoPanel {
     lateral_izq: bool,
 }
 
+/// Atajos globales editables en Ajustes. Ctrl+C no está aquí: es la copia del propio juego.
+struct Atajos {
+    /// Cierra el overlay; solo se registra mientras el panel está visible.
+    cerrar: Option<Shortcut>,
+    /// Abre la ventana principal (siempre registrado si está definido).
+    principal: Option<Shortcut>,
+    /// Vuelve a mostrar el último item del portapapeles (siempre registrado si está definido).
+    ultimo: Option<Shortcut>,
+}
+
 struct Estado {
     ajustes: Ajustes,
+    atajos: Mutex<Atajos>,
     panel: Mutex<EstadoPanel>,
     /// true mientras nuestra propia llamada a `set_position` está en curso.
     moviendo_app: AtomicBool,
@@ -217,15 +233,11 @@ fn mostrar(app: &AppHandle, texto: String, origen: &'static str) {
     let _ = app.emit("item-copiado", ItemCopiado { texto, origen });
 }
 
-/// Esc cierra el panel aunque no tenga el foco. Solo se registra mientras el panel está visible, para no
-/// quitarle la tecla al juego el resto del tiempo.
-fn atajo_escape() -> Shortcut {
-    Shortcut::new(None, Code::Escape)
-}
-
+/// El atajo de cerrar (Esc por defecto) cierra el panel aunque no tenga el foco. Solo se registra mientras
+/// el panel está visible, para no quitarle la tecla al juego el resto del tiempo.
 fn registrar_escape(app: &AppHandle, activo: bool) {
+    let Some(esc) = app.state::<Arc<Estado>>().atajos.lock().unwrap().cerrar else { return };
     let gs = app.global_shortcut();
-    let esc = atajo_escape();
     if activo {
         if !gs.is_registered(esc) {
             let _ = gs.register(esc);
@@ -233,6 +245,53 @@ fn registrar_escape(app: &AppHandle, activo: bool) {
     } else if gs.is_registered(esc) {
         let _ = gs.unregister(esc);
     }
+}
+
+/// "" = sin atajo. Formato de la interfaz: modificadores + código de tecla, p. ej. "Ctrl+Alt+KeyD", "Escape".
+fn leer_atajo(texto: &str) -> Result<Option<Shortcut>, String> {
+    let t = texto.trim();
+    if t.is_empty() {
+        return Ok(None);
+    }
+    t.parse::<Shortcut>().map(Some).map_err(|_| format!("Atajo no válido: {t}"))
+}
+
+/// Cambia los atajos globales. Si alguno no se puede registrar (lo usa otro programa), no cambia nada.
+#[tauri::command]
+fn configurar_atajos(app: AppHandle, cerrar: String, principal: String, ultimo: String) -> Result<(), String> {
+    let nuevos = Atajos { cerrar: leer_atajo(&cerrar)?, principal: leer_atajo(&principal)?, ultimo: leer_atajo(&ultimo)? };
+    let lista: Vec<Shortcut> = [nuevos.cerrar, nuevos.principal, nuevos.ultimo].into_iter().flatten().collect();
+    for (i, a) in lista.iter().enumerate() {
+        if lista[i + 1..].contains(a) {
+            return Err("Dos acciones no pueden usar el mismo atajo".into());
+        }
+        if matches!(a.key, Code::KeyC) && a.mods == tauri_plugin_global_shortcut::Modifiers::CONTROL {
+            return Err("Ctrl+C es la copia del juego: no se puede usar como atajo".into());
+        }
+    }
+    let estado = app.state::<Arc<Estado>>();
+    let visible = estado.panel.lock().unwrap().visible;
+    let gs = app.global_shortcut();
+    let mut actuales = estado.atajos.lock().unwrap();
+    // Quita los atajos actuales y registra los nuevos; si falla, vuelve a los anteriores.
+    let anteriores: Vec<Shortcut> = [if visible { actuales.cerrar } else { None }, actuales.principal, actuales.ultimo].into_iter().flatten().collect();
+    for a in &anteriores {
+        let _ = gs.unregister(*a);
+    }
+    let a_registrar: Vec<Shortcut> = [if visible { nuevos.cerrar } else { None }, nuevos.principal, nuevos.ultimo].into_iter().flatten().collect();
+    for (i, a) in a_registrar.iter().enumerate() {
+        if let Err(e) = gs.register(*a) {
+            for hecho in &a_registrar[..i] {
+                let _ = gs.unregister(*hecho);
+            }
+            for a in &anteriores {
+                let _ = gs.register(*a);
+            }
+            return Err(format!("No se pudo usar {}: puede que otro programa ya lo use ({e})", a.into_string()));
+        }
+    }
+    *actuales = nuevos;
+    Ok(())
 }
 
 fn ocultar_panel(app: &AppHandle) {
@@ -268,6 +327,10 @@ fn vigilar_portapapeles(app: AppHandle) {
                 continue;
             }
             if estado.ajustes.solo_juego.load(Ordering::Relaxed) && !sistema::juego_activo() {
+                continue;
+            }
+            // Copia hecha por otra herramienta mientras mantienes su atajo (PoE Overlay II: Alt+E…).
+            if estado.ajustes.ignorar_otros.load(Ordering::Relaxed) && sistema::otra_tecla_pulsada() {
                 continue;
             }
             let Ok(texto) = app.clipboard().read_text() else { continue };
@@ -324,9 +387,10 @@ fn ocultar(app: AppHandle) {
 }
 
 #[tauri::command]
-fn configurar(app: AppHandle, auto: bool, solo_juego: bool, tomar_foco: bool, fijado: bool) {
+fn configurar(app: AppHandle, auto: bool, solo_juego: bool, tomar_foco: bool, fijado: bool, ignorar_otros: Option<bool>) {
     let estado = app.state::<Arc<Estado>>();
     let a = &estado.ajustes;
+    a.ignorar_otros.store(ignorar_otros.unwrap_or(true), Ordering::Relaxed);
     a.auto.store(auto, Ordering::Relaxed);
     a.solo_juego.store(solo_juego, Ordering::Relaxed);
     a.fijado.store(fijado, Ordering::Relaxed);
@@ -444,6 +508,11 @@ fn restablecer_posicion(app: AppHandle) {
     colocar(&app, &v, ancla);
 }
 
+/// Qué se recuerda de la ventana principal: todo salvo la visibilidad (arranca oculta en la bandeja).
+fn estado_ventana() -> tauri_plugin_window_state::StateFlags {
+    tauri_plugin_window_state::StateFlags::all() - tauri_plugin_window_state::StateFlags::VISIBLE
+}
+
 fn mostrar_principal(app: &AppHandle) {
     if let Some(v) = app.get_webview_window("principal") {
         let _ = v.unminimize();
@@ -477,19 +546,37 @@ fn abrir_url(url: String) -> Result<(), String> {
 }
 
 fn main() {
+    // Proceso hijo de «¿Me mejora?»: ejecuta PoB2 sin interfaz y no abre ninguna ventana.
+    if std::env::args().nth(1).as_deref() == Some(pob::ARG_TRABAJADOR) {
+        pob::ejecutar_trabajador();
+        return;
+    }
     let estado = Arc::new(Estado {
         ajustes: Ajustes {
             auto: AtomicBool::new(true),
             solo_juego: AtomicBool::new(true),
             tomar_foco: AtomicBool::new(false),
             fijado: AtomicBool::new(false),
+            ignorar_otros: AtomicBool::new(true),
         },
+        atajos: Mutex::new(Atajos { cerrar: Some(Shortcut::new(None, Code::Escape)), principal: None, ultimo: None }),
         panel: Mutex::default(),
         moviendo_app: AtomicBool::new(false),
     });
 
     tauri::Builder::default()
+        // Una sola copia: si se abre otra, se cierra y trae al frente la ventana principal de la que ya corre
+        // (dos copias sacaban dos overlays con cada Ctrl+C). Tiene que ser el primer plugin.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| mostrar_principal(app)))
         .plugin(tauri_plugin_clipboard_manager::init())
+        // Recuerda posición, tamaño, monitor y maximizado de la ventana principal entre arranques.
+        // El overlay tiene su propio sistema de posición por monitor (posicion-panel.json).
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_denylist(&["overlay"])
+                .with_state_flags(estado_ventana())
+                .build(),
+        )
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -497,8 +584,19 @@ fn main() {
                     if event.state() != ShortcutState::Pressed {
                         return;
                     }
-                    if shortcut == &atajo_escape() {
+                    let (cerrar, principal, ultimo) = {
+                        let a = app.state::<Arc<Estado>>();
+                        let a = a.atajos.lock().unwrap();
+                        (a.cerrar, a.principal, a.ultimo)
+                    };
+                    if Some(*shortcut) == cerrar {
                         ocultar_panel(app);
+                    } else if Some(*shortcut) == principal {
+                        mostrar_principal(app);
+                    } else if Some(*shortcut) == ultimo {
+                        // Una lectura del portapapeles por pulsación del usuario, como «Mostrar el último item».
+                        let texto = app.clipboard().read_text().unwrap_or_default();
+                        mostrar_o_principal(app, texto, "atajo");
                     }
                 })
                 .build(),
@@ -506,6 +604,7 @@ fn main() {
         .manage(estado)
         .manage(red::Red::new())
         .manage(arte::CacheArte::new())
+        .manage(pob::Pob::default())
         .setup(move |app| {
 
             let cargadas = cargar_posiciones(app.handle());
@@ -550,6 +649,8 @@ fn main() {
                 p.on_window_event(move |event| {
                     if let WindowEvent::CloseRequested { api, .. } = event {
                         api.prevent_close();
+                        // Guarda dónde estaba antes de ocultarla (si la app se cierra de golpe, no se pierde).
+                        let _ = p_ev.app_handle().save_window_state(estado_ventana());
                         let _ = p_ev.hide();
                     }
                 });
@@ -586,10 +687,18 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             red::http_json,
+            red::trade_limites,
             arte::arte_pob2,
+            pob::pob_estado,
+            pob::pob_build,
+            pob::pob_delta,
+            pob::pob_mods,
+            registro::zona_actual,
+            registro::sesion_actual,
             ocultar,
             configurar,
             ajustar_alto,
+            configurar_atajos,
             ajustar_ancho,
             restablecer_posicion,
             abrir_principal,
@@ -621,5 +730,20 @@ mod tests {
         assert_eq!(super::distancia_a_rect(150.0, 150.0, 100.0, 100.0, 200.0, 200.0), 0.0);
         assert_eq!(super::distancia_a_rect(250.0, 150.0, 100.0, 100.0, 200.0, 200.0), 50.0);
         assert_eq!(super::distancia_a_rect(203.0, 204.0, 100.0, 100.0, 200.0, 200.0), 5.0);
+    }
+}
+
+#[cfg(test)]
+mod pruebas_atajos {
+    use super::*;
+
+    #[test]
+    fn lee_los_atajos_que_manda_la_interfaz() {
+        assert_eq!(leer_atajo("").unwrap(), None);
+        assert_eq!(leer_atajo("Escape").unwrap(), Some(Shortcut::new(None, Code::Escape)));
+        let a = leer_atajo("Ctrl+Alt+KeyD").unwrap().unwrap();
+        assert_eq!(a.key, Code::KeyD);
+        assert!(leer_atajo("Shift+F2").unwrap().is_some());
+        assert!(leer_atajo("Ctrl+Nada").is_err());
     }
 }

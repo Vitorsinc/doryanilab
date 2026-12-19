@@ -74,7 +74,7 @@ fn validar_nombre(nombre: &str) -> Option<RecursoArte> {
 }
 
 /// Devuelve la carpeta de Path of Building 2 si existe y contiene el ejecutable o `manifest.xml`.
-fn carpeta_pob2() -> Option<PathBuf> {
+pub(crate) fn carpeta_pob2() -> Option<PathBuf> {
     let appdata = std::env::var("APPDATA").ok()?;
     let dir = PathBuf::from(appdata).join("Path of Building Community (PoE2)");
     let valida = dir.join("Path of Building-PoE2.exe").is_file() || dir.join("manifest.xml").is_file();

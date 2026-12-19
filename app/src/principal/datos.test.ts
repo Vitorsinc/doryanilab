@@ -1,11 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import { indexarIconos } from '../iconos';
 import { parsearItem } from '../item';
-import { Ninja } from '../ninja';
+import { idsPeligroPorDefecto } from '../mapas';
+import { Divisas, Ninja } from '../ninja';
 import { leerPropiedades } from '../propiedades';
 import type { Peticion } from '../red';
-import { ANILLO_RARO, EXALTED, UNICO } from '../test/ejemplos';
-import { construirItemVista, extraerAmbientacion, formatearPropiedades, resolverIconoItem } from './datos';
+import { ANILLO_AVANZADO, ANILLO_RARO, EXALTED, UNICO } from '../test/ejemplos';
+import { Trade } from '../trade';
+import {
+  type AlmacenamientoAjustes,
+  construirItemVista,
+  extraerAmbientacion,
+  formatearPropiedades,
+  guardarAjustesTrade,
+  guardarCuentaPoeOverlay,
+  guardarMapasPeligroOverlay,
+  leerAjustesTrade,
+  leerCuentaPoeOverlay,
+  leerLigaTradeOverlay,
+  leerMapasPeligroOverlay,
+  resolverIconoItem,
+} from './datos';
+import {
+  AJUSTES_TRADE_DEFECTO,
+  crearFiltrosItem,
+  renderPanelFiltrosTrade,
+  renderPanelResultadosTrade,
+} from './trade-vista';
 
 const WAISTGATE = `Item Class: Belts
 Rarity: Unique
@@ -115,13 +136,15 @@ describe('resolverIconoItem (orden de prioridad)', () => {
     );
   });
 
-  it('recurre al mapa del prototipo por nombre o base y devuelve undefined si no existe', () => {
+  it('recurre al mapa del prototipo y, si no, al icono de la base (raros, mágicos y normales)', () => {
     const ninjaVacio = new Ninja(httpSinUso, 'Conquerors of Wraeclast');
     const raro = parsearItem(ANILLO_RARO)!;
     expect(resolverIconoItem(raro, ninjaVacio, mapaStatic, iconosProto)).toBe(
       'https://web.poecdn.com/gen/image/sapphire-proto.png',
     );
-    expect(resolverIconoItem(raro, ninjaVacio, mapaStatic, {})).toBeUndefined();
+    expect(resolverIconoItem(raro, ninjaVacio, mapaStatic, {})).toBe(
+      'https://cdn.poe2db.tw/image/Art/2DItems/Rings/Basetypes/SapphireRing.webp',
+    );
   });
 });
 
@@ -248,16 +271,15 @@ Item Level: 78`;
     ]);
   });
 
-  it('añade DPS a Q20 en color secundario si calidad < 20 y omite líneas/separadores ausentes', () => {
+  it('con calidad < 20 muestra el DPS a Q20 como principal y el actual en secundario y omite líneas/separadores ausentes', () => {
     const lineas = formatearPropiedades(leerPropiedades(ESPADA_Q0_INC36), ESPADA_Q0_INC36);
     expect(lineas).toEqual([
       { etiqueta: 'Item Rarity', valor: 'Rare', tipo: 'normal' },
       { etiqueta: 'Item Level', valor: '62', tipo: 'normal' },
       { etiqueta: '', valor: '', tipo: 'separador' },
-      { etiqueta: 'DPS', valor: '175.50', tipo: 'mod' },
-      { etiqueta: 'Physical DPS', valor: '153.00', tipo: 'mod' },
+      { etiqueta: 'DPS (Q20)', valor: '198.00', tipo: 'mod', extra: 'actual 175.50' },
+      { etiqueta: 'Physical DPS (Q20)', valor: '175.50', tipo: 'mod' },
       { etiqueta: 'Elemental DPS', valor: '22.50', tipo: 'mod' },
-      { etiqueta: 'DPS a Q20', valor: '198.00', tipo: 'secundario' },
       { etiqueta: 'Critical Hit Chance', valor: '6.50%', tipo: 'normal' },
       { etiqueta: 'Attacks per Second', valor: '1.50', tipo: 'normal' },
     ]);
@@ -315,5 +337,255 @@ Item Level: 78`;
       { etiqueta: 'Critical Hit Chance', valor: '8.32%', tipo: 'normal' },
       { etiqueta: 'Attacks per Second', valor: '1.15', tipo: 'normal' },
     ]);
+  });
+});
+
+describe('ajustes compartidos de Stash (ligaTrade y cuentaPoe)', () => {
+  function crearStorage(inicial: Record<string, string> = {}): AlmacenamientoAjustes & { datos: Map<string, string> } {
+    const datos = new Map<string, string>(Object.entries(inicial));
+    return {
+      datos,
+      getItem: (k) => datos.get(k) ?? null,
+      setItem: (k, v) => { datos.set(k, v); },
+    };
+  }
+
+  it('lee ligaTrade con prioridad sobre ligaNinja', () => {
+    const s1 = crearStorage({
+      ajustes: JSON.stringify({ ligaNinja: 'Conquerors of Wraeclast', ligaTrade: 'Dawn of the Hunt' }),
+    });
+    expect(leerLigaTradeOverlay(s1)).toBe('Dawn of the Hunt');
+
+    const s2 = crearStorage({
+      ajustes: JSON.stringify({ ligaNinja: 'Conquerors of Wraeclast', ligaTrade: '' }),
+    });
+    expect(leerLigaTradeOverlay(s2)).toBe('Conquerors of Wraeclast');
+  });
+
+  it('guarda cuentaPoe en localStorage.ajustes sin tocar las demás claves', () => {
+    const storage = crearStorage({
+      ajustes: JSON.stringify({ ligaTrade: 'Standard', opacidad: 0.94, buildPob: 'builds/Deadeye.xml' }),
+    });
+    expect(leerCuentaPoeOverlay(storage)).toBe('');
+
+    guardarCuentaPoeOverlay('  Vitor#1234  ', storage);
+    expect(leerCuentaPoeOverlay(storage)).toBe('Vitor#1234');
+    expect(JSON.parse(storage.datos.get('ajustes')!)).toEqual({
+      ligaTrade: 'Standard',
+      opacidad: 0.94,
+      buildPob: 'builds/Deadeye.xml',
+      cuentaPoe: 'Vitor#1234',
+    });
+  });
+
+  it('lee y guarda mapasPeligro en localStorage.ajustes sin tocar las demás claves y respetando []', () => {
+    const storage = crearStorage({
+      ajustes: JSON.stringify({ ligaTrade: 'Standard', opacidad: 0.94 }),
+    });
+    expect(leerMapasPeligroOverlay(storage)).toEqual(idsPeligroPorDefecto());
+
+    guardarMapasPeligroOverlay(['reflect', 'menos-frascos'], storage);
+    expect(leerMapasPeligroOverlay(storage)).toEqual(['reflect', 'menos-frascos']);
+    expect(JSON.parse(storage.datos.get('ajustes')!)).toEqual({
+      ligaTrade: 'Standard',
+      opacidad: 0.94,
+      mapasPeligro: ['reflect', 'menos-frascos'],
+    });
+
+    guardarMapasPeligroOverlay([], storage);
+    expect(leerMapasPeligroOverlay(storage)).toEqual([]);
+  });
+});
+
+describe('búsqueda en el trade desde la ventana principal (trade-vista)', () => {
+  function crearStorage(inicial: Record<string, string> = {}): AlmacenamientoAjustes & { datos: Map<string, string> } {
+    const datos = new Map<string, string>(Object.entries(inicial));
+    return {
+      datos,
+      getItem: (k) => datos.get(k) ?? null,
+      setItem: (k, v) => { datos.set(k, v); },
+    };
+  }
+
+  it('lee ajustes compartidos del trade desde localStorage.ajustes y valida valores', () => {
+    expect(leerAjustesTrade(crearStorage())).toEqual(AJUSTES_TRADE_DEFECTO);
+
+    const storage = crearStorage({
+      ajustes: JSON.stringify({
+        ligaNinja: 'Conquerors of Wraeclast',
+        ligaTrade: 'Dawn of the Hunt',
+        estado: 'securable',
+        divisa: 'divine',
+        tiempo: '3days',
+        modoPrecio: 'amplio',
+        tolerancia: 0.2,
+        mismaBase: true,
+      }),
+    });
+    expect(leerAjustesTrade(storage)).toEqual({
+      ligaTrade: 'Dawn of the Hunt',
+      estado: 'securable',
+      divisa: 'divine',
+      tiempo: '3days',
+      modoPrecio: 'amplio',
+      tolerancia: 0.2,
+      mismaBase: true,
+    });
+
+    const invalido = crearStorage({
+      ajustes: JSON.stringify({
+        ligaNinja: 'Standard',
+        estado: 'invalido',
+        divisa: 'otra',
+        tiempo: '99years',
+        modoPrecio: 'otro',
+        tolerancia: -5,
+        mismaBase: 'si',
+      }),
+    });
+    expect(leerAjustesTrade(invalido)).toEqual({
+      ...AJUSTES_TRADE_DEFECTO,
+      ligaTrade: 'Standard',
+    });
+  });
+
+  it('guarda solo divisa, estado, tiempo y modoPrecio en localStorage.ajustes sin tocar otras claves', () => {
+    const storage = crearStorage({
+      ajustes: JSON.stringify({
+        ligaTrade: 'Conquerors of Wraeclast',
+        opacidad: 0.94,
+        tolerancia: 0.15,
+        mismaBase: true,
+        buildPob: 'builds/Deadeye.xml',
+      }),
+    });
+
+    guardarAjustesTrade({ divisa: 'chaos', estado: 'available', tiempo: '1day', modoPrecio: 'amplio' }, storage);
+
+    expect(JSON.parse(storage.datos.get('ajustes')!)).toEqual({
+      ligaTrade: 'Conquerors of Wraeclast',
+      opacidad: 0.94,
+      tolerancia: 0.15,
+      mismaBase: true,
+      buildPob: 'builds/Deadeye.xml',
+      divisa: 'chaos',
+      estado: 'available',
+      tiempo: '1day',
+      modoPrecio: 'amplio',
+    });
+  });
+
+  it('crea filtros con mods, derivados y propiedades aplicando modo Rápido y Amplio', () => {
+    const trade = new Trade(httpSinUso, 'Standard');
+    trade.indexarStats({
+      result: [
+        {
+          id: 'explicit',
+          entries: [
+            { id: 'explicit.life', text: '+# to maximum Life', type: 'explicit' },
+            { id: 'explicit.fire', text: '+#% to Fire Resistance', type: 'explicit' },
+            { id: 'explicit.cold', text: '+#% to Cold Resistance', type: 'explicit' },
+          ],
+        },
+      ],
+    });
+    const anillo = parsearItem(ANILLO_AVANZADO)!;
+
+    const rapido = crearFiltrosItem(trade, anillo, { tolerancia: 0.1, modoPrecio: 'rapido' });
+    const amplio = crearFiltrosItem(trade, anillo, { tolerancia: 0.1, modoPrecio: 'amplio' });
+
+    const vidaRapido = rapido.find((f) => f.statId === 'explicit.life');
+    const vidaAmplio = amplio.find((f) => f.statId === 'explicit.life');
+    expect(vidaRapido?.activo).toBe(true);
+    expect(vidaRapido?.min).toBeDefined();
+    expect(vidaAmplio?.min).toBeLessThan(vidaRapido!.min!);
+
+    expect(rapido.some((f) => f.derivado === 'suma' && !f.activo)).toBe(true);
+    expect(rapido.some((f) => f.propiedad?.id === 'ilvl' && !f.activo)).toBe(true);
+  });
+
+  it('renderiza tabla de filtros plegada, estado Buscando…, errores y resultados con mods y whisper', () => {
+    const trade = new Trade(httpSinUso, 'Standard');
+    trade.indexarStats({
+      result: [
+        {
+          id: 'explicit',
+          entries: [
+            { id: 'explicit.life', text: '+# to maximum Life', type: 'explicit' },
+            { id: 'explicit.fire', text: '+#% to Fire Resistance', type: 'explicit' },
+          ],
+        },
+      ],
+    });
+    const anillo = parsearItem(ANILLO_AVANZADO)!;
+    const filtros = crearFiltrosItem(trade, anillo, { tolerancia: 0.1, modoPrecio: 'rapido' });
+
+    const htmlFiltros = renderPanelFiltrosTrade({
+      item: anillo,
+      filtros,
+      ajustes: { ...AJUSTES_TRADE_DEFECTO, ligaTrade: 'Standard' },
+      cargandoStats: false,
+      busqueda: 'buscando',
+      menuAbierto: null,
+      verDerivados: false,
+      verPropiedades: false,
+      enlaceWeb: 'https://www.pathofexile.com/trade2/search/poe2/Standard?q=%7B%7D',
+    });
+
+    expect(htmlFiltros).toContain('Mostrar ');
+    expect(htmlFiltros).toContain('mods derivados');
+    expect(htmlFiltros).toContain('data-trade-menu="divisa"');
+    expect(htmlFiltros).toContain('data-trade-menu="estado"');
+    expect(htmlFiltros).toContain('data-trade-menu="tiempo"');
+    expect(htmlFiltros).toContain('data-trade-modo="amplio"');
+    expect(htmlFiltros).toContain('Buscando…');
+    expect(htmlFiltros).toContain('disabled');
+
+    const htmlError = renderPanelResultadosTrade({
+      item: anillo,
+      filtros,
+      ajustes: AJUSTES_TRADE_DEFECTO,
+      busqueda: { error: 'Error: Trade: demasiadas peticiones, espera un poco (límite de GGG)' },
+      seleccion: new Set(),
+      seleccionCopiada: false,
+      whisperCopiado: null,
+    });
+    expect(htmlError).toContain('Trade: demasiadas peticiones, espera un poco');
+
+    const divisas = new Divisas();
+    divisas.tasas.set('exalted', 200);
+    const htmlOk = renderPanelResultadosTrade({
+      item: anillo,
+      filtros,
+      ajustes: AJUSTES_TRADE_DEFECTO,
+      busqueda: {
+        total: 12,
+        enlace: 'https://www.pathofexile.com/trade2/search/poe2/Standard/abc123',
+        ofertas: [
+          {
+            cantidad: 2,
+            divisa: 'divine',
+            vendedor: 'ExileTrader',
+            estado: 'online',
+            ilvl: 80,
+            whisper: '@ExileTrader Hi, I would like to buy your ring',
+            mods: ['+70 to maximum Life', '+35% to Fire Resistance'],
+          },
+        ],
+      },
+      divisas,
+      seleccion: new Set(),
+      seleccionCopiada: false,
+      whisperCopiado: null,
+    });
+
+    expect(htmlOk).toContain('12 ofertas');
+    expect(htmlOk).toContain('abrir en el trade');
+    expect(htmlOk).toContain('https://www.pathofexile.com/trade2/search/poe2/Standard/abc123');
+    expect(htmlOk).toContain('i80');
+    expect(htmlOk).toContain('ExileTrader');
+    expect(htmlOk).toContain('punto online');
+    expect(htmlOk).toContain('data-trade-whisper="0"');
+    expect(htmlOk).toContain('is-match');
   });
 });

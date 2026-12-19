@@ -29,6 +29,32 @@ export interface Filtro {
    * 'contador' = recuento de afijos, 'info' = solo informativa (el trade no la permite filtrar sin sesión).
    */
   derivado?: 'suma' | 'contador' | 'info';
+  /** Fila de una propiedad del item (DPS, defensas, sockets...): va en `query.filters`, no en `stats`. */
+  propiedad?: PropiedadTrade;
+}
+
+/**
+ * Filtro de propiedad del trade2 (ids de `/api/trade2/data/filters`): `type_filters` (ilvl, quality),
+ * `equipment_filters` (dps, pdps, edps, crit, aps, ar, ev, es, block, spirit, rune_sockets…) y
+ * `req_filters` (lvl). Estructura: `filters.<grupo>.filters.<id> = {min?, max?}`.
+ */
+export interface PropiedadTrade {
+  grupo: 'type_filters' | 'equipment_filters' | 'req_filters';
+  id: string;
+  /** Cantidad exacta (sockets, calidad, nivel): el modo Amplio no la rebaja. */
+  exacto?: boolean;
+}
+
+/** Añade a `filters` del trade2 los filtros de propiedad activos con algún límite. */
+export function filtrosDePropiedades(filtros: Filtro[]): Record<string, { filters: Record<string, { min?: number; max?: number }> }> {
+  const salida: Record<string, { filters: Record<string, { min?: number; max?: number }> }> = {};
+  for (const f of filtros) {
+    if (!f.activo || !f.propiedad) continue;
+    const { value } = valorFiltro(f);
+    if (!value) continue;
+    (salida[f.propiedad.grupo] ??= { filters: {} }).filters[f.propiedad.id] = value;
+  }
+  return salida;
 }
 
 export interface Oferta {
@@ -173,13 +199,14 @@ export class Trade {
     });
   }
 
-  consulta(item: Item, filtros: Filtro[], opciones: { estado: string; mismaBase: boolean }) {
+  consulta(item: Item, filtros: Filtro[], opciones: { estado: string; mismaBase: boolean; divisa?: string; tiempo?: string }) {
     const categoria = CATEGORIAS[item.clase];
+    const { type_filters: tipoProp, ...otrosProp } = filtrosDePropiedades(filtros);
     const query: Record<string, unknown> = {
       status: { option: opciones.estado },
       stats: [{
         type: 'and',
-        filters: filtros.filter((f) => f.activo && f.statId).map((f) => ({
+        filters: filtros.filter((f) => f.activo && f.statId && !f.propiedad).map((f) => ({
           id: f.statId,
           ...valorFiltro(f),
           disabled: false,
@@ -190,10 +217,20 @@ export class Trade {
           filters: {
             ...(item.rareza === 'Normal' || item.rareza === 'Magic' || item.rareza === 'Rare' ? { rarity: { option: 'nonunique' } } : {}),
             ...(categoria && !(opciones.mismaBase && item.base) ? { category: { option: categoria } } : {}),
+            ...(tipoProp?.filters ?? {}),
           },
         },
+        ...otrosProp,
       },
     };
+    // Divisa del precio y antigüedad del anuncio (ids de /api/trade2/data/filters, grupo trade_filters; vacío = cualquiera).
+    const comercio: Record<string, unknown> = {};
+    if (opciones.divisa) comercio.price = { option: opciones.divisa };
+    if (opciones.tiempo) comercio.indexed = { option: opciones.tiempo };
+    if (Object.keys(comercio).length) {
+      const fs = query.filters as Record<string, { filters?: Record<string, unknown> }>;
+      fs.trade_filters = { filters: { ...(fs.trade_filters?.filters ?? {}), ...comercio } };
+    }
     if (item.rareza === 'Unique') {
       query.name = item.nombre;
       if (item.base) query.type = item.base;

@@ -1,9 +1,13 @@
 // Datos de ejemplo para ver la interfaz en un navegador sin Tauri ni red (npm run web:dev).
 // Los precios son inventados.
 import type { Peticion } from './red';
-import { ANILLO_AVANZADO, ANILLO_RARO, EXALTED, UNICO } from './test/ejemplos';
+import { ANILLO_AVANZADO, ANILLO_RARO, ARMADURA_RARA, EXALTED, MONTANTE_AVANZADO, PRECURSOR_TABLET, UNICO, WAYSTONE_PELIGROSO, WAYSTONE_PRECAUCION, WAYSTONE_SEGURO } from './test/ejemplos';
 
-const ITEMS: Record<string, string> = { raro: ANILLO_RARO, avanzado: ANILLO_AVANZADO, exalted: EXALTED, unico: UNICO };
+// ?item=arma (montante con DPS y P/S) · ?item=armadura (defensas) · ?item=waystone / ?item=tablet (chequeo de mapa).
+const ITEMS: Record<string, string> = {
+  raro: ANILLO_RARO, avanzado: ANILLO_AVANZADO, exalted: EXALTED, unico: UNICO, arma: MONTANTE_AVANZADO, armadura: ARMADURA_RARA,
+  waystone: WAYSTONE_PELIGROSO, precaucion: WAYSTONE_PRECAUCION, seguro: WAYSTONE_SEGURO, tablet: PRECURSOR_TABLET,
+};
 
 export function itemDemo(nombre: string | null): string {
   return ITEMS[nombre ?? 'raro'] ?? ANILLO_RARO;

@@ -258,6 +258,37 @@ export class Ninja {
     }
   }
 
+  /**
+   * Mayores subidas y bajadas de 7 días entre lo ya descargado (exchange y únicos). Para que no salgan
+   * cosas sin valor con porcentajes enormes, exige un valor mínimo (en la divisa primaria) y algo de
+   * mercado (ofertas o volumen), y deja fuera la propia divisa primaria.
+   */
+  mayoresCambios(n = 5, minValor = 0.05, minOfertas = 10): { subidas: PrecioNinja[]; bajadas: PrecioNinja[] } {
+    const todos: PrecioNinja[] = [...this.exchange.values()];
+    for (const lista of this.unicos.values()) {
+      const p = lista.slice().sort((a, b) => (b.ofertas ?? 0) - (a.ofertas ?? 0))[0];
+      if (p) todos.push(p);
+    }
+    const primaria = this.divisas.nombres.get(this.divisas.primaria);
+    const validos = todos.filter((p) =>
+      p.serie && Number.isFinite(p.serie.cambio) && p.valor >= minValor &&
+      (p.ofertas === undefined ? (p.volumen ?? 0) > 0 : p.ofertas >= minOfertas) &&
+      p.nombre !== primaria);
+    const orden = validos.slice().sort((a, b) => b.serie!.cambio - a.serie!.cambio);
+    return {
+      subidas: orden.filter((p) => p.serie!.cambio > 0).slice(0, n),
+      bajadas: orden.filter((p) => p.serie!.cambio < 0).reverse().slice(0, n),
+    };
+  }
+
+  /** Nombres conocidos (exchange y únicos) para sugerir al añadir favoritos. */
+  nombresConocidos(): string[] {
+    const out = new Set<string>();
+    for (const p of this.exchange.values()) out.add(p.nombre);
+    for (const lista of this.unicos.values()) if (lista[0]) out.add(lista[0].nombre);
+    return [...out].sort((a, b) => a.localeCompare(b));
+  }
+
   buscarExchange(nombre: string): PrecioNinja | undefined {
     return this.exchange.get(norm(nombre));
   }

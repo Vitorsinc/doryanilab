@@ -1,0 +1,206 @@
+/* Bloque «¿Me mejora?» (PoB2) en el overlay — estilo PoE2 coherente con propiedades.css. */
+.sec.mejora {
+  padding: 7px 16px 8px;
+}
+
+.sec.mejora h2 {
+  margin: 0 0 5px;
+  font: 500 13px var(--titulo);
+  letter-spacing: 0.06em;
+  color: var(--bronce-claro);
+  text-align: center;
+}
+
+.mejora-estado {
+  text-align: center;
+  font-size: 13px;
+  font-style: italic;
+  color: var(--tenue);
+}
+
+.mejora-error {
+  text-align: center;
+  font-size: 12px;
+  color: var(--tenue);
+  opacity: 0.85;
+}
+
+.mejora-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.mejora-cols.dos {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.mejora-col {
+  background: rgba(20, 16, 11, 0.72);
+  border: 1px solid #3a2f1d;
+  border-radius: 2px;
+  padding: 5px 8px 6px;
+  min-width: 0;
+}
+
+.mejora-col-cab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+.mejora-hueco {
+  font: 600 13px/1.2 var(--titulo);
+  color: #e6d5b2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mejora-badge {
+  flex: 0 0 auto;
+  padding: 0 5px;
+  font: 600 11px/1.4 var(--titulo);
+  letter-spacing: 0.03em;
+  border-radius: 2px;
+  border: 1px solid #5a4a2e;
+  background: #17130d;
+  color: var(--tenue);
+}
+
+.mejora-badge.v-mejora {
+  border-color: #5b8f5e;
+  color: #6fbf73;
+  background: rgba(111, 191, 115, 0.1);
+}
+
+.mejora-badge.v-empeora {
+  border-color: #9e433c;
+  color: #d2534a;
+  background: rgba(210, 83, 74, 0.1);
+}
+
+.mejora-badge.v-mixto {
+  border-color: #a6803e;
+  color: #d4a24c;
+  background: rgba(212, 162, 76, 0.1);
+}
+
+.mejora-badge.v-igual {
+  border-color: #5a5448;
+  color: var(--tenue);
+  background: rgba(143, 135, 117, 0.08);
+}
+
+.mejora-actual {
+  font-size: 11px;
+  line-height: 1.25;
+  color: #7d7462;
+  margin-bottom: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mejora-lineas {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font: 12px/1.3 var(--cuerpo);
+  font-variant-numeric: tabular-nums;
+}
+
+.mejora-linea {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.mejora-etq {
+  color: #b8ae99;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mejora-val {
+  flex: 0 0 auto;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.mejora-linea.mejor .mejora-val {
+  color: #6fbf73;
+}
+
+.mejora-linea.peor .mejora-val {
+  color: #d2534a;
+}
+
+.mejora-vacio {
+  font-size: 12px;
+  color: #7d7462;
+  font-style: italic;
+}
+
+button.mejora-mas {
+  display: block;
+  width: 100%;
+  margin-top: 3px;
+  padding: 1px 2px;
+  text-align: left;
+  font: 400 11px/1.3 var(--cuerpo);
+  color: #b8a27a;
+  background: none;
+  border: none;
+  border-top: 1px dashed #3a2f1d;
+}
+
+button.mejora-mas:hover {
+  color: #f2cf73;
+  border-color: #5a4a2e;
+}
+
+.ajustes .mejora-nota {
+  margin-top: -2px;
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+
+/* ---- Etiqueta «¿Me mejora?» en la esquina derecha de la cabecera; detalle al pasar el ratón ---- */
+.top { position: relative; }
+.mejora-tag {
+  position: relative; z-index: 40;
+  padding: 0 7px; font: 600 12px/18px var(--titulo); letter-spacing: 0.03em; text-align: left;
+  border: 1px solid #5a5448; border-radius: 3px; background: #17130d; color: var(--tenue); cursor: help;
+}
+.mejora-tag.v-mejora { border-color: #5b8f5e; color: #6fbf73; background: #142014; }
+.mejora-tag.v-empeora { border-color: #9e433c; color: #d2534a; background: #221311; }
+.mejora-tag.v-mixto { border-color: #a6803e; color: #d4a24c; background: #221b10; }
+.mejora-tag.cargando { font-style: italic; }
+.mejora-tag.v-error { border-color: #5a4a2e; }
+.mejora-pop {
+  display: none; position: absolute; top: calc(100% + 4px); right: -4px; width: 360px;
+  padding: 8px; background: #120f0b; border: 1px solid var(--bronce); border-radius: 4px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.85); cursor: default;
+}
+.mejora-tag:hover .mejora-pop, .mejora-tag:focus-within .mejora-pop { display: block; }
+.mejora-pop-tit { margin-bottom: 6px; font: 500 12px var(--titulo); letter-spacing: 0.06em; color: var(--bronce-claro); text-align: center; }
+/* Un cuadro por hueco, uno encima de otro. */
+.mejora-pop .mejora-cols, .mejora-pop .mejora-cols.dos { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+/* Que la línea bajo el título no quede debajo de la etiqueta. */
+
+/* Comparación con lo equipado al estilo Diablo IV: diferencia entre paréntesis tras el mod, verde si gana y roja si pierde. */
+.cmp-delta.sube { color: #6fbf73; }
+.cmp-delta.baja { color: #d2534a; }
+.cmp-delta { font-weight: 500; font-variant-numeric: tabular-nums; cursor: help; }
+
+/* Mods de lo equipado que se perderían con el cambio (en rojo). */
+.perdidos { margin: 6px 12px 2px; padding-top: 5px; border-top: 1px dashed rgba(210, 83, 74, 0.35); text-align: left; }
+.perdidos-tit { letter-spacing: 0.04em; color: #b0625a; margin-bottom: 2px; }
+.perdidos-donde { color: #7d7462; }
+.perdido-linea { color: #c0645a; line-height: 1.35; }
+.perdido-txt { text-decoration: line-through; text-decoration-color: rgba(210, 83, 74, 0.5); }

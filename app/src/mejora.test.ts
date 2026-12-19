@@ -1,0 +1,266 @@
+import { describe, expect, it } from 'vitest';
+import { parsearItem } from './item';
+import {
+  dpsDe,
+  esEquipableParaPob,
+  etiquetaVeredicto,
+  formatearDelta,
+  formatearValorLinea,
+  mejorHueco,
+  resumirMejora,
+  traducirHueco,
+  type RespuestaDeltaPob,
+} from './mejora';
+import { ANILLO_RARO, ARMADURA_RARA, ESPANOL, EXALTED, UNICO } from './test/ejemplos';
+
+describe('dpsDe', () => {
+  it('prioriza FullDPS > 0, luego CombinedDPS > 0, luego TotalDPS', () => {
+    expect(dpsDe({ FullDPS: 5000, CombinedDPS: 3000, TotalDPS: 2000 })).toBe(5000);
+    expect(dpsDe({ FullDPS: 0, CombinedDPS: 1299.81, TotalDPS: 900 })).toBe(1299.81);
+    expect(dpsDe({ FullDPS: 0, CombinedDPS: 0, TotalDPS: 850.5 })).toBe(850.5);
+    expect(dpsDe({})).toBe(0);
+  });
+});
+
+describe('formatearDelta', () => {
+  it('usa signo + y menos tipográfico − con coma decimal', () => {
+    expect(formatearDelta(12.34, 1)).toBe('+12,3');
+    expect(formatearDelta(-47.94, 1)).toBe('−47,9');
+    expect(formatearDelta(52, 0)).toBe('+52');
+    expect(formatearDelta(-18)).toBe('−18');
+    expect(formatearDelta(0, 1)).toBe('0,0');
+    expect(formatearDelta(-0.01, 1)).toBe('0,0');
+  });
+});
+
+describe('traducirHueco', () => {
+  it('traduce los huecos conocidos de PoB2 y conserva los desconocidos', () => {
+    expect(traducirHueco('Ring 1')).toBe('Anillo 1');
+    expect(traducirHueco('Ring 2')).toBe('Anillo 2');
+    expect(traducirHueco('Weapon 1')).toBe('Arma 1');
+    expect(traducirHueco('Weapon 2')).toBe('Arma 2');
+    expect(traducirHueco('Helmet')).toBe('Casco');
+    expect(traducirHueco('Body Armour')).toBe('Armadura');
+    expect(traducirHueco('Gloves')).toBe('Guantes');
+    expect(traducirHueco('Boots')).toBe('Botas');
+    expect(traducirHueco('Amulet')).toBe('Amuleto');
+    expect(traducirHueco('Belt')).toBe('Cinturón');
+    expect(traducirHueco('Main Hand')).toBe('Mano derecha');
+    expect(traducirHueco('Off Hand')).toBe('Mano izquierda');
+    expect(traducirHueco('Custom Slot')).toBe('Custom Slot');
+  });
+});
+
+describe('resumirMejora', () => {
+  it('resume el ejemplo real de anillo con 2 huecos, traduce nombres y ordena stats', () => {
+    const resp: RespuestaDeltaPob = {
+      item: 'Sol Band, Prismatic Ring',
+      build: { nombre: 'Cyclone', nivel: 75, clase: 'Duelist', ascendencia: 'Slayer' },
+      base: {
+        FullDPS: 0,
+        CombinedDPS: 1299.81,
+        TotalEHP: 4200,
+        Life: 1544,
+        EnergyShield: 100,
+        Mana: 400,
+        Spirit: 100,
+        Armour: 2000,
+        Evasion: 1500,
+        FireResist: 45,
+        ColdResist: 75,
+        LightningResist: 75,
+        ChaosResist: 0,
+        EffectiveMovementSpeedMod: 1.181,
+        Str: 120,
+        Dex: 90,
+        Int: 60,
+      },
+      huecos: [
+        {
+          hueco: 'Ring 1',
+          actual: 'Horror Nail, Prismatic Ring',
+          despues: {
+            FullDPS: 0,
+            CombinedDPS: 1251.87, // -3.69%
+            TotalEHP: 4520, // +7.62%
+            Life: 1596, // +52
+            EnergyShield: 100,
+            Mana: 400,
+            Spirit: 100,
+            Armour: 2000,
+            Evasion: 1500,
+            FireResist: 75, // +30
+            ColdResist: 75,
+            LightningResist: 75,
+            ChaosResist: 0,
+            EffectiveMovementSpeedMod: 1.181,
+            Str: 120,
+            Dex: 90,
+            Int: 60,
+          },
+        },
+        {
+          hueco: 'Ring 2',
+          actual: 'Brood Hold, Prismatic Ring',
+          despues: {
+            FullDPS: 0,
+            CombinedDPS: 1380.0, // +6.17%
+            TotalEHP: 4410, // +5.0%
+            Life: 1610, // +66
+            EnergyShield: 120, // +20
+            Mana: 425, // +25
+            Spirit: 130, // +30
+            Armour: 2150, // +150
+            Evasion: 1600, // +100
+            FireResist: 75, // +30
+            ColdResist: 65, // -10
+            LightningResist: 70, // -5
+            ChaosResist: 20, // +20
+            EffectiveMovementSpeedMod: 1.281, // +10 pp
+            Str: 140, // +20
+            Dex: 105, // +15
+            Int: 70, // +10
+          },
+        },
+      ],
+    };
+
+    const res = resumirMejora(resp);
+    expect(res).toHaveLength(2);
+
+    // Anillo 1: DPS baja >2% pero EHP sube -> mixto
+    expect(res[0].hueco).toBe('Anillo 1');
+    expect(res[0].actual).toBe('Horror Nail, Prismatic Ring');
+    expect(res[0].veredicto).toBe('mixto');
+    expect(res[0].lineas.map((l) => l.etiqueta)).toEqual(['DPS', 'EHP', 'Vida', 'Res. fuego']);
+    expect(res[0].lineas[0].sentido).toBe('peor');
+    expect(formatearValorLinea(res[0].lineas[0])).toBe('−47,9 (−3,7 %)');
+    expect(res[0].lineas[2].delta).toBe(52);
+    expect(formatearValorLinea(res[0].lineas[3])).toBe('+30 %');
+
+    // Anillo 2: DPS y EHP suben -> mejora, orden estricto de las 16 stats
+    expect(res[1].hueco).toBe('Anillo 2');
+    expect(res[1].veredicto).toBe('mejora');
+    expect(res[1].lineas.map((l) => l.etiqueta)).toEqual([
+      'DPS',
+      'EHP',
+      'Vida',
+      'Escudo de energía',
+      'Maná',
+      'Espíritu',
+      'Armadura',
+      'Evasión',
+      'Res. fuego',
+      'Res. frío',
+      'Res. rayo',
+      'Res. caos',
+      'Vel. movimiento',
+      'Fuerza',
+      'Destreza',
+      'Inteligencia',
+    ]);
+    const velMov = res[1].lineas.find((l) => l.etiqueta === 'Vel. movimiento')!;
+    expect(velMov.antes).toBeCloseTo(18.1, 3);
+    expect(velMov.despues).toBeCloseTo(28.1, 3);
+    expect(velMov.delta).toBeCloseTo(10, 3);
+    expect(formatearValorLinea(velMov)).toBe('+10 %');
+
+    // mejorHueco elige Anillo 2 (mejora > mixto)
+    expect(mejorHueco(res)?.hueco).toBe('Anillo 2');
+  });
+
+  it('filtra cambios insignificantes (<= 0.05 absoluto y <= 0.5 % en DPS/EHP) y devuelve veredicto igual', () => {
+    const resp: RespuestaDeltaPob = {
+      item: 'Test Ring',
+      build: {},
+      base: { CombinedDPS: 1000, TotalEHP: 5000, Life: 1500, EffectiveMovementSpeedMod: 1.1 },
+      huecos: [
+        {
+          hueco: 'Ring 1',
+          despues: { CombinedDPS: 1004, TotalEHP: 5020, Life: 1500.04, EffectiveMovementSpeedMod: 1.1004 },
+        },
+      ],
+    };
+    const [h] = resumirMejora(resp);
+    expect(h.lineas).toEqual([]);
+    expect(h.veredicto).toBe('igual');
+    expect(etiquetaVeredicto(h.veredicto)).toBe('Igual');
+  });
+
+  it('evalúa correctamente todos los casos del veredicto (mejora, empeora, mixto, igual)', () => {
+    const base = { CombinedDPS: 1000, TotalEHP: 5000, Life: 1500 };
+
+    // Mejora: DPS sube, EHP igual
+    const [soloDpsSube] = resumirMejora({
+      item: 'A',
+      build: {},
+      base,
+      huecos: [{ hueco: 'Gloves', despues: { CombinedDPS: 1050, TotalEHP: 5000, Life: 1500 } }],
+    });
+    expect(soloDpsSube.veredicto).toBe('mejora');
+
+    // Empeora: ambos bajan (aunque menos de 2 %)
+    const [ambosBajan] = resumirMejora({
+      item: 'B',
+      build: {},
+      base,
+      huecos: [{ hueco: 'Gloves', despues: { CombinedDPS: 990, TotalEHP: 4950, Life: 1500 } }],
+    });
+    expect(ambosBajan.veredicto).toBe('empeora');
+
+    // Empeora: uno baja > 2 % y el otro no sube
+    const [bajaFuerte] = resumirMejora({
+      item: 'C',
+      build: {},
+      base,
+      huecos: [{ hueco: 'Gloves', despues: { CombinedDPS: 970, TotalEHP: 5000, Life: 1550 } }],
+    });
+    expect(bajaFuerte.veredicto).toBe('empeora');
+
+    // Mixto: uno baja <= 2 % y el otro no sube
+    const [bajaLeve] = resumirMejora({
+      item: 'D',
+      build: {},
+      base,
+      huecos: [{ hueco: 'Gloves', despues: { CombinedDPS: 985, TotalEHP: 5000, Life: 1500 } }],
+    });
+    expect(bajaLeve.veredicto).toBe('mixto');
+
+    // Mixto: DPS sube pero EHP baja > 2 %
+    const [intercambio] = resumirMejora({
+      item: 'E',
+      build: {},
+      base,
+      huecos: [{ hueco: 'Gloves', despues: { CombinedDPS: 1080, TotalEHP: 4700, Life: 1400 } }],
+    });
+    expect(intercambio.veredicto).toBe('mixto');
+  });
+
+  it('muestra puntos porcentuales decimales en Vel. movimiento (p. ej. 1.181 vs 1.0)', () => {
+    const [h] = resumirMejora({
+      item: 'Botas',
+      build: {},
+      base: { EffectiveMovementSpeedMod: 1.0 },
+      huecos: [{ hueco: 'Boots', despues: { EffectiveMovementSpeedMod: 1.181 } }],
+    });
+    expect(h.lineas).toHaveLength(1);
+    expect(h.lineas[0].etiqueta).toBe('Vel. movimiento');
+    expect(formatearValorLinea(h.lineas[0])).toBe('+18,1 %');
+  });
+});
+
+describe('esEquipableParaPob', () => {
+  it('acepta Normal/Magic/Rare/Unique equipables y excluye divisas, gemas, waystones, tablets e idiomas ajenos', () => {
+    expect(esEquipableParaPob(parsearItem(ANILLO_RARO))).toBe(true);
+    expect(esEquipableParaPob(parsearItem(ARMADURA_RARA))).toBe(true);
+    expect(esEquipableParaPob(parsearItem(UNICO))).toBe(true);
+    expect(esEquipableParaPob(parsearItem(EXALTED))).toBe(false);
+    expect(esEquipableParaPob({ idioma: 'en', rareza: 'Gem', clase: 'Skill Gems' })).toBe(false);
+    expect(esEquipableParaPob(parsearItem(ESPANOL))).toBe(false);
+    expect(esEquipableParaPob({ idioma: 'en', rareza: 'Rare', clase: 'Waystones' })).toBe(false);
+    expect(esEquipableParaPob({ idioma: 'en', rareza: 'Magic', clase: 'Precursor Tablets' })).toBe(false);
+    expect(esEquipableParaPob({ idioma: 'en', rareza: 'Normal', clase: 'Maps' })).toBe(false);
+    expect(esEquipableParaPob({ idioma: 'en', rareza: 'Normal', clase: 'Two Hand Swords' })).toBe(true);
+    expect(esEquipableParaPob(null)).toBe(false);
+  });
+});

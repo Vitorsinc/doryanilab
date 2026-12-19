@@ -27,6 +27,8 @@ pub struct Red {
     cache: Mutex<HashMap<String, (Instant, RespuestaHttp)>>,
     /// Hasta cuándo no se puede volver a llamar a cada grupo de endpoints del trade.
     bloqueos: Mutex<HashMap<&'static str, Instant>>,
+    /// Último cupo visto por grupo: (restantes, máximo, periodo s, cuándo se vio) de la ventana más ajustada.
+    cupos: Mutex<HashMap<&'static str, (u64, u64, u64, Instant)>>,
 }
 
 impl Red {
@@ -36,7 +38,7 @@ impl Red {
             .timeout(Duration::from_secs(20))
             .build()
             .expect("no se pudo crear el cliente HTTP");
-        Self { cliente, cache: Mutex::default(), bloqueos: Mutex::default() }
+        Self { cliente, cache: Mutex::default(), bloqueos: Mutex::default(), cupos: Mutex::default() }
     }
 }
 
@@ -94,6 +96,52 @@ pub fn espera_por_limites(cabeceras: &reqwest::header::HeaderMap, estado: u16) -
         espera = espera.max(calcular_espera(limite, estado_regla));
     }
     (espera > 0).then(|| Duration::from_secs(espera))
+}
+
+/// Ventana con menos peticiones libres según las cabeceras: (restantes, máximo, periodo).
+pub fn cupo_mas_ajustado(cabeceras: &reqwest::header::HeaderMap) -> Option<(u64, u64, u64)> {
+    let reglas = cabeceras.get("x-rate-limit-rules")?.to_str().ok()?.to_string();
+    let mut mejor: Option<(u64, u64, u64)> = None;
+    for regla in reglas.split(',').map(str::trim).filter(|r| !r.is_empty()) {
+        let limite = cabeceras.get(format!("x-rate-limit-{}", regla.to_lowercase())).and_then(|v| v.to_str().ok());
+        let estado = cabeceras.get(format!("x-rate-limit-{}-state", regla.to_lowercase())).and_then(|v| v.to_str().ok());
+        let (Some(limite), Some(estado)) = (limite, estado) else { continue };
+        for (l, e) in limite.split(',').zip(estado.split(',')) {
+            let (Some((max, periodo, _)), Some((hechas, _, _))) = (tripleta(l), tripleta(e)) else { continue };
+            let libres = max.saturating_sub(hechas);
+            // Proporción libre más baja (libres/máx), comparada sin dividir.
+            if mejor.map_or(true, |(r, m, _)| libres * m < r * max) {
+                mejor = Some((libres, max, periodo));
+            }
+        }
+    }
+    mejor
+}
+
+#[derive(Serialize)]
+pub struct EstadoLimites {
+    /// Peticiones de búsqueda libres en la ventana más ajustada (None si aún no se ha buscado).
+    restantes: Option<u64>,
+    maximo: Option<u64>,
+    periodo: Option<u64>,
+    /// Segundos de bloqueo que quedan (penalización o cupo agotado).
+    bloqueado: u64,
+}
+
+/// Estado del límite de búsquedas del trade, a partir de las últimas cabeceras recibidas.
+#[tauri::command]
+pub fn trade_limites(red: tauri::State<'_, Red>) -> EstadoLimites {
+    let ahora = Instant::now();
+    let bloqueado = red.bloqueos.lock().unwrap().get("search").filter(|h| **h > ahora).map_or(0, |h| (*h - ahora).as_secs() + 1);
+    let cupo = red.cupos.lock().unwrap().get("search").copied();
+    match cupo {
+        Some((libres, max, periodo, visto)) => {
+            // Pasada la ventana, el cupo vuelve a estar completo.
+            let libres = if visto.elapsed().as_secs() >= periodo { max } else { libres };
+            EstadoLimites { restantes: Some(libres), maximo: Some(max), periodo: Some(periodo), bloqueado }
+        }
+        None => EstadoLimites { restantes: None, maximo: None, periodo: None, bloqueado },
+    }
 }
 
 fn tripleta(s: &str) -> Option<(u64, u64, u64)> {
@@ -159,6 +207,9 @@ pub async fn http_json(
         if let Some(espera) = espera_por_limites(resp.headers(), estado) {
             red.bloqueos.lock().unwrap().insert(g, Instant::now() + espera);
         }
+        if let Some((libres, max, periodo)) = cupo_mas_ajustado(resp.headers()) {
+            red.cupos.lock().unwrap().insert(g, (libres, max, periodo, Instant::now()));
+        }
     }
 
     let texto = resp.text().await.map_err(|e| format!("Error leyendo la respuesta: {e}"))?;
@@ -181,6 +232,15 @@ mod tests {
         assert_eq!(calcular_espera("8:10:60,15:60:120", "3:10:0,5:60:0"), 0);
         assert_eq!(calcular_espera("8:10:60,15:60:120", "8:10:0,5:60:0"), 10);
         assert_eq!(calcular_espera("8:10:60,15:60:120", "1:10:0,1:60:90"), 90);
+    }
+
+    #[test]
+    fn cupo_de_la_ventana_mas_ajustada() {
+        let mut h = reqwest::header::HeaderMap::new();
+        h.insert("x-rate-limit-rules", "Ip".parse().unwrap());
+        h.insert("x-rate-limit-ip", "8:10:60,15:60:120".parse().unwrap());
+        h.insert("x-rate-limit-ip-state", "2:10:0,12:60:0".parse().unwrap());
+        assert_eq!(cupo_mas_ajustado(&h), Some((3, 15, 60)));
     }
 
     #[test]

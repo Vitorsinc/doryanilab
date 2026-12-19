@@ -26,6 +26,8 @@ export interface Item {
   cantidad?: number;
   corrupto: boolean;
   sinIdentificar: boolean;
+  /** Lleva la marca "Fractured Item" al final del texto copiado. */
+  fracturado?: boolean;
   mods: Mod[];
   texto: string;
 }
@@ -40,8 +42,11 @@ const SUFIJOS_TIPO: Array<[RegExp, Mod['tipo']]> = [
   [/\s*\(crafted\)$/, 'crafted'],
 ];
 
-/** Líneas que nunca son mods aunque estén en una sección de mods. */
-const NO_MOD = /^(Corrupted|Unidentified|Mirrored|Split|Unmodifiable|Sanctified|Note:|Requires|Item Level:|Stack Size:|Sockets:|Quality|Level:|Charm Slots:|Spirit:|Armour:|Evasion|Energy Shield:|Physical Damage:|Elemental Damage:|Critical|Attacks per Second:|Reload Time:|Block chance:|Waystone Tier:|Place into|Right click|Can be|Travel to)/i;
+/**
+ * Líneas que nunca son mods aunque estén en una sección de mods. "Can only be equipped if you are
+ * wielding a Bow" (carcajes) es un requisito del item; "Fractured Item" es una marca, no un mod buscable.
+ */
+const NO_MOD = /^(Corrupted|Unidentified|Mirrored|Split|Unmodifiable|Sanctified|Fractured Item$|Note:|Requires|Item Level:|Stack Size:|Sockets:|Quality|Level:|Charm Slots:|Spirit:|Armour:|Evasion|Energy Shield:|Physical Damage:|Elemental Damage:|Critical|Attacks per Second:|Reload Time:|Block chance:|Waystone Tier:|Place into|Right click|Can be|Can only be|Travel to)/i;
 
 export function esTextoDePoe(texto: string): boolean {
   const t = texto.replace(/^\uFEFF/, '').trimStart();
@@ -86,6 +91,7 @@ export function parsearItem(textoCrudo: string): Item | null {
     for (const l of sec) {
       if (l === 'Corrupted') item.corrupto = true;
       if (l === 'Unidentified') item.sinIdentificar = true;
+      if (l === 'Fractured Item') item.fracturado = true;
       const nivel = /^Item Level:\s*(\d+)/.exec(l);
       if (nivel) item.nivelItem = Number(nivel[1]);
       const pila = /^Stack Size:\s*([\d,.\s]+)\//.exec(l);

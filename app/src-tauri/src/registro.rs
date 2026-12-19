@@ -1,0 +1,256 @@
+// Zona actual del personaje leyendo el registro del juego (logs/Client.txt).
+// Solo lectura del final del archivo de texto que escribe el propio cliente; no toca memoria ni otros archivos del juego.
+
+use serde::Serialize;
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::PathBuf;
+
+/// Bytes finales del registro que se leen: de sobra para encontrar la última zona sin cargar el archivo entero.
+const COLA: u64 = 512 * 1024;
+
+#[derive(Serialize, Debug, PartialEq, Default)]
+pub struct Zona {
+    /// Nombre de la zona tal como lo escribe el cliente (en el idioma del juego).
+    pub nombre: String,
+    /// Id interno del área («HideoutShoreline», «MapMausoleum»…), si aparece en el registro.
+    pub area: Option<String>,
+    /// Nivel del área.
+    pub nivel: Option<u32>,
+    /// Fecha y hora de la línea («2026/12/19 01:35:33»).
+    pub hora: String,
+}
+
+#[derive(Serialize)]
+pub struct EstadoZona {
+    /// Ruta del Client.txt encontrado (para mostrarla en ajustes), o None si no hay.
+    pub archivo: Option<String>,
+    pub zona: Option<Zona>,
+}
+
+/// Carpetas de instalación posibles de PoE2: cliente independiente y bibliotecas de Steam.
+fn candidatos() -> Vec<PathBuf> {
+    let mut rutas = Vec::new();
+    for base in [r"C:\Program Files (x86)\Grinding Gear Games", r"C:\Program Files\Grinding Gear Games"] {
+        rutas.push(PathBuf::from(base).join("Path of Exile 2"));
+    }
+    let mut steam = vec![PathBuf::from(r"C:\Program Files (x86)\Steam"), PathBuf::from(r"C:\Program Files\Steam")];
+    for raiz in steam.clone() {
+        if let Ok(vdf) = std::fs::read_to_string(raiz.join(r"steamapps\libraryfolders.vdf")) {
+            for linea in vdf.lines() {
+                let l = linea.trim();
+                if let Some(resto) = l.strip_prefix("\"path\"") {
+                    let valor = resto.trim().trim_matches('"').replace("\\\\", "\\");
+                    if !valor.is_empty() {
+                        steam.push(PathBuf::from(valor));
+                    }
+                }
+            }
+        }
+    }
+    for lib in steam {
+        rutas.push(lib.join(r"steamapps\common\Path of Exile 2"));
+    }
+    rutas
+}
+
+fn buscar_registro() -> Option<PathBuf> {
+    candidatos()
+        .into_iter()
+        .map(|d| d.join("logs").join("Client.txt"))
+        .filter_map(|p| std::fs::metadata(&p).ok().map(|m| (p, m.modified().ok())))
+        .max_by_key(|(_, t)| *t)
+        .map(|(p, _)| p)
+}
+
+fn leer_cola(ruta: &PathBuf) -> std::io::Result<String> {
+    leer_cola_de(ruta, COLA)
+}
+
+fn leer_cola_de(ruta: &PathBuf, cola: u64) -> std::io::Result<String> {
+    let mut f = File::open(ruta)?;
+    let largo = f.metadata()?.len();
+    let inicio = largo.saturating_sub(cola);
+    f.seek(SeekFrom::Start(inicio))?;
+    let mut buf = Vec::with_capacity((largo - inicio) as usize);
+    f.read_to_end(&mut buf)?;
+    let texto = String::from_utf8_lossy(&buf).into_owned();
+    // Si se empezó a mitad de línea, se descarta ese trozo.
+    Ok(if inicio > 0 {
+        texto.split_once('\n').map(|(_, r)| r.to_string()).unwrap_or_default()
+    } else {
+        texto
+    })
+}
+
+/// Última zona del texto del registro. «Generating level N area "X"» precede a «[SCENE] Set Source [Nombre]».
+pub fn ultima_zona(texto: &str) -> Option<Zona> {
+    let mut nivel_area: Option<(u32, String)> = None;
+    let mut ultima: Option<Zona> = None;
+    for linea in texto.lines() {
+        if let Some(p) = linea.find("Generating level ") {
+            let resto = &linea[p + "Generating level ".len()..];
+            let nivel = resto.split_whitespace().next().and_then(|n| n.parse().ok());
+            let area = resto.split('"').nth(1).map(str::to_string);
+            if let (Some(n), Some(a)) = (nivel, area) {
+                nivel_area = Some((n, a));
+            }
+        } else if let Some(p) = linea.find("[SCENE] Set Source [") {
+            let resto = &linea[p + "[SCENE] Set Source [".len()..];
+            let Some(nombre) = resto.strip_suffix(']').or_else(|| resto.trim_end().strip_suffix(']')) else { continue };
+            if nombre.is_empty() || nombre == "(null)" || nombre == "(unknown)" {
+                continue;
+            }
+            ultima = Some(Zona {
+                nombre: nombre.to_string(),
+                area: nivel_area.as_ref().map(|(_, a)| a.clone()),
+                nivel: nivel_area.as_ref().map(|(n, _)| *n),
+                hora: linea.get(..19).unwrap_or("").to_string(),
+            });
+        }
+    }
+    ultima
+}
+
+#[tauri::command]
+pub async fn zona_actual() -> EstadoZona {
+    tauri::async_runtime::spawn_blocking(|| {
+        let Some(ruta) = buscar_registro() else {
+            return EstadoZona { archivo: None, zona: None };
+        };
+        let zona = leer_cola(&ruta).ok().and_then(|t| ultima_zona(&t));
+        EstadoZona { archivo: Some(ruta.display().to_string()), zona }
+    })
+    .await
+    .unwrap_or(EstadoZona { archivo: None, zona: None })
+}
+
+/// Bytes finales que se leen para la sesión: cubre varias horas de juego.
+const COLA_SESION: u64 = 8 * 1024 * 1024;
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct EventoArea {
+    pub hora: String,
+    pub area: String,
+    pub nivel: u32,
+    pub semilla: u64,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct EventoMuerte {
+    pub hora: String,
+    pub nombre: String,
+}
+
+#[derive(Serialize, Debug, PartialEq, Default)]
+pub struct DatosSesion {
+    /// Hora de la última apertura del juego («***** LOG FILE OPENING *****»), o de la primera línea leída.
+    pub inicio: String,
+    /// Hora de la última línea del registro.
+    pub fin: String,
+    pub areas: Vec<EventoArea>,
+    pub muertes: Vec<EventoMuerte>,
+}
+
+#[derive(Serialize)]
+pub struct EstadoSesion {
+    pub archivo: Option<String>,
+    /// Segundos desde la última escritura del registro (si es poco, el juego sigue abierto).
+    pub modificado_hace: Option<u64>,
+    pub sesion: Option<DatosSesion>,
+}
+
+fn hora_de(linea: &str) -> Option<&str> {
+    let h = linea.get(..19)?;
+    let b = h.as_bytes();
+    (b[4] == b'/' && b[7] == b'/' && b[10] == b' ' && b[13] == b':').then_some(h)
+}
+
+/// Eventos de la última sesión del texto: cambios de área (con nivel y semilla) y muertes («X has been slain.»).
+pub fn datos_sesion(texto: &str) -> Option<DatosSesion> {
+    let mut ses = DatosSesion::default();
+    for linea in texto.lines() {
+        let Some(hora) = hora_de(linea) else { continue };
+        if ses.inicio.is_empty() {
+            ses.inicio = hora.to_string();
+        }
+        ses.fin = hora.to_string();
+        if linea.contains("***** LOG FILE OPENING *****") {
+            ses = DatosSesion { inicio: hora.to_string(), fin: hora.to_string(), ..Default::default() };
+        } else if let Some(p) = linea.find("Generating level ") {
+            let resto = &linea[p + "Generating level ".len()..];
+            let nivel = resto.split_whitespace().next().and_then(|n| n.parse().ok());
+            let area = resto.split('"').nth(1);
+            let semilla = resto.rsplit("with seed ").next().and_then(|n| n.trim().parse().ok());
+            if let (Some(nivel), Some(area)) = (nivel, area) {
+                ses.areas.push(EventoArea { hora: hora.to_string(), area: area.to_string(), nivel, semilla: semilla.unwrap_or(0) });
+            }
+        } else if let Some(p) = linea.find("] : ") {
+            if let Some(nombre) = linea[p + 4..].trim_end().strip_suffix(" has been slain.") {
+                if !nombre.is_empty() && !nombre.contains(' ') {
+                    ses.muertes.push(EventoMuerte { hora: hora.to_string(), nombre: nombre.to_string() });
+                }
+            }
+        }
+    }
+    (!ses.inicio.is_empty()).then_some(ses)
+}
+
+#[tauri::command]
+pub async fn sesion_actual() -> EstadoSesion {
+    tauri::async_runtime::spawn_blocking(|| {
+        let Some(ruta) = buscar_registro() else {
+            return EstadoSesion { archivo: None, modificado_hace: None, sesion: None };
+        };
+        let modificado_hace = std::fs::metadata(&ruta)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .map(|d| d.as_secs());
+        let sesion = leer_cola_de(&ruta, COLA_SESION).ok().and_then(|t| datos_sesion(&t));
+        EstadoSesion { archivo: Some(ruta.display().to_string()), modificado_hace, sesion }
+    })
+    .await
+    .unwrap_or(EstadoSesion { archivo: None, modificado_hace: None, sesion: None })
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn lee_la_ultima_zona_con_su_nivel() {
+        let t = "2026/12/19 01:35:29 1 a [DEBUG Client 3660] Generating level 69 area \"MapMausoleum\" with seed 1\n\
+2026/12/19 01:35:29 1 a [INFO Client 3660] [SCENE] Set Source [(null)]\n\
+2026/12/19 01:35:29 1 a [INFO Client 3660] [SCENE] Set Source [Mausoleum]\n\
+2026/12/19 01:35:33 1 a [DEBUG Client 3660] Generating level 65 area \"HideoutShoreline\" with seed 1\n\
+2026/12/19 01:35:33 1 a [INFO Client 3660] [SCENE] Set Source [(null)]\n\
+2026/12/19 01:35:33 1 a [INFO Client 3660] [SCENE] Set Source [Shoreline Hideout]\r\n";
+        let z = ultima_zona(t).unwrap();
+        assert_eq!(z.nombre, "Shoreline Hideout");
+        assert_eq!(z.area.as_deref(), Some("HideoutShoreline"));
+        assert_eq!(z.nivel, Some(65));
+        assert_eq!(z.hora, "2026/12/19 01:35:33");
+    }
+
+    #[test]
+    fn sesion_empieza_en_la_ultima_apertura() {
+        let t = "2026/12/18 10:00:00 ***** LOG FILE OPENING *****\n\
+2026/12/18 10:01:00 1 a [DEBUG Client 1] Generating level 65 area \"HideoutShoreline\" with seed 1\n\
+2026/12/19 00:14:38 ***** LOG FILE OPENING *****\n\
+2026/12/19 00:15:00 1 a [DEBUG Client 1] Generating level 69 area \"MapMausoleum\" with seed 1961223858\n\
+2026/12/19 00:40:05 1 a [INFO Client 1] : ErSanson has been slain.\n\
+2026/12/19 00:41:00 1 a [INFO Client 1] #Global: alguien has been slain.\n\
+2026/12/19 01:00:00 1 a [INFO Client 1] [WINDOW] Lost focus\n";
+        let s = datos_sesion(t).unwrap();
+        assert_eq!(s.inicio, "2026/12/19 00:14:38");
+        assert_eq!(s.fin, "2026/12/19 01:00:00");
+        assert_eq!(s.areas, vec![EventoArea { hora: "2026/12/19 00:15:00".into(), area: "MapMausoleum".into(), nivel: 69, semilla: 1961223858 }]);
+        assert_eq!(s.muertes, vec![EventoMuerte { hora: "2026/12/19 00:40:05".into(), nombre: "ErSanson".into() }]);
+    }
+
+    #[test]
+    fn sin_zonas_devuelve_none() {
+        assert_eq!(ultima_zona("hola\n[SCENE] Set Source [(null)]\n"), None);
+    }
+}
