@@ -4,7 +4,9 @@ Gracias por ayudar. Los cambios entran en `main` mediante **pull request** y los
 
 ## Cómo enviar un cambio
 
-1. Crea una rama para tu cambio (`git switch -c arreglo-filtros`): en el propio repositorio si eres colaborador, o en tu **fork** si no. A `main` no se puede subir directamente.
+1. Crea una rama desde `main` actualizado (`git switch main && git pull && git switch -c arreglo/filtros-trade`): en el propio repositorio si eres colaborador, o en tu **fork** si no. A `main` no se puede subir directamente.
+   - `funcion/…` para algo nuevo, `arreglo/…` para un fallo y `docs/…` para documentación.
+   - `main` es la única rama permanente. La tuya se borra sola al fusionarla; para lo siguiente, crea otra.
 2. Haz un cambio por pull request. Si es grande, abre antes un issue para comentarlo.
 3. Pasa las comprobaciones de abajo.
 4. Abre la pull request contra `main` y explica qué cambia, por qué y cómo lo has probado. Si toca la interfaz, añade una captura.
@@ -47,7 +49,7 @@ Los cambios del price check se aplican tanto al overlay como a la ventana princi
 
 La app cumple la política de herramientas de terceros de Grinding Gear Games. No se aceptan cambios que:
 
-- envíen teclas, clics o macros al juego;
+- envíen teclas, clics o macros al juego (única excepción: el atajo de analizar que configura el usuario, un solo `Ctrl+C` por pulsación);
 - lean la memoria del juego o modifiquen sus archivos;
 - lean el portapapeles sin una acción del usuario (una pulsación, una lectura);
 - hagan búsquedas en el trade sin que el usuario las pida, o se salten los límites `X-Rate-Limit-*` y `Retry-After`;

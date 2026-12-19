@@ -9,7 +9,9 @@ On my Path es una herramienta de escritorio para Path of Exile 2 (Windows 10/11,
 - Apunta en "En curso" lo que hagas y, al terminar, pásalo a "Hecho, pendiente de revisar". Cuando Vitor diga "mira el tablero", revisa "Hecho, pendiente de revisar" y "Para Claude".
 
 ## Git
-- Commits solo cuando Vitor lo pida. Las operaciones de git las ejecuta el subagente `rapido`.
+- Commits solo cuando Vitor lo pida: los cambios se acumulan en local y, cuando lo diga, van juntos en una pull request. Nada de una PR por cambio.
+- Ramas: `main` es la única permanente (protegida, solo por pull request) y cada tanda de trabajo va en una rama corta salida de ella: `funcion/…`, `arreglo/…` o `docs/…`.
+- Las operaciones de git las ejecuta el subagente `rapido`.
 - git no tiene user.name/email configurados en esta máquina: usar `-c user.name=Claude -c user.email=noreply@anthropic.com`.
 
 ## Comprobaciones (en `app/`)

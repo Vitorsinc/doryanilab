@@ -102,9 +102,9 @@ Al jugar a _Path of Exile 2_, valorar objetos raros, saber si una pieza mejora d
     <td width="50%" valign="top">
       <h3>Comodidad y personalización</h3>
       <ul>
-        <li><strong>Atajos globales editables:</strong> configura tus teclas para cerrar el overlay, abrir el panel principal o reabrir el último item.</li>
+        <li><strong>Atajos globales editables:</strong> configura tus teclas para analizar un item, cerrar el overlay, abrir el panel principal o reabrir el último item.</li>
         <li><strong>Tipografía y aspecto:</strong> elige entre <strong>Exo 2</strong> (por defecto), Alegreya, Inter, Source Sans 3 o Segoe UI; opacidad ajustable con <code>Ctrl+rueda</code> y marcos de rareza y retratos de clase incluidos.</li>
-        <li><strong>Convive con otras herramientas:</strong> opción activa por defecto para ignorar copias generadas por otros overlays.</li>
+        <li><strong>Convive con otras herramientas:</strong> ignora las copias generadas por otros overlays.</li>
         <li><strong>Actualizaciones firmadas:</strong> aviso automático y actualización en un clic desde la v0.2.</li>
       </ul>
     </td>
@@ -235,8 +235,8 @@ Al iniciar **On my Path**, la aplicación queda en segundo plano con un icono de
 
 On my Path está diseñado desde la primera línea de código para cumplir estrictamente las normas de Grinding Gear Games:
 
-- **Una acción manual = una lectura:** solo lee el portapapeles cuando tú pulsas `Ctrl+C` (con el juego activo). Nunca hace polling continuo del contenido del portapapeles.
-- **Cero automatización en el juego:** nunca envía pulsaciones de teclas, macros ni clics al cliente de Path of Exile 2.
+- **Una acción manual = una lectura:** solo lee el portapapeles cuando tú pulsas `Ctrl+C` o tu atajo de analizar (con el juego activo). Nunca hace polling continuo del contenido del portapapeles.
+- **Sin automatización en el juego:** ni macros ni clics. Por defecto se analiza con el `Ctrl+C` del propio juego; si eliges otra tecla, cada pulsación envía al juego un único `Ctrl+C`, igual que otras herramientas de precios; si no, no le envía nada.
 - **Sin intrusión:** no lee la memoria del proceso del juego ni modifica ninguno de sus archivos.
 - **Respeto a las APIs:** cumple de forma estricta las cabeceras `X-Rate-Limit-*` y `Retry-After` del trade oficial, usa caché local de 15 minutos en poe.ninja y envía un `User-Agent` identificable.
 - **Privacidad total:** sin cuentas propias, sin analíticas y sin telemetría.

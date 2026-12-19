@@ -12,8 +12,12 @@ Cómo usarlo:
 
 | Quién | Qué | Archivos | Desde |
 | --- | --- | --- | --- |
+| Claude (chat fases 3 y 4) | Fase 3, planificador de crafteo | nuevos: src/planificador*.ts, src/principal/plan-vista.* ; crafteo.ts; bloques pequeños en principal.html, principal.ts, datos.ts y main.ts | 2026-12-19 11:25 |
 
 ## Hecho, pendiente de revisar
+- (Claude) Atajo para analizar único y configurable (`atajoAnalizar`, Ctrl+C por defecto; decisión de Vitor): si se pone otro, Ctrl+C deja de abrir el overlay. Fuera la fila fija de Ctrl+C y el ajuste «Abrir al copiar». Los textos usan `teclaAnalizar()` (atajos.ts): no escribáis «Ctrl+C» fijo. Con otro atajo y el juego activo, cada pulsación le envía un Ctrl+C (`enviar_copia` en sistema.rs, `pedir_copia` y `sincronizar_analizar` en main.rs). README, instalacion.md y CONTRIBUTING actualizados. Arreglado: el overlay podía pisar los atajos cambiados en la ventana principal. Sin commitear; falta probarlo en el juego.
+- (Claude) Desplegables del trade flotantes y siempre hacia abajo: no cambian el alto del overlay ni de la app; la ventana del overlay crece solo con el menú abierto (`ajustar_menu` en main.rs, `colocarMenu` en main.ts). Listas de Ajustes del overlay con fondo oscuro (estilo.css). Sin commitear; falta probarlo en el juego.
+- (Claude) Barra de título integrada en la ventana principal (barra-titulo.ts, `decorations: false`). Desplegables del trade bajo su casilla y con su ancho, en overlay y app; iconos de divisa desde el arranque del overlay. Sin PoB2: la pieza copiada desde los huecos de equipo se guarda sola como equipada (`lado_equipo` en main.rs, medidas sin probar en el juego) y aviso visible si falta. Ramas normalizadas. Sin commitear.
 - (Claude) Barra de avisos de Inicio eliminada: PoB2, límite del trade, versión y actualización van solo en el pie (principal.html/ts/css). Sin commitear.
 - (Claude) Overlay fijado por defecto (también para quien ya tenía la app, una sola vez) y arreglo: sin fijar se ocultaba a 220 px del item, antes de poder llegar al panel (`raton_lejos` en main.rs). Sin commitear, para la 0.2.2.
 - (Claude) Versión en el pie, sección Actualizaciones en Ajustes, comprobación cada media hora y aviso con «Descargar e instalar» dentro de la app (actualizar.rs, principal.ts/html/css, main.ts).
@@ -120,6 +124,6 @@ Cómo usarlo:
 
 - Git (commits, ramas, push) solo lo hace Claude, y solo cuando Vitor lo pide. Gemini no hace commits.
 - Gemini escribe código; Claude reparte tareas, revisa diffs, compila y pasa tests.
-- La app está en `app/` (rama `claude/project-thread-saea97`). `spikes/` son pruebas de la fase 0.
+- La app está en `app/`. Ramas: `main` y la rama de trabajo actual (ver CLAUDE.md). `spikes/` son pruebas de la fase 0.
 - Los cambios del price check se aplican al overlay y a la ventana principal, salvo que Vitor diga lo contrario (2026-12-19).
 - Una sola copia de la app: no lanzar `npm run dev` si ya hay una abierta.

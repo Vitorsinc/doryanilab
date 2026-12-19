@@ -1,9 +1,10 @@
 // Editor de atajos de teclado en Ajustes de la ventana principal y barra lateral «Atajos rápidos».
-// Guarda únicamente las claves atajoCerrar / atajoPrincipal / atajoUltimo en localStorage ('ajustes')
+// Guarda únicamente las claves de atajos (ver ACCIONES_ATAJO) en localStorage ('ajustes')
 // sin alterar el resto de ajustes compartidos con el overlay.
 import {
   ACCIONES_ATAJO,
   ATAJOS_POR_DEFECTO,
+  COPIA_JUEGO,
   type AccionAtajo,
   comboDeEvento,
   enviarAtajos,
@@ -140,20 +141,6 @@ export function renderPanelAtajos(
     ? `<div class="atajo-error atajo-error-general" role="alert">${esc(errores.general)}</div>`
     : '';
 
-  const filaFija = `
-    <div class="setting-row atajo-row is-fixed">
-      <div class="atajo-row-main">
-        <div class="atajo-info">
-          <div>Analizar item</div>
-          <div class="setting-desc">Copia del juego, no se puede cambiar</div>
-        </div>
-        <div class="atajo-controles">
-          <span class="kbd atajo-fijo">Ctrl+C</span>
-        </div>
-      </div>
-    </div>
-  `;
-
   const filasAcciones = ACCIONES_ATAJO.map(({ clave, etiqueta, ayuda }) => {
     const combo = atajos[clave];
     const esCap = capturando === clave;
@@ -181,7 +168,7 @@ export function renderPanelAtajos(
           </div>
           <div class="atajo-controles">
             <button type="button" class="${btnClases}" data-atajo-capturar="${clave}" aria-pressed="${esCap}"${guardando ? ' disabled' : ''} title="${esc(btnTitulo)}">${esc(btnTexto)}</button>
-            <button type="button" class="atajo-limpiar" data-atajo-limpiar="${clave}"${!combo || guardando ? ' disabled' : ''} title="Quitar atajo" aria-label="Quitar atajo de ${esc(etiqueta)}">✕</button>
+            <button type="button" class="atajo-limpiar" data-atajo-limpiar="${clave}"${!combo || combo === COPIA_JUEGO || guardando ? ' disabled' : ''} title="${clave === 'atajoAnalizar' ? 'Volver a Ctrl+C' : 'Quitar atajo'}" aria-label="${clave === 'atajoAnalizar' ? 'Volver a Ctrl+C en' : 'Quitar atajo de'} ${esc(etiqueta)}">✕</button>
           </div>
         </div>
         ${errorHtml}
@@ -197,12 +184,11 @@ export function renderPanelAtajos(
       </span>
     </div>
     ${errorGeneralHtml}
-    ${filaFija}
     ${filasAcciones}
   `;
 }
 
-/** Renderiza la barra lateral «Atajos rápidos» (Ctrl+C fijo + los configurados que no estén vacíos). */
+/** Renderiza la barra lateral «Atajos rápidos» (los configurados que no estén vacíos). */
 export function renderAtajosRapidos(atajos: MapaAtajos): string {
   const filas = ACCIONES_ATAJO.filter(({ clave }) => Boolean(atajos[clave]))
     .map(
@@ -210,7 +196,7 @@ export function renderAtajosRapidos(atajos: MapaAtajos): string {
         `<div><span class="kbd">${esc(formatearAtajo(atajos[clave]))}</span> ${esc(etiqueta)}</div>`,
     )
     .join('');
-  return `<div>Atajos rápidos</div><div><span class="kbd">Ctrl+C</span> Analizar item</div>${filas}`;
+  return `<div>Atajos rápidos</div>${filas}`;
 }
 
 /** Conecta el editor interactivo de atajos en Ajustes y mantiene sincronizada la barra lateral. */
@@ -311,7 +297,7 @@ export function iniciarEditorAtajos(opts: OpcionesEditorAtajos): ControladorEdit
     if (btnLimpiar) {
       const clave = btnLimpiar.dataset.atajoLimpiar;
       if (clave && esAccionAtajo(clave)) {
-        const nuevos: MapaAtajos = { ...atajos, [clave]: '' };
+        const nuevos: MapaAtajos = { ...atajos, [clave]: clave === 'atajoAnalizar' ? COPIA_JUEGO : '' };
         void guardarCambio(nuevos, clave);
       }
       return;

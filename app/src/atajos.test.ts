@@ -17,12 +17,21 @@ describe('atajos', () => {
     expect(formatearAtajo('')).toBe('Sin atajo');
   });
   it('valida duplicados y Ctrl+C', () => {
-    expect(validarAtajos({ atajoCerrar: 'Escape', atajoPrincipal: 'Escape', atajoUltimo: '' })).toMatch(/mismo/);
-    expect(validarAtajos({ atajoCerrar: 'Escape', atajoPrincipal: 'Ctrl+KeyC', atajoUltimo: '' })).toMatch(/Ctrl\+C/);
-    expect(validarAtajos({ atajoCerrar: 'Escape', atajoPrincipal: 'Alt+KeyD', atajoUltimo: '' })).toBeUndefined();
+    expect(validarAtajos({ atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: 'Escape', atajoUltimo: '' })).toMatch(/mismo/);
+    expect(validarAtajos({ atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: 'Ctrl+KeyC', atajoUltimo: '' })).toMatch(/Ctrl\+C/);
+    expect(validarAtajos({ atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: 'Alt+KeyD', atajoUltimo: '' })).toBeUndefined();
+  });
+  it('el atajo de analizar no admite otra C ni teclas sueltas', () => {
+    const con = (atajoAnalizar: string) => validarAtajos({ atajoAnalizar, atajoCerrar: 'Escape', atajoPrincipal: '', atajoUltimo: '' });
+    expect(con('Ctrl+Alt+KeyC')).toMatch(/tecla C/);
+    expect(con('KeyD')).toMatch(/tecla de función/);
+    expect(con('Shift+KeyD')).toMatch(/tecla de función/);
+    expect(con('Escape')).toBeDefined();
+    for (const ok of ['Ctrl+KeyC', 'Alt+KeyD', 'Ctrl+KeyD', 'F5', 'Shift+F5']) expect(con(ok)).toBeUndefined();
   });
   it('lee con valores por defecto', () => {
-    expect(leerAtajos({})).toEqual({ atajoCerrar: 'Escape', atajoPrincipal: '', atajoUltimo: '' });
+    expect(leerAtajos({})).toEqual({ atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: '', atajoUltimo: '' });
+    expect(leerAtajos({ atajoAnalizar: '' }).atajoAnalizar).toBe('Ctrl+KeyC');
     expect(leerAtajos({ atajoPrincipal: 'Alt+KeyD' }).atajoPrincipal).toBe('Alt+KeyD');
   });
 });

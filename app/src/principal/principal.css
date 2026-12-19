@@ -322,7 +322,7 @@ select:disabled:hover {
 .app-shell {
   height: 100vh;
   display: grid;
-  grid-template-rows: 48px minmax(0, 1fr) 28px;
+  grid-template-rows: 42px minmax(0, 1fr) 28px;
   overflow: hidden;
 }
 
@@ -337,7 +337,37 @@ select:disabled:hover {
   justify-content: space-between;
   gap: 16px;
   z-index: 10;
+  user-select: none;
 }
+
+/* Botones de ventana integrados en la barra superior (la ventana no lleva la barra de Windows) */
+.window-buttons {
+  display: flex;
+  align-self: stretch;
+  flex-shrink: 0;
+  margin: 0 -16px 0 -4px;
+}
+.window-buttons[hidden] { display: none; }
+.window-buttons button {
+  width: 44px;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: 0;
+  color: var(--text-muted);
+}
+.window-buttons button:hover { background: rgba(168, 135, 84, 0.18); color: var(--text-strong); }
+.window-buttons button.is-close:hover { background: #8f2a22; color: #fff; }
+.window-buttons svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.1; }
+.window-buttons .ico-rest { display: none; }
+.window-buttons .is-max .ico-max { display: none; }
+.window-buttons .is-max .ico-rest { display: block; }
 
 .brand-group {
   display: flex;
@@ -367,7 +397,20 @@ select:disabled:hover {
   color: var(--text-muted);
 }
 
+/* En la app la liga se elige en el overlay: aquí es solo texto. */
+.league-picker select:disabled {
+  appearance: none;
+  background: none;
+  border: 0;
+  outline: 0;
+  padding: 0;
+  opacity: 1;
+  color: var(--text-main);
+  cursor: default;
+}
+
 .status-strip {
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -1241,12 +1284,14 @@ table.poe-table tbody tr.is-selected {
   margin-top: 10px;
 }
 .barra-desplegables {
+  align-items: start;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   width: 100%;
 }
 .desp {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -1308,19 +1353,21 @@ table.poe-table tbody tr.is-selected {
 .desp-op .desp-ico + .desp-ico {
   margin-left: -8px;
 }
+/* Flota bajo su botón: abrirlo no mueve lo que hay debajo. */
 .desp-menu {
-  position: relative;
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  right: 0;
   z-index: 30;
-  margin-top: 5px;
-  padding: 5px;
+  padding: 3px;
   background: #140F0B;
   border: 1px solid var(--border-bronze);
   outline: 1px solid var(--border-outer);
   border-radius: var(--radius);
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.78);
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 2px 6px;
+  max-height: 260px;
+  overflow-y: auto;
 }
 .desp-op {
   display: flex;
@@ -1328,7 +1375,7 @@ table.poe-table tbody tr.is-selected {
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  padding: 5px 9px;
+  padding: 4px 7px;
   text-align: left;
   font-family: var(--font-body);
   font-size: var(--fs-sm);
@@ -1356,21 +1403,6 @@ table.poe-table tbody tr.is-selected {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.desp-ok {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  border: 1px solid #C9A04A;
-  background: rgba(201, 160, 74, 0.18);
-  color: #F2CF73;
-  font-size: 11px;
-  line-height: 1;
-  font-weight: 700;
 }
 
 /* Radios Rápido / Amplio */

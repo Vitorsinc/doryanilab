@@ -60,6 +60,23 @@ export function guardarPieza(hueco: string, texto: string | null): void {
   window.dispatchEvent(new Event(EVENTO));
 }
 
+/**
+ * Hueco de una pieza copiada desde los huecos de equipo del inventario, según el lado en que estaba el ratón.
+ * En charms no se puede saber cuál de los tres es: se deja a mano.
+ */
+export function huecoPorLado(item: Parameters<typeof huecosPosibles>[0], lado: 'izq' | 'der' | null | undefined): string | undefined {
+  if (!lado) return undefined;
+  const huecos = huecosPosibles(item);
+  if (huecos.length === 1) return huecos[0];
+  return huecos.length === 2 ? huecos[lado === 'izq' ? 0 : 1] : undefined;
+}
+
+/** Si el item se copió desde los huecos de equipo, se guarda solo como lo que llevas puesto. */
+export function guardarSiPuesta(item: Item | null, lado: 'izq' | 'der' | null | undefined): void {
+  const hueco = huecoPorLado(item, lado);
+  if (item && hueco && leerEquipado()[hueco] !== item.texto) guardarPieza(hueco, item.texto);
+}
+
 export function alCambiarEquipado(fn: () => void): void {
   window.addEventListener(EVENTO, fn);
   window.addEventListener('storage', (ev) => { if (ev.key === CLAVE_EQUIPADO) fn(); });

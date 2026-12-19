@@ -78,8 +78,8 @@ Para los raros, el panel marca los mods explícitos con un mínimo un 10 % por d
 
 ## Reglas que sigue
 
-- Lee el portapapeles una sola vez por cada Ctrl+C que pulsas, y solo con el juego activo. Para saber que has copiado algo mira el contador de cambios del portapapeles de Windows, que no lee su contenido.
-- No envía teclas al juego, no lee su memoria ni sus archivos.
+- Lee el portapapeles una sola vez por cada Ctrl+C (o atajo de analizar) que pulsas, y solo con el juego activo. Para saber que has copiado algo mira el contador de cambios del portapapeles de Windows, que no lee su contenido.
+- Por defecto se analiza con el Ctrl+C del propio juego. Si eliges otra tecla (Ajustes > Atajos de teclado), solo funciona esa y cada pulsación envía al juego un único Ctrl+C. No le envía nada más ni lee su memoria.
 - poe.ninja: User-Agent identificable y caché de 15 minutos, como pide su documentación.
 - Trade: una búsqueda (2 peticiones) por pulsación del botón, respetando las cabeceras `X-Rate-Limit-*` y `Retry-After` de GGG.
 

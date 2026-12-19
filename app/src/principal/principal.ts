@@ -5,6 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
 import { version as versionPaquete } from '../../package.json';
 import { listen } from '@tauri-apps/api/event';
+import { iniciarBarraTitulo } from './barra-titulo';
 import { aplicarArteRarezas, claseDeAscendencia, rarezaDeArte, urlArte } from '../arte';
 import {
   evaluarCostes,
@@ -51,6 +52,7 @@ import {
   rarezaACss,
 } from './datos';
 import { iniciarEditorAtajos } from './atajos-vista';
+import { teclaAnalizar } from '../atajos';
 import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosTrade } from './trade-vista';
 
 (function () {
@@ -993,7 +995,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
         };
       }
       case "sin-item":
-        return { tagTexto: "—", tagCls: "tag", detalleHtml: '<div class="c-muted">Copia un item equipable con Ctrl+C.</div>' };
+        return { tagTexto: "—", tagCls: "tag", detalleHtml: '<div class="c-muted">Copia un item equipable con ' + teclaAnalizar() + '.</div>' };
       case "no-equipable":
         return {
           tagTexto: "No equipable",
@@ -1049,7 +1051,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
           detalleHtml: '<div class="c-muted">Instala Path of Building PoE2 para ver tiers y probabilidades de crafteo.</div>',
         };
       case "sin-item":
-        return { tagTexto: "—", tagCls: "tag", detalleHtml: '<div class="c-muted">Copia un item equipable con Ctrl+C.</div>' };
+        return { tagTexto: "—", tagCls: "tag", detalleHtml: '<div class="c-muted">Copia un item equipable con ' + teclaAnalizar() + '.</div>' };
       case "no-crafteable":
         return {
           tagTexto: "No aplicable",
@@ -1278,7 +1280,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
         <div class="home-card-body">
           <div class="empty-item-box">
             <div style="color: var(--text-strong); font-weight: 600; margin-bottom: 4px;">Aún no has copiado ningún item</div>
-            <div>Pasa el ratón por un objeto en Path of Exile 2 y pulsa <span class="kbd">Ctrl+C</span> para verlo aquí y valorar su precio.</div>
+            <div>Pasa el ratón por un objeto en Path of Exile 2 y pulsa <span class="kbd">${teclaAnalizar()}</span> para verlo aquí y valorar su precio.</div>
           </div>
           <div class="home-btn-row">
             <button type="button" class="btn-primary" id="home-btn-view-price">Ver precio</button>
@@ -1415,7 +1417,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
       priceEl.textContent = "—";
       verdictEl.textContent = "—";
       verdictEl.className = "tag";
-      cardEl.innerHTML = `<div class="empty-item-box">Aún no has copiado ningún item.<br>Pulsa <span class="kbd">Ctrl+C</span> sobre un item en PoE2.</div>`;
+      cardEl.innerHTML = `<div class="empty-item-box">Aún no has copiado ningún item.<br>Pulsa <span class="kbd">${teclaAnalizar()}</span> sobre un item en PoE2.</div>`;
       renderHomeLastItemReal(null);
       return;
     }
@@ -1507,7 +1509,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
     panel.innerHTML = `<div class="panel-title"><span>Tu equipo guardado</span><span class="panel-title-right">${realMejora?.estado === "basica" ? botonesEquipar(realMejora.item, leerEquipado()) : ""}</span></div>${piezas.length
       ? piezas.map(([h, texto]) => `<div class="home-list-row"><div class="home-list-main"><span class="c-muted" style="min-width: 92px;">${escHtml(traducirHueco(h))}</span><span>${escHtml(nombrePieza(texto))}</span></div>
           <button type="button" class="btn-link" data-quitar-pieza="${escHtml(h)}" title="Quitar" aria-label="Quitar ${escHtml(traducirHueco(h))}">✕</button></div>`).join("")
-      : '<div class="c-muted">Aún no has guardado nada. Pulsa Ctrl+C en el juego sobre cada pieza que llevas y luego «Lo llevo puesto».</div>'}`;
+      : '<div class="c-muted">Aún no has guardado nada. Pulsa ' + teclaAnalizar() + ' en el juego sobre cada pieza que llevas y luego «Lo llevo puesto».</div>'}`;
   }
 
   function renderPriceReal(item) {
@@ -1530,12 +1532,12 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
     if (!item) {
       if (card) {
         delete card.dataset.arte;
-        card.innerHTML = `<div class="empty-item-box" style="padding: 36px 16px;">Aún no has copiado ningún item.<br>Pulsa <span class="kbd">Ctrl+C</span> sobre un item en PoE2 para valorarlo.</div>`;
+        card.innerHTML = `<div class="empty-item-box" style="padding: 36px 16px;">Aún no has copiado ningún item.<br>Pulsa <span class="kbd">${teclaAnalizar()}</span> sobre un item en PoE2 para valorarlo.</div>`;
       }
       confBadge.textContent = "Sin item";
       confBadge.className = "tag";
       rangeVal.textContent = "—";
-      exaltVal.textContent = "Copia un item con Ctrl+C para consultar su precio en poe.ninja.";
+      exaltVal.textContent = "Copia un item con " + teclaAnalizar() + " para consultar su precio en poe.ninja.";
       explainEl.innerHTML = `<span><strong>Estado:</strong> esperando item copiado desde el juego.</span><span class="c-muted">Solo lectura</span>`;
       variantsWrap.style.display = "none";
       variantsWrap.innerHTML = "";
@@ -2531,7 +2533,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
       badge.className = "verdict-word v-igual";
       setPips(null);
       headline.textContent = "Elige una build de Path of Building 2";
-      summary.textContent = "Selecciona tu build activa en Ajustes para comparar automáticamente cada item que copies con Ctrl+C.";
+      summary.textContent = "Selecciona tu build activa en Ajustes para comparar automáticamente cada item que copies con " + teclaAnalizar() + ".";
       grid.classList.add("single-col");
       grid.innerHTML = `<div class="panel empty-item-box">
         <div style="margin-bottom: 10px;">No hay ninguna build de PoB2 seleccionada.</div>
@@ -2547,9 +2549,9 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
       badge.className = "verdict-word v-igual";
       setPips(null);
       headline.textContent = "Aún no has copiado ningún item";
-      summary.textContent = "Pasa el ratón por un objeto equipable en Path of Exile 2 y pulsa Ctrl+C para compararlo con lo que llevas.";
+      summary.textContent = "Pasa el ratón por un objeto equipable en Path of Exile 2 y pulsa " + teclaAnalizar() + " para compararlo con lo que llevas.";
       grid.classList.add("single-col");
-      grid.innerHTML = `<div class="panel empty-item-box">Pulsa <span class="kbd">Ctrl+C</span> sobre un arma, armadura o accesorio en PoE2.</div>`;
+      grid.innerHTML = `<div class="panel empty-item-box">Pulsa <span class="kbd">${teclaAnalizar()}</span> sobre un arma, armadura o accesorio en PoE2.</div>`;
       return;
     }
 
@@ -3238,8 +3240,8 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
     if (est.estado === "sin-item") {
       ponerEstadoSimple(
         "Aún no has copiado ningún item",
-        "Pasa el ratón por un objeto Normal, Mágico o Raro en Path of Exile 2 y pulsa Ctrl+C.",
-        'Pulsa <span class="kbd">Ctrl+C</span> sobre un item equipable en PoE2.',
+        "Pasa el ratón por un objeto Normal, Mágico o Raro en Path of Exile 2 y pulsa " + teclaAnalizar() + ".",
+        'Pulsa <span class="kbd">' + teclaAnalizar() + '</span> sobre un item equipable en PoE2.',
         "Copia un item para simular probabilidades de crafteo.",
       );
       return;
@@ -4023,7 +4025,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
       bodyEl.innerHTML = `
         <div class="empty-item-box" style="padding: 20px 14px;">
           <div style="color: var(--text-strong); font-weight: 600; margin-bottom: 4px;">Aún no has copiado ningún waystone ni tablet</div>
-          <div>Pasa el ratón por un Waystone o Precursor Tablet en Path of Exile 2 y pulsa <span class="kbd">Ctrl+C</span> para evaluar sus mods aquí y en el overlay.</div>
+          <div>Pasa el ratón por un Waystone o Precursor Tablet en Path of Exile 2 y pulsa <span class="kbd">${teclaAnalizar()}</span> para evaluar sus mods aquí y en el overlay.</div>
         </div>
       `;
       return;
@@ -4725,6 +4727,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
   iniciarArte();
 
   if (esTauri) {
+    iniciarBarraTitulo();
     // Modo real en Tauri: liga de solo lectura desde el overlay, historial real, eventos y divisas reales.
     const topLeague = document.getElementById("topbar-league");
     const setLeague = document.getElementById("setting-league");
