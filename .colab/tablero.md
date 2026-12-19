@@ -14,6 +14,7 @@ Cómo usarlo:
 | --- | --- | --- | --- |
 
 ## Hecho, pendiente de revisar
+- (Claude) Barra de avisos de Inicio eliminada: PoB2, límite del trade, versión y actualización van solo en el pie (principal.html/ts/css). Sin commitear.
 - (Claude) Overlay fijado por defecto (también para quien ya tenía la app, una sola vez) y arreglo: sin fijar se ocultaba a 220 px del item, antes de poder llegar al panel (`raton_lejos` en main.rs). Sin commitear, para la 0.2.2.
 - (Claude) Versión en el pie, sección Actualizaciones en Ajustes, comprobación cada media hora y aviso con «Descargar e instalar» dentro de la app (actualizar.rs, principal.ts/html/css, main.ts).
 - (Claude) Mods de mapa: lista rehecha solo con mods reales de PoE2 (fuera reflejo, sin regeneración…); nivel nuevo «opcional» que solo cuenta si se marca. mapas.ts, ejemplos, tests, README y capturas de mapas.

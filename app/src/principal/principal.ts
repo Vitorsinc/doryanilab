@@ -849,9 +849,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
   function syncTradeRateUi() {
     const txt = `${tradeUsedRequests}/20 peticiones`;
     const topEl = document.getElementById("trade-rate");
-    const homeEl = document.getElementById("home-trade-rate");
     if (topEl) topEl.textContent = txt;
-    if (homeEl) homeEl.textContent = txt;
   }
 
   /* =======================================================================
@@ -2062,7 +2060,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
   });
 
   /* -----------------------------------------------------------------------
-     Avisos del sistema (Inicio): PoB2, límite del trade y actualizaciones, con datos reales.
+     Estado en el pie de la app: PoB2, límite del trade, versión y actualizaciones.
      ----------------------------------------------------------------------- */
   let actualizacionDisponible = null; // { version, actual, notas } | null
   let estadoActualizacion = "comprobando"; // "comprobando" | "comprobada" | "error"
@@ -2073,30 +2071,31 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
   function pill(id, nivel, html) {
     const el = document.getElementById(id);
     if (!el) return;
+    el.hidden = false;
     el.innerHTML = `<span class="status-dot ${nivel === "ok" ? "dot-ok" : nivel === "mal" ? "dot-bad" : "dot-warn"}" aria-hidden="true"></span><span>${html}</span>`;
   }
   function renderAvisosPob() {
     if (!esTauri) return;
     const est = realEstadoPob;
-    if (!est) return pill("notice-pob", "warn", "PoB2: comprobando…");
-    if (!est.instalado) return pill("notice-pob", "mal", "PoB2 no encontrado · «¿Me mejora?» desactivado");
+    if (!est) return pill("footer-pob", "warn", "PoB2: comprobando…");
+    if (!est.instalado) return pill("footer-pob", "warn", "Sin PoB2 · comparación básica con lo equipado");
     const build = realInfoBuild?.nombre || nombreBuildDesdeRuta(realBuildPob, est.builds);
     const ver = est.version ? ` ${escHtml(est.version)}` : "";
-    pill("notice-pob", build ? "ok" : "warn", build
+    pill("footer-pob", build ? "ok" : "warn", build
       ? `<strong>PoB2${ver}</strong> · build ${escHtml(build)}`
-      : `<strong>PoB2${ver}</strong> · sin build elegida (Ajustes)`);
+      : `<strong>PoB2${ver}</strong> · sin build (elígela en Ajustes)`);
   }
   async function renderAvisoTrade() {
     if (!esTauri || document.hidden) return;
     try {
       const l = await invoke("trade_limites");
       if (l.bloqueado > 0) {
-        pill("notice-trade", "mal", `Trade: <strong class="num">en pausa ${l.bloqueado} s</strong> por el límite de GGG`);
+        pill("footer-trade", "mal", `Trade: <strong class="num">en pausa ${l.bloqueado} s</strong> por el límite de GGG`);
       } else if (l.restantes == null) {
-        pill("notice-trade", "ok", "Trade: sin búsquedas aún · límite de GGG respetado");
+        document.getElementById("footer-trade").hidden = true; // nada que contar hasta la primera búsqueda
       } else {
         const nivel = l.restantes === 0 ? "mal" : l.restantes <= Math.ceil(l.maximo / 4) ? "warn" : "ok";
-        pill("notice-trade", nivel, `Trade: <strong class="num">${l.restantes}/${l.maximo}</strong> búsquedas libres (ventana de ${l.periodo} s)`);
+        pill("footer-trade", nivel, `Trade: <strong class="num">${l.restantes}/${l.maximo}</strong> búsquedas libres`);
       }
     } catch {
       /* sin núcleo: se deja como esté */
@@ -2107,8 +2106,11 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
     const descargando = descargaActualizacion !== null;
     const progreso = descargando ? `Descargando ${escHtml(nueva)}… ${descargaActualizacion} %` : "";
 
-    document.getElementById("footer-version").innerHTML =
-      `On my Path <strong>${escHtml(versionApp)}</strong>${nueva ? ` · <span class="c-rare">${escHtml(nueva)} disponible</span>` : ""}`;
+    const alDia = esTauri && !nueva && estadoActualizacion === "comprobada" ? " · al día" : "";
+    document.getElementById("footer-version").innerHTML = `On my Path <strong>${escHtml(versionApp)}</strong>${
+      descargando ? ` · ${progreso}`
+        : nueva ? ` · <button type="button" class="btn-link" id="footer-update">${escHtml(nueva)} disponible</button>`
+          : alDia}`;
 
     const estado = document.getElementById("ajustes-update-estado");
     if (!esTauri) estado.textContent = `Versión ${versionApp} · vista previa web`;
@@ -2118,9 +2120,8 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
     else if (estadoActualizacion === "error") estado.textContent = `Versión ${versionApp} · no se pudo comprobar, revisa la conexión`;
     else estado.textContent = `Versión ${versionApp} · al día (comprobado a las ${ultimaComprobacion})`;
 
-    for (const id of ["btn-check-update", "btn-ajustes-update"]) {
-      const btn = document.getElementById(id);
-      if (!esTauri) continue;
+    if (esTauri) {
+      const btn = document.getElementById("btn-ajustes-update");
       btn.textContent = nueva ? "Descargar e instalar" : "Comprobar actualizaciones";
       btn.disabled = descargando || (!nueva && estadoActualizacion === "comprobando");
     }
@@ -2131,13 +2132,6 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
       ? `${progreso}<br><span class="c-muted">La app se reiniciará sola al terminar.</span>`
       : `Hay una versión nueva: <strong>On my Path ${escHtml(nueva)}</strong><br><span class="c-muted">Tienes la ${escHtml(versionApp)}.</span>`;
     document.getElementById("aviso-actualizacion-botones").hidden = descargando;
-
-    if (!esTauri) return;
-    if (descargando) pill("notice-update", "warn", progreso);
-    else if (nueva) pill("notice-update", "warn", `Actualización disponible: <strong>On my Path ${escHtml(nueva)}</strong>`);
-    else if (estadoActualizacion === "comprobando") pill("notice-update", "ok", `On my Path ${escHtml(versionApp)} · comprobando actualizaciones…`);
-    else if (estadoActualizacion === "error") pill("notice-update", "warn", `On my Path ${escHtml(versionApp)} · no se pudo comprobar si hay versión nueva`);
-    else pill("notice-update", "ok", `On my Path ${escHtml(versionApp)} · al día`);
   }
   async function comprobarActualizacionPrincipal(manual) {
     estadoActualizacion = "comprobando";
@@ -2169,7 +2163,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
     }
   }
   if (esTauri) {
-    document.getElementById("notice-demo-tag")?.remove();
+    document.getElementById("footer-demo")?.remove();
     void getVersion().then((v) => { versionApp = `v${v}`; renderAvisoActualizacion(); });
     // El núcleo busca una versión nueva cada media hora y avisa con este evento.
     void listen("actualizacion-disponible", (ev) => {
@@ -2188,13 +2182,17 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
     setInterval(() => void renderAvisoTrade(), 3000);
   }
 
-  for (const id of ["btn-check-update", "btn-ajustes-update"]) {
-    document.getElementById(id).addEventListener("click", () => {
-      if (!esTauri) return showToast("Solo disponible en la aplicación de escritorio.");
-      if (actualizacionDisponible) void instalarActualizacionPrincipal();
-      else void comprobarActualizacionPrincipal(true);
-    });
-  }
+  document.getElementById("btn-ajustes-update").addEventListener("click", () => {
+    if (!esTauri) return showToast("Solo disponible en la aplicación de escritorio.");
+    if (actualizacionDisponible) void instalarActualizacionPrincipal();
+    else void comprobarActualizacionPrincipal(true);
+  });
+  // «X disponible» del pie: vuelve a sacar el aviso aunque se hubiera pulsado «Más tarde».
+  document.getElementById("footer-version").addEventListener("click", (e) => {
+    if (!e.target.closest("#footer-update")) return;
+    avisoPospuesto = "";
+    renderAvisoActualizacion();
+  });
   document.getElementById("btn-aviso-instalar").addEventListener("click", () => void instalarActualizacionPrincipal());
   document.getElementById("btn-aviso-luego").addEventListener("click", () => {
     avisoPospuesto = actualizacionDisponible?.version ?? "";
@@ -4767,11 +4765,6 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
       scaleEl.innerHTML = ["Mejora", "Mixto", "Igual", "Empeora"]
         .map((v) => `<span class="verdict-pip" data-vlevel="${v}">${v}</span>`)
         .join("");
-    }
-
-    const footerStatus = document.getElementById("footer-status");
-    if (footerStatus) {
-      footerStatus.innerHTML = 'No afiliado con Grinding Gear Games · Iconos © GGG · Datos del juego (Client.txt), Path of Building 2, poe.ninja y el trade oficial';
     }
 
     const ratesStatus = document.getElementById("home-rates-status");

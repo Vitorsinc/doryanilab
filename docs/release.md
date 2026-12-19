@@ -9,6 +9,7 @@ Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.c
 Novedades de la 0.2.2:
 - El overlay se queda abierto al mover el ratón: sale fijado por defecto y se cierra con Esc o ✕. Con el botón ⚲ puedes volver a que se oculte solo.
 - Arreglado: sin fijar, el panel desaparecía antes de poder llegar a él con el ratón.
+- El estado de PoB2, el trade y la versión se ven ahora en el pie de la ventana principal, en todas las pantallas.
 
 Novedades de la 0.2.1:
 - Marcos de rareza, fondo y retratos de clase incluidos en la app: ya no hace falta Path of Building 2 para verlos.

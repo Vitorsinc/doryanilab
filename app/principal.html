@@ -371,26 +371,6 @@
               </div>
               <div class="c-muted" style="font-size: var(--fs-sm);" id="fav-pie">Comprobación local con poe.ninja · sin notificaciones invasivas</div>
             </article>
-
-            <!-- Avisos del sistema (compacto, ancho completo) -->
-            <div class="panel home-span-3 notices-bar" aria-label="Avisos del sistema">
-              <div class="notices-items">
-                <span class="tag tag-est" id="notice-demo-tag">Datos de ejemplo</span>
-                <span class="notice-pill" id="notice-pob">
-                  <span class="status-dot dot-ok" aria-hidden="true"></span>
-                  <span><strong>PoB2 0.26.0</strong> conectado · build sincronizada</span>
-                </span>
-                <span class="notice-pill" id="notice-trade">
-                  <span class="status-dot dot-warn" aria-hidden="true"></span>
-                  <span>Trade: <strong class="num" id="home-trade-rate">12/20 peticiones</strong> disponibles</span>
-                </span>
-                <span class="notice-pill" id="notice-update">
-                  <span class="status-dot dot-warn" aria-hidden="true"></span>
-                  <span>Actualización disponible: <strong>On my Path v0.4.2</strong></span>
-                </span>
-              </div>
-              <button type="button" class="btn-link" id="btn-check-update">Ver novedades</button>
-            </div>
           </div>
         </section>
 
@@ -1264,7 +1244,7 @@
                 Este producto no está afiliado ni respaldado por Grinding Gear Games.
               </p>
               <p style="margin: 4px 0 0 0; font-size: var(--fs-sm); color: var(--text-muted);">
-                Arte de Path of Exile 2 © Grinding Gear Games.
+                Arte e iconos de Path of Exile 2 © Grinding Gear Games. Los datos salen de Client.txt, Path of Building 2, poe.ninja y el trade oficial.
               </p>
             </div>
           </div>
@@ -1302,8 +1282,15 @@
 
     <!-- Pie de aplicación -->
     <footer class="app-footer">
-      <span class="app-footer-left"><span id="footer-status"><span class="demo-badge">Datos de ejemplo</span> · Vista previa web · No afiliado con Grinding Gear Games · Iconos y arte © GGG</span></span>
-      <span><span id="footer-version">On my Path</span> · Todo en local · Sin telemetría</span>
+      <div class="app-footer-estado">
+        <span class="demo-badge" id="footer-demo">Datos de ejemplo</span>
+        <span class="notice-pill" id="footer-pob" hidden></span>
+        <span class="notice-pill" id="footer-trade" hidden></span>
+      </div>
+      <div class="app-footer-estado">
+        <span>No afiliado con Grinding Gear Games</span>
+        <span id="footer-version">On my Path</span>
+      </div>
     </footer>
   </div>
 
