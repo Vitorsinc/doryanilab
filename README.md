@@ -43,7 +43,7 @@ Al jugar a _Path of Exile 2_, valorar objetos raros, saber si una pieza mejora d
 
 **On my Path** reúne todo ese flujo en una sola aplicación nativa, ligera y 100 % local, diseñada con una estética sobria fiel al propio juego y cumpliendo de forma estricta la política de herramientas de terceros de Grinding Gear Games:
 
-- **Sin robarte el foco ni tapar el combate:** el overlay aparece en el lado opuesto al cursor al pulsar `Ctrl+C` sobre un objeto y desaparece al apartar el ratón o pulsar `Esc`.
+- **Sin robarte el foco ni tapar el combate:** el overlay aparece en el lado opuesto al cursor al pulsar `Ctrl+C` sobre un objeto y se cierra con `Esc`; si lo prefieres, también puede ocultarse solo al apartar el ratón.
 - **Dos vistas sincronizadas:** el overlay compacto encima del juego y una ventana principal para tu segundo monitor (o para consultar entre mapas) que recuerda su posición, tamaño y pantalla.
 - **Todo en local y sin telemetría:** tus datos, historial, favoritos y ajustes permanecen en tu PC.
 
@@ -215,7 +215,7 @@ Al iniciar **On my Path**, la aplicación queda en segundo plano con un icono de
 | Analizar item / Waystone | `Ctrl + C` | Con el ratón sobre el objeto en PoE2 |
 | Analizar con tiers y prefijos/sufijos exactos | `Ctrl + Alt + C` | Copia avanzada del juego |
 | Cerrar el overlay | `Esc` o botón `✕` | Personalizable en Ajustes |
-| Fijar el overlay en pantalla | Botón `⚲` | Evita que se oculte al apartar el ratón |
+| Fijar / soltar el overlay | Botón `⚲` | Fijado por defecto; suelto, se oculta al apartar el ratón |
 | Ajustar opacidad del fondo | `Ctrl + rueda` | Sobre el overlay o desde Ajustes |
 | Abrir ventana principal | Botón `▣` o bandeja | También configurable con atajo global |
 

@@ -71,6 +71,7 @@ interface Ajustes {
   soloJuego: boolean;
   tomarFoco: boolean;
   fijado: boolean;
+  fijadoMigrado?: boolean;
   /** No abrir el panel con copias de otras herramientas (p. ej. PoE Overlay II con Alt+E). */
   ignorarOtros: boolean;
   tolerancia: number;
@@ -89,7 +90,7 @@ interface Ajustes {
 }
 
 const POR_DEFECTO: Ajustes = {
-  ligaNinja: '', ligaTrade: '', opacidad: 0.94, auto: true, soloJuego: true, tomarFoco: false, fijado: false, ignorarOtros: true,
+  ligaNinja: '', ligaTrade: '', opacidad: 0.94, auto: true, soloJuego: true, tomarFoco: false, fijado: true, ignorarOtros: true,
   tolerancia: 0.1, estado: 'online', mismaBase: false, modoPrecio: 'rapido', divisa: '', tiempo: '', buildPob: '',
   mapasPeligro: idsPeligroPorDefecto(),
 };
@@ -143,7 +144,11 @@ const MODOS_PRECIO: Array<[ModoPrecio, string, string]> = [
 
 const esTauri = '__TAURI_INTERNALS__' in window;
 let http: Peticion = peticion;
-let ajustes: Ajustes = { ...POR_DEFECTO, ...JSON.parse(localStorage.getItem('ajustes') ?? '{}') };
+const guardados = JSON.parse(localStorage.getItem('ajustes') ?? '{}') as Partial<Ajustes>;
+// Desde la 0.2.2 el panel sale fijado por defecto. Quien venía de antes tiene guardado el «false» de entonces: se
+// activa una vez y, a partir de ahí, se respeta lo que elija.
+if (!guardados.fijadoMigrado) guardados.fijado = true;
+let ajustes: Ajustes = { ...POR_DEFECTO, ...guardados, fijadoMigrado: true };
 ajustes.mapasPeligro = normalizarMapasPeligro(ajustes.mapasPeligro);
 let ninja: Ninja | undefined;
 let trade: Trade | undefined;
@@ -841,6 +846,7 @@ function seccionAjustes(): string {
       ${check('ignorarOtros', 'Ignorar copias de otras herramientas (PoE Overlay II…)')}
       ${check('soloJuego', 'Solo con el juego activo')}
       ${check('mismaBase', 'Buscar raros con la misma base')}
+      ${check('fijado', 'Mantener el panel abierto al mover el ratón')}
       ${check('tomarFoco', 'El panel toma el foco (si los clics no funcionan)')}
       <div class="nota">Arrastra el panel por la cabecera para moverlo; se recuerda por monitor</div>
       <div class="acciones"><button data-accion="restablecer-posicion">Restablecer posición del panel</button></div>
@@ -905,7 +911,7 @@ function pintar() {
     <div class="foot"><span>Ctrl+C sobre un item · Esc cierra</span>
       <span class="iconos">
         <button data-accion="principal" title="Abrir la ventana principal">▣</button>
-        <button data-accion="fijar" class="${ajustes.fijado ? 'on' : ''}" title="Fijar: no ocultar al mover el ratón">⚲</button>
+        <button data-accion="fijar" class="${ajustes.fijado ? 'on' : ''}" title="${ajustes.fijado ? 'Fijado: no se oculta al mover el ratón' : 'Sin fijar: se oculta al apartar el ratón'}">⚲</button>
         <button data-accion="ajustes" title="Ajustes">⚙</button>
         <button data-accion="cerrar" title="Ocultar">✕</button>
       </span></div></div>`;
