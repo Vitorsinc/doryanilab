@@ -48,6 +48,8 @@ struct EstadoPanel {
     visible: bool,
     /// Posición del cursor (físico) cuando se copió el item.
     ancla: (f64, f64),
+    /// Lo más cerca (px) que ha estado el ratón del panel desde que se mostró.
+    distancia_minima: f64,
     /// Posición manual por monitor: "{ancho}x{alto}@{x},{y}" -> desplazamiento (dx, dy) físico respecto al origen del monitor.
     posiciones: HashMap<String, (i32, i32)>,
     /// true si `posiciones` cambió en memoria y falta guardarlo en disco.
@@ -218,6 +220,7 @@ fn mostrar(app: &AppHandle, texto: String, origen: &'static str) {
         let mut p = estado.panel.lock().unwrap();
         p.visible = true;
         p.ancla = cursor;
+        p.distancia_minima = f64::INFINITY;
     }
     colocar(app, &v, cursor);
     if estado.ajustes.tomar_foco.load(Ordering::Relaxed) {
@@ -349,14 +352,23 @@ fn parece_item(texto: &str) -> bool {
     clave_valor(lineas.next()) && clave_valor(lineas.next()) && texto.contains("--------")
 }
 
-/// Oculta el panel cuando el ratón se aleja del item (o del propio panel si está en posición manual).
+/// Margen (px físicos) que puede alejarse el ratón del item o del panel antes de ocultarlo.
+const MARGEN_RATON: f64 = 220.0;
+
+/// El panel sale en la otra mitad de la pantalla: para llegar a él hay que alejarse del item. Por eso no basta con
+/// estar lejos del item; además el ratón tiene que haberse apartado del panel desde lo más cerca que estuvo.
+fn raton_lejos(distancia_item: f64, distancia_panel: f64, minima_panel: f64) -> bool {
+    distancia_item > MARGEN_RATON && distancia_panel > minima_panel + MARGEN_RATON
+}
+
+/// Si el panel no está fijado, lo oculta cuando el ratón se aleja del item sin ir hacia el panel, o al salir de él.
 fn vigilar_raton(app: AppHandle) {
     thread::spawn(move || loop {
         thread::sleep(Duration::from_millis(80));
         let estado = app.state::<Arc<Estado>>();
-        let (visible, ancla, manual) = {
+        let (visible, ancla) = {
             let p = estado.panel.lock().unwrap();
-            (p.visible, p.ancla, p.en_posicion_manual)
+            (p.visible, p.ancla)
         };
         if !visible || estado.ajustes.fijado.load(Ordering::Relaxed) || estado.ajustes.tomar_foco.load(Ordering::Relaxed) {
             continue;
@@ -365,15 +377,14 @@ fn vigilar_raton(app: AppHandle) {
         let (Ok(pos), Ok(tam)) = (v.outer_position(), v.outer_size()) else { continue };
         let (x0, y0) = (pos.x as f64, pos.y as f64);
         let (x1, y1) = ((pos.x + tam.width as i32) as f64, (pos.y + tam.height as i32) as f64);
-        let dentro = c.x >= x0 && c.x <= x1 && c.y >= y0 && c.y <= y1;
-        let lejos_ancla = ((c.x - ancla.0).powi(2) + (c.y - ancla.1).powi(2)).sqrt() > 220.0;
-        let lejos = if manual {
-            // En posición manual no se oculta cerca del panel (incluidos arrastres), ni mientras el cursor siga sobre el item recién copiado.
-            distancia_a_rect(c.x, c.y, x0, y0, x1, y1) > 220.0 && lejos_ancla
-        } else {
-            lejos_ancla
+        let distancia = distancia_a_rect(c.x, c.y, x0, y0, x1, y1);
+        let minima = {
+            let mut p = estado.panel.lock().unwrap();
+            p.distancia_minima = p.distancia_minima.min(distancia);
+            p.distancia_minima
         };
-        if !dentro && lejos {
+        let distancia_ancla = ((c.x - ancla.0).powi(2) + (c.y - ancla.1).powi(2)).sqrt();
+        if raton_lejos(distancia_ancla, distancia, minima) {
             let app2 = app.clone();
             let _ = app.run_on_main_thread(move || ocultar_panel(&app2));
         }
@@ -555,7 +566,7 @@ fn main() {
             auto: AtomicBool::new(true),
             solo_juego: AtomicBool::new(true),
             tomar_foco: AtomicBool::new(false),
-            fijado: AtomicBool::new(false),
+            fijado: AtomicBool::new(true),
             ignorar_otros: AtomicBool::new(true),
         },
         atajos: Mutex::new(Atajos { cerrar: Some(Shortcut::new(None, Code::Escape)), principal: None, ultimo: None }),
@@ -714,6 +725,23 @@ mod tests {
         assert!(super::parece_item("Item Class: Rings\nRarity: Rare\nX\nY\n--------\nItem Level: 1"));
         assert!(super::parece_item("Clase de objeto: Anillos\r\nRareza: Raro\r\n--------"));
         assert!(!super::parece_item("hola\nmundo"));
+    }
+
+    #[test]
+    fn el_raton_puede_llegar_al_panel_sin_que_se_oculte() {
+        // Item en x=1700 y panel hasta x=900: se recorre el hueco de 800 px acercándose al panel.
+        let mut minima = f64::INFINITY;
+        for x in (900..=1700).rev().step_by(40) {
+            let panel = (x - 900) as f64;
+            minima = minima.min(panel);
+            assert!(!super::raton_lejos((1700 - x) as f64, panel, minima), "se oculta en x={x}");
+        }
+        // Dentro del panel no se oculta; al salir y apartarse, sí.
+        assert!(!super::raton_lejos(900.0, 0.0, 0.0));
+        assert!(!super::raton_lejos(900.0, 200.0, 0.0));
+        assert!(super::raton_lejos(900.0, 230.0, 0.0));
+        // Alejarse del item en dirección contraria al panel lo oculta.
+        assert!(super::raton_lejos(230.0, 1030.0, 800.0));
     }
 
     #[test]

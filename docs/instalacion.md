@@ -45,16 +45,16 @@ npm run build    # o crea el instalador en app\src-tauri\target\release\bundle\n
 
 ## Actualizaciones
 
-Desde la versión 0.2, la app busca una versión nueva un minuto después de arrancar y luego cada 6 horas. Si la hay, el panel muestra «Hay una versión nueva» con un botón **Instalar**: descarga el instalador, comprueba su firma y se reinicia ya actualizada. También se puede buscar a mano en ⚙ Ajustes > **Buscar actualizaciones**.
+Desde la versión 0.2, la app busca una versión nueva un minuto después de arrancar y luego cada media hora. Si la hay, el panel muestra «Hay una versión nueva» con un botón para instalarla: descarga el instalador, comprueba su firma y se reinicia ya actualizada. También se puede buscar a mano en ⚙ Ajustes > **Comprobar actualizaciones**.
 
-Para publicar una versión nueva: sube el número de versión en `app/package.json`, `app/src-tauri/tauri.conf.json` y `app/src-tauri/Cargo.toml`, y en GitHub > Actions > **Windows** > **Run workflow** marca «Publicar una release». El flujo compila, firma el instalador con la clave guardada en los secretos del repositorio (`TAURI_SIGNING_PRIVATE_KEY` y `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) y publica la release con `latest.json`, que es lo que lee la app.
+Para publicar una versión nueva: sube el número de versión en `app/package.json`, `app/src-tauri/tauri.conf.json` y `app/src-tauri/Cargo.toml`, y en GitHub > Actions > **Windows** > **Run workflow** marca «Publicar una release». El flujo compila, firma el instalador con la clave guardada en los secretos del entorno `release` (`TAURI_SIGNING_PRIVATE_KEY` y `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) (hay que aprobar la ejecución cuando GitHub lo pida) y publica la release con `latest.json`, que es lo que lee la app.
 
 ## Cómo se usa
 
 - Al arrancar no se ve ninguna ventana: aparece un icono en la bandeja del sistema (junto al reloj). Desde ahí se sale.
 - Con el juego activo, pon el ratón sobre un item y pulsa **Ctrl+C**. El panel aparece en la mitad de pantalla contraria al item, sin tapar los orbes ni la barra de habilidades.
 - **Esc** o la ✕ cierran el panel. Desde la bandeja, «Mostrar el último item» lo vuelve a abrir.
-- El panel se oculta solo al alejar el ratón. El botón ⚲ lo fija; ✕ lo cierra.
+- El panel se queda abierto hasta que lo cierres con Esc o ✕, o copies otro item. Con el botón ⚲ puedes hacer que se oculte solo al apartar el ratón.
 - **Ctrl+rueda** sobre el panel cambia la opacidad del fondo; también en ⚙ Ajustes.
 - En ⚙ Ajustes se elige la liga. Por defecto se usa la liga actual que indica poe.ninja.
 

@@ -1,6 +1,6 @@
 [package]
 name = "on-my-path"
-version = "0.2.1"
+version = "0.2.2"
 description = "Overlay de precios para Path of Exile 2"
 edition = "2021"
 license = "GPL-3.0-only"
