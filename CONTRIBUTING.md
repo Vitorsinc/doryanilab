@@ -1,0 +1,60 @@
+# Colaborar en On my Path
+
+Gracias por ayudar. Los cambios entran en `main` mediante **pull request** y los aprueba @Vitorsinc.
+
+## Cómo enviar un cambio
+
+1. Crea una rama para tu cambio (`git switch -c arreglo-filtros`): en el propio repositorio si eres colaborador, o en tu **fork** si no. A `main` no se puede subir directamente.
+2. Haz un cambio por pull request. Si es grande, abre antes un issue para comentarlo.
+3. Pasa las comprobaciones de abajo.
+4. Abre la pull request contra `main` y explica qué cambia, por qué y cómo lo has probado. Si toca la interfaz, añade una captura.
+
+## Preparar el entorno (Windows 10/11)
+
+Necesitas Visual Studio Build Tools 2022 (C++), Rust (`rustup`), Node.js 22 o posterior y WebView2, que ya viene con Windows.
+
+```powershell
+cd app
+npm ci
+npm run dev       # la app completa (la primera compilación tarda varios minutos)
+npm run web:dev   # solo la interfaz en el navegador, con datos de ejemplo: / y /principal.html
+```
+
+La app no admite dos copias abiertas: cierra la instalada antes de usar `npm run dev`.
+
+## Comprobaciones antes de enviar
+
+```powershell
+cd app
+npm run typecheck
+npm test
+cd src-tauri
+cargo test --locked   # si has tocado Rust
+```
+
+## Dónde está cada cosa
+
+| Carpeta | Contenido |
+| --- | --- |
+| `app/src-tauri/src/` | Núcleo en Rust: ventanas, portapapeles, atajos, red, PoB2, `Client.txt` y actualizaciones |
+| `app/src/` | Lógica del juego en TypeScript y overlay (`main.ts`) |
+| `app/src/principal/` | Ventana principal |
+| `docs/` | Instalación, plan y notas de publicación |
+
+Los cambios del price check se aplican tanto al overlay como a la ventana principal.
+
+## Reglas que no se negocian
+
+La app cumple la política de herramientas de terceros de Grinding Gear Games. No se aceptan cambios que:
+
+- envíen teclas, clics o macros al juego;
+- lean la memoria del juego o modifiquen sus archivos;
+- lean el portapapeles sin una acción del usuario (una pulsación, una lectura);
+- hagan búsquedas en el trade sin que el usuario las pida, o se salten los límites `X-Rate-Limit-*` y `Retry-After`;
+- añadan telemetría o envíen datos del usuario fuera de su PC.
+
+Tampoco subas claves, contraseñas, cookies ni archivos de configuración personales.
+
+## Licencia
+
+El proyecto es GPL-3.0 y lo que aportes se publica con esa misma licencia. Las imágenes de `app/src/arte-poe/` son © Grinding Gear Games y quedan fuera de ella: no añadas más arte del juego sin comentarlo antes.

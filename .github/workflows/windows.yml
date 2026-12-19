@@ -19,6 +19,8 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    # Las claves de firma están en el entorno «release», que solo funciona desde main y con la aprobación del propietario.
+    environment: ${{ (github.event_name == 'workflow_dispatch' && inputs.release) && 'release' || '' }}
     permissions:
       # Escribir solo hace falta para publicar la release (ejecución manual con release marcada).
       contents: write
