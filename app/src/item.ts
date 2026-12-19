@@ -113,14 +113,17 @@ function vacio(texto: string, idioma: Item['idioma']): Item {
 function extraerMods(secciones: string[][], rareza: Rareza): Mod[] {
   const mods: Mod[] = [];
   let pasadoNivel = false;
+  const sinIdentificar = secciones.some((sec) => sec.includes('Unidentified'));
+  let explicitosVistos = false;
   for (const sec of secciones) {
     if (sec.some((l) => l.startsWith('Item Level:'))) {
       pasadoNivel = true;
       continue;
     }
     if (!pasadoNivel) continue;
-    // Texto de ambientación de los únicos: suele ir entre comillas o en cursiva sin números; se descarta
-    // la sección si ninguna línea parece un mod y está al final.
+    // Texto de ambientación de los únicos: va en su propia sección, detrás de la de los explícitos (o solo, si
+    // no está identificado). Ahí solo se aceptan líneas con cabecera de copia avanzada o con etiqueta «(rune)», etc.
+    const esAmbientacion = rareza === 'Unique' && (explicitosVistos || sinIdentificar) && !sec.some((l) => /^\{.*\}$/.test(l));
     let pendiente: Pick<Mod, 'tier' | 'afijo'> = {};
     // En la copia avanzada de PoE2 los implícitos NO llevan "(implicit)": solo la cabecera
     // "{ Implicit Modifier }" dice qué son. El tipo de la cabecera vale para todas sus líneas.
@@ -141,12 +144,14 @@ function extraerMods(secciones: string[][], rareza: Rareza): Mod[] {
       const mod = leerMod(linea);
       if (!mod) continue;
       if (rareza === 'Unique' && mod.valores.length === 0 && /^["“]/.test(linea)) continue;
+      if (esAmbientacion && mod.tipo === 'explicit') continue;
       // El sufijo de la línea ("(implicit)", "(rune)"...) manda; si no hay, el de la cabecera.
       if (mod.tipo === 'explicit' && tipoBloque) mod.tipo = tipoBloque;
       Object.assign(mod, pendiente);
       pendiente = {};
       mods.push(mod);
     }
+    if (mods.some((m) => m.tipo === 'explicit')) explicitosVistos = true;
   }
   return mods;
 }
@@ -174,8 +179,9 @@ export function leerMod(lineaOriginal: string): Mod | null {
       break;
     }
   }
-  // Copia avanzada: "+52(40-60) to maximum Life" → "+52 to maximum Life".
-  linea = linea.replace(/(\d+(?:\.\d+)?)\(\s*-?\d+(?:\.\d+)?\s*-\s*-?\d+(?:\.\d+)?\s*\)/g, '$1');
+  // Copia avanzada: "+52(40-60) to maximum Life" → "+52 to maximum Life". Con un solo número cuando el valor
+  // base es fijo y la corrupción lo ha cambiado: "23(20)% increased Movement Speed" → "23% increased…".
+  linea = linea.replace(/(\d+(?:\.\d+)?)\(\s*[+-]?\d+(?:\.\d+)?(?:\s*[-–]\s*[+-]?\d+(?:\.\d+)?)?\s*\)/g, '$1');
   if (!linea || linea.length > 200) return null;
   const valores = [...linea.matchAll(/\d+(?:\.\d+)?/g)].map((m) => Number(m[0]));
   return { texto: linea, tipo, valores };

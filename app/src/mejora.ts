@@ -391,7 +391,7 @@ export interface DetalleComparacion {
 /** Quita los rangos de la copia avanzada («10(6-10)» → «10») y la marca final «(implicit)», etc. */
 function limpiarMod(texto: string): string {
   return texto
-    .replace(/\(\s*[+-]?\d+(?:\.\d+)?\s*[-–]\s*[+-]?\d+(?:\.\d+)?\s*\)/g, '')
+    .replace(/(\d)\(\s*[+-]?\d+(?:\.\d+)?(?:\s*[-–]\s*[+-]?\d+(?:\.\d+)?)?\s*\)/g, '$1')
     .replace(/\s*\((implicit|rune|enchant|crafted|desecrated|fractured|augmented)\)\s*$/i, '');
 }
 

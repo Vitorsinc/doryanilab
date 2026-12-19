@@ -75,3 +75,49 @@ describe('plantillas', () => {
     expect(valorMod({ texto: 'Adds 3 to 7 Physical Damage to Attacks', tipo: 'explicit', valores: [3, 7] })).toBe(5);
   });
 });
+
+describe('único corrupto con valores base fijos (Wanderlust)', () => {
+  const avanzada = `Item Class: Boots
+Rarity: Unique
+Wanderlust
+Wrapped Sandals
+--------
+Energy Shield: 42 (augmented)
+--------
+Requires: Level 11
+--------
+Sockets: S
+--------
+Item Level: 80
+--------
+{ Unique Modifier — Speed }
+23(20)% increased Movement Speed
+{ Unique Modifier — Energy Shield }
++20(15-25) to maximum Energy Shield
+{ Unique Modifier — Attribute }
++4(5) to Dexterity
+{ Unique Modifier }
+Your speed is unaffected by Slows
+--------
+All the world is my home.
+--------
+Corrupted`;
+  const esperados = ['23% increased Movement Speed', '+20 to maximum Energy Shield', '+4 to Dexterity', 'Your speed is unaffected by Slows'];
+
+  it('quita el valor base entre paréntesis y la ambientación (copia avanzada)', () => {
+    const it = parsearItem(avanzada)!;
+    expect(it.mods.map((m) => m.texto)).toEqual(esperados);
+    expect(it.mods[0].valores).toEqual([23]);
+    expect(it.corrupto).toBe(true);
+  });
+
+  it('igual con la copia normal', () => {
+    const normal = avanzada.replace(/^\{.*\}\n/gm, '').replace(/(\d)\([\d-]+\)/g, '$1');
+    expect(parsearItem(normal)!.mods.map((m) => m.texto)).toEqual(esperados);
+  });
+
+  it('sin identificar, la ambientación no cuenta como mod', () => {
+    const t = avanzada.replace(/--------\n\{ Unique Modifier — Speed[\s\S]*?by Slows\n/, '').replace('--------\nCorrupted', '--------\nUnidentified');
+    expect(parsearItem(t)!.mods).toEqual([]);
+  });
+});

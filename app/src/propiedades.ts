@@ -251,7 +251,7 @@ function limpiarModLocal(linea: string): string {
     .trim()
     .replace(/\s+—\s+Unscalable Value$/i, '')
     .replace(/\s*\((?:implicit|rune|enchant|desecrated|fractured|crafted)\)$/i, '')
-    .replace(/(\d+(?:\.\d+)?)\(\s*-?\d+(?:\.\d+)?\s*-\s*-?\d+(?:\.\d+)?\s*\)/g, '$1')
+    .replace(/(\d+(?:\.\d+)?)\(\s*[+-]?\d+(?:\.\d+)?(?:\s*[-–]\s*[+-]?\d+(?:\.\d+)?)?\s*\)/g, '$1')
     .trim();
 }
 
