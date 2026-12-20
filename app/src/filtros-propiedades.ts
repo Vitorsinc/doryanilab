@@ -22,6 +22,12 @@ const dos = (v: number) => v.toFixed(2);
 const eq = (grupo: PropiedadTrade['grupo'], id: string, exacto = false): PropiedadTrade =>
   (exacto ? { grupo, id, exacto } : { grupo, id });
 
+/** Índice del filtro que corresponde a una línea de propiedades («DPS (Q20)» usa el filtro «DPS»); -1 si el trade no la filtra. */
+export function filtroDeLinea(etiqueta: string, filtros: Filtro[]): number {
+  const inicio = `${etiqueta.replace(/ \(Q20\)$/, '')}: `;
+  return filtros.findIndex((f) => f.propiedad !== undefined && f.mod.texto.startsWith(inicio));
+}
+
 /** Filas de propiedades del item para el trade, en el orden del tooltip. Solo las que el item tiene. */
 export function filtrosPropiedades(prop: Propiedades): Filtro[] {
   const a = prop.arma;

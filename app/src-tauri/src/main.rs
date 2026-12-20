@@ -81,6 +81,8 @@ struct Estado {
     panel: Mutex<EstadoPanel>,
     /// true mientras nuestra propia llamada a `set_position` está en curso.
     moviendo_app: AtomicBool,
+    /// Ventana que tenía el teclado antes de escribir en un campo del panel; None = el panel no lo tiene.
+    teclado_de: Mutex<Option<isize>>,
     /// Última vez que el atajo de analizar envió Ctrl+C al juego.
     copia_pedida: Mutex<Option<Instant>>,
     /// Atajo de captura (solo registrado con el juego activo) y momento de la última captura.
@@ -440,6 +442,7 @@ fn ocultar_panel(app: &AppHandle) {
     if let Some(v) = ventana(app) {
         quitar_lateral(estado.inner(), &v);
     }
+    usar_teclado(app.clone(), false);
     estado.panel.lock().unwrap().visible = false;
     guardar_posiciones_si_cambiaron(app);
     registrar_escape(app, false);
@@ -520,7 +523,9 @@ fn vigilar_raton(app: AppHandle) {
             let p = estado.panel.lock().unwrap();
             (p.visible, p.ancla)
         };
-        if !visible || estado.ajustes.fijado.load(Ordering::Relaxed) || estado.ajustes.tomar_foco.load(Ordering::Relaxed) {
+        if !visible || estado.ajustes.fijado.load(Ordering::Relaxed) || estado.ajustes.tomar_foco.load(Ordering::Relaxed)
+            || estado.teclado_de.lock().unwrap().is_some()
+        {
             continue;
         }
         let (Ok(c), Some(v)) = (app.cursor_position(), ventana(&app)) else { continue };
@@ -555,6 +560,38 @@ fn configurar(app: AppHandle, solo_juego: bool, tomar_foco: bool, fijado: bool) 
     a.tomar_foco.store(tomar_foco, Ordering::Relaxed);
     if let Some(h) = ventana(&app).as_ref().and_then(hwnd) {
         sistema::no_activar(h, !tomar_foco);
+    }
+}
+
+/// El panel no coge el teclado para no quitárselo al juego, así que lo que se escribe le llega a él. Al pinchar en un
+/// campo del panel se lo pide, y al terminar lo devuelve a la ventana que lo tenía.
+#[tauri::command]
+fn usar_teclado(app: AppHandle, activo: bool) {
+    let estado = app.state::<Arc<Estado>>();
+    if estado.ajustes.tomar_foco.load(Ordering::Relaxed) {
+        return;
+    }
+    let Some(v) = ventana(&app) else { return };
+    let Some(h) = hwnd(&v) else { return };
+    if activo {
+        let actual = sistema::ventana_activa();
+        if actual != h {
+            *estado.teclado_de.lock().unwrap() = Some(actual);
+        }
+        sistema::no_activar(h, false);
+        // Directo a Windows: el panel se muestra por fuera de Tauri, que lo cree oculto e ignora su `set_focus()`.
+        sistema::activar(h);
+        let webview: &tauri::Webview = v.as_ref();
+        let _ = webview.set_focus();
+        return;
+    }
+    let anterior = estado.teclado_de.lock().unwrap().take();
+    if let Some(anterior) = anterior {
+        sistema::no_activar(h, true);
+        // Si el usuario ya se ha ido a otra ventana, no se le quita.
+        if sistema::ventana_activa() == h {
+            sistema::activar(anterior);
+        }
     }
 }
 
@@ -760,6 +797,7 @@ fn main() {
         atajos: Mutex::new(Atajos { cerrar: Some(Shortcut::new(None, Code::Escape)), principal: None, ultimo: None, analizar: None }),
         panel: Mutex::default(),
         moviendo_app: AtomicBool::new(false),
+        teclado_de: Mutex::new(None),
         copia_pedida: Mutex::new(None),
         captura: Mutex::new((None, None)),
     });
@@ -903,12 +941,14 @@ fn main() {
             red::trade_limites,
             pob::pob_estado,
             pob::pob_build,
+            pob::pob_reiniciar,
             pob::pob_delta,
             pob::pob_mods,
             registro::zona_actual,
             registro::sesion_actual,
             ocultar,
             configurar,
+            usar_teclado,
             ajustar_alto,
             ajustar_menu,
             configurar_atajos,

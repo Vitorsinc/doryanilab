@@ -16,7 +16,7 @@ mod imp {
     };
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetClientRect, GetForegroundWindow, GetWindowLongPtrW, GetWindowTextW, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+        GetClientRect, GetForegroundWindow, GetWindowLongPtrW, GetWindowTextW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
         GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE,
         SW_SHOWNORMAL, WS_EX_NOACTIVATE,
     };
@@ -138,6 +138,19 @@ mod imp {
         }
     }
 
+    pub fn ventana_activa() -> isize {
+        // SAFETY: sin parámetros; devuelve 0 si no hay ventana activa.
+        unsafe { GetForegroundWindow() as isize }
+    }
+
+    /// Le da el teclado a una ventana. Windows solo lo permite si ahora lo tiene la app.
+    pub fn activar(hwnd: isize) {
+        // SAFETY: si la ventana ya no existe, la llamada solo falla.
+        unsafe {
+            SetForegroundWindow(hwnd as HWND);
+        }
+    }
+
     /// Marca la ventana para que nunca se active: los clics funcionan pero el teclado sigue en el juego.
     pub fn no_activar(hwnd: isize, activo: bool) {
         unsafe {
@@ -190,6 +203,10 @@ mod imp {
         None
     }
     pub fn no_activar(_hwnd: isize, _activo: bool) {}
+    pub fn ventana_activa() -> isize {
+        0
+    }
+    pub fn activar(_hwnd: isize) {}
     pub fn mostrar_sin_foco(_hwnd: isize) {}
     pub fn ocultar(_hwnd: isize) {}
     pub fn abrir_en_navegador(url: &str) {

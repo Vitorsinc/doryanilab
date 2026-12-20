@@ -2,7 +2,7 @@
 // maximizar y botones). Al cerrar, el núcleo solo oculta la ventana: la app sigue en la bandeja.
 import { getCurrentWindow } from '@tauri-apps/api/window';
 
-const INTERACTIVO = 'button, a, input, label, select:not(:disabled)';
+const INTERACTIVO = 'button, a, input, label, select:not(:disabled), .topbar-popover';
 
 export function iniciarBarraTitulo(): void {
   const barra = document.getElementById('topbar');

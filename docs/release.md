@@ -6,6 +6,16 @@ Versión de prueba de On my Path: overlay de precios para Path of Exile 2 (Windo
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/on-my-path/blob/main/docs/instalacion.md).
 
+Novedades de la 0.4.0:
+- Diseño nuevo del overlay y de la ventana principal: pestañas Trade, Upgrade y Mapa en el overlay, menú lateral plegable, paleta de comandos con Ctrl+K y conversor rápido Divine ↔ Exalted.
+- El overlay busca en el trade solo al analizar un item (los mapas siguen a mano).
+- Solo se marcan los mods que más pesan, entre 2 y 4: cada uno tiene una puntuación según lo buscado que suele ser y lo buena que es la tirada. Los pesos son una estimación propia.
+- Filtra por sockets, calidad, DPS y defensas pulsando en su propia línea.
+- Mínimos y máximos editables: escribe el número o usa la rueda del ratón, las flechas o ▲▼.
+- «Divisa del price check» en Ajustes: con qué divisa se busca y se muestran los precios. El precio del trade sale en la moneda más usada por los vendedores, con su equivalencia.
+- Path of Building 2: si guardas la build, la comparación se actualiza sola en un par de minutos, y hay un botón para releer los datos al momento.
+- Arreglado: imágenes que faltaban en «Mayores subidas» y marcos de rareza que a veces no aparecían.
+
 Novedades de la 0.3.0:
 - Planificador de crafteo: elige los mods que quieres y te da el siguiente paso, la ruta, el coste medio y la currency que se gasta, con precios en Chaos, Exalted o Divine. El siguiente paso sale también en el overlay y en Inicio.
 - Elige una base en Crafteo sin copiar un item: las bases, mods y esencias van incluidos en la app. Botón «Limpiar» para empezar de cero.

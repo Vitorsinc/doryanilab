@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RAREZAS_ARTE, claseDeAscendencia, rarezaDeArte, urlArte } from './arte';
+import { RAREZAS_ARTE, claseDeAscendencia, limpiarUrlArte, rarezaDeArte, urlArte } from './arte';
 import retratos from './datos-retratos-clase.json';
 
 describe('claseDeAscendencia', () => {
@@ -71,17 +71,30 @@ describe('rarezaDeArte', () => {
 });
 
 describe('arte incluido en la app', () => {
-  it('trae los marcos y separadores de todas las rarezas', () => {
+  it('trae los marcos y separadores de todas las rarezas sin ?import', () => {
     for (const r of RAREZAS_ARTE) {
       for (const n of [`itemsheader${r}left`, `itemsheader${r}middle`, `itemsheader${r}right`, `itemsseparator${r}`]) {
-        expect(urlArte(n), n).toBeTruthy();
+        const u = urlArte(n);
+        expect(u, n).toBeTruthy();
+        expect(u, n).not.toContain('?import');
       }
     }
   });
 
-  it('trae la lámina de cada retrato y el fondo', () => {
+  it('trae la lámina de cada retrato y el fondo sin ?import', () => {
     expect(urlArte('background')).toBeTruthy();
-    for (const [lamina] of Object.values(retratos)) expect(urlArte(`background-${lamina}`), String(lamina)).toBeTruthy();
+    for (const [lamina] of Object.values(retratos)) {
+      const u = urlArte(`background-${lamina}`);
+      expect(u, String(lamina)).toBeTruthy();
+      expect(u, String(lamina)).not.toContain('?import');
+    }
     expect(urlArte('no-existe')).toBeNull();
+  });
+
+  it('limpiarUrlArte quita ?import en URLs normales y respeta data: URIs', () => {
+    expect(limpiarUrlArte('/src/arte-poe/background-ranger.webp?import')).toBe('/src/arte-poe/background-ranger.webp');
+    expect(limpiarUrlArte('/src/arte-poe/a.png?import&v=1')).toBe('/src/arte-poe/a.png?v=1');
+    expect(limpiarUrlArte('/src/arte-poe/a.png?v=1&import')).toBe('/src/arte-poe/a.png?v=1');
+    expect(limpiarUrlArte('data:image/png;base64,abc')).toBe('data:image/png;base64,abc');
   });
 });

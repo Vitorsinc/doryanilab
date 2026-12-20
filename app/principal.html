@@ -12,22 +12,65 @@
          ===================================================================== -->
     <header class="topbar" id="topbar">
       <div class="brand-group">
+        <button type="button" class="topbar-icon-btn" id="btn-toggle-sidebar" title="Contraer o expandir menú lateral" aria-label="Contraer o expandir menú lateral" aria-expanded="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2"/>
+            <path d="M9 4v16"/>
+          </svg>
+        </button>
         <div class="brand">
-          <img class="brand-icon" src="./icono/on-my-path.svg" width="26" height="26" alt="" draggable="false">
+          <img class="brand-icon" src="./icono/on-my-path.svg" width="24" height="24" alt="" draggable="false">
           <span>On my Path</span>
         </div>
-      </div>
-
-      <div class="status-strip" aria-label="Estado del sistema">
-        <span class="status-item"><span class="status-dot dot-ok" aria-hidden="true"></span><strong>PoE2</strong></span>
-        <span class="status-item"><span class="status-dot dot-ok" aria-hidden="true"></span><span id="topbar-ninja-status">poe.ninja <strong>listo</strong></span></span>
-        <span class="status-item num" id="price-rate-summary" title="Cambio actual según poe.ninja"><span data-currency-text="1 div">1 div</span> = <span data-currency-text="277,5 ex">277,5 ex</span></span>
+        <span class="topbar-sep" aria-hidden="true"></span>
         <label class="league-picker" for="topbar-league">
+          <span class="status-dot dot-ok" aria-hidden="true"></span>
           <select id="topbar-league" aria-label="Liga activa">
             <option value="Conquerors of Wraeclast" selected>Conquerors of Wraeclast</option>
             <option value="Standard">Standard</option>
           </select>
         </label>
+      </div>
+
+      <button type="button" class="topbar-cmd-btn" id="btn-cmd-palette" title="Abrir paleta rápida (Ctrl+K)" aria-label="Abrir paleta rápida">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"/>
+          <path d="M20 20l-3.5-3.5"/>
+        </svg>
+        <span class="topbar-cmd-label">Ir a vista, ajuste o acción…</span>
+        <span class="kbd">Ctrl+K</span>
+      </button>
+
+      <div class="status-strip" aria-label="Estado del sistema">
+        <button type="button" class="topbar-item-pill" id="topbar-item-pill" title="Abrir o cerrar inspector rápido del item activo" aria-expanded="false" hidden>
+          <span class="topbar-item-dot" id="topbar-item-dot" aria-hidden="true"></span>
+          <span class="topbar-item-name" id="topbar-item-name">Sin item</span>
+          <span class="topbar-item-meta num" id="topbar-item-meta"></span>
+        </button>
+
+        <div class="topbar-pop-wrap">
+          <button type="button" class="status-item status-rate-btn num" id="price-rate-summary" title="Abrir conversor rápido de divisas" aria-expanded="false" aria-haspopup="dialog"><span data-currency-text="1 div">1 div</span> = <span data-currency-text="277,5 ex">277,5 ex</span></button>
+          <div class="topbar-popover" id="rate-converter-popover" role="dialog" aria-label="Conversor rápido de divisas" hidden>
+            <div class="topbar-pop-head">
+              <span>Conversor rápido</span>
+              <span class="c-muted">poe.ninja</span>
+            </div>
+            <div class="rate-conv-grid">
+              <label class="rate-conv-field" for="conv-div-input">
+                <span>Divine</span>
+                <input type="number" id="conv-div-input" step="0.1" min="0" value="1" />
+              </label>
+              <label class="rate-conv-field" for="conv-ex-input">
+                <span>Exalted</span>
+                <input type="number" id="conv-ex-input" step="1" min="0" value="277.5" />
+              </label>
+            </div>
+            <div class="rate-conv-foot c-muted num" id="rate-conv-foot">Tasa activa: 1 div = 277,5 ex</div>
+          </div>
+        </div>
+
+        <span class="status-item status-pill"><span class="status-dot dot-ok" aria-hidden="true"></span><strong>PoE2</strong></span>
+        <span class="status-item status-pill"><span class="status-dot dot-ok" aria-hidden="true"></span><span id="topbar-ninja-status">poe.ninja <strong>listo</strong></span></span>
       </div>
 
       <!-- Botones de la ventana (solo en la app: sustituyen a la barra de título de Windows) -->
@@ -46,73 +89,90 @@
          ===================================================================== -->
     <div class="workspace hide-inspector" id="workspace">
       <!-- Navegación lateral izquierda -->
-      <aside class="sidebar" aria-label="Navegación principal">
+      <aside class="sidebar" id="sidebar" aria-label="Navegación principal">
         <nav class="nav-list">
-          <button type="button" class="nav-btn" data-view="inicio" aria-current="page">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4 11l8-7 8 7M6 10v9h4v-5h4v5h4v-9"/>
-            </svg>
-            <span>Inicio</span>
-          </button>
+          <div class="nav-group">
+            <div class="nav-group-label">Resumen</div>
+            <button type="button" class="nav-btn" data-view="inicio" aria-current="page" title="Inicio">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 11l8-7 8 7M6 10v9h4v-5h4v5h4v-9"/>
+              </svg>
+              <span class="nav-label">Inicio</span>
+            </button>
+          </div>
 
-          <button type="button" class="nav-btn" data-view="precio">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="8"/>
-              <path d="M12 7v10M9.5 10c0-1.2 1.1-2 2.5-2s2.5.8 2.5 2-1.1 1.8-2.5 2-2.5.8-2.5 2 1.1 2 2.5 2 2.5-.8 2.5-2"/>
-            </svg>
-            <span>Precio</span>
-          </button>
+          <div class="nav-group">
+            <div class="nav-group-label">Item activo</div>
+            <button type="button" class="nav-btn" data-view="precio" title="Precio">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="8"/>
+                <path d="M12 7v10M9.5 10c0-1.2 1.1-2 2.5-2s2.5.8 2.5 2-1.1 1.8-2.5 2-2.5.8-2.5 2 1.1 2 2.5 2 2.5-.8 2.5-2"/>
+              </svg>
+              <span class="nav-label">Precio</span>
+              <span class="nav-badge num" id="nav-badge-precio" hidden></span>
+            </button>
 
-          <button type="button" class="nav-btn" data-view="mejora">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 4v16M5 10l7-6 7 6M7 18h10"/>
-            </svg>
-            <span>¿Me mejora?</span>
-          </button>
+            <button type="button" class="nav-btn" data-view="mejora" title="¿Me mejora?">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 4v16M5 10l7-6 7 6M7 18h10"/>
+              </svg>
+              <span class="nav-label">¿Me mejora?</span>
+              <span class="nav-badge" id="nav-badge-mejora" hidden></span>
+            </button>
 
-          <button type="button" class="nav-btn" data-view="crafteo">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M14 5l5 5-9 9H5v-5l9-9zM12 7l5 5"/>
-            </svg>
-            <span>Crafteo</span>
-          </button>
+            <button type="button" class="nav-btn" data-view="crafteo" title="Crafteo">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M14 5l5 5-9 9H5v-5l9-9zM12 7l5 5"/>
+              </svg>
+              <span class="nav-label">Crafteo</span>
+              <span class="nav-badge num" id="nav-badge-crafteo" hidden></span>
+            </button>
+          </div>
 
-          <button type="button" class="nav-btn" data-view="stash">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="3" y="6" width="18" height="13" rx="1"/>
-              <path d="M3 11h18M10 11v3h4v-3"/>
-            </svg>
-            <span>Stash</span>
-          </button>
+          <div class="nav-group">
+            <div class="nav-group-label">Atlas y Economía</div>
+            <button type="button" class="nav-btn" data-view="mapas" title="Mapas">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6zM9 4v14M15 6v14"/>
+              </svg>
+              <span class="nav-label">Mapas</span>
+              <span class="nav-badge" id="nav-badge-mapas" hidden></span>
+            </button>
 
-          <button type="button" class="nav-btn" data-view="mapas">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6zM9 4v14M15 6v14"/>
-            </svg>
-            <span>Mapas</span>
-          </button>
+            <button type="button" class="nav-btn" data-view="stash" title="Stash">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="6" width="18" height="13" rx="1"/>
+                <path d="M3 11h18M10 11v3h4v-3"/>
+              </svg>
+              <span class="nav-label">Stash</span>
+              <span class="nav-badge num" id="nav-badge-stash" hidden></span>
+            </button>
 
-          <button type="button" class="nav-btn" data-view="historial">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="8"/>
-              <path d="M12 8v4l3 2"/>
-            </svg>
-            <span>Historial</span>
-          </button>
+            <button type="button" class="nav-btn" data-view="historial" title="Historial">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="8"/>
+                <path d="M12 8v4l3 2"/>
+              </svg>
+              <span class="nav-label">Historial</span>
+              <span class="nav-badge num" id="nav-badge-historial" hidden></span>
+            </button>
+          </div>
+        </nav>
 
-          <button type="button" class="nav-btn" data-view="ajustes">
+        <div class="sidebar-bottom">
+          <button type="button" class="nav-btn" data-view="ajustes" title="Ajustes">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="12" cy="12" r="3"/>
               <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>
             </svg>
-            <span>Ajustes</span>
+            <span class="nav-label">Ajustes</span>
           </button>
-        </nav>
 
-        <div class="sidebar-foot" id="sidebar-shortcuts">
-          <div>Atajos rápidos</div>
-          <div><span class="kbd">Ctrl+C</span> Analizar item</div>
-          <div><span class="kbd">Esc</span> Cerrar overlay</div>
+          <div class="sidebar-foot" id="sidebar-shortcuts">
+            <div>Atajos rápidos</div>
+            <div><span class="kbd">Ctrl+C</span> Analizar item</div>
+            <div><span class="kbd">Esc</span> Cerrar overlay</div>
+          </div>
         </div>
       </aside>
 
@@ -609,8 +669,15 @@
             </div>
           </div>
 
+          <!-- Submenú de Crafteo -->
+          <div class="omp-subtabs" id="craft-subtabs" role="tablist" aria-label="Secciones de crafteo">
+            <button type="button" class="omp-subtab is-active" role="tab" aria-selected="true" data-craft-tab="afijos">Afijos y simulación</button>
+            <button type="button" class="omp-subtab" role="tab" aria-selected="false" data-craft-tab="planificador">Planificador de ruta</button>
+            <button type="button" class="omp-subtab" role="tab" aria-selected="false" data-craft-tab="emulador" id="craft-tab-emulador" hidden>Emulador</button>
+          </div>
+
           <!-- Tabla de mods actuales -->
-          <div class="panel" id="craft-mods-panel" style="margin-bottom: 14px;">
+          <div class="panel" id="craft-mods-panel" data-craft-panel="afijos" style="margin-bottom: 14px;">
             <div class="panel-title">
               <span id="craft-mods-title">Mods actuales y techo de ilvl 79</span>
               <span id="craft-mods-sub" class="c-muted" style="font-family: var(--font-body); font-variant: normal; font-size: var(--fs-sm);">El sufijo T7 (ilvl 14) es el objetivo natural de Omen of Whittling</span>
@@ -675,7 +742,7 @@
           </div>
 
           <!-- Tabla ¿Qué pasa si uso...? -->
-          <div class="panel" id="craft-currency-panel">
+          <div class="panel" id="craft-currency-panel" data-craft-panel="afijos">
             <div class="panel-title">
               <span id="craft-currency-title">¿Qué pasa si uso…?</span>
               <span class="tag tag-est" id="craft-currency-est-tag">Pesos de PoE2 marcados como «estimado»</span>
@@ -701,9 +768,9 @@
           </div>
 
           <!-- Planificador paso a paso -->
-          <div class="panel" id="craft-emulador" hidden></div>
+          <div class="panel" id="craft-emulador" data-craft-panel="emulador" hidden></div>
 
-          <div class="planner-grid" id="craft-planner-grid">
+          <div class="planner-grid" id="craft-planner-grid" data-craft-panel="planificador">
             <div class="panel">
               <div class="panel-title">
                 <span>Planificador de ruta desde base</span>
@@ -949,8 +1016,14 @@
             <p class="view-sub" id="mapas-view-sub">Chequeo de Waystones y Tablets copiados · Registro de sesión y rentabilidad</p>
           </div>
 
+          <!-- Submenú de Mapas -->
+          <div class="omp-subtabs" id="mapas-subtabs" role="tablist" aria-label="Secciones de mapas">
+            <button type="button" class="omp-subtab is-active" role="tab" aria-selected="true" data-mapas-tab="chequeo">Chequeo y filtros</button>
+            <button type="button" class="omp-subtab" role="tab" aria-selected="false" data-mapas-tab="sesion">Sesión del Atlas</button>
+          </div>
+
           <!-- Chequeo del último Waystone / Tablet copiado + lista de mods a evitar -->
-          <div class="mapas-checker-grid" id="mapas-chequeo-wrap">
+          <div class="mapas-checker-grid" id="mapas-chequeo-wrap" data-mapas-panel="chequeo">
             <article class="panel mapas-check-card" id="mapas-ultimo-panel" aria-label="Último waystone o tablet copiado">
               <div class="panel-title">
                 <span id="mapas-check-title">Último waystone / tablet copiado</span>
@@ -977,14 +1050,14 @@
             </article>
           </div>
 
-          <div class="mapas-demo-heading">
+          <div class="mapas-demo-heading" data-mapas-panel="sesion">
             <span>Registro de sesión del Atlas</span>
             <span class="tag tag-est" id="mapas-demo-tag">Datos de ejemplo</span>
             <span class="c-muted" id="mapas-fuente" style="font-size: var(--fs-sm); font-variant: normal;"></span>
           </div>
 
           <!-- KPIs de sesión -->
-          <div class="kpi-grid" id="mapas-kpis">
+          <div class="kpi-grid" id="mapas-kpis" data-mapas-panel="sesion">
             <div class="panel">
               <div class="kpi-label">Beneficio por hora</div>
               <div class="kpi-val c-good num" data-currency-text="4,8 div/h">4,8 div/h</div>
@@ -1003,7 +1076,7 @@
           </div>
 
           <!-- Rendimiento por tipo de Tablet -->
-          <div class="panel" style="margin-bottom: 14px;" id="mapas-reparto-panel">
+          <div class="panel" style="margin-bottom: 14px;" id="mapas-reparto-panel" data-mapas-panel="sesion">
             <div class="panel-title">
               <span id="mapas-reparto-titulo">Rendimiento neto por Tablet (últimos 40 mapas)</span>
               <span class="panel-title-right" id="mapas-reparto-derecha">
@@ -1039,7 +1112,7 @@
           </div>
 
           <!-- Tabla de últimos mapas -->
-          <div class="panel">
+          <div class="panel" data-mapas-panel="sesion">
             <div class="panel-title">
               <span>Últimos mapas completados</span>
               <span class="panel-title-right">
@@ -1124,9 +1197,18 @@
             <p class="view-sub">Configuración local de la aplicación, overlay y conexión con Path of Building 2</p>
           </div>
 
+          <div class="settings-layout">
+            <nav class="settings-subnav" id="ajustes-subnav" role="tablist" aria-label="Categorías de ajustes">
+              <button type="button" class="settings-subtab is-active" role="tab" aria-selected="true" data-ajustes-tab="overlay">Overlay y datos</button>
+              <button type="button" class="settings-subtab" role="tab" aria-selected="false" data-ajustes-tab="atajos">Atajos de teclado</button>
+              <button type="button" class="settings-subtab" role="tab" aria-selected="false" data-ajustes-tab="pob">Path of Building 2</button>
+              <button type="button" class="settings-subtab" role="tab" aria-selected="false" data-ajustes-tab="mapas">Mods de mapa</button>
+              <button type="button" class="settings-subtab" role="tab" aria-selected="false" data-ajustes-tab="sistema">Inicio y privacidad</button>
+            </nav>
+
           <div class="settings-grid">
             <!-- Sección Overlay -->
-            <div class="panel">
+            <div class="panel" data-ajustes-panel="overlay">
               <div class="panel-title"><span>Overlay junto al juego</span></div>
 
               <div class="setting-row">
@@ -1154,12 +1236,12 @@
             </div>
 
             <!-- Sección Atajos de teclado -->
-            <div class="panel" id="ajustes-atajos-panel" aria-label="Atajos de teclado">
+            <div class="panel settings-full" id="ajustes-atajos-panel" data-ajustes-panel="atajos" aria-label="Atajos de teclado">
               <!-- Rellenado dinámicamente por atajos-vista.ts -->
             </div>
 
             <!-- Sección Path of Building 2 -->
-            <div class="panel">
+            <div class="panel settings-full" data-ajustes-panel="pob">
               <div class="panel-title">
                 <span>Path of Building 2</span>
                 <span class="tag tag-est" id="ajustes-pob-demo-tag">Datos de ejemplo</span>
@@ -1170,13 +1252,13 @@
                   <div>Ruta detectada</div>
                   <div class="setting-desc num" id="setting-pob-status">C:\Program Files\Path of Building Community (PoE2)\</div>
                 </div>
-                <button type="button" id="btn-rescan-pob">Comprobar</button>
+                <button type="button" id="btn-rescan-pob" title="Vuelve a leer PoB2 y tu build">Actualizar datos</button>
               </div>
 
               <div class="setting-row">
                 <div>
                   <div>Build activa</div>
-                  <div class="setting-desc">Se usa automáticamente en «¿Me mejora?»</div>
+                  <div class="setting-desc" id="setting-pob-build-desc">Se usa automáticamente en «¿Me mejora?»</div>
                 </div>
                 <select id="setting-pob-build" aria-label="Seleccionar build activa de Path of Building 2">
                   <option value="Ranger Deadeye (archivo builds/Deadeye.xml)" selected>builds/Deadeye.xml (Ranger Deadeye)</option>
@@ -1187,7 +1269,7 @@
             </div>
 
             <!-- Sección Datos -->
-            <div class="panel">
+            <div class="panel" data-ajustes-panel="overlay">
               <div class="panel-title"><span>Datos y fuentes</span></div>
 
               <div class="setting-row">
@@ -1203,6 +1285,14 @@
 
               <div class="setting-row">
                 <div>
+                  <div>Divisa del price check</div>
+                  <div class="setting-desc">Con la que se busca en el trade y se muestran los precios, en la app y en el overlay. En cada item la puedes cambiar sin tocar este ajuste.</div>
+                </div>
+                <select id="setting-divisa" aria-label="Divisa por defecto del price check"></select>
+              </div>
+
+              <div class="setting-row">
+                <div>
                   <div>Intervalo de poe.ninja</div>
                   <div class="setting-desc">Los datos se guardan 15 min (poe.ninja pide no consultarlo más a menudo)</div>
                 </div>
@@ -1211,7 +1301,7 @@
             </div>
 
             <!-- Sección Mods de mapa a evitar -->
-            <div class="panel settings-full" id="ajustes-mapas-panel">
+            <div class="panel settings-full" id="ajustes-mapas-panel" data-ajustes-panel="mapas">
               <div class="panel-title">
                 <span>Mods de mapa a evitar</span>
                 <span class="panel-title-right">
@@ -1226,7 +1316,7 @@
             </div>
 
             <!-- Sección Aplicación: arranque y actualizaciones -->
-            <div class="panel settings-full">
+            <div class="panel settings-full" data-ajustes-panel="sistema">
               <div class="panel-title"><span>Inicio y actualizaciones</span></div>
               <label class="setting-row" for="setting-arranque">
                 <span>
@@ -1245,7 +1335,7 @@
             </div>
 
             <!-- Sección Privacidad y aviso legal -->
-            <div class="panel settings-full">
+            <div class="panel settings-full" data-ajustes-panel="sistema">
               <div class="panel-title"><span>Privacidad y aviso legal</span></div>
               <p style="margin: 0 0 6px 0; color: var(--text-strong);">
                 Sin cuenta, sin telemetría, todo en local.
@@ -1264,13 +1354,18 @@
               </p>
             </div>
           </div>
+          </div>
         </section>
       </main>
 
       <!-- ===================================================================
-           PANEL DERECHO FIJO: ITEM COPIADO (OCULTO EN INICIO Y AJUSTES)
+           INSPECTOR DESLIZABLE: ITEM COPIADO (BAJO DEMANDA DESDE BARRA O HISTORIAL)
            =================================================================== -->
       <aside class="right-rail" id="right-rail" aria-label="Item copiado">
+        <div class="rail-heading">
+          <span>Inspector rápido</span>
+          <button type="button" class="rail-close-btn" id="btn-close-inspector" title="Cerrar inspector" aria-label="Cerrar inspector">✕</button>
+        </div>
         <article class="item-card compact" id="rail-item-card">
           <!-- Rellenado por JS -->
         </article>
@@ -1316,6 +1411,26 @@
     <div class="aviso-actualizacion-botones" id="aviso-actualizacion-botones">
       <button type="button" id="btn-aviso-luego">Más tarde</button>
       <button type="button" class="btn-primary" id="btn-aviso-instalar">Descargar e instalar</button>
+    </div>
+  </div>
+
+  <!-- Paleta de comandos rápida (Ctrl+K) -->
+  <div class="cmd-backdrop" id="cmd-palette-backdrop" role="dialog" aria-modal="true" aria-label="Paleta rápida de navegación" hidden>
+    <div class="cmd-dialog">
+      <div class="cmd-search-row">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"/>
+          <path d="M20 20l-3.5-3.5"/>
+        </svg>
+        <input type="text" id="cmd-palette-input" placeholder="Ir a vista, submenú o acción…" autocomplete="off" spellcheck="false" />
+        <button type="button" class="cmd-esc-btn" id="cmd-palette-close" aria-label="Cerrar paleta">Esc</button>
+      </div>
+      <div class="cmd-list" id="cmd-palette-list" role="listbox"></div>
+      <div class="cmd-foot c-muted">
+        <span><span class="kbd">↑</span> <span class="kbd">↓</span> mover</span>
+        <span><span class="kbd">Enter</span> abrir</span>
+        <span><span class="kbd">Esc</span> cerrar</span>
+      </div>
     </div>
   </div>
 

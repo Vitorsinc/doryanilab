@@ -1,5 +1,7 @@
 // @ts-nocheck
 import './principal.css';
+import './ui-moderna.css';
+import { iniciarUiModerna } from './ui-moderna';
 import { FUENTES, guardarFuente, iniciarFuente, leerFuente, esFuente } from '../fuentes';
 import { invoke } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
@@ -37,8 +39,9 @@ import {
 } from '../mapas';
 import { botonesEquipar, etiquetaBasica, guardarPieza, leerEquipado, modsComparadosHtml, nombrePieza } from '../equipado';
 import { traducirHueco, etiquetaVeredicto, formatearValorLinea, marcasEquipado, mejorHueco, perdidosHtml, referenciaEquipado } from '../mejora';
-import { abreviar, redondear } from '../ninja';
+import { abreviar, precioEn, redondear } from '../ninja';
 import { evaluarFavorito, guardarFavoritos, leerFavoritos, parsearObjetivo } from '../favoritos';
+import { iniciarLimites } from '../limites';
 import { resumirOfertas } from '../precio';
 import { textoSeleccion } from '../seleccion';
 import { NOTA_STASH_PUBLICO, serieHistoricoStash } from '../stash';
@@ -54,7 +57,7 @@ import {
 } from './datos';
 import { iniciarEditorAtajos } from './atajos-vista';
 import { teclaAnalizar } from '../atajos';
-import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosTrade } from './trade-vista';
+import { DIVISAS_TRADE, guardarAjustesTrade, leerAjustesTrade, renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosTrade } from './trade-vista';
 import { guardarPlan } from "../planificador";
 import { crearSelectorBase } from './base-vista';
 import { crearEmulador } from './emulador-vista';
@@ -105,6 +108,7 @@ import { crearPlanPrincipal } from './plan-principal';
   };
 
   let DIV_TO_EX = 277.5;
+  let tasaLista = !esTauri; // en la app, el 277,5 de ejemplo no vale hasta que llega el de poe.ninja
 
   const DIVISA_NOMBRE = {
     div: "Divine Orb",
@@ -872,6 +876,7 @@ import { crearPlanPrincipal } from './plan-principal';
   const navButtons = document.querySelectorAll(".nav-btn[data-view]");
   const viewSections = document.querySelectorAll(".view-section");
   const workspaceEl = document.getElementById("workspace");
+  let uiModerna = null;
 
   // El overlay pide abrir una vista (p. ej. «Crafteo ›»): escribe 'onmypath.irA' en localStorage.
   const irA = (valor: string | null) => {
@@ -903,8 +908,9 @@ import { crearPlanPrincipal } from './plan-principal';
     viewSections.forEach((sec) => {
       sec.classList.toggle("is-visible", sec.id === "view-" + viewName);
     });
-    // Sin panel derecho en ninguna vista: el item ya se ve en Precio, ¿Me mejora? y Crafteo.
-    workspaceEl.classList.add("hide-inspector");
+    // El inspector lateral es bajo demanda (píldora superior o clic en el historial).
+    if (uiModerna) uiModerna.alCambiarVista(viewName);
+    else workspaceEl.classList.add("hide-inspector");
     document.getElementById("main-stage").scrollTop = 0;
     if (esTauri && viewName === "precio") {
       renderPriceReal(realCurrentItem);
@@ -928,6 +934,14 @@ import { crearPlanPrincipal } from './plan-principal';
 
   navButtons.forEach((btn) => {
     btn.addEventListener("click", () => switchView(btn.dataset.view));
+  });
+
+  // En la app, sin cambio todavía no se enseña el de ejemplo.
+  if (esTauri) document.getElementById("price-rate-summary").textContent = "1 div = … ex";
+
+  uiModerna = iniciarUiModerna({
+    irAVista: switchView,
+    obtenerTasaDivEx: () => (tasaLista ? DIV_TO_EX : 0),
   });
 
   /* =======================================================================
@@ -1162,6 +1176,8 @@ import { crearPlanPrincipal } from './plan-principal';
     const wrap = inputEl.closest(".limites");
     if (!wrap) return;
     wrap.querySelectorAll("input").forEach((x) => x.classList.toggle("invalido", mal));
+    const casilla = wrap.closest("tr")?.querySelector("[data-trade-filtro]");
+    if (casilla) casilla.checked = Boolean(filtro.activo);
     if (mal) {
       wrap.setAttribute("title", "El mínimo supera al máximo: se intercambian al buscar");
     } else {
@@ -1275,7 +1291,7 @@ import { crearPlanPrincipal } from './plan-principal';
       }
       const tradeRes = resumenTradeActualParaItem(item);
       if (tradeRes && tradeRes.resumen.estimado !== undefined) {
-        return precioConIcono(tradeRes.divisas.formatear(tradeRes.resumen.estimado), tamano);
+        return precioConIcono(precioEn(tradeRes.divisas, tradeRes.resumen.estimado, tradeRes.resumen.moneda).texto, tamano);
       }
       return `<span class="price-trade-notice">${escHtml(item.precioTexto)}</span>`;
     }
@@ -1349,7 +1365,7 @@ import { crearPlanPrincipal } from './plan-principal';
               <div class="home-item-price num">${renderRealPriceInline(item, 18)}</div>
               ${item.precioTotal ? `<div class="c-currency num" style="font-size: var(--fs-sm); margin-top: 2px;">${escHtml(item.precioTotal)}</div>` : ""}
               <div style="margin-top: 4px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <span class="${escHtml(item.confCls)}">${escHtml(item.confianza)}</span>
+                ${item.enlaceNinja && item.confianza === "poe.ninja" ? "" : `<span class="${escHtml(item.confCls)}">${escHtml(item.confianza)}</span>`}
                 ${linkHtml}
               </div>
             </div>
@@ -1583,9 +1599,7 @@ import { crearPlanPrincipal } from './plan-principal';
         ${renderCabeceraItem(item.nombre, item.base, item.ilvl, item.rarityCss, arte, false, true)}
         <div class="item-body">
           <div class="item-icon-row">${iconoItemReal(item, 64)}</div>
-          ${propsHtml}
-          ${propsSep}
-          ${filtrosEnItem ? "" : implicitHtml}
+          ${filtrosEnItem ? "" : propsHtml + propsSep + implicitHtml}
           ${bodyModsHtml}
           ${statusHtml}
           ${comparacionBasicaPrecioHtml(item)}
@@ -1615,14 +1629,15 @@ import { crearPlanPrincipal } from './plan-principal';
         btnOpenLabel.textContent = "Buscando…";
       } else if (tradeRes) {
         const { busqueda, resumen, divisas } = tradeRes;
-        const fmt = (v) => divisas.formatear(v);
+        const fmt = (v) => precioEn(divisas, v, resumen.moneda).texto;
         if (resumen.estimado !== undefined) {
           const maxVal = resumen.valores[resumen.valores.length - 1];
           rangeVal.innerHTML = precioConIcono(fmt(resumen.estimado), 18);
-          exaltVal.textContent =
-            maxVal !== undefined && maxVal !== resumen.minimo
+          const { equivale } = precioEn(divisas, resumen.estimado, resumen.moneda);
+          exaltVal.textContent = (equivale ? `≈ ${equivale} · ` : "") +
+            (maxVal !== undefined && maxVal !== resumen.minimo
               ? `desde ${fmt(resumen.minimo)} · rango ${fmt(resumen.minimo)} – ${fmt(maxVal)}`
-              : `desde ${fmt(resumen.minimo)}`;
+              : `desde ${fmt(resumen.minimo)}`);
           if (sideMetrics) sideMetrics.style.display = "block";
           const medEl = document.getElementById("price-median-val");
           const cntEl = document.getElementById("price-count-val");
@@ -1875,7 +1890,7 @@ import { crearPlanPrincipal } from './plan-principal';
     moversCargando = false;
     const { subidas, bajadas } = n.mayoresCambios(5);
     const fila = (p, cls) => {
-      const url = urlIconoSegura(p.icono);
+      const url = urlIconoPermitida(p.icono);
       const ico = url
         ? `<span class="item-slot" style="width:32px;height:32px"><img src="${escHtml(url)}" alt="" loading="lazy" width="26" height="26"></span>`
         : `<span class="item-slot is-empty" style="width:32px;height:32px"></span>`;
@@ -1974,7 +1989,7 @@ import { crearPlanPrincipal } from './plan-principal';
       if (est.actual !== undefined && est.objetivo !== undefined) {
         estado = est.alcanzado ? "En el objetivo" : `A +${formatearEnPrimaria(est.actual - est.objetivo)}`;
       } else if (!n) estado = "Cargando precios…";
-      const url = urlIconoSegura(est.precio?.icono);
+      const url = urlIconoPermitida(est.precio?.icono);
       const ico = url
         ? `<span class="item-slot" style="width:32px;height:32px"><img src="${escHtml(url)}" alt="" loading="lazy" width="26" height="26"></span>`
         : icono(f.nombre, 32);
@@ -2578,7 +2593,7 @@ import { crearPlanPrincipal } from './plan-principal';
         <div style="margin-bottom: 10px;">No hay ninguna build de PoB2 seleccionada.</div>
         <button type="button" class="btn-primary" id="mejora-btn-ir-ajustes">Elegir build en Ajustes</button>
       </div>`;
-      document.getElementById("mejora-btn-ir-ajustes")?.addEventListener("click", () => switchView("ajustes"));
+      document.getElementById("mejora-btn-ir-ajustes")?.addEventListener("click", () => { switchView("ajustes"); uiModerna?.activarSubtabAjustes("pob"); });
       return;
     }
 
@@ -2750,6 +2765,14 @@ import { crearPlanPrincipal } from './plan-principal';
       ];
       select.innerHTML = opts.join("");
       select.value = realBuildPob || "";
+    }
+    const desc = document.getElementById("setting-pob-build-desc");
+    if (desc) {
+      const guardada = builds.find((b) => b.ruta === realBuildPob)?.modificada;
+      const cuando = guardada
+        ? ` Guardada en PoB2 el ${new Date(guardada * 1000).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.`
+        : "";
+      desc.textContent = `Se usa automáticamente en «¿Me mejora?». Si la guardas de nuevo en PoB2, se actualiza sola cada 2 minutos.${cuando}`;
     }
 
     const nombreVisible = realInfoBuild?.nombre || nombreBuildDesdeRuta(realBuildPob, builds) || "Ninguna";
@@ -4661,6 +4684,17 @@ import { crearPlanPrincipal } from './plan-principal';
     showToast("Liga cambiada a " + e.target.value);
   });
 
+  // Divisa por defecto de los price check (compartida con el overlay).
+  const selDivisa = document.getElementById("setting-divisa");
+  const pintarDivisaDefecto = () => { selDivisa.value = leerAjustesTrade().divisa; };
+  selDivisa.innerHTML = DIVISAS_TRADE.map(([v, , largo]) => `<option value="${v}">${escHtml(largo)}</option>`).join("");
+  pintarDivisaDefecto();
+  selDivisa.addEventListener("change", () => {
+    if (controladorReal) controladorReal.fijarDivisaPorDefecto(selDivisa.value);
+    else guardarAjustesTrade({ divisa: selDivisa.value });
+  });
+  window.addEventListener("storage", (ev) => { if (ev.key === "ajustes") pintarDivisaDefecto(); });
+
   const opacitySlider = document.getElementById("setting-opacity");
   const pintarOpacidad = (val) => {
     document.getElementById("setting-opacity-val").textContent = val + " %";
@@ -4726,13 +4760,20 @@ import { crearPlanPrincipal } from './plan-principal';
 
   document.getElementById("btn-rescan-pob").addEventListener("click", () => {
     if (esTauri) {
-      void controladorReal?.recargarEstadoPob().then((est) => {
+      const boton = document.getElementById("btn-rescan-pob");
+      if (!controladorReal || boton.disabled) return;
+      boton.disabled = true;
+      boton.textContent = "Actualizando…";
+      controladorReal.actualizarPob().then((est) => {
         if (!est.instalado) {
           showToast("No se encontró Path of Building PoE2 instalado.");
         } else {
           const n = est.builds.length;
-          showToast(`PoB2 detectado: ${n} ${n === 1 ? "build encontrada" : "builds encontradas"}.`);
+          showToast(`Datos de PoB2 actualizados: ${n} ${n === 1 ? "build" : "builds"}.`);
         }
+      }).catch((e) => showToast(`No se pudo actualizar PoB2: ${e}`)).finally(() => {
+        boton.disabled = false;
+        boton.textContent = "Actualizar datos";
       });
       return;
     }
@@ -4872,6 +4913,7 @@ import { crearPlanPrincipal } from './plan-principal';
     // Delegación de eventos del trade oficial en la vista Precio (solo Tauri).
     // Los mismos manejadores sirven para el panel de búsqueda y para los filtros dentro de la tarjeta del item.
     const panelesFiltros = [document.getElementById("price-filters-panel"), document.querySelector("#view-precio .item-card")];
+    panelesFiltros.forEach((el) => el && iniciarLimites(el));
     const priceFiltersPanel = {
       addEventListener: (tipo, fn) => panelesFiltros.forEach((el) => el?.addEventListener(tipo, fn)),
     };
@@ -5138,6 +5180,7 @@ import { crearPlanPrincipal } from './plan-principal';
         if (tasas.liga) syncLeague(tasas.liga);
         if (tasas.divAEx) {
           DIV_TO_EX = tasas.divAEx;
+          tasaLista = true;
           const rateSummary = document.getElementById("price-rate-summary");
           if (rateSummary) {
             rateSummary.innerHTML = `${precioConIcono("1 div", 15)} = ${precioConIcono(`${fmtComma(tasas.divAEx, 1)} ex`, 15)}`;

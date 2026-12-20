@@ -224,7 +224,7 @@ Al iniciar **On my Path**, la aplicación queda en segundo plano con un icono de
 | Tipo de dato | Fuente | Cuándo se consulta |
 | --- | --- | --- |
 | Divisas, fragmentos, runas, esencias, omens, gemas y únicos | **poe.ninja** (PoE2) | Al copiar (caché local de 15 min) |
-| Raros, mágicos y bases | **Trade oficial de GGG** (`/api/trade2`) | Solo al pulsar **Buscar** manualmente |
+| Raros, mágicos y bases | **Trade oficial de GGG** (`/api/trade2`) | Una búsqueda al analizar el item (los mapas, a mano) y cada vez que pulsas **Buscar** |
 | Comparación «¿Me mejora?» y pool de crafteo | **Path of Building 2** local | En segundo plano en tu PC (sin red) |
 | Zona actual y registro de sesión / mapas | `logs/Client.txt` local | Solo lectura local del final del archivo |
 | Valor del stash (pestañas públicas) | **Trade oficial de GGG** | Solo al pulsar **Actualizar** manualmente |

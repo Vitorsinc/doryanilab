@@ -7,7 +7,7 @@ button.plegar { display: block; width: 100%; margin-top: 6px; padding: 2px 6px; 
 button.plegar:hover { color: #f2cf73; }
 table.derivados { margin-top: 2px; }
 /* Marca de prefijo / sufijo (copia avanzada), a la izquierda de la caja del tier. */
-.afijo { display: inline-block; width: 12px; text-align: center; margin-right: 4px; font: 600 11px var(--titulo);
+.afijo { display: inline-block; width: 12px; text-align: center; margin-right: 4px; font: 600 11px var(--cuerpo);
   color: #8f8a7c; vertical-align: 1px; }
 .afijo.prefix { color: #c9a04a; }
 .afijo.suffix { color: #9fb0d8; }

@@ -3,7 +3,8 @@
 // y obtiene las divisas reales de la liga configurada en el overlay.
 import { listarBasesIncluidas, modsDeBase, versionDatos, type BasePob } from '../bases';
 import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { emit, listen } from '@tauri-apps/api/event';
+import { marcarPorPeso, poolParaPesos } from '../pesos';
 import { aplicarModo, minimoSegunModo } from '../amplio';
 import { analizarCrafteo, esCrafteable, type EstadoCrafteo, type RespuestaModsPob } from '../crafteo';
 import { formatearCambio } from '../grafico';
@@ -23,6 +24,8 @@ import {
   esEquipableParaPob,
   resumirMejora,
   type BuildPob,
+  cambiosPob,
+  REVISAR_POB_MS,
   type EstadoPob,
   type InfoBuildPob,
   type RespuestaBuildPob,
@@ -30,7 +33,7 @@ import {
   type ResumenHuecoMejora,
 } from '../mejora';
 import { alCambiarEquipado, compararBasica, huecosPosibles, leerEquipado } from '../equipado';
-import { type Divisas, Ninja, redondear } from '../ninja';
+import { type Divisas, monedaPreferida, Ninja, precioEn, redondear } from '../ninja';
 import { resumirOfertas, type Valoracion, valorar } from '../precio';
 import { formatearPropiedades, leerPropiedades, type LineaPropiedad, type Propiedades } from '../propiedades';
 export { formatearPropiedades, type LineaPropiedad, type OpcionesFormatoPropiedades, type TipoLineaPropiedad } from '../propiedades';
@@ -209,11 +212,13 @@ export interface ControladorPrincipal {
   /** Trabaja en Crafteo con una base elegida a mano (texto de item Normal) en vez de con el item copiado. */
   usarBase: (texto: string) => void;
   seleccionarBuildPob: (ruta: string) => Promise<void>;
-  recargarEstadoPob: () => Promise<EstadoPob>;
+  /** Vuelve a leer PoB2 y la build activa aunque no parezcan haber cambiado. */
+  actualizarPob: () => Promise<EstadoPob>;
   guardarCuentaPoe: (cuenta: string) => void;
   actualizarStash: (cuentaOverride?: string) => Promise<void>;
   guardarMapasPeligro: (ids: string[]) => void;
   actualizarAjusteTrade: (parcial: Partial<AjustesTradeEditable>) => void;
+  fijarDivisaPorDefecto: (divisa: string) => void;
   alternarFiltroTrade: (indice: number, activo: boolean) => void;
   actualizarMinFiltroTrade: (indice: number, valorTexto: string) => Filtro | undefined;
   actualizarMaxFiltroTrade: (indice: number, valorTexto: string) => Filtro | undefined;
@@ -624,7 +629,8 @@ function resumirValoracion(item: Item, v: Valoracion, ninja: Ninja): {
   confianza: string;
   confCls: string;
 } {
-  const fmt = (val: number) => ninja.divisas.formatear(val);
+  const moneda = monedaPreferida(leerAjustesTrade().divisa);
+  const fmt = (val: number) => precioEn(ninja.divisas, val, moneda).texto;
   switch (v.tipo) {
     case 'exchange': {
       const precio = fmt(v.precio.valor);
@@ -790,6 +796,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   };
 
   let ajustesTrade: AjustesTrade = leerAjustesTrade();
+  let divisaItem: string | null = null; // divisa cambiada solo para el item actual; la de siempre se elige en Ajustes
   let trade: Trade | undefined;
   let filtrosTrade: Filtro[] = [];
   let cargandoStatsTrade = false;
@@ -848,6 +855,8 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   function prepararFiltrosTrade(item: Item): Promise<void> {
     const mio = ++seqTrade;
     seqBusquedaTrade++;
+    divisaItem = null;
+    ajustesTrade = { ...ajustesTrade, divisa: leerAjustesTrade().divisa };
     filtrosTrade = [];
     busquedaTrade = null;
     cargandoStatsTrade = true;
@@ -855,9 +864,9 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     const tarea = (async () => {
       try {
         const t = await asegurarTrade();
-        await t.cargarStats();
+        const [pool] = await Promise.all([poolParaPesos(item), t.cargarStats()]);
         if (mio !== seqTrade || itemActual?.item.texto !== item.texto) return;
-        filtrosTrade = crearFiltrosItem(t, item, ajustesTrade);
+        filtrosTrade = marcarPorPeso(crearFiltrosItem(t, item, ajustesTrade), item, pool);
         cargandoStatsTrade = false;
         notificarTrade();
       } catch (e) {
@@ -875,17 +884,27 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   }
 
   function actualizarAjusteTrade(parcial: Partial<AjustesTradeEditable>): void {
-    guardarAjustesTrade(parcial);
+    const { divisa, ...resto } = parcial;
+    if (divisa !== undefined) divisaItem = divisa;
+    guardarAjustesTrade(resto);
     const modoAnterior = ajustesTrade.modoPrecio;
     const leido = leerAjustesTrade();
     ajustesTrade = {
       ...leido,
+      divisa: divisaItem ?? leido.divisa,
       ligaTrade: leido.ligaTrade || ajustesTrade.ligaTrade,
     };
     if (parcial.modoPrecio && ajustesTrade.modoPrecio !== modoAnterior) {
       aplicarModo(filtrosTrade, ajustesTrade.modoPrecio);
     }
     notificarTrade();
+  }
+
+  /** Divisa por defecto de los price check (Ajustes): vale ya para el item actual. */
+  function fijarDivisaPorDefecto(divisa: string): void {
+    guardarAjustesTrade({ divisa });
+    divisaItem = null;
+    actualizarAjusteTrade({});
   }
 
   function alternarFiltroTrade(indice: number, activo: boolean): void {
@@ -900,6 +919,8 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     if (!f) return undefined;
     f.min = parsearLimite(valorTexto);
     f.editado = f.min !== minimoSegunModo(f, ajustesTrade.modoPrecio);
+    // Poner un límite a mano marca la fila: si no, ese valor no contaría al buscar.
+    if (f.min !== undefined) f.activo = true;
     return f;
   }
 
@@ -907,7 +928,34 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     const f = filtrosTrade[indice];
     if (!f) return undefined;
     f.max = parsearLimite(valorTexto);
+    if (f.max !== undefined) f.activo = true;
     return f;
+  }
+
+  /** Enseña las ofertas y guarda su precio en el historial. */
+  function mostrarResultadoTrade(res: ResultadoTrade, objetivo: Item, n: Ninja): void {
+    busquedaTrade = res;
+    const resumen = resumirOfertas(res.ofertas, n.divisas);
+    if (
+      resumen.estimado !== undefined &&
+      (objetivo.rareza === 'Rare' || objetivo.rareza === 'Magic' || objetivo.rareza === 'Normal')
+    ) {
+      const precioFmt = precioEn(n.divisas, resumen.estimado, resumen.moneda).texto;
+      historial = actualizarPrecioHistorial(historial, objetivo.texto, precioFmt);
+      guardarHistorial(historial);
+      cb.alCambiarHistorial(historial);
+    }
+    notificarTrade();
+  }
+
+  /** Resultado de una búsqueda del overlay: se aprovecha aquí sin volver a preguntar al trade. */
+  async function recibirBusquedaOverlay(texto: string, res: ResultadoTrade): Promise<void> {
+    const mio = ++seqBusquedaTrade;
+    const n = await asegurarNinja();
+    await Promise.all([n.cargarDivisas(), cargarIconos(peticion)]);
+    const objetivo = itemActual?.item;
+    if (mio !== seqBusquedaTrade || !objetivo || objetivo.texto !== texto) return;
+    mostrarResultadoTrade(res, objetivo, n);
   }
 
   async function buscarEnTrade(): Promise<void> {
@@ -926,23 +974,14 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       await Promise.all([n.cargarDivisas(), cargarIconos(peticion), t.cargarStats()]);
       if (mio !== seqBusquedaTrade || itemActual?.item.texto !== objetivo.texto) return;
       if (filtrosTrade.length === 0 && (objetivo.mods.length > 0 || cargandoStatsTrade)) {
-        filtrosTrade = crearFiltrosItem(t, objetivo, ajustesTrade);
+        const pool = await poolParaPesos(objetivo);
+        if (mio !== seqBusquedaTrade || itemActual?.item.texto !== objetivo.texto) return;
+        filtrosTrade = marcarPorPeso(crearFiltrosItem(t, objetivo, ajustesTrade), objetivo, pool);
         cargandoStatsTrade = false;
       }
       const res: ResultadoTrade = await t.buscar(t.consulta(objetivo, filtrosTrade, ajustesTrade));
       if (mio !== seqBusquedaTrade || itemActual?.item.texto !== objetivo.texto) return;
-      busquedaTrade = res;
-      const resumen = resumirOfertas(res.ofertas, n.divisas);
-      if (
-        resumen.estimado !== undefined &&
-        (objetivo.rareza === 'Rare' || objetivo.rareza === 'Magic' || objetivo.rareza === 'Normal')
-      ) {
-        const precioFmt = n.divisas.formatear(resumen.estimado);
-        historial = actualizarPrecioHistorial(historial, objetivo.texto, precioFmt);
-        guardarHistorial(historial);
-        cb.alCambiarHistorial(historial);
-      }
-      notificarTrade();
+      mostrarResultadoTrade(res, objetivo, n);
     } catch (e) {
       if (mio !== seqBusquedaTrade || itemActual?.item.texto !== objetivo.texto) return;
       busquedaTrade = { error: String(e) };
@@ -1242,6 +1281,42 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     return estadoPob;
   }
 
+  /** Nombre, clase y nivel de la build activa (la cabecera de Inicio los enseña). */
+  async function leerInfoBuild(): Promise<void> {
+    const ruta = buildPob;
+    if (!ruta || !estadoPob.instalado) return;
+    const res = await invoke<RespuestaBuildPob>('pob_build', { build: ruta });
+    if (buildPob !== ruta) return;
+    infoBuild = res.build;
+    cb.alCambiarEstadoPob?.(estadoPob, buildPob, infoBuild);
+  }
+
+  /** Cada pocos minutos: si la build se ha guardado de nuevo en PoB2, se relee y se rehace la comparación. */
+  async function revisarPob(): Promise<void> {
+    const ahora = await invoke<EstadoPob>('pob_estado').catch(() => undefined);
+    if (!ahora) return;
+    const c = cambiosPob(estadoPobCargado ? estadoPob : null, ahora, buildPob);
+    if (!c.lista && !c.build) return;
+    if (c.programa) {
+      await actualizarPob();
+      return;
+    }
+    estadoPob = ahora;
+    estadoPobCargado = true;
+    cb.alCambiarEstadoPob?.(estadoPob, buildPob, infoBuild);
+    if (!c.build) return;
+    await leerInfoBuild().catch(() => {});
+    void calcularMejoraActual();
+  }
+
+  async function actualizarPob(): Promise<EstadoPob> {
+    await invoke('pob_reiniciar');
+    const estado = await recargarEstadoPob();
+    await leerInfoBuild();
+    void emit('pob-actualizado', 'principal').catch(() => {});
+    return estado;
+  }
+
   async function seleccionarBuildPob(ruta: string): Promise<void> {
     guardarBuildPobOverlay(ruta);
     buildPob = ruta;
@@ -1537,6 +1612,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     const leidoTrade = leerAjustesTrade();
     const nuevosTrade: AjustesTrade = {
       ...leidoTrade,
+      divisa: divisaItem ?? leidoTrade.divisa,
       ligaTrade: leidoTrade.ligaTrade || ligaTrade || ajustesTrade.ligaTrade,
     };
     const cambioLigaT = nuevosTrade.ligaTrade !== ajustesTrade.ligaTrade;
@@ -1557,7 +1633,12 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
         }
       }
       if (cambioTol && itemActual && trade && !cargandoStatsTrade) {
+        // Cambia el margen, no lo que esté marcado: se conserva fila a fila.
+        const antes = filtrosTrade;
         filtrosTrade = crearFiltrosItem(trade, itemActual.item, ajustesTrade);
+        filtrosTrade.forEach((f, i) => {
+          if (antes[i]?.mod.texto === f.mod.texto) Object.assign(f, { activo: antes[i].activo, puntuacion: antes[i].puntuacion });
+        });
       } else if (cambioModo) {
         aplicarModo(filtrosTrade, ajustesTrade.modoPrecio);
       }
@@ -1569,11 +1650,18 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   await listen<{ texto: string; origen: string }>('item-copiado', (ev) => {
     procesarItemCopiado(ev.payload.texto);
   });
+  await listen<{ texto: string; resultado: ResultadoTrade }>('trade-encontrado', (ev) => {
+    void recibirBusquedaOverlay(ev.payload.texto, ev.payload.resultado).catch(() => {});
+  });
 
   // Cargar divisas reales, iconos estáticos de divisas y estado de PoB2 en segundo plano.
   void refrescarDivisas();
   void cargarIconos(peticion).then(() => notificarTrade());
   void recargarEstadoPob();
+  setInterval(() => void revisarPob().catch(() => {}), REVISAR_POB_MS);
+  await listen<string>('pob-actualizado', (ev) => {
+    if (ev.payload !== 'principal') void recargarEstadoPob().then(leerInfoBuild).catch(() => {});
+  });
 
   return {
     obtenerHistorial: () => historial,
@@ -1592,11 +1680,12 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     usarBase,
     asegurarPreciosCrafteo,
     seleccionarBuildPob,
-    recargarEstadoPob,
+    actualizarPob,
     guardarCuentaPoe,
     actualizarStash,
     guardarMapasPeligro,
     actualizarAjusteTrade,
+    fijarDivisaPorDefecto,
     alternarFiltroTrade,
     actualizarMinFiltroTrade,
     actualizarMaxFiltroTrade,

@@ -40,6 +40,34 @@ export class Divisas {
   }
 }
 
+/** Una cantidad en la moneda elegida y, si el texto habitual usa otra, el equivalente: «410 ex» y «1,37 div». */
+export function precioEn(divisas: Divisas, valorPrimaria: number, moneda?: string): { texto: string; equivale?: string } {
+  const habitual = divisas.formatear(valorPrimaria);
+  const tasa = moneda === divisas.primaria ? 1 : divisas.tasas.get(moneda ?? '');
+  if (!moneda || !tasa) return { texto: habitual };
+  const texto = `${redondear(valorPrimaria * tasa)} ${abreviar(moneda)}`;
+  // «≈ 0,08 chaos» no ayuda a nadie: solo se da el equivalente si llega a una unidad.
+  const enHabitual = valorPrimaria < 1 ? valorPrimaria * (divisas.tasas.get(divisas.secundaria) ?? 0) : valorPrimaria;
+  return habitual.endsWith(` ${abreviar(moneda)}`) || enHabitual < 1 ? { texto } : { texto, equivale: habitual };
+}
+
+/** Moneda elegida en Ajustes para los precios de poe.ninja. Las opciones que no son una moneda de referencia no la fijan. */
+export function monedaPreferida(divisaElegida: string): string | undefined {
+  return ['exalted', 'divine', 'chaos'].includes(divisaElegida) ? divisaElegida : undefined;
+}
+
+/** Moneda en la que más vendedores ponen el precio; si empatan, la de la oferta más barata. Solo cuentan las convertibles. */
+export function monedaMasUsada(ofertas: { cantidad: number; divisa: string }[], divisas: Divisas): string | undefined {
+  const veces = new Map<string, { n: number; min: number }>();
+  for (const o of ofertas) {
+    const v = divisas.aPrimaria(o.cantidad, o.divisa);
+    if (v === undefined || v <= 0) continue;
+    const m = veces.get(o.divisa);
+    veces.set(o.divisa, { n: (m?.n ?? 0) + 1, min: Math.min(m?.min ?? Infinity, v) });
+  }
+  return [...veces].sort(([, a], [, b]) => b.n - a.n || a.min - b.min)[0]?.[0];
+}
+
 export function abreviar(id: string): string {
   return ({ divine: 'div', exalted: 'ex', chaos: 'chaos' } as Record<string, string>)[id] ?? id;
 }

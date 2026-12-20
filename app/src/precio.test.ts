@@ -262,6 +262,7 @@ describe('resumirOfertas', () => {
     expect(r.valores).toEqual([0.25, 0.5, 1]);
     expect(r.estimado).toBe(0.5);
     expect(r.confianza).toBe('media');
+    expect(r.moneda).toBe('exalted');
   });
 });
 

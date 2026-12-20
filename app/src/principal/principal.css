@@ -1130,7 +1130,7 @@ table.poe-table tbody tr.is-selected {
   line-height: 1.35;
 }
 .trade-col-lim {
-  width: 132px;
+  width: 146px;
   white-space: nowrap;
 }
 
@@ -1139,7 +1139,7 @@ table.poe-table tbody tr.is-selected {
   width: 14px;
   text-align: center;
   margin-right: 5px;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: 11px;
   font-weight: 700;
   color: var(--text-muted);
@@ -1157,7 +1157,7 @@ table.poe-table tbody tr.is-selected {
   text-align: center;
   margin-right: 6px;
   padding: 0 3px;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.25;
@@ -1211,12 +1211,45 @@ table.poe-table tbody tr.is-selected {
   align-items: center;
   gap: 4px;
 }
-.limites .sep-lim {
+.limites .guion {
   color: var(--text-muted);
 }
+.campo-lim {
+  position: relative;
+  display: inline-flex;
+}
+.campo-lim .pasos {
+  position: absolute;
+  left: 1px;
+  top: 1px;
+  bottom: 1px;
+  width: 16px;
+  display: flex;
+  flex-direction: column;
+  opacity: 0.6;
+}
+.campo-lim:hover .pasos,
+.campo-lim:focus-within .pasos {
+  opacity: 1;
+}
+.campo-lim .pasos button {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #C9A25A;
+  font: 8px/1 sans-serif;
+  cursor: pointer;
+}
+.campo-lim .pasos button:hover {
+  background: #3A2D18;
+  color: #FFF0C0;
+}
 .limites input.min {
-  width: 52px;
-  padding: 2px 5px;
+  width: 62px;
+  height: 26px;
+  padding: 0 6px 0 18px;
   font-family: var(--font-body);
   font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
@@ -1231,13 +1264,17 @@ table.poe-table tbody tr.is-selected {
   color: #6B5D40;
   font-size: 11px;
 }
-.limites input.min:hover,
-.limites input.min:focus {
+.limites input.min:hover {
   border-color: var(--border-bronze-hover);
 }
 .limites input.min.editado {
   border-color: #C9A04A;
   color: #F2CF73;
+}
+.limites input.min:focus {
+  border-color: #D9B26A;
+  box-shadow: 0 0 0 1px #D9B26A;
+  background: #211A10;
 }
 .limites input.min.invalido {
   border-color: var(--bad);

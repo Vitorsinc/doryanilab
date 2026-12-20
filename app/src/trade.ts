@@ -24,6 +24,8 @@ export interface Filtro {
   minBase?: number;
   /** El usuario escribió el mínimo a mano: el selector Rápido/Amplio ya no lo cambia. */
   editado?: boolean;
+  /** Puntuación de 0 a 5 con la que se decide si sale marcado (pesos.ts). */
+  puntuacion?: number;
   /**
    * Fila derivada (pseudo), no un mod literal del item: 'suma' = total calculado (resistencias, atributos...),
    * 'contador' = recuento de afijos, 'info' = solo informativa (el trade no la permite filtrar sin sesión).
@@ -83,6 +85,25 @@ export interface ResultadoTrade {
   total: number;
   ofertas: Oferta[];
   enlace: string;
+}
+
+/** Últimas búsquedas hechas, por consulta exacta. Caducan a los 5 minutos: los anuncios cambian. */
+export class BusquedasRecientes {
+  private lista = new Map<string, { t: number; r: ResultadoTrade }>();
+  constructor(private readonly caduca = 5 * 60_000, private readonly maximo = 30) {}
+
+  leer(clave: string, ahora = Date.now()): ResultadoTrade | undefined {
+    const g = this.lista.get(clave);
+    return g && ahora - g.t < this.caduca ? g.r : undefined;
+  }
+
+  /** `deCache`: ya estaba guardado; no se renueva su hora. */
+  guardar(clave: string, r: ResultadoTrade, deCache = false, ahora = Date.now()): void {
+    if (deCache) return;
+    this.lista.delete(clave);
+    this.lista.set(clave, { t: ahora, r });
+    if (this.lista.size > this.maximo) this.lista.delete(this.lista.keys().next().value!);
+  }
 }
 
 const CATEGORIAS: Record<string, string> = {

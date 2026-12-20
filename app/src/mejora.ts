@@ -32,7 +32,23 @@ export interface BuildPob {
 
 export interface EstadoPob {
   instalado: boolean;
+  version?: string | null;
   builds: BuildPob[];
+}
+
+/** Cada cuánto se mira si la build ha cambiado en PoB2 (solo se leen las fechas de los archivos). */
+export const REVISAR_POB_MS = 2 * 60_000;
+
+/** Qué ha cambiado en PoB2 entre dos revisiones: algo de la lista, la build activa o la propia instalación. */
+export function cambiosPob(antes: EstadoPob | null, ahora: EstadoPob, ruta: string): { lista: boolean; build: boolean; programa: boolean } {
+  const fecha = (e: EstadoPob | null) => e?.builds.find((b) => b.ruta === ruta)?.modificada;
+  const resumen = (e: EstadoPob | null) => JSON.stringify(e?.builds.map((b) => [b.ruta, b.modificada]).sort());
+  const programa = antes !== null && (antes.instalado !== ahora.instalado || (antes.version ?? null) !== (ahora.version ?? null));
+  return {
+    lista: programa || resumen(antes) !== resumen(ahora),
+    build: ruta !== '' && antes !== null && (programa || fecha(antes) !== fecha(ahora)),
+    programa,
+  };
 }
 
 export interface InfoBuildPob {

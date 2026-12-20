@@ -56,6 +56,8 @@ Para publicar una versión nueva: sube el número de versión en `app/package.js
 - Con el juego activo, pon el ratón sobre un item y pulsa **Ctrl+C**. El panel aparece en la mitad de pantalla contraria al item, sin tapar los orbes ni la barra de habilidades.
 - **Esc** o la ✕ cierran el panel. Desde la bandeja, «Mostrar el último item» lo vuelve a abrir.
 - El panel se queda abierto hasta que lo cierres con Esc o ✕, o copies otro item. Con el botón ⚲ puedes hacer que se oculte solo al apartar el ratón.
+- **Rueda** sobre un campo mín/máx sube o baja el número (con **Mayús**, de diez en diez).
+- **PoB2:** al guardar la build en Path of Building 2, la app la relee en unos 2 minutos (o al analizar el siguiente item). Para hacerlo al momento: **Ajustes > Path of Building 2 > Actualizar datos**.
 - **Ctrl+rueda** sobre el panel cambia la opacidad del fondo; también en ⚙ Ajustes.
 - En ⚙ Ajustes se elige la liga. Por defecto se usa la liga actual que indica poe.ninja.
 
@@ -65,9 +67,9 @@ Para publicar una versión nueva: sube el número de versión en `app/package.js
 | --- | --- | --- |
 | Currency, fragmentos, runas, esencias, núcleos de alma, gemas sin tallar, omens… | poe.ninja | Al copiar (datos en caché 15 min) |
 | Únicos | poe.ninja, todas sus variantes | Al copiar (caché 15 min) |
-| Raros, mágicos y bases | Trade oficial de GGG | Solo al pulsar **Buscar en el trade** |
+| Raros, mágicos y bases | Trade oficial de GGG | Una vez al analizar el item (los mapas, a mano) y al pulsar **Buscar** |
 
-Para los raros, el panel marca los mods explícitos con un mínimo un 10 % por debajo del valor del item (el margen se cambia en Ajustes). Puedes desmarcar mods o cambiar los mínimos antes de buscar. El precio estimado es la mediana de las 5 ofertas más baratas, y se indica desde cuánto empiezan.
+Para los raros, el panel puntúa cada mod de 0 a 5 (lo buscado que suele ser y lo buena que es la tirada en esa base) y marca solo los mejores, entre 2 y 4; la puntuación sale al pasar el ratón por el mod. Los pesos son una estimación propia. Las joyas, los mágicos y las bases que no están en los datos de la app salen con todo marcado. El mínimo queda un 10 % por debajo del valor del item (el margen se cambia en Ajustes). La primera búsqueda sale sola; si desmarcas mods o cambias los mínimos, pulsa **Buscar** para repetirla. El precio estimado es la mediana de las 5 ofertas más baratas, y se indica desde cuánto empiezan. En **Ajustes > Divisa del price check** eliges con qué divisa se busca y se muestran los precios; el desplegable **Divisa** la cambia solo para ese item.
 
 ## Qué comprobar en esta prueba
 
@@ -82,7 +84,7 @@ Para los raros, el panel marca los mods explícitos con un mínimo un 10 % por d
 - Lee el portapapeles una sola vez por cada Ctrl+C (o atajo de analizar) que pulsas, y solo con el juego activo. Para saber que has copiado algo mira el contador de cambios del portapapeles de Windows, que no lee su contenido.
 - Por defecto se analiza con el Ctrl+C del propio juego. Si eliges otra tecla (Ajustes > Atajos de teclado), solo funciona esa y cada pulsación envía al juego un único Ctrl+C. No le envía nada más ni lee su memoria.
 - poe.ninja: User-Agent identificable y caché de 15 minutos, como pide su documentación.
-- Trade: una búsqueda (2 peticiones) por pulsación del botón, respetando las cabeceras `X-Rate-Limit-*` y `Retry-After` de GGG.
+- Trade: una búsqueda (2 peticiones) por item analizado o pulsación del botón (si repites el mismo item en 5 minutos, se reutiliza el resultado), respetando las cabeceras `X-Rate-Limit-*` y `Retry-After` de GGG.
 
 ## Limitaciones conocidas
 

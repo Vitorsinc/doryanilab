@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { aplicarModo } from './amplio';
-import { filtrosPropiedades } from './filtros-propiedades';
+import { filtroDeLinea, filtrosPropiedades } from './filtros-propiedades';
 import { parsearItem } from './item';
-import { leerPropiedades } from './propiedades';
+import { formatearPropiedades, leerPropiedades } from './propiedades';
 import { filtrosDePropiedades, Trade } from './trade';
 import { ARMADURA_RARA, CARCAJ_AVANZADO, ESCUDO_RARO, MONTANTE_AVANZADO, MONTANTE_RARO } from './test/ejemplos';
 
@@ -130,6 +130,21 @@ describe('parser: afijos, fracturado y líneas que no son mods', () => {
       ['+12 to Strength', 'fractured', 'suffix', 4],
     ]);
     expect(parsearItem(MONTANTE_RARO)!.mods.some((m) => /Fractured Item/.test(m.texto))).toBe(false);
+  });
+
+  it('cada línea de propiedades encuentra su filtro, también el DPS a calidad 20', () => {
+    for (const texto of [ARMADURA_RARA, ESCUDO_RARO, MONTANTE_RARO]) {
+      const prop = leerPropiedades(texto);
+      const filtros = filtrosPropiedades(prop);
+      const lineas = formatearPropiedades(prop, texto, { incluirRareza: false })
+        .filter((l) => l.tipo !== 'separador' && !['Chaos DPS', 'Reload Time'].includes(l.etiqueta));
+      const indices = lineas.map((l) => filtroDeLinea(l.etiqueta, filtros));
+      expect(indices).not.toContain(-1);
+      expect(new Set(indices).size).toBe(filtros.length);
+    }
+    const filtros = filtrosPropiedades(leerPropiedades(MONTANTE_RARO));
+    expect(filtroDeLinea('DPS (Q20)', filtros)).toBe(filtroDeLinea('DPS', filtros));
+    expect(filtroDeLinea('Chaos DPS', filtros)).toBe(-1);
   });
 
   it('"Can only be equipped if you are wielding a Bow" es un requisito, no un mod', () => {
