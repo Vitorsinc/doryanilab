@@ -1,0 +1,437 @@
+/* Estilos del emulador de crafteo (ventana principal, estética oscura y bronce de PoE2).
+   Pensado para verse bien entre 400 px y 900 px de ancho. */
+
+.emu-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  color: var(--text-main);
+  font-size: var(--fs-md);
+}
+
+.emu-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-bronze);
+}
+
+.emu-titulo {
+  margin: 0;
+  font-family: var(--font-display);
+  font-variant: small-caps;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--text-main);
+}
+
+.emu-acciones-cab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.emu-acciones-cab button {
+  padding: 4px 10px;
+  font-size: var(--fs-sm);
+}
+
+.emu-vacio {
+  padding: 12px;
+  background: #140E09;
+  border: 1px solid var(--border-bronze);
+  border-radius: var(--radius);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.emu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.emu-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* Tarjeta del item virtual */
+.emu-item {
+  background: #140E09;
+  border: 1px solid var(--border-bronze);
+  border-radius: var(--radius);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.emu-item.is-normal {
+  border-color: rgba(200, 200, 200, 0.35);
+}
+
+.emu-item.is-magic {
+  border-color: rgba(136, 136, 255, 0.55);
+}
+
+.emu-item.is-rare {
+  border-color: rgba(255, 255, 119, 0.45);
+}
+
+.emu-item-cab {
+  padding: 10px 12px;
+  background: rgba(26, 20, 14, 0.92);
+  border-bottom: 1px solid var(--border-bronze);
+  text-align: center;
+}
+
+.emu-item-base {
+  font-family: var(--font-display);
+  font-variant: small-caps;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.emu-item.is-normal .emu-item-base,
+.emu-rareza-normal {
+  color: var(--rarity-normal);
+}
+
+.emu-item.is-magic .emu-item-base,
+.emu-rareza-magic {
+  color: var(--rarity-magic);
+}
+
+.emu-item.is-rare .emu-item-base,
+.emu-rareza-rare {
+  color: var(--rarity-rare);
+}
+
+.emu-item-meta {
+  margin-top: 3px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 10px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.emu-afijos {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.emu-grupo-afijo {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.emu-grupo-cab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-variant: small-caps;
+  font-size: var(--fs-sm);
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  padding-bottom: 3px;
+  border-bottom: 1px solid rgba(110, 85, 50, 0.28);
+}
+
+.emu-cupo {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+}
+
+.emu-lista-mods {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.emu-mod {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: var(--fs-sm);
+  line-height: 1.32;
+}
+
+.emu-mod-tier {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  padding: 1px 4px;
+  border: 1px solid var(--border-bronze);
+  border-radius: var(--radius);
+  background: #1B140D;
+  color: var(--text-main);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.emu-mod-tier.is-t1 {
+  border-color: var(--rarity-rare);
+  color: var(--rarity-rare);
+  background: rgba(255, 255, 119, 0.1);
+}
+
+.emu-mod-lineas {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  color: var(--rarity-magic);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.emu-sin-mods {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+/* Controles: desplegable de omen y rejilla de orbes */
+.emu-controles {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.emu-omen-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  min-width: 0;
+}
+
+.emu-omen-fila {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.emu-omen-fila select {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  font-size: var(--fs-sm);
+  color: var(--text-main);
+  background: #120D09;
+  border: 1px solid var(--border-bronze);
+  border-radius: var(--radius);
+  padding: 5px 8px;
+}
+
+.emu-omen-ico .moneda-ico {
+  display: block;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.emu-error {
+  padding: 7px 10px;
+  background: rgba(181, 82, 74, 0.12);
+  border: 1px solid var(--bad, #B5524A);
+  border-radius: var(--radius);
+  color: var(--bad, #B5524A);
+  font-size: var(--fs-sm);
+}
+
+.emu-orbes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.emu-fila-orbe {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.emu-fila-simples {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.emu-orbe-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  min-width: 0;
+  padding: 6px 8px;
+  font-size: var(--fs-sm);
+  color: var(--text-main);
+  background: #17110C;
+  border: 1px solid var(--border-bronze);
+  border-radius: var(--radius);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: border-color 90ms ease, background-color 90ms ease;
+}
+
+.emu-orbe-btn:hover:not(:disabled) {
+  border-color: var(--border-bronze-hover, #A88754);
+  background: #211811;
+}
+
+.emu-orbe-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.emu-orbe-btn.is-con-omen:not(:disabled) {
+  border-color: var(--rarity-rare);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 119, 0.25);
+}
+
+.emu-orbe-btn .moneda-ico {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
+.emu-orbe-texto {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.emu-orbe-min {
+  margin-left: auto;
+  font-size: 0.85em;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+/* Gasto acumulado */
+.emu-gasto {
+  background: #140E09;
+  border: 1px solid var(--border-bronze);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.emu-gasto-cab {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(110, 85, 50, 0.28);
+}
+
+.emu-subtitulo {
+  font-family: var(--font-display);
+  font-variant: small-caps;
+  font-size: var(--fs-sm);
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.emu-total {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--rarity-rare);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.emu-gasto-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--fs-sm);
+}
+
+.emu-gasto-fila {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.emu-gasto-fila .moneda-ico {
+  display: block;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  object-fit: contain;
+}
+
+.emu-gasto-nombre {
+  color: var(--text-main);
+  overflow-wrap: anywhere;
+}
+
+.emu-gasto-usos {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.emu-gasto-coste {
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.emu-gasto-nota {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+@media (max-width: 440px) {
+  .emu-fila-orbe {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .emu-fila-simples {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

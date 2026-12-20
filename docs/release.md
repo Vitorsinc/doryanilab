@@ -10,6 +10,9 @@ Novedades de la 0.3.0:
 - Planificador de crafteo: elige los mods que quieres y te da el siguiente paso, la ruta, el coste medio y la currency que se gasta, con precios en Chaos, Exalted o Divine. El siguiente paso sale también en el overlay y en Inicio.
 - Elige una base en Crafteo sin copiar un item: las bases, mods y esencias van incluidos en la app. Botón «Limpiar» para empezar de cero.
 - «Comprarlo hecho»: una búsqueda en el trade para comparar con lo que cuesta craftearlo.
+- Emulador de crafteo: aplica orbes y omens uno a uno sobre una base y mira qué sale y cuánto llevas gastado.
+- Más omens en el planificador: Alchemy, Coronation, Greater Annulment y Abyssal Echoes.
+- «Arrancar con Windows» en Ajustes (desactivado por defecto).
 - Captura de la ventana del juego con F8 (todavía no lee la captura).
 - Bandeja: un clic abre la ventana principal y el menú lleva directo a cada vista.
 - Arreglado: las esencias ya no se ofrecen sobre bases normales.

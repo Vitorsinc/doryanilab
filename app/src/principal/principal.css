@@ -2357,6 +2357,15 @@ svg.spark.igual { color: #C8A86B; }
 .setting-row:last-child {
   border-bottom: none;
 }
+label.setting-row { cursor: pointer; }
+.setting-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: #A88754;
+  cursor: pointer;
+}
 .setting-desc {
   color: var(--text-muted);
   font-size: var(--fs-sm);

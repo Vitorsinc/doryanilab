@@ -7,6 +7,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod actualizar;
+mod arranque;
 mod captura;
 mod pob;
 mod registro;
@@ -913,6 +914,8 @@ fn main() {
             configurar_atajos,
             configurar_captura,
             abrir_capturas,
+            arranque::arranque_activo,
+            arranque::configurar_arranque,
             ajustar_ancho,
             restablecer_posicion,
             abrir_principal,

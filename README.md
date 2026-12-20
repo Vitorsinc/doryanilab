@@ -206,7 +206,7 @@ Para compilaciones de prueba desde Actions o instrucciones detalladas de soluci�
 
 ## Cómo se usa
 
-Al iniciar **On my Path**, la aplicación queda en segundo plano con un icono de brújula en la **bandeja del sistema** (junto al reloj), que abre la ventana principal al pulsarlo; con el botón derecho puedes reabrir el último item, ir directo a Precio, Crafteo, Stash, Mapas o Ajustes, o salir.
+Al iniciar **On my Path**, la aplicación queda en segundo plano con un icono de brújula en la **bandeja del sistema** (junto al reloj), que abre la ventana principal al pulsarlo; con el botón derecho puedes reabrir el último item, ir directo a Precio, Crafteo, Stash, Mapas o Ajustes, o salir. Si quieres que se abra sola al encender el PC, activa **Ajustes > Arrancar con Windows**.
 
 ### Controles y atajos por defecto
 

@@ -165,3 +165,29 @@ describe('planificador', () => {
     expect(huesoDeClase('Jewels')).toBeUndefined();
   });
 });
+
+describe('omens nuevos', () => {
+  const run = (rareza: Item['rareza'], precios: Record<string, number>, objetivos: ObjetivoPlan[] = [A]) =>
+    ok(planificar(estado(item(rareza), POOL), objetivos, { precio: solo(precios), precioBase: 2, simulaciones: 4000 }));
+
+  it('Sinistral Alchemy llena los prefijos', () => {
+    // Seis prefijos: con el omen salen 3, así que A la mitad de las veces: (1,01 + 0,5·2) / 0,5 = 4,02.
+    const pool = [...POOL, ...['E', 'F', 'G', 'H'].map((x) => mod(x, 'Prefix', x))];
+    const r = ok(planificar(estado(item('Normal'), pool), [A], { precio: solo({ 'Orb of Alchemy': 1, 'Omen of Sinistral Alchemy': 0.01 }), precioBase: 2, simulaciones: 4000 }));
+    expect(r.costeMedio).toBeCloseTo(4.02, 1);
+    expect(r.siguiente!.accion).toBe('Orb of Alchemy + Omen of Sinistral Alchemy');
+  });
+
+  it('Sinistral Coronation hace que el Regal solo añada un prefijo', () => {
+    const r = run('Magic', { 'Regal Orb': 1, 'Omen of Sinistral Coronation': 0.01, 'Orb of Transmutation': 100 });
+    expect(r.siguiente!.accion).toBe('Regal Orb + Omen of Sinistral Coronation');
+  });
+
+  it('Abyssal Echoes sale a cuenta cuando el hueso es caro y el omen barato', () => {
+    const conjunto = POOL.map((m) => m);
+    const r = ok(planificar(estado(item('Rare', [], 'Rings'), conjunto), [A], {
+      precio: solo({ 'Preserved Collarbone': 50, 'Omen of Abyssal Echoes': 0.1, 'Exalted Orb': 40 }), precioBase: 2, simulaciones: 2000,
+    }));
+    expect(r.pasos.some((p) => p.accion === 'Preserved Collarbone + Omen of Abyssal Echoes')).toBe(true);
+  });
+});

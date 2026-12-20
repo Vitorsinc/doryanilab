@@ -701,6 +701,8 @@
           </div>
 
           <!-- Planificador paso a paso -->
+          <div class="panel" id="craft-emulador" hidden></div>
+
           <div class="planner-grid" id="craft-planner-grid">
             <div class="panel">
               <div class="panel-title">
@@ -1223,9 +1225,16 @@
               <div class="mapas-evitar-grid is-wide" id="ajustes-mapas-list"></div>
             </div>
 
-            <!-- Sección Actualizaciones -->
+            <!-- Sección Aplicación: arranque y actualizaciones -->
             <div class="panel settings-full">
-              <div class="panel-title"><span>Actualizaciones</span></div>
+              <div class="panel-title"><span>Inicio y actualizaciones</span></div>
+              <label class="setting-row" for="setting-arranque">
+                <span>
+                  <span>Arrancar con Windows</span><br>
+                  <span class="setting-desc">Se abre al iniciar sesión, sin ventana: queda en la bandeja del sistema, lista para el juego.</span>
+                </span>
+                <input type="checkbox" id="setting-arranque">
+              </label>
               <div class="setting-row">
                 <div>
                   <div id="ajustes-update-estado" role="status">Comprobando…</div>

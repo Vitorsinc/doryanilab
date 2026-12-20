@@ -12,9 +12,10 @@ Cómo usarlo:
 
 | Quién | Qué | Archivos | Desde |
 | --- | --- | --- | --- |
-| Claude + Gemini | Mejoras fase 3: omens nuevos en el planificador y emulador | planificador.ts, plan-calculo.ts, emulador*.ts, principal/emulador-vista.* | 2026-12-19 |
 
 ## Hecho, pendiente de revisar
+- 2026-12-20 · Claude: «Arrancar con Windows» en Ajustes (desactivado por defecto): `arranque.rs` (clave Run del usuario), casilla en principal.html/ts/css, README e instalacion.md. Sin commitear; solo se activa de verdad en la app instalada.
+- 2026-12-19 · Claude + Gemini: emulador de crafteo (`emulador.ts`, `principal/emulador-vista.ts`) en Crafteo y omens nuevos en el planificador (Alchemy, Coronation, Greater Annulment, Abyssal Echoes). Sin commit (no va en la 0.3.0). La PR #6 (0.3.0) espera el merge de Vitor; luego falta lanzar la release.
 - 2026-12-19 · Claude: planificador con imágenes de currency, moneda elegible y rediseño; botón «Limpiar» en Crafteo; «Elegir base» con datos incluidos en la app (`app/src/datos-bases.json`, `npm run datos:bases` tras cada parche, ver `app/herramientas/LEEME.md`). Sin commit y sin probar en la app.
 - (Claude) Bandeja: clic izquierdo abre la ventana principal y menú nuevo con iconos y accesos a vistas (`menu_bandeja` en main.rs, evento `ir-a` en principal.ts, `icons/menu/`). Icono real de la app en la barra superior (principal.html). Sin commitear.
 - (Claude, fases 3 y 4) **Fase 3, planificador de crafteo**: motor en `planificador.ts` (+ `plan.worker.ts`), vista en Crafteo (`principal/plan-vista.ts` de Gemini y `plan-principal.ts`), «siguiente paso» en overlay e Inicio, comprar hecho (una búsqueda por clic). Arreglado: las esencias ya no valen sobre base normal, y la ventana principal se quedaba a medias si arrancaba desde «Crafteo ›». **Fase 4, solo la captura**: F8 (editable) guarda un PNG de la ventana del juego (`captura.rs`), con botón «Abrir carpeta de capturas» en Stash. Sin commit y sin probar en el juego. Pendiente: lectura de pestañas, Ritual y Expedición, a la espera de capturas reales.

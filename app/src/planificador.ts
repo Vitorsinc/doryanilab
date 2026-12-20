@@ -508,6 +508,16 @@ function crearAcciones(mod: Modelo, ctx: Contexto): string[] {
     return d;
   }));
 
+  // Con omen, la alquimia llena un lado (3) y el cuarto mod va al otro.
+  for (const [o, lado] of LADOS) {
+    const otro: Lado = lado === 'Prefix' ? 'Suffix' : 'Prefix';
+    poner(`Orb of Alchemy + Omen of ${o} Alchemy`, ['Orb of Alchemy', `Omen of ${o} Alchemy`], si(N, (s) => {
+      let d: Dist | undefined = new Map([[mod.conRareza(s, R), 1]]);
+      for (const l of [lado, lado, lado, otro]) d = mod.luego(d, (e) => mod.anadir(e, pesos(0), l));
+      return d;
+    }));
+  }
+
   for (const [v, min] of altos) {
     if (min > ctx.ilvl) continue;
     const ex = `${v}Exalted Orb`, ch = `${v}Chaos Orb`, p = pesos(min);
@@ -516,6 +526,7 @@ function crearAcciones(mod: Modelo, ctx: Contexto): string[] {
     poner(`${ex} + Omen of Greater Exaltation`, [ex, 'Omen of Greater Exaltation'], si(R, (s) => mod.luego(mod.anadir(s, p), (e) => mod.anadir(e, p))));
     poner(ch, [ch], si(R, (s) => mod.luego(mod.quitar(s), (e) => mod.anadir(e, p))));
     for (const [o, lado] of LADOS) {
+      poner(`${v}Regal Orb + Omen of ${o} Coronation`, [`${v}Regal Orb`, `Omen of ${o} Coronation`], si(M, (s) => mod.anadir(mod.conRareza(s, R), p, lado)));
       poner(`${ex} + Omen of ${o} Exaltation`, [ex, `Omen of ${o} Exaltation`], si(R, (s) => mod.anadir(s, p, lado)));
       poner(`${ch} + Omen of ${o} Erasure`, [ch, `Omen of ${o} Erasure`], si(R, (s) => mod.luego(mod.quitar(s, lado), (e) => mod.anadir(e, p))));
     }
@@ -523,6 +534,8 @@ function crearAcciones(mod: Modelo, ctx: Contexto): string[] {
 
   // Annulment también funciona sobre mágicos; con un omen, solo quita de un lado.
   poner('Orb of Annulment', ['Orb of Annulment'], (s) => (mod.leer(s)[0] === N ? undefined : mod.quitar(s)));
+  poner('Orb of Annulment + Omen of Greater Annulment', ['Orb of Annulment', 'Omen of Greater Annulment'],
+    si(R, (s) => mod.luego(mod.quitar(s), (e) => mod.quitar(e))));
   for (const [o, lado] of LADOS) {
     poner(`Orb of Annulment + Omen of ${o} Annulment`, ['Orb of Annulment', `Omen of ${o} Annulment`], si(R, (s) => mod.quitar(s, lado)));
   }
@@ -567,7 +580,7 @@ function crearAcciones(mod: Modelo, ctx: Contexto): string[] {
     const tipos: Array<[string, number]> = [...(ctx.ilvl <= 64 ? [['Gnawed', 0] as [string, number]] : []), ['Preserved', 0], ['Ancient', 40]];
     for (const [t, min] of tipos) {
       const nombre = `${t} ${hueso}`;
-      const profanar = (s: number, lado?: Lado): Dist | undefined => {
+      const profanar = (s: number, lado?: Lado, repetir = false): Dist | undefined => {
         const [r, m, jp, js, d] = mod.leer(s);
         if (d) return undefined;
         const lleno = bits(m) + jp + js >= 6;
@@ -576,19 +589,32 @@ function crearAcciones(mod: Modelo, ctx: Contexto): string[] {
         if (!base) return undefined;
         const salida: Dist = new Map();
         for (const [e, p] of base) {
-          const sig = mod.anadir(e, pesos(min), lado, true);
+          let sig = mod.anadir(e, pesos(min), lado, true);
           if (!sig) return undefined;
+          if (repetir) sig = volverATirar(mod, e, sig);
           for (const [e2, p2] of sig) sumar(salida, marcar(e2), p * p2);
         }
         return salida;
       };
       poner(nombre, [nombre], si(R, (s) => profanar(s)));
+      // El omen se cobra en cada intento, aunque las primeras opciones ya sirvan: cifra prudente.
+      poner(`${nombre} + Omen of Abyssal Echoes`, [nombre, 'Omen of Abyssal Echoes'], si(R, (s) => profanar(s, undefined, true)));
       for (const [o, lado] of LADOS) {
         poner(`${nombre} + Omen of ${o} Necromancy`, [nombre, `Omen of ${o} Necromancy`], si(R, (s) => profanar(s, lado)));
       }
     }
   }
   return [...sinPrecio];
+}
+
+/** Abyssal Echoes: si las opciones reveladas no traen ningún objetivo nuevo, se vuelven a tirar una vez. */
+function volverATirar(mod: Modelo, desde: number, dist: Dist): Dist {
+  const antes = mod.leer(desde)[1];
+  const fallo = [...dist].filter(([e]) => mod.leer(e)[1] === antes);
+  const pFallo = fallo.reduce((a, [, p]) => a + p, 0);
+  const salida: Dist = new Map();
+  for (const [e, p] of dist) sumar(salida, e, mod.leer(e)[1] === antes ? pFallo * p : p * (1 + pFallo));
+  return salida;
 }
 
 function daObjetivo(e: EsenciaPob, o: ObjetivoPlan, peor?: ModPob): boolean {
@@ -605,10 +631,10 @@ const MAX_TIRADAS = 3_000_000;
 export function monedasDelPlan(mods: RespuestaModsPob, clase: string): string[] {
   const orbes = ['Orb of Transmutation', 'Orb of Augmentation', 'Regal Orb', 'Exalted Orb', 'Chaos Orb']
     .flatMap((o) => [o, `Greater ${o}`, `Perfect ${o}`]);
-  const omens = ['Sinistral', 'Dextral'].flatMap((l) => ['Exaltation', 'Annulment', 'Erasure', 'Crystallisation', 'Necromancy'].map((x) => `Omen of ${l} ${x}`));
+  const omens = ['Sinistral', 'Dextral'].flatMap((l) => ['Alchemy', 'Coronation', 'Exaltation', 'Annulment', 'Erasure', 'Crystallisation', 'Necromancy'].map((x) => `Omen of ${l} ${x}`));
   const hueso = huesoDeClase(clase);
   const huesos = hueso ? ['Gnawed', 'Preserved', 'Ancient'].map((t) => `${t} ${hueso}`) : [];
-  return [...orbes, 'Orb of Alchemy', 'Orb of Annulment', 'Omen of Greater Exaltation', ...omens, ...huesos, ...new Set(mods.esencias.map((e) => e.nombre))];
+  return [...orbes, 'Orb of Alchemy', 'Orb of Annulment', 'Omen of Greater Exaltation', 'Omen of Greater Annulment', 'Omen of Abyssal Echoes', ...omens, ...huesos, ...new Set(mods.esencias.map((e) => e.nombre))];
 }
 
 /** Estado del item respecto a los objetivos, con lo que lleva fracturado aparte. */

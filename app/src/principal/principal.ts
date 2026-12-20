@@ -57,6 +57,9 @@ import { teclaAnalizar } from '../atajos';
 import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosTrade } from './trade-vista';
 import { guardarPlan } from "../planificador";
 import { crearSelectorBase } from './base-vista';
+import { crearEmulador } from './emulador-vista';
+import { iconoDeNinja } from '../plan-calculo';
+import { precioMoneda } from '../crafteo';
 import { crearPlanPrincipal } from './plan-principal';
 
 (function () {
@@ -810,6 +813,8 @@ import { crearPlanPrincipal } from './plan-principal';
   let realCraftUltimoTexto = "";
   let planPrincipal = null;
   let selectorBase = null;
+  let emulador = null;
+  let huecoEmulador = null;
   let basesPedidas = false;
   let realStash = null;
   let selectedRealStashTab = "";
@@ -2195,6 +2200,28 @@ import { crearPlanPrincipal } from './plan-principal';
     void renderAvisoTrade();
     setInterval(() => void renderAvisoTrade(), 3000);
   }
+
+  // «Arrancar con Windows»: el estado sale siempre del registro (también se puede cambiar desde Windows).
+  const casillaArranque = document.getElementById("setting-arranque");
+  const leerArranque = async () => {
+    if (esTauri) casillaArranque.checked = await invoke("arranque_activo").catch(() => false);
+  };
+  casillaArranque.addEventListener("change", async () => {
+    const activo = casillaArranque.checked;
+    if (!esTauri) {
+      casillaArranque.checked = false;
+      return showToast("Solo disponible en la aplicación de escritorio.");
+    }
+    try {
+      await invoke("configurar_arranque", { activo });
+      showToast(activo ? "On my Path arrancará con Windows" : "On my Path ya no arrancará con Windows");
+    } catch (e) {
+      showToast(`No se pudo cambiar el arranque: ${String(e)}`);
+    }
+    await leerArranque();
+  });
+  window.addEventListener("focus", () => void leerArranque());
+  void leerArranque();
 
   document.getElementById("btn-ajustes-update").addEventListener("click", () => {
     if (!esTauri) return showToast("Solo disponible en la aplicación de escritorio.");
@@ -4796,6 +4823,12 @@ import { crearPlanPrincipal } from './plan-principal';
     });
     const huecoBase = document.getElementById("craft-base");
     if (huecoBase) selectorBase = crearSelectorBase(huecoBase, (texto) => controladorReal?.usarBase(texto));
+    huecoEmulador = document.getElementById("craft-emulador");
+    if (huecoEmulador) emulador = crearEmulador(huecoEmulador, {
+      icono: (moneda) => iconoDeNinja(controladorReal?.obtenerNinja())(moneda),
+      precio: (moneda) => precioMoneda(moneda, controladorReal?.obtenerNinja()),
+      formatear: (v) => controladorReal?.obtenerNinja()?.divisas.formatear(v) ?? String(v),
+    });
     // El planificador real sustituye al de ejemplo y queda oculto hasta que haya un item crafteable.
     const plannerGrid = document.getElementById("craft-planner-grid");
     if (plannerGrid) {
@@ -5045,6 +5078,9 @@ import { crearPlanPrincipal } from './plan-principal';
       alCambiarCrafteo(crafteo) {
         realCrafteo = crafteo;
         planPrincipal?.mostrar(crafteo.estado === "listo" ? crafteo.crafteo : null);
+        const modsEmulador = crafteo.estado === "listo" ? crafteo.crafteo.modsPob : null;
+        if (huecoEmulador) huecoEmulador.hidden = !modsEmulador;
+        emulador?.mostrar(modsEmulador);
         if (crafteo.estado === "listo" && crafteo.item.texto !== realCraftUltimoTexto) {
           realCraftUltimoTexto = crafteo.item.texto;
           const grupos = gruposDisponibles(crafteo.crafteo);
