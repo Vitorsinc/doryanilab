@@ -5,19 +5,20 @@ import { aplicarModo, type ModoPrecio } from '../amplio';
 import { faltanEnOfertaHtml, marcasContraItem, marcasEquipado, perdidosHtml, type ReferenciaEquipado } from '../mejora';
 import { modsCoincidentes } from '../comparar';
 import { tituloTierEstimado, type EstadoCrafteo } from '../crafteo';
-import { filtrosPropiedades } from '../filtros-propiedades';
+import { filtroDeLinea, filtrosPropiedades } from '../filtros-propiedades';
 import { iconosCargados, urlIconoSegura } from '../iconos';
 import { type Item, valorMod } from '../item';
-import { abreviar, type Divisas, redondear } from '../ninja';
+import { limitesHtml } from '../limites';
+import { abreviar, type Divisas, precioEn, redondear } from '../ninja';
 import { resumirOfertas } from '../precio';
-import { leerPropiedades } from '../propiedades';
+import { formatearPropiedades, leerPropiedades } from '../propiedades';
+import { ayudaFiltro } from '../pesos';
 import { filtrosDerivados } from '../pseudo';
 import { resumirSeleccion } from '../seleccion';
 import {
   type Filtro,
   haceCuanto,
   type Oferta,
-  rangoInvalido,
   type ResultadoTrade,
   type Trade,
 } from '../trade';
@@ -245,15 +246,7 @@ export function precioOfertaHtml(o: Oferta, divisas?: Divisas): string {
   return `<span class="oferta-precio ${claseDivisa(o.divisa)}" title="${esc(`${redondear(o.cantidad)} × ${nombre}`)}">${cuerpo}</span>`;
 }
 
-function limitesHtml(f: Filtro, i: number): string {
-  const mal = rangoInvalido(f) ? ' invalido' : '';
-  const aviso = mal ? ' title="El mínimo supera al máximo: se intercambian al buscar"' : '';
-  const editado = f.editado ? ' editado' : '';
-  const tEditado = f.editado ? ' title="Editado a mano: el modo Rápido/Amplio no lo cambia"' : '';
-  return `<span class="limites"${aviso}><input class="min${mal}${editado}"${tEditado} data-trade-min="${i}" placeholder="mín" inputmode="decimal" value="${esc(f.min ?? '')}"><span class="sep-lim">–</span><input class="min max${mal}" data-trade-max="${i}" placeholder="máx" inputmode="decimal" value="${esc(f.max ?? '')}"></span>`;
-}
-
-function filaFiltroHtml(f: Filtro, i: number, crafteo?: EstadoCrafteo, equipado?: ReferenciaEquipado, modsItem?: string[]): string {
+function filaFiltroHtml(f: Filtro, i: number, crafteo?: EstadoCrafteo, equipado?: ReferenciaEquipado, modsItem?: string[], contenido?: string): string {
   const emp =
     !f.derivado && !f.propiedad && crafteo
       ? crafteo.emparejados.find((e) => e.mod === f.mod || e.mod.texto === f.mod.texto)
@@ -278,14 +271,14 @@ function filaFiltroHtml(f: Filtro, i: number, crafteo?: EstadoCrafteo, equipado?
   const clase = `trade-mod-txt ${f.mod.tipo} ${f.propiedad ? 'propiedad' : f.derivado ? `derivado ${f.derivado}` : f.statId ? '' : 'sin-stat'}`;
   const limites =
     filtrable && (f.min !== undefined || f.max !== undefined || valorMod(f.mod) !== undefined)
-      ? limitesHtml(f, i)
+      ? limitesHtml(f, i, 'data-trade-')
       : '';
   const cmp = f.propiedad || f.derivado ? { antes: '', despues: '' } : marcasEquipado(f.mod.texto, equipado, modsItem);
   return `<tr>
     <td>
       <label class="trade-fila">
         <input type="checkbox" data-trade-filtro="${i}" ${f.activo ? 'checked' : ''} ${filtrable ? '' : 'disabled'}>
-        <span class="trade-fila-texto">${cmp.antes}${afijo}${tier}${sigma}<span class="${clase}" title="${esc(f.statTexto ?? 'No encontrado en el trade')}">${esc(f.mod.texto)}</span>${cmp.despues}</span>
+        <span class="trade-fila-texto">${cmp.antes}${afijo}${tier}${sigma}${contenido ?? `<span class="${clase}" title="${esc(ayudaFiltro(f))}">${esc(f.mod.texto)}</span>`}${cmp.despues}</span>
       </label>
     </td>
     <td class="ta-r trade-col-lim">${limites}</td>
@@ -337,29 +330,38 @@ export interface OpcionesRenderFiltrosTrade {
   filtrosEnItem?: boolean;
 }
 
+/** Propiedades del item (sockets, DPS, defensas, niveles…) como filtros: cada línea con su casilla y su mín/máx. */
+function propiedadesFiltrablesHtml(item: Item, filtros: Filtro[]): string {
+  const filas = formatearPropiedades(leerPropiedades(item.texto), item.texto, { incluirRareza: false })
+    .filter((l) => l.tipo !== 'separador')
+    .map((l) => {
+      const extra = l.extra ? ` <span class="prop-extra">(${esc(l.extra)})</span>` : '';
+      const texto = `<span class="item-prop-line"><span class="prop-label">${esc(l.etiqueta)}: </span><span class="prop-val num${l.tipo === 'mod' ? ' is-mod' : ''}">${esc(l.valor)}</span>${extra}</span>`;
+      const i = filtroDeLinea(l.etiqueta, filtros);
+      return i >= 0
+        ? filaFiltroHtml(filtros[i], i, undefined, undefined, undefined, texto)
+        : `<tr><td><label class="trade-fila"><input type="checkbox" disabled title="El trade no permite filtrar por esto"><span class="trade-fila-texto">${texto}</span></label></td><td class="trade-col-lim"></td></tr>`;
+    })
+    .join('');
+  return filas ? `<table class="trade-filtros-tabla propiedades">${filas}</table>` : '';
+}
+
 /** Mods del item como filtros (casilla + mín/máx), propiedades, derivados y lo que se pierde frente a lo equipado. */
 export function renderFiltrosItemTrade(opts: OpcionesRenderFiltrosTrade): string {
-  const { item, filtros, cargandoStats, verDerivados, verPropiedades, crafteo, equipado } = opts;
+  const { item, filtros, cargandoStats, verDerivados, crafteo, equipado } = opts;
   if (!item) return '';
   if (cargandoStats) {
-    return '<div class="empty-item-box"><span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>Cargando estadísticas del trade…</span></span></div>';
+    return propiedadesFiltrablesHtml(item, []) + '<div class="empty-item-box"><span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>Cargando estadísticas del trade…</span></span></div>';
   }
   const propias = filtros.map((f, i) => (f.derivado || f.propiedad ? '' : filaFiltroHtml(f, i, crafteo, equipado, item.mods.map((m) => m.texto)))).join('');
   const derivados = filtros.map((f, i) => (f.derivado ? filaFiltroHtml(f, i) : '')).join('');
-  const filasProp = filtros.map((f, i) => (f.propiedad ? filaFiltroHtml(f, i) : '')).join('');
-  const nProp = filtros.filter((f) => f.propiedad).length;
-  const nPropActivas = filtros.filter((f) => f.propiedad && f.activo).length;
-  const plegableProp = nProp
-    ? `<button type="button" class="trade-plegar" data-trade-accion="propiedades" aria-expanded="${verPropiedades}">${verPropiedades ? '▾ Ocultar propiedades' : `▸ Filtrar por ${nProp} propiedades`}${nPropActivas ? ` · ${nPropActivas} activa${nPropActivas > 1 ? 's' : ''}` : ''}</button>
-       ${verPropiedades ? `<table class="trade-filtros-tabla propiedades">${filasProp}</table>` : ''}`
-    : '';
   const nDerivados = filtros.filter((f) => f.derivado).length;
   const nDerivActivos = filtros.filter((f) => f.derivado && f.activo).length;
   const plegableDeriv = nDerivados
     ? `<button type="button" class="trade-plegar" data-trade-accion="derivados" aria-expanded="${verDerivados}">${verDerivados ? '▾ Ocultar mods derivados' : `▸ Mostrar ${nDerivados} mods derivados`}${nDerivActivos ? ` · ${nDerivActivos} activo${nDerivActivos > 1 ? 's' : ''}` : ''}</button>
        ${verDerivados ? `<table class="trade-filtros-tabla derivados">${derivados}</table>` : ''}`
     : '';
-  return `${plegableProp}
+  return `${propiedadesFiltrablesHtml(item, filtros)}
        ${propias ? `<table class="trade-filtros-tabla">${propias}</table>` : '<div class="trade-nota">Sin mods para filtrar: se buscará por tipo de objeto.</div>'}
        ${perdidosHtml(item.mods.map((m) => m.texto), equipado)}
        ${item.fracturado ? '<div class="marca-fracturado">Fractured Item</div>' : ''}
@@ -475,10 +477,11 @@ function barraSeleccionHtml(
 ): string {
   if (!seleccion.size || !divisas) return '';
   const r = resumirSeleccion(ofertas, seleccion, divisas);
-  const fmt = (v: number) => divisas.formatear(v);
+  const fmt = (v: number) => precioEn(divisas, v, r.moneda).texto;
+  const equivale = r.mediana !== undefined ? precioEn(divisas, r.mediana, r.moneda).equivale : undefined;
   const precios =
     r.mediana !== undefined
-      ? `<span>mediana <strong>${esc(fmt(r.mediana))}</strong></span><span class="c-muted num">${esc(fmt(r.minimo!))}${r.maximo !== r.minimo ? ` – ${esc(fmt(r.maximo!))}` : ''}</span>`
+      ? `<span>mediana <strong>${esc(fmt(r.mediana))}</strong>${equivale ? ` ≈ ${esc(equivale)}` : ''}</span><span class="c-muted num">${esc(fmt(r.minimo!))}${r.maximo !== r.minimo ? ` – ${esc(fmt(r.maximo!))}` : ''}</span>`
       : '<span class="c-muted">sin precio convertible</span>';
   return `<div class="trade-barra-seleccion">
     <span><strong>${r.cantidad}</strong> ${r.cantidad === 1 ? 'seleccionada' : 'seleccionadas'}</span>
@@ -544,7 +547,8 @@ export function renderPanelResultadosTrade(opts: OpcionesRenderResultadosTrade):
   }
 
   const r = divisas ? resumirOfertas(busqueda.ofertas, divisas) : undefined;
-  const fmt = (v: number) => (divisas ? divisas.formatear(v) : redondear(v));
+  const fmt = (v: number) => (divisas ? precioEn(divisas, v, r?.moneda).texto : redondear(v));
+  const equivale = divisas && r?.estimado !== undefined ? precioEn(divisas, r.estimado, r.moneda).equivale : undefined;
 
   let resumenHtml: string;
   if (r && r.estimado !== undefined) {
@@ -557,7 +561,7 @@ export function renderPanelResultadosTrade(opts: OpcionesRenderResultadosTrade):
       <div class="trade-resumen-bar">
         <div class="trade-resumen-precio num">
           <strong>${esc(fmt(r.estimado))}</strong>
-          <span class="c-muted">${esc(rangoTxt)}</span>
+          <span class="c-muted">${equivale ? `≈ ${esc(equivale)} · ` : ''}${esc(rangoTxt)}</span>
         </div>
         <div class="trade-resumen-meta num">
           <span>${busqueda.total.toLocaleString('es-ES')} ofertas</span>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parsearItem } from './item';
 import {
+  cambiosPob,
   dpsDe,
   esEquipableParaPob,
   etiquetaVeredicto,
@@ -12,6 +13,20 @@ import {
   type RespuestaDeltaPob,
 } from './mejora';
 import { ANILLO_RARO, ARMADURA_RARA, ESPANOL, EXALTED, UNICO } from './test/ejemplos';
+
+describe('cambiosPob', () => {
+  const estado = (a: number, b: number, version = '0.26.0') => ({
+    instalado: true, version, builds: [{ nombre: 'A', ruta: 'a.xml', modificada: a }, { nombre: 'B', ruta: 'b.xml', modificada: b }],
+  });
+  it('distingue la build activa, las demás y la versión de PoB2', () => {
+    expect(cambiosPob(estado(1, 1), estado(1, 1), 'a.xml')).toEqual({ lista: false, build: false, programa: false });
+    expect(cambiosPob(estado(1, 1), estado(2, 1), 'a.xml')).toEqual({ lista: true, build: true, programa: false });
+    expect(cambiosPob(estado(1, 1), estado(1, 2), 'a.xml')).toEqual({ lista: true, build: false, programa: false });
+    expect(cambiosPob(estado(1, 1), estado(1, 1, '0.27.0'), 'a.xml')).toEqual({ lista: true, build: true, programa: true });
+    expect(cambiosPob(estado(1, 1), { ...estado(1, 1), builds: [] }, 'a.xml').build).toBe(true);
+    expect(cambiosPob(estado(1, 1), estado(2, 2), '').build).toBe(false);
+  });
+});
 
 describe('dpsDe', () => {
   it('prioriza FullDPS > 0, luego CombinedDPS > 0, luego TotalDPS', () => {

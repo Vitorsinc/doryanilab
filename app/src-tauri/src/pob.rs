@@ -259,6 +259,19 @@ pub async fn pob_build(pob: tauri::State<'_, Pob>, build: String) -> Result<Valu
     en_segundo_plano(pob.inner().clone(), peticion).await
 }
 
+/// Cierra el proceso de PoB2: la siguiente petición lo arranca de nuevo y relee la build y los datos de PoB2.
+#[tauri::command]
+pub async fn pob_reiniciar(pob: tauri::State<'_, Pob>) -> Result<(), String> {
+    let pob = pob.inner().clone();
+    // Puede esperar a que acabe un cálculo en marcha.
+    tauri::async_runtime::spawn_blocking(move || {
+        *pob.0.lock().map_err(|_| "PoB2 bloqueado")? = None;
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Stats de la build antes y después de equipar el item en cada hueco donde cabe.
 #[tauri::command]
 pub async fn pob_delta(pob: tauri::State<'_, Pob>, build: String, texto: String) -> Result<Value, String> {

@@ -1,0 +1,715 @@
+/* =========================================================================
+   REDISEÑO MODERNO PoE2 — OVERLAY (index.html / main.ts)
+   Pestañas contextuales compactas, selector segmentado, botones con jerarquía,
+   vistas internas de PoB2/Crafteo/Ajustes y pie limpio con iconos SVG.
+   ========================================================================= */
+
+.ov {
+  background: linear-gradient(180deg, rgba(20, 16, 12, var(--opacidad)) 0%, rgba(11, 9, 7, var(--opacidad)) 100%);
+  border: 1px solid rgba(168, 135, 84, 0.52);
+  outline: none;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 1px 0 rgba(243, 220, 158, 0.08),
+    0 14px 36px rgba(0, 0, 0, 0.78);
+  overflow: hidden;
+}
+
+/* Elimina el separador sobrante entre la cabecera y la barra de pestañas */
+.arte-item .ov-cab:has(.ov-tabs) .top[class*="arte-"]::after {
+  display: none;
+}
+
+.ov-cab:has(.ov-tabs) .top .sub {
+  padding-bottom: 5px;
+}
+
+/* Barra de pestañas contextuales bajo la cabecera del overlay */
+.ov-tabs {
+  display: flex;
+  align-items: stretch;
+  margin-top: 2px;
+  background: rgba(12, 9, 7, 0.88);
+  border-top: 1px solid rgba(122, 95, 56, 0.28);
+  border-bottom: 1px solid rgba(122, 95, 56, 0.36);
+}
+
+/* =========================================================================
+   FILAS DE MODS ESTILO PoE OVERLAY: [P1/S3] | [Mod centrado] | [mín–máx]
+   Sin casillas visibles: clic en el mod para activar (resaltado) o desactivar.
+   ========================================================================= */
+.ov .sec {
+  padding: 8px 10px 10px;
+}
+
+.ov .sec table:not(.tabla-ofertas) {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+/* El mod va en el centro del panel; si es largo, aprovecha el hueco libre de la izquierda antes de partirse en dos líneas. */
+.ov .sec table:has(tr.mod-fila),
+.ov .sec table:has(tr.mod-fila) > tbody {
+  display: block;
+}
+
+.ov .sec table:not(.tabla-ofertas) tr.mod-fila {
+  display: grid;
+  grid-template-columns: minmax(28px, 1fr) auto minmax(88px, 1fr);
+  align-items: center;
+  border-bottom: 0;
+}
+
+.ov .sec table:not(.tabla-ofertas) td {
+  padding: 1px 0;
+  vertical-align: middle;
+}
+
+.ov td.col-tier {
+  text-align: left;
+  white-space: nowrap;
+}
+
+
+.ov td.col-mod {
+  padding: 0;
+  text-align: center;
+}
+
+.ov td.col-lim {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Propiedades de arriba (sockets, DPS, defensas): filtros como los mods, más juntos. */
+.ov .sec.props {
+  padding: 4px 10px 2px;
+}
+
+.ov .sec.props table:not(.tabla-ofertas) td {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* Código limpio P1 / S3 / T4 sin caja rectangular */
+.ov .mod-codigo {
+  display: inline-block;
+  font-family: var(--cuerpo);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #9C8E75;
+}
+
+.ov .mod-codigo.prefix {
+  color: #C96F67;
+}
+
+.ov .mod-codigo.suffix {
+  color: #7DA7E0;
+}
+
+.ov .mod-codigo.t1 {
+  color: #F2CF73;
+  text-shadow: 0 0 6px rgba(242, 207, 115, 0.35);
+}
+
+.ov .sigma {
+  min-width: auto;
+  margin-right: 0;
+  font-size: 12px;
+  color: #9A845C;
+}
+
+/* Checkbox oculto accesible: todo el texto del mod actúa como interruptor */
+.ov .ov-chk-oculta {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  pointer-events: none;
+}
+
+.ov label.fila {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  max-width: 100%;
+  position: relative;
+  cursor: pointer;
+  line-height: 1.3;
+}
+
+.ov tr.mod-fila.no-filtrable label.fila {
+  cursor: default;
+}
+
+.ov .mod-pill {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 3px;
+  border: 1px solid transparent;
+  transition: background-color 90ms ease, border-color 90ms ease, color 90ms ease;
+}
+
+/* Hover suave sobre un mod clicable */
+.ov tr.mod-fila:not(.no-filtrable):hover .mod-pill {
+  background: rgba(168, 145, 110, 0.12);
+}
+
+/* Mod activo seleccionado para la búsqueda (resaltado estilo PoE Overlay) */
+.ov tr.mod-fila:has(.ov-chk-oculta:checked) .mod-pill {
+  background: rgba(132, 134, 178, 0.22);
+  border-color: rgba(154, 158, 214, 0.34);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.ov tr.mod-fila:has(.ov-chk-oculta:checked):hover .mod-pill {
+  background: rgba(132, 134, 178, 0.3);
+}
+
+/* Mods desmarcados algo más serenos para que destaquen los seleccionados */
+.ov tr.mod-fila:not(:has(.ov-chk-oculta:checked)) .mod.derivado,
+.ov tr.mod-fila:not(:has(.ov-chk-oculta:checked)) .mod.propiedad {
+  color: #9A9386;
+}
+
+.ov .cmp-delta {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Cajas mín/máx: visibles en mods activos o al pasar el ratón / editar (sin ruido visual) */
+.ov .limites {
+  gap: 2px;
+  flex-shrink: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 90ms ease;
+}
+
+.ov tr.mod-fila:has(.ov-chk-oculta:checked) .limites,
+.ov tr.mod-fila:hover .limites,
+.ov tr.mod-fila:focus-within .limites {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.ov .campo-lim input.min {
+  box-sizing: border-box;
+  width: 38px;
+  height: 20px;
+  padding: 0 4px 0 2px;
+  font-size: 12px;
+  background: #0E0B08;
+  border-color: rgba(122, 95, 56, 0.45);
+  border-radius: 3px;
+}
+
+/* Las flechas salen al pasar el ratón, encima del campo: sin ellas los campos ocupan menos. */
+.ov .campo-lim .pasos {
+  width: 11px;
+  background: #0E0B08;
+  opacity: 0;
+}
+
+.ov .campo-lim:hover .pasos,
+.ov .campo-lim:focus-within .pasos {
+  opacity: 1;
+}
+
+.ov .campo-lim .pasos button {
+  font-size: 7px;
+}
+
+.ov .campo-lim input.min::placeholder {
+  font-size: 10px;
+}
+
+/* Plegables centrados estilo «⌄ Mostrar N mods ocultos» */
+.ov button.plegar {
+  text-align: center;
+  border-top: 0;
+  margin: 4px 0 2px;
+  padding: 3px 6px;
+  font-family: var(--cuerpo);
+  font-size: 12px;
+  color: #9E8C6E;
+}
+
+.ov button.plegar:hover {
+  color: #F3DC9E;
+}
+
+.ov-tab {
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  font-family: var(--titulo);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--tenue);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 90ms ease, color 90ms ease, border-color 90ms ease;
+}
+
+.ov-tab:hover {
+  background: rgba(168, 135, 84, 0.09);
+  color: var(--texto);
+}
+
+.ov-tab.activo {
+  color: #F3DC9E;
+  border-bottom-color: #D4B06A;
+  background: linear-gradient(180deg, transparent 0%, rgba(181, 144, 86, 0.14) 100%);
+}
+
+/* Acceso directo de 1 clic al laboratorio de crafteo (derecha de la barra de pestañas) */
+.ov-tab-link {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  background: transparent;
+  border: 0;
+  border-left: 1px solid rgba(122, 95, 56, 0.28);
+  border-radius: 0;
+  font-family: var(--titulo);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: #B89E6E;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 90ms ease, color 90ms ease;
+}
+
+.ov-tab-link:hover {
+  background: rgba(181, 144, 86, 0.14);
+  color: #F3DC9E;
+}
+
+.ov-tab-arrow {
+  font-size: 14px;
+  line-height: 1;
+  opacity: 0.85;
+}
+
+.ov-tab-badge {
+  font-family: var(--cuerpo);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid rgba(122, 95, 56, 0.35);
+  background: rgba(13, 10, 7, 0.8);
+  color: var(--tenue);
+}
+
+.ov-tab-badge.is-gold {
+  color: #F3DC9E;
+  border-color: rgba(181, 144, 86, 0.5);
+}
+
+.ov-tab-badge.v-mejora,
+.ov-tab-badge.v-ok {
+  color: #7BB369;
+  border-color: rgba(123, 179, 105, 0.5);
+  background: rgba(123, 179, 105, 0.14);
+}
+
+.ov-tab-badge.v-empeora,
+.ov-tab-badge.v-evitar {
+  color: #E06B62;
+  border-color: rgba(207, 91, 82, 0.55);
+  background: rgba(207, 91, 82, 0.16);
+}
+
+.ov-tab-badge.v-mixto,
+.ov-tab-badge.v-precaucion {
+  color: #E0B25A;
+  border-color: rgba(212, 164, 80, 0.5);
+  background: rgba(212, 164, 80, 0.14);
+}
+
+.ov-tab-badge.is-sym {
+  min-width: 22px;
+  padding: 1px 5px;
+  text-align: center;
+  font-size: 10px;
+  line-height: 14px;
+}
+
+/* Subpestañas de Ajustes del overlay */
+.ov-aj-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: rgba(12, 9, 7, 0.9);
+  border-bottom: 1px solid rgba(122, 95, 56, 0.36);
+}
+
+/* Botón primario metálico PoE2 (Buscar, Abrir laboratorio de crafteo, etc.) */
+.acciones button[data-accion="buscar"],
+.acciones button[data-accion="a-trade"],
+.ov-craft-cta {
+  background: linear-gradient(180deg, #4B381F 0%, #2C2012 100%);
+  border: 1px solid #B59056;
+  border-radius: 3px;
+  box-shadow: inset 0 1px 0 rgba(255, 232, 180, 0.24), 0 2px 8px rgba(0, 0, 0, 0.45);
+  color: #F3EAD8;
+  padding: 5px 18px;
+}
+
+.acciones button[data-accion="buscar"]:hover,
+.acciones button[data-accion="a-trade"]:hover,
+.ov-craft-cta:hover {
+  background: linear-gradient(180deg, #5E4728 0%, #392917 100%);
+  border-color: #F3DC9E;
+  color: #FFF8E6;
+}
+
+/* Desplegables del trade más limpios y hundidos */
+.desp-btn {
+  background: #0E0B08;
+  border-color: rgba(122, 95, 56, 0.48);
+  border-radius: 3px;
+}
+
+.desp-btn:hover,
+.desp-btn.abierto {
+  background: #1A140E;
+  border-color: #D4B06A;
+}
+
+.desp-menu {
+  background: #14100C;
+  border-color: #9A7847;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.86);
+}
+
+/* Selector Rápido / Amplio estilo PoE2 con rombos (◈ / ◇) */
+.modo-precio-wrap {
+  display: flex;
+  justify-content: center;
+}
+
+.modo-precio {
+  display: inline-flex;
+  justify-content: center;
+  gap: 18px;
+  margin: 10px auto 2px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
+.modo-precio label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 4px;
+  color: #9C8E75;
+  cursor: pointer;
+  transition: color 90ms ease;
+}
+
+.modo-precio input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.modo-rombo {
+  position: relative;
+  width: 10px;
+  height: 10px;
+  border: 1px solid #8A744E;
+  transform: rotate(45deg);
+  flex-shrink: 0;
+  transition: border-color 90ms ease;
+}
+
+.modo-precio label:hover {
+  color: var(--texto);
+}
+
+.modo-precio label:has(input:checked) {
+  color: #EBD49E;
+  background: transparent;
+  box-shadow: none;
+}
+
+.modo-precio label:has(input:checked) .modo-rombo {
+  border-color: #E8C77B;
+}
+
+.modo-precio label:has(input:checked) .modo-rombo::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  background: #F2CF73;
+}
+
+/* Tabla de ofertas más aireada */
+.tabla-ofertas thead th {
+  background: #110D09;
+  color: #9A8A6D;
+  border-bottom: 1px solid rgba(122, 95, 56, 0.32);
+}
+
+.oferta-fila.click:hover {
+  background: rgba(181, 144, 86, 0.13);
+}
+
+/* Vista interna de pestaña PoB2 / Comparar */
+.ov-mejora-vista {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ov-mejora-vista .mejora-cols {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ov-mejora-vista .mejora-col {
+  background: rgba(13, 10, 7, 0.85);
+  border: 1px solid rgba(122, 95, 56, 0.32);
+  border-radius: 3px;
+  padding: 8px 10px;
+}
+
+.ov-mejora-vista .mejora-badge.is-sym {
+  min-width: 26px;
+  padding: 2px 6px;
+  text-align: center;
+  font-family: var(--cuerpo);
+  font-size: 11px;
+  line-height: 14px;
+  border-radius: 3px;
+}
+
+.ov-mejora-nota {
+  font-size: 12px;
+  color: var(--tenue);
+  text-align: center;
+  padding: 4px 2px 0;
+}
+
+/* Vista interna de pestaña Crafteo */
+.ov-craft-vista {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ov-craft-huecos {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  background: #0D0A07;
+  border: 1px solid rgba(122, 95, 56, 0.3);
+  border-radius: 3px;
+}
+
+.ov-craft-pips-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ov-craft-grupo {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--tenue);
+}
+
+.ov-craft-grupo strong {
+  color: #F3EAD8;
+}
+
+.ov-pips {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.ov-pip {
+  width: 7px;
+  height: 7px;
+  border-radius: 1px;
+  border: 1px solid rgba(168, 135, 84, 0.55);
+  background: transparent;
+}
+
+.ov-pip.lleno {
+  background: #C9A56B;
+  border-color: #F3DC9E;
+}
+
+.ov-craft-mods {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ov-craft-mod {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  background: rgba(13, 10, 7, 0.65);
+  border: 1px solid rgba(122, 95, 56, 0.18);
+  border-radius: 3px;
+}
+
+.ov-craft-mod-izq {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ov-craft-rango {
+  color: var(--tenue);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Pie del overlay con iconos SVG nítidos */
+.foot {
+  background: rgba(9, 7, 5, 0.94);
+  border-top: 1px solid rgba(122, 95, 56, 0.3);
+  padding: 5px 10px 5px 12px;
+  color: #7A6B52;
+}
+
+.foot .iconos {
+  gap: 3px;
+}
+
+.foot button {
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  color: #8C7B60;
+}
+
+.foot button:hover {
+  background: rgba(168, 135, 84, 0.14);
+  border-color: rgba(168, 135, 84, 0.35);
+  color: #F3EAD8;
+}
+
+.foot button.on {
+  background: rgba(181, 144, 86, 0.18);
+  border-color: rgba(212, 176, 106, 0.6);
+  color: #F3DC9E;
+}
+
+/* Ajustes del overlay dentro de sus pestañas */
+.ajustes-bloque {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ajustes .mapa-checks {
+  max-height: 260px;
+}
+
+/* Banda compacta de referencia poe.ninja para únicos (encima de los mods y el trade) */
+.ov-ninja-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 10px 0;
+  padding: 5px 10px;
+  background: #0E0B08;
+  border: 1px solid rgba(122, 95, 56, 0.34);
+  border-radius: 3px;
+  font-size: 12px;
+}
+
+.ov-ninja-izq,
+.ov-ninja-der,
+.ov-ninja-tend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.ov-ninja-etq {
+  font-family: var(--titulo);
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  color: var(--tenue);
+}
+
+.ov-ninja-precio {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ov-ninja-precio .moneda {
+  width: 16px;
+  height: 16px;
+  margin-left: 3px;
+}
+
+.ov-ninja-tend {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--tenue);
+}
+
+.ov-ninja-tend.sube { color: #6FBF73; }
+.ov-ninja-tend.baja { color: #D2534A; }
+
+.ov-ninja-tend .spark {
+  display: block;
+  width: 44px;
+  height: 14px;
+  overflow: visible;
+}
+
+.ov-ninja-der {
+  font-size: 11px;
+}
+
+.precio b .moneda {
+  width: 24px;
+  height: 24px;
+  margin-left: 4px;
+  vertical-align: -4px;
+}

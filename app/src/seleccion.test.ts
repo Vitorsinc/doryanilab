@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { modsCoincidentes } from './comparar';
 import { cargarIconos, indexarIconos, urlIcono, urlIconoSegura } from './iconos';
-import { Divisas } from './ninja';
+import { Divisas, monedaMasUsada, monedaPreferida, precioEn } from './ninja';
 import { resumirSeleccion, textoSeleccion } from './seleccion';
 import type { Oferta } from './trade';
 
@@ -58,6 +58,38 @@ describe('resumen de selección', () => {
   it('texto copiable', () => {
     const t = textoSeleccion([of(1, 'divine', { nombreItem: 'Doom Loop', vendedor: 'Ana' })], [0], divisas);
     expect(t.split('\n')).toEqual(['1 ofertas · mediana 1 div · rango 1 div – 1 div', '1 div · Doom Loop · Ana']);
+  });
+});
+
+describe('precio en la moneda más usada', () => {
+  it('cuenta solo las convertibles y desempata por la más barata', () => {
+    expect(monedaMasUsada([of(1, 'divine'), of(300, 'exalted'), of(500, 'exalted')], divisas)).toBe('exalted');
+    expect(monedaMasUsada([of(2, 'divine'), of(300, 'exalted')], divisas)).toBe('exalted');
+    expect(monedaMasUsada([of(1, 'x'), of(2, 'x')], divisas)).toBeUndefined();
+  });
+  it('da el equivalente solo si el texto habitual usa otra moneda', () => {
+    expect(precioEn(divisas, 1.5, 'exalted')).toEqual({ texto: '600 ex', equivale: '1,5 div' });
+    expect(precioEn(divisas, 0.5, 'exalted')).toEqual({ texto: '200 ex' });
+    expect(precioEn(divisas, 0.5, 'divine')).toEqual({ texto: '0,5 div', equivale: '200 ex' });
+    expect(precioEn(divisas, 3, 'divine')).toEqual({ texto: '3 div' });
+    expect(precioEn(divisas, 3)).toEqual({ texto: '3 div' });
+  });
+  it('la divisa de Ajustes fija la moneda de poe.ninja solo si es una de referencia', () => {
+    expect(monedaPreferida('exalted')).toBe('exalted');
+    expect(monedaPreferida('')).toBeUndefined();
+    expect(monedaPreferida('exalted_divine')).toBeUndefined();
+    expect(monedaPreferida('vaal')).toBeUndefined();
+  });
+  it('calla el equivalente si no llega a una unidad', () => {
+    const d = new Divisas();
+    d.secundaria = 'chaos';
+    d.tasas.set('chaos', 30).set('exalted', 400);
+    expect(precioEn(d, 1 / 400, 'exalted')).toEqual({ texto: '1 ex' });
+    expect(precioEn(d, 0.25, 'exalted')).toEqual({ texto: '100 ex', equivale: '7,5 chaos' });
+  });
+  it('la selección copiada lleva el equivalente', () => {
+    const t = textoSeleccion([of(600, 'exalted'), of(600, 'exalted'), of(2, 'divine')], [0, 1, 2], divisas);
+    expect(t.split('\n')[0]).toBe('3 ofertas · mediana 600 ex (≈ 1,5 div) · rango 600 ex – 800 ex');
   });
 });
 

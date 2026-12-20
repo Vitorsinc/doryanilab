@@ -1,7 +1,7 @@
 // Decide de dónde sale el precio de un item: poe.ninja (currency, fragmentos, runas, gemas... y únicos)
 // o el trade oficial (raros, mágicos y bases normales).
 import type { Item } from './item';
-import type { Divisas, Ninja, PrecioNinja } from './ninja';
+import { type Divisas, monedaMasUsada, type Ninja, type PrecioNinja } from './ninja';
 import type { Oferta } from './trade';
 
 export type Valoracion =
@@ -40,6 +40,8 @@ export interface ResumenOfertas {
   /** Mediana de las 5 más baratas: menos sensible a ofertas trampa o a precios fijados por error. */
   estimado?: number;
   confianza: 'alta' | 'media' | 'baja';
+  /** Moneda más usada por los vendedores: en ella se enseñan los precios del resumen. */
+  moneda?: string;
 }
 
 export function resumirOfertas(ofertas: Oferta[], divisas: Divisas): ResumenOfertas {
@@ -50,5 +52,5 @@ export function resumirOfertas(ofertas: Oferta[], divisas: Divisas): ResumenOfer
   const baratas = valores.slice(0, 5);
   const estimado = baratas.length ? baratas[Math.floor((baratas.length - 1) / 2)] : undefined;
   const confianza = valores.length >= 8 ? 'alta' : valores.length >= 3 ? 'media' : 'baja';
-  return { valores, minimo: valores[0], estimado, confianza };
+  return { valores, minimo: valores[0], estimado, confianza, moneda: monedaMasUsada(ofertas, divisas) };
 }

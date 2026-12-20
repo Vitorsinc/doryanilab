@@ -1,0 +1,855 @@
+/* =========================================================================
+   REDISEÑO MODERNO PoE2 — ON MY PATH
+   Mejora jerarquía de superficies, navegación agrupada/colapsable, submenús,
+   barra superior interactiva, inspector bajo demanda, paleta Ctrl+K y
+   centrado óptico de cabeceras de rareza, preservando 100 % el arte e iconos.
+   ========================================================================= */
+
+:root {
+  --omp-surface-top: rgba(30, 23, 16, 0.95);
+  --omp-surface-bot: rgba(18, 14, 10, 0.97);
+  --omp-sunken: #0D0A07;
+  --omp-line-soft: rgba(122, 95, 56, 0.22);
+  --omp-line-mid: rgba(168, 135, 84, 0.38);
+  --omp-gold-accent: #DFC07C;
+  --omp-gold-bright: #F3DC9E;
+}
+
+/* =========================================================================
+   1. JERARQUÍA DE SUPERFICIES (ADIÓS "CAJA DENTRO DE CAJA") Y BOTONES
+   ========================================================================= */
+.panel {
+  background: linear-gradient(180deg, var(--omp-surface-top) 0%, var(--omp-surface-bot) 100%);
+  border: 1px solid var(--omp-line-mid);
+  box-shadow:
+    inset 0 1px 0 rgba(243, 220, 158, 0.06),
+    0 4px 16px rgba(0, 0, 0, 0.36);
+  border-radius: 4px;
+}
+
+.item-card {
+  border-color: var(--omp-line-mid);
+  box-shadow:
+    inset 0 1px 0 rgba(243, 220, 158, 0.05),
+    0 4px 16px rgba(0, 0, 0, 0.36);
+  border-radius: 4px;
+}
+
+/* Subcajas internas hundidas con bordes suaves (sin competir con el panel padre) */
+.home-kpi-cell,
+.legend-item,
+.session-profit-box,
+.home-list-row,
+.home-diff-box,
+.confidence-box,
+.cost-compare-box {
+  background: var(--omp-sunken);
+  border: 1px solid var(--omp-line-soft);
+  border-radius: 3px;
+}
+
+.home-list-row:hover {
+  border-color: rgba(168, 135, 84, 0.35);
+  background: rgba(24, 18, 13, 0.92);
+}
+
+/* Jerarquía clara de botones */
+button, .btn {
+  outline: none;
+  border-radius: 3px;
+  border-color: rgba(122, 95, 56, 0.55);
+  background: rgba(24, 18, 13, 0.9);
+}
+
+button:hover, .btn:hover {
+  border-color: #B4905B;
+  background: rgba(38, 29, 20, 0.96);
+}
+
+button.btn-primary {
+  background: linear-gradient(180deg, #4B381F 0%, #2C2012 100%);
+  border-color: #B59056;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 232, 180, 0.24),
+    0 2px 8px rgba(0, 0, 0, 0.42);
+  color: var(--text-strong);
+}
+
+button.btn-primary:hover {
+  background: linear-gradient(180deg, #5E4728 0%, #392917 100%);
+  border-color: var(--omp-gold-bright);
+  color: #FFF7E2;
+}
+
+/* Remaches sutiles solo en tarjetas protagonistas */
+.char-banner,
+.home-card-featured {
+  position: relative;
+}
+
+.char-banner {
+  border-color: rgba(181, 144, 86, 0.45);
+}
+
+/* =========================================================================
+   2. CENTRADO ÓPTICO EXACTO DE CABECERAS DE RAREZA PoE2 (3 PIEZAS)
+   ========================================================================= */
+.arte-item .item-card[data-arte] .item-header,
+.arte-item #home-last-item[data-arte] .item-header {
+  gap: 2px;
+  padding: 0 calc(var(--hdr-cap) - 1px);
+}
+
+.arte-item .item-card[data-arte] .item-header > *,
+.arte-item #home-last-item[data-arte] .item-header > * {
+  line-height: 1.15;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+  transform: translateY(-2px);
+}
+
+.arte-item .item-card[data-arte] .item-name,
+.arte-item #home-last-item[data-arte] .item-name {
+  padding-left: 0.05em;
+}
+
+/* =========================================================================
+   3. BARRA SUPERIOR VIVA (BOTÓN COLAPSAR + PALETA CTRL+K + PÍLDORA + CONVERSOR)
+   ========================================================================= */
+.topbar {
+  background: rgba(14, 11, 8, 0.98);
+  border-bottom: 1px solid rgba(122, 95, 56, 0.42);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  padding: 0 14px;
+  gap: 10px;
+}
+
+.brand-group {
+  gap: 9px;
+}
+
+.topbar-icon-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.topbar-icon-btn:hover {
+  background: rgba(168, 135, 84, 0.14);
+  border-color: rgba(168, 135, 84, 0.35);
+  color: var(--text-strong);
+}
+
+.topbar-icon-btn svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+}
+
+.topbar-sep {
+  width: 1px;
+  height: 16px;
+  background: rgba(122, 95, 56, 0.32);
+  flex-shrink: 0;
+}
+
+.league-picker {
+  padding: 2px 8px;
+  background: rgba(24, 19, 13, 0.9);
+  border: 1px solid rgba(122, 95, 56, 0.35);
+  border-radius: 3px;
+}
+
+.league-picker select:not(:disabled) {
+  background: transparent;
+  border: 0;
+  outline: 0;
+  padding: 1px 2px;
+  color: var(--omp-gold-accent);
+}
+
+.league-picker select:disabled {
+  color: var(--omp-gold-accent);
+}
+
+/* Botón central de paleta de comandos (Ctrl+K) */
+.topbar-cmd-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 205px;
+  max-width: 270px;
+  height: 28px;
+  padding: 0 8px 0 10px;
+  background: var(--omp-sunken);
+  border: 1px solid rgba(122, 95, 56, 0.34);
+  border-radius: 3px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  flex: 0 1 250px;
+  justify-content: flex-start;
+}
+
+.topbar-cmd-btn:hover {
+  border-color: #B4905B;
+  background: #140F0A;
+  color: var(--text-main);
+}
+
+.topbar-cmd-btn svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  flex-shrink: 0;
+}
+
+.topbar-cmd-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.topbar-cmd-btn .kbd {
+  font-size: 11px;
+  padding: 0 5px;
+  line-height: 17px;
+  color: var(--omp-gold-accent);
+  border-color: rgba(122, 95, 56, 0.4);
+}
+
+.status-strip {
+  gap: 8px;
+  overflow: visible;
+}
+
+.status-pill {
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: rgba(20, 15, 10, 0.72);
+  border: 1px solid rgba(122, 95, 56, 0.22);
+}
+
+/* Píldora de item activo en la barra superior */
+.topbar-item-pill {
+  height: 28px;
+  padding: 0 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(28, 21, 14, 0.95);
+  border: 1px solid rgba(181, 144, 86, 0.55);
+  border-radius: 3px;
+  color: var(--text-strong);
+  font-size: var(--fs-sm);
+  max-width: 250px;
+}
+
+.topbar-item-pill[hidden] {
+  display: none;
+}
+
+.topbar-item-pill:hover,
+.topbar-item-pill.is-open {
+  border-color: var(--omp-gold-bright);
+  background: rgba(42, 31, 20, 0.98);
+}
+
+.topbar-item-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--rarity-rare);
+  box-shadow: 0 0 6px rgba(255, 255, 119, 0.55);
+  flex-shrink: 0;
+}
+
+.topbar-item-dot.r-unique { background: var(--rarity-unique); box-shadow: 0 0 6px rgba(175, 96, 37, 0.6); }
+.topbar-item-dot.r-magic { background: var(--rarity-magic); box-shadow: 0 0 6px rgba(136, 136, 255, 0.6); }
+.topbar-item-dot.r-gem { background: var(--rarity-gem); box-shadow: 0 0 6px rgba(27, 162, 155, 0.6); }
+.topbar-item-dot.r-currency { background: var(--rarity-currency); box-shadow: none; }
+.topbar-item-dot.r-normal { background: var(--rarity-normal); box-shadow: none; }
+
+.topbar-item-name {
+  font-family: var(--font-display);
+  font-variant: small-caps;
+  color: var(--rarity-rare);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar-item-meta {
+  color: var(--text-main);
+  font-size: 12px;
+  white-space: nowrap;
+  padding-left: 5px;
+  border-left: 1px solid rgba(122, 95, 56, 0.35);
+}
+
+.topbar-item-meta:empty {
+  display: none;
+}
+
+/* Botón interactivo de tasa + popover conversor */
+.topbar-pop-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.status-rate-btn {
+  height: 28px;
+  padding: 0 8px;
+  background: rgba(24, 18, 13, 0.92);
+  border: 1px solid rgba(122, 95, 56, 0.42);
+  color: var(--text-main);
+  font-size: var(--fs-sm);
+}
+
+.status-rate-btn:hover,
+.status-rate-btn[aria-expanded="true"] {
+  border-color: var(--omp-gold-accent);
+  background: rgba(38, 29, 20, 0.98);
+  color: var(--text-strong);
+}
+
+.topbar-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  width: 262px;
+  padding: 12px;
+  background: linear-gradient(180deg, #1E1710 0%, #120E0A 100%);
+  border: 1px solid #9A7847;
+  border-radius: 4px;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.78);
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.topbar-popover[hidden] {
+  display: none;
+}
+
+.topbar-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-display);
+  font-variant: small-caps;
+  font-size: var(--fs-sm);
+  letter-spacing: 0.06em;
+  color: var(--omp-gold-bright);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--omp-line-soft);
+}
+
+.rate-conv-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.rate-conv-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.rate-conv-field input {
+  width: 100%;
+  padding: 5px 8px;
+  background: var(--omp-sunken);
+  border: 1px solid rgba(122, 95, 56, 0.45);
+  border-radius: 3px;
+  color: var(--text-strong);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.rate-conv-field input:focus {
+  border-color: var(--omp-gold-bright);
+  outline: none;
+}
+
+.rate-conv-foot {
+  font-size: 12px;
+  padding-top: 6px;
+  border-top: 1px solid var(--omp-line-soft);
+}
+
+/* =========================================================================
+   4. SIDEBAR AGRUPADA, CON BADGES EN VIVO Y COLAPSABLE
+   ========================================================================= */
+.sidebar {
+  background: rgba(14, 11, 8, 0.97);
+  border-right: 1px solid rgba(122, 95, 56, 0.34);
+  box-shadow: none;
+  padding: 12px 9px;
+  transition: width 120ms ease;
+}
+
+.nav-list {
+  gap: 12px;
+}
+
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-group-label {
+  padding: 0 9px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: #77654A;
+  user-select: none;
+}
+
+.nav-btn {
+  padding: 8px 10px;
+  border-radius: 3px;
+  gap: 9px;
+  position: relative;
+}
+
+.nav-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-btn:hover {
+  background: rgba(168, 135, 84, 0.1);
+  border-color: rgba(168, 135, 84, 0.26);
+}
+
+.nav-btn[aria-current="page"] {
+  background: linear-gradient(90deg, rgba(181, 144, 86, 0.22) 0%, rgba(181, 144, 86, 0.04) 100%);
+  border-color: rgba(181, 144, 86, 0.42);
+  box-shadow: inset 2.5px 0 0 var(--omp-gold-bright);
+  color: var(--text-strong);
+}
+
+.nav-badge {
+  font-family: var(--font-body);
+  font-variant: normal;
+  font-size: 11px;
+  line-height: 1.2;
+  padding: 1px 6px;
+  border-radius: 3px;
+  border: 1px solid rgba(122, 95, 56, 0.35);
+  background: rgba(13, 10, 7, 0.85);
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.nav-badge[hidden] {
+  display: none;
+}
+
+.nav-badge.is-gold {
+  color: var(--omp-gold-bright);
+  border-color: rgba(181, 144, 86, 0.45);
+}
+
+.nav-badge.is-good {
+  color: var(--good);
+  border-color: rgba(127, 163, 107, 0.45);
+  background: rgba(127, 163, 107, 0.12);
+}
+
+.nav-badge.is-bad {
+  color: var(--bad);
+  border-color: rgba(181, 82, 74, 0.5);
+  background: rgba(181, 82, 74, 0.14);
+}
+
+.nav-badge.is-warn {
+  color: var(--warn);
+  border-color: rgba(196, 154, 82, 0.45);
+  background: rgba(196, 154, 82, 0.12);
+}
+
+.nav-badge.is-sym {
+  min-width: 22px;
+  padding: 1px 5px;
+  text-align: center;
+  font-size: 10px;
+  line-height: 15px;
+}
+
+.sidebar-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--omp-line-soft);
+}
+
+.sidebar-foot {
+  border-top: 0;
+  padding-top: 4px;
+  padding-left: 6px;
+  padding-right: 6px;
+}
+
+/* Estado colapsado de la barra lateral */
+.workspace.sidebar-collapsed {
+  grid-template-columns: 62px minmax(0, 1fr) 316px;
+}
+
+.workspace.sidebar-collapsed.hide-inspector {
+  grid-template-columns: 62px minmax(0, 1fr);
+}
+
+.workspace.sidebar-collapsed .sidebar {
+  padding: 12px 7px;
+}
+
+.workspace.sidebar-collapsed .nav-group-label,
+.workspace.sidebar-collapsed .nav-label,
+.workspace.sidebar-collapsed .nav-badge,
+.workspace.sidebar-collapsed .sidebar-foot {
+  display: none;
+}
+
+.workspace.sidebar-collapsed .nav-group + .nav-group {
+  padding-top: 8px;
+  border-top: 1px solid var(--omp-line-soft);
+}
+
+.workspace.sidebar-collapsed .nav-btn {
+  justify-content: center;
+  padding: 9px 0;
+}
+
+/* =========================================================================
+   5. SUBMENÚS DE PESTAÑAS (CRAFTEO, MAPAS) Y SUBMENÚ LATERAL (AJUSTES)
+   ========================================================================= */
+.omp-subtabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid rgba(122, 95, 56, 0.32);
+}
+.omp-subtabs[hidden] {
+  display: none;
+}
+
+.omp-subtab {
+  position: relative;
+  padding: 8px 14px;
+  margin-bottom: -1px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 3px 3px 0 0;
+  background: transparent;
+  font-family: var(--font-display);
+  font-variant: small-caps;
+  font-size: var(--fs-sm);
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.omp-subtab[hidden] {
+  display: none;
+}
+
+.omp-subtab:hover {
+  background: rgba(168, 135, 84, 0.08);
+  color: var(--text-main);
+}
+
+.omp-subtab.is-active {
+  color: var(--omp-gold-bright);
+  border-bottom-color: var(--omp-gold-accent);
+  background: linear-gradient(180deg, transparent 0%, rgba(181, 144, 86, 0.13) 100%);
+}
+
+/* Ocultación exclusiva de subpestañas (no pisa el atributo HTML `hidden` del motor) */
+.is-subtab-hidden {
+  display: none !important;
+}
+
+/* Ajustes con submenú lateral izquierdo */
+.settings-layout {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.settings-subnav {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  position: sticky;
+  top: 0;
+}
+
+.settings-subtab {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 9px 12px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-muted);
+  font-family: var(--font-display);
+  font-variant: small-caps;
+  font-size: var(--fs-sm);
+  letter-spacing: 0.04em;
+  text-align: left;
+}
+
+.settings-subtab:hover {
+  background: rgba(168, 135, 84, 0.1);
+  border-color: rgba(168, 135, 84, 0.25);
+  color: var(--text-main);
+}
+
+.settings-subtab.is-active {
+  background: linear-gradient(90deg, rgba(181, 144, 86, 0.2) 0%, rgba(181, 144, 86, 0.04) 100%);
+  border-color: rgba(181, 144, 86, 0.42);
+  box-shadow: inset 2.5px 0 0 var(--omp-gold-bright);
+  color: var(--text-strong);
+}
+
+/* Pulido visual de filtros de mods de mapa */
+.mapas-evitar-item {
+  border-color: var(--omp-line-soft);
+  background: var(--omp-sunken);
+  border-radius: 3px;
+}
+
+.mapas-evitar-item.is-checked {
+  border-color: rgba(181, 82, 74, 0.65);
+  background: rgba(181, 82, 74, 0.12);
+}
+
+/* =========================================================================
+   6. INSPECTOR DESLIZABLE (RIGHT RAIL BAJO DEMANDA)
+   ========================================================================= */
+.right-rail {
+  background: rgba(14, 11, 8, 0.98);
+  border-left: 1px solid rgba(181, 144, 86, 0.42);
+  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.45);
+}
+
+.rail-close-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.rail-close-btn:hover {
+  border-color: rgba(168, 135, 84, 0.4);
+  background: rgba(168, 135, 84, 0.14);
+  color: var(--text-strong);
+}
+
+/* =========================================================================
+   7. PALETA DE COMANDOS RÁPIDA (CTRL+K)
+   ========================================================================= */
+.cmd-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(6, 4, 3, 0.72);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 68px 16px 16px;
+}
+
+.cmd-backdrop[hidden] {
+  display: none;
+}
+
+.cmd-dialog {
+  width: 100%;
+  max-width: 500px;
+  background: linear-gradient(180deg, #1E1710 0%, #120E0A 100%);
+  border: 1px solid #A88754;
+  border-radius: 5px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.82);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.cmd-search-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--omp-line-soft);
+}
+
+.cmd-search-row svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--omp-gold-accent);
+  stroke-width: 1.9;
+  flex-shrink: 0;
+}
+
+.cmd-search-row input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  padding: 2px 0;
+  color: var(--text-strong);
+  font-size: var(--fs-md);
+}
+
+.cmd-esc-btn {
+  padding: 2px 7px;
+  font-size: 11px;
+  color: var(--text-muted);
+  border-color: rgba(122, 95, 56, 0.35);
+  background: var(--omp-sunken);
+}
+
+.cmd-list {
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cmd-item {
+  width: 100%;
+  padding: 8px 10px;
+  justify-content: space-between;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-main);
+  text-align: left;
+  font-size: var(--fs-sm);
+}
+
+.cmd-item:hover,
+.cmd-item.is-selected {
+  background: rgba(181, 144, 86, 0.16);
+  border-color: rgba(181, 144, 86, 0.4);
+  color: var(--text-strong);
+}
+
+.cmd-item-cat {
+  font-size: 11px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.cmd-empty {
+  padding: 18px 12px;
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.cmd-foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 12px;
+  border-top: 1px solid var(--omp-line-soft);
+  background: rgba(10, 8, 6, 0.7);
+  font-size: 11px;
+}
+
+/* =========================================================================
+   8. ADAPTACIÓN RESPONSIVE
+   ========================================================================= */
+@media (max-width: 1220px) {
+  .topbar-cmd-btn {
+    min-width: 40px;
+    flex: 0 0 auto;
+    padding: 0 8px;
+  }
+  .topbar-cmd-label {
+    display: none;
+  }
+  .status-pill {
+    display: none;
+  }
+  /* Con el inspector abierto la tabla del Historial no cabe: el botón se queda en la lupa. */
+  .workspace:not(.hide-inspector) #history-table-body button {
+    font-size: 0;
+    gap: 0;
+  }
+  .sidebar .nav-btn {
+    padding-inline: 8px;
+    gap: 7px;
+  }
+}
+
+/* Flechas de los campos numéricos en oscuro, como el resto. */
+input[type="number"] {
+  color-scheme: dark;
+}
+
+@media (max-width: 960px) {
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .settings-subnav {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+    border-bottom: 1px solid rgba(122, 95, 56, 0.32);
+    padding-bottom: 0;
+  }
+  .settings-subtab {
+    width: auto;
+    white-space: nowrap;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 3px 3px 0 0;
+    margin-bottom: -1px;
+  }
+  .settings-subtab.is-active {
+    box-shadow: none;
+    border-bottom-color: var(--omp-gold-accent);
+  }
+}

@@ -7,10 +7,26 @@ import './mejora.css';
 import { alCambiarEquipado, botonesEquipar, guardarSiPuesta, compararBasica, etiquetaBasica, guardarPieza, huecosPosibles, leerEquipado, modsComparadosHtml } from './equipado';
 import './crafteo.css';
 import './mapas.css';
+import './overlay-ui.css';
+import {
+  ajustarFiltrosUnico,
+  etiquetaAfijoTier,
+  ICO_OV_AJUSTES,
+  ICO_OV_CERRAR,
+  ICO_OV_FIJAR,
+  ICO_OV_PRINCIPAL,
+  resolverTabOverlay,
+  simboloVeredictoOverlay,
+  tabInicialOverlay,
+  TABS_AJUSTES_OVERLAY,
+  tabsDisponiblesOverlay,
+  type TabAjustesOverlay,
+  type TabOverlay,
+} from './overlay-ui';
 import { FUENTES, guardarFuente, iniciarFuente, leerFuente, esFuente } from './fuentes';
 import { invoke } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
-import { listen } from '@tauri-apps/api/event';
+import { emit, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ACCIONES_ATAJO, enviarAtajos, formatearAtajo, leerAtajos, teclaAnalizar } from './atajos';
 import { aplicarModo, minimoSegunModo, type ModoPrecio } from './amplio';
@@ -50,20 +66,24 @@ import {
   referenciaEquipado,
   formatearValorLinea,
   resumirMejora,
+  cambiosPob,
+  REVISAR_POB_MS,
   type EstadoPob,
   type RespuestaDeltaPob,
   type ResumenHuecoMejora,
   faltanEnOfertaHtml,
   marcasContraItem,
 } from './mejora';
-import { abreviar, type Liga, Ninja, type PrecioNinja, redondear } from './ninja';
+import { abreviar, type Liga, Ninja, monedaPreferida, precioEn, type PrecioNinja, redondear } from './ninja';
+import { iniciarLimites, limitesHtml } from './limites';
 import { resumirOfertas, type Valoracion, valorar } from './precio';
 import { formatearPropiedades, leerPropiedades } from './propiedades';
 import { filtrosDerivados } from './pseudo';
-import { filtrosPropiedades } from './filtros-propiedades';
+import { ayudaFiltro, marcarPorPeso, poolParaPesos } from './pesos';
+import { filtroDeLinea, filtrosPropiedades } from './filtros-propiedades';
 import { peticion, type Peticion } from './red';
 import { resumirSeleccion, textoSeleccion } from './seleccion';
-import { type Filtro, haceCuanto, type LigaTrade, type Oferta, parsearLimite, rangoInvalido, type ResultadoTrade, Trade } from './trade';
+import { BusquedasRecientes, type Filtro, haceCuanto, type LigaTrade, type Oferta, parsearLimite, rangoInvalido, type ResultadoTrade, Trade } from './trade';
 
 interface Ajustes {
   ligaNinja: string;
@@ -164,16 +184,19 @@ let busqueda: ResultadoTrade | 'buscando' | { error: string } | null = null;
 let seleccion = new Set<number>(); // filas marcadas de la lista de ofertas
 let seleccionCopiada = false;
 let whisperCopiado: number | null = null;
+let divisaItem: string | null = null; // divisa cambiada solo para este item; la de siempre se elige en Ajustes
 let vista: 'item' | 'ajustes' = 'item';
+let tabOverlay: TabOverlay = 'trade';
+let tabAjustes: TabAjustesOverlay = 'general';
 // Actualización: versión nueva disponible, progreso de la descarga o mensaje del último intento.
 let actualizacion: { version?: string; progreso?: number; mensaje?: string } = {};
 let verTexto = false;
-let verAjustesMapa = false; // sección plegable «Mods de mapa a evitar» en Ajustes
 let verDerivados = false; // sección plegable de mods derivados (pseudo)
 let verPropiedades = false; // sección plegable de filtros de propiedades (DPS, defensas...)
 type MenuTrade = 'divisa' | 'estado' | 'tiempo';
 let menuAbierto: MenuTrade | null = null; // desplegable abierto en la barra del trade
 let estadoPob: EstadoPob | null = null;
+let actualizandoPob = ''; // texto del botón «Actualizar PoB2» mientras trabaja o acaba de terminar
 let mejora: ResumenHuecoMejora[] | 'cargando' | { error: string } | null = null;
 let seqMejora = 0; // descarta respuestas de pob_delta de items anteriores
 let huecosExpandidos = new Set<number>(); // columnas de «¿Me mejora?» con "ver N más" desplegado
@@ -225,6 +248,39 @@ async function cargarEstadoPob() {
   } catch {
     estadoPob = { instalado: false, builds: [] };
   }
+}
+
+/** Repite la comparación del item en pantalla con la build recién leída. */
+function recalcularConPob() {
+  if (item && esEquipableParaPob(item)) void calcularMejora(item);
+  else if (vista === 'ajustes') pintar();
+}
+
+/** Cada pocos minutos: si la build se ha guardado de nuevo en PoB2, se rehace la comparación. */
+async function revisarPob() {
+  const antes = estadoPob;
+  await cargarEstadoPob();
+  const c = cambiosPob(antes, estadoPob!, ajustes.buildPob);
+  if (c.build) recalcularConPob();
+  else if (c.lista && vista === 'ajustes') pintar();
+}
+
+/** Botón «Actualizar PoB2»: relee la build aunque no parezca haber cambiado. */
+async function actualizarPob() {
+  actualizandoPob = 'Actualizando…';
+  pintar();
+  try {
+    await invoke('pob_reiniciar');
+    await cargarEstadoPob();
+    if (usaPob()) await invoke('pob_build', { build: ajustes.buildPob });
+    void emit('pob-actualizado', 'overlay').catch(() => {});
+    if (item && esEquipableParaPob(item)) void calcularMejora(item);
+    actualizandoPob = estadoPob?.instalado ? 'Actualizado ✓' : 'PoB2 no detectado';
+  } catch (e) {
+    actualizandoPob = `Error: ${String(e)}`;
+  }
+  pintar();
+  setTimeout(() => { actualizandoPob = ''; if (vista === 'ajustes') pintar(); }, 4000);
 }
 
 /** Hay build de PoB2 elegida y PoB2 está instalado. Si no, se usa la comparación básica con el equipo guardado. */
@@ -292,7 +348,10 @@ async function procesar(texto: string) {
   textoCrudo = texto;
   item = parsearItem(texto);
   vista = 'item';
+  tabOverlay = tabInicialOverlay(Boolean(item && esMapa(item)));
   busqueda = null;
+  seqBusqueda++;
+  divisaItem = null;
   seleccion = new Set();
   whisperCopiado = null;
   menuAbierto = null;
@@ -319,14 +378,22 @@ async function procesar(texto: string) {
     const v = await valorar(actual, ninja!);
     if (item !== actual) return; // llegó otro item mientras tanto
     valoracion = v;
-    if (v.tipo === 'trade') {
+    if (v.tipo === 'trade' || v.tipo === 'unico') {
       try {
-        await trade!.cargarStats();
-        filtros = crearFiltros(actual);
+        await Promise.all([trade!.cargarStats(), ninja!.cargarDivisas(), cargarIconos(http)]);
+        if (item !== actual) return;
+        const nuevos = await crearFiltros(actual);
+        if (item !== actual) return;
+        filtros = nuevos;
+        // Los mapas se copian para mirar sus mods, muchos seguidos: ahí la búsqueda sigue siendo a mano.
+        if (!esMapa(actual)) return void buscarEnTrade(true);
       } catch (e) {
+        if (item !== actual) return;
         filtros = [];
         busqueda = { error: String(e) };
       }
+    } else if (v.tipo === 'exchange') {
+      await Promise.all([ninja!.cargarDivisas(), cargarIconos(http)]);
     }
   } catch (e) {
     valoracion = { error: String(e) };
@@ -334,19 +401,39 @@ async function procesar(texto: string) {
   pintar();
 }
 
-async function buscarEnTrade() {
+// Búsqueda del item al analizarlo: espera un momento por si se copian varios seguidos (solo se busca el último) y, si se
+// repite el mismo item con los mismos filtros, reutiliza el resultado en vez de gastar otra petición del cupo de GGG.
+const ESPERA_BUSQUEDA = 300;
+const recientes = new BusquedasRecientes();
+let seqBusqueda = 0; // descarta respuestas de items o búsquedas anteriores
+
+/** `automatica`: la que sale sola al analizar un item. El botón Buscar siempre pregunta de nuevo al trade. */
+async function buscarEnTrade(automatica = false) {
   if (!item || !trade || !ninja) return;
+  const mio = ++seqBusqueda;
+  const [actual, t] = [item, trade];
   busqueda = 'buscando';
   seleccion = new Set();
   whisperCopiado = null;
   menuAbierto = null;
   pintar();
+  let resultado: ResultadoTrade | { error: string };
   try {
     await Promise.all([ninja.cargarDivisas(), cargarIconos(http)]);
-    busqueda = await trade.buscar(trade.consulta(item, filtros, ajustes));
+    if (automatica) await new Promise((r) => setTimeout(r, ESPERA_BUSQUEDA));
+    if (mio !== seqBusqueda) return;
+    const consulta = t.consulta(actual, filtros, { ...ajustes, divisa: divisaItem ?? ajustes.divisa });
+    const clave = `${t.liga}|${JSON.stringify(consulta)}`;
+    const guardado = automatica ? recientes.leer(clave) : undefined;
+    resultado = guardado ?? await t.buscar(consulta);
+    recientes.guardar(clave, resultado, guardado !== undefined);
+    // La ventana principal enseña el mismo resultado sin repetir la búsqueda.
+    if (esTauri) void emit('trade-encontrado', { texto: actual.texto, resultado }).catch(() => {});
   } catch (e) {
-    busqueda = { error: String(e) };
+    resultado = { error: String(e) };
   }
+  if (mio !== seqBusqueda) return;
+  busqueda = resultado;
   pintar();
 }
 
@@ -356,13 +443,13 @@ function abrir(url: string) {
 }
 
 /** Filtros del item: mods emparejados + derivados y propiedades (desmarcados), con los mínimos del modo elegido. */
-function crearFiltros(it: Item): Filtro[] {
+async function crearFiltros(it: Item): Promise<Filtro[]> {
   const lista = [
-    ...trade!.filtros(it, ajustes.tolerancia),
+    ...ajustarFiltrosUnico(trade!.filtros(it, ajustes.tolerancia), it.rareza === 'Unique'),
     ...filtrosDerivados(it, ajustes.tolerancia),
     ...filtrosPropiedades(leerPropiedades(it.texto)),
   ];
-  return aplicarModo(lista, ajustes.modoPrecio);
+  return aplicarModo(marcarPorPeso(lista, it, await poolParaPesos(it)), ajustes.modoPrecio);
 }
 
 // ---------- Pintado ----------
@@ -381,7 +468,93 @@ function cabecera(): string {
     .filter(Boolean).join(' · ');
   const base = item.base && item.base !== item.nombre ? `<div class="base">${esc(item.base)}</div>` : '';
   const arte = rarezaDeArte(item.rareza);
-  return `<div class="top ${clase} arte-${arte}" data-tauri-drag-region><div class="cab-banda"><h1>${esc(item.nombre || 'Item')}</h1>${base}</div><div class="sub-fila"><div class="fila-izq">${seccionCrafteo()}</div><div class="sub">${esc(sub)}</div><div class="fila-der">${etiquetaMejora()}</div></div></div>`;
+  return `<div class="top ${clase} arte-${arte}" data-tauri-drag-region><div class="cab-banda"><h1>${esc(item.nombre || 'Item')}</h1>${base}</div><div class="sub">${esc(sub)}</div></div>`;
+}
+
+/** Pestañas disponibles para el item actual y su barra compacta con badges en vivo. */
+function tabsActivasOverlay(): TabOverlay[] {
+  if (!item) return ['trade'];
+  const esUnMapa = esMapa(item);
+  const tieneMejora = usaPob()
+    ? Boolean(ajustes.buildPob && esEquipableParaPob(item) && mejora !== null)
+    : Boolean(Array.isArray(mejora) || huecosPosibles(item).length);
+  return tabsDisponiblesOverlay({ esUnMapa, tieneMejora });
+}
+
+function tieneAccesoCrafteoOverlay(): boolean {
+  return Boolean(item && !esMapa(item) && esCrafteable(item) && (crafteo !== null || !esTauri));
+}
+
+function badgeTradeOverlay(): string {
+  if (!ninja) return '';
+  if (busqueda && typeof busqueda === 'object' && 'ofertas' in busqueda) {
+    const r = resumirOfertas(busqueda.ofertas, ninja.divisas);
+    if (r.estimado !== undefined) return `<span class="ov-tab-badge is-gold">${esc(precioEn(ninja.divisas, r.estimado, r.moneda).texto)}</span>`;
+    return `<span class="ov-tab-badge">${busqueda.total}</span>`;
+  }
+  if (busqueda === 'buscando') return '<span class="ov-tab-badge">…</span>';
+  if (valoracion && typeof valoracion === 'object' && 'tipo' in valoracion) {
+    if (valoracion.tipo === 'exchange') return `<span class="ov-tab-badge is-gold">${esc(ninja.divisas.formatear(valoracion.precio.valor))}</span>`;
+    if (valoracion.tipo === 'unico' && valoracion.variantes[0]) return `<span class="ov-tab-badge is-gold">${esc(ninja.divisas.formatear(valoracion.variantes[0].valor))}</span>`;
+  }
+  return '';
+}
+
+function badgeMejoraOverlay(): string {
+  if (!item) return '';
+  if (usaPob()) {
+    if (mejora === 'cargando') return '<span class="ov-tab-badge">…</span>';
+    if (mejora && 'error' in mejora) return '<span class="ov-tab-badge is-sym v-empeora" title="Error de PoB2">✕</span>';
+    if (Array.isArray(mejora) && mejora.length) {
+      const m = mejorHueco(mejora)!;
+      return `<span class="ov-tab-badge is-sym v-${m.veredicto}" title="${esc(etiquetaVeredicto(m.veredicto))}">${simboloVeredictoOverlay(m.veredicto)}</span>`;
+    }
+    return '';
+  }
+  if (Array.isArray(mejora)) {
+    const m = mejorHueco(mejora);
+    if (!m) return '';
+    if (m.basico?.mismo) return '<span class="ov-tab-badge is-sym" title="Equipado">=</span>';
+    return `<span class="ov-tab-badge is-sym v-${m.veredicto}" title="${esc(etiquetaBasica(m))}">${simboloVeredictoOverlay(m.veredicto)}</span>`;
+  }
+  return '';
+}
+
+function badgeCrafteoOverlay(): string {
+  if (crafteo === 'cargando') return '<span class="ov-tab-badge">…</span>';
+  if (crafteo && typeof crafteo === 'object' && 'huecos' in crafteo) {
+    const h = crafteo.huecos;
+    return `<span class="ov-tab-badge">${h.prefijosOcupados}P/${h.sufijosOcupados}S</span>`;
+  }
+  return '';
+}
+
+function badgeMapaOverlay(): string {
+  if (!item || !esMapa(item)) return '';
+  const ev = evaluarMapa(leerMapa(item), PATRONES_MAPA_DEFECTO, ajustes.mapasPeligro);
+  return `<span class="ov-tab-badge v-${ev.veredicto}">${esc(etiquetaVeredictoMapa(ev.veredicto))}</span>`;
+}
+
+function barraTabsOverlay(disponibles: readonly TabOverlay[], activa: TabOverlay): string {
+  const conCrafteo = tieneAccesoCrafteoOverlay();
+  if (disponibles.length <= 1 && !conCrafteo) return '';
+  const defs: Record<TabOverlay, { etiqueta: string; badge: () => string }> = {
+    mapa: { etiqueta: 'Mapa', badge: badgeMapaOverlay },
+    trade: { etiqueta: 'Trade', badge: badgeTradeOverlay },
+    mejora: { etiqueta: 'Upgrade', badge: badgeMejoraOverlay },
+  };
+  const tabsHtml = disponibles.map((id) => {
+    const d = defs[id];
+    const on = id === activa;
+    return `<button type="button" class="ov-tab${on ? ' activo' : ''}" role="tab" aria-selected="${on}" data-ov-tab="${id}"><span>${d.etiqueta}</span>${d.badge()}</button>`;
+  }).join('');
+  const resumenCraft = crafteo && typeof crafteo === 'object' && 'huecos' in crafteo
+    ? ` · ${resumenHuecosTexto(crafteo.huecos)}`
+    : '';
+  const accesoCraft = conCrafteo
+    ? `<button type="button" class="ov-tab-link" data-accion="crafteo" title="Abrir el laboratorio de crafteo con este item${esc(resumenCraft)}"><span>Craft</span>${badgeCrafteoOverlay()}<span class="ov-tab-arrow" aria-hidden="true">›</span></button>`
+    : '';
+  return `<div class="ov-tabs" role="tablist" aria-label="Vistas del item">${tabsHtml}${accesoCraft}</div>`;
 }
 
 /** Sección «Mapa» para Waystones y Precursor Tablets: veredicto, cifras y mods coloreados. */
@@ -417,41 +590,60 @@ function seccionMapa(): string {
   </div><div class="sep" aria-hidden="true"></div>`;
 }
 
-/** Bloque de propiedades y DPS del item copiado (sin rareza, ya visible en la cabecera). */
-function propiedadesHtml(): string {
-  if (!item) return '';
-  const lineas = formatearPropiedades(leerPropiedades(textoCrudo), textoCrudo, { incluirRareza: false, incluirNiveles: false });
-  if (!lineas.length) return '';
-  const contenido = lineas
-    .map((l, i) => {
-      // «Rune Sockets» va pegado a las demás propiedades, sin separador propio (ocupaba demasiado alto).
-      if (l.tipo === 'separador') return lineas[i - 1]?.etiqueta === 'Rune Sockets' ? '' : '<div class="sep" aria-hidden="true"></div>';
-      if (l.tipo === 'secundario') {
-        return `<div class="prop-linea secundario"><span class="prop-etq">${esc(l.etiqueta)}: </span><span class="prop-val">${esc(l.valor)}</span></div>`;
-      }
-      const valCls = l.tipo === 'mod' ? 'prop-val prop-mod' : 'prop-val';
-      const extra = l.extra ? ` <span class="prop-extra">(${esc(l.extra)})</span>` : '';
-      return `<div class="prop-linea"><span class="prop-etq">${esc(l.etiqueta)}: </span><span class="${valCls}">${esc(l.valor)}</span>${extra}</div>`;
-    })
-    .join('');
-  return `<div class="props">${contenido}</div><div class="sep" aria-hidden="true"></div>`;
+/** Propiedades del item que se ven en el bloque de arriba (sin rareza ni niveles, ya visibles en la cabecera). */
+function lineasDePropiedades() {
+  return formatearPropiedades(leerPropiedades(textoCrudo), textoCrudo, { incluirRareza: false, incluirNiveles: false });
 }
 
-/** Sección «¿Me mejora?» (PoB2) entre las propiedades y el precio; solo si hay build elegida y el item es equipable. */
-/**
- * «¿Me mejora?» como etiqueta en la esquina derecha de la cabecera (bajo el nombre). Al pasar el ratón se
- * despliega el detalle con un cuadro por hueco, uno encima de otro.
- */
-function etiquetaMejora(): string {
-  if (!usaPob()) return etiquetaMejoraBasica();
-  if (!item || !ajustes.buildPob || !esEquipableParaPob(item) || mejora === null) return '';
-  if (mejora === 'cargando') return `<div class="mejora-tag cargando" title="Calculando con PoB2…">PoB2…</div>`;
-  if ('error' in mejora) return `<div class="mejora-tag v-error" title="${esc(mejora.error)}">PoB2 ✕</div>`;
-  if (mejora.length === 0) return `<div class="mejora-tag v-igual" title="No encaja en ningún hueco de la build">—</div>`;
-  const mejor = mejorHueco(mejora)!;
-  const varios = mejora.length > 1 ? ` · ${mejora.length}` : '';
-  return `<div class="mejora-tag v-${mejor.veredicto}" tabindex="0">${esc(etiquetaVeredicto(mejor.veredicto))}${varios}
-    <div class="mejora-pop" role="tooltip">${detalleMejora()}</div></div>`;
+/** Bloque de propiedades y DPS del item copiado. */
+function propiedadesHtml(): string {
+  if (!item) return '';
+  const lineas = lineasDePropiedades();
+  if (!lineas.length) return '';
+  // Cada línea es su propio filtro, como los mods: clic para marcarla y mín/máx a la derecha.
+  const filas = lineas
+    .filter((l) => l.tipo !== 'separador')
+    .map((l) => {
+      const extra = l.extra ? ` <span class="prop-extra">(${esc(l.extra)})</span>` : '';
+      const texto = `<span class="prop-etq">${esc(l.etiqueta)}: </span><span class="prop-val${l.tipo === 'mod' ? ' prop-mod' : ''}">${esc(l.valor)}</span>${extra}`;
+      const i = filtroDeLinea(l.etiqueta, filtros);
+      return i >= 0
+        ? filaFiltro(filtros[i], i, texto)
+        : `<tr class="mod-fila no-filtrable"><td class="col-tier"></td><td class="col-mod"><span class="mod-pill">${texto}</span></td><td class="col-lim"></td></tr>`;
+    })
+    .join('');
+  return `<div class="sec props"><table>${filas}</table></div><div class="sep" aria-hidden="true"></div>`;
+}
+
+/** Vista de la pestaña «Upgrade» dentro del cuerpo del overlay. */
+function vistaMejoraOverlay(): string {
+  if (!item) return '';
+  if (usaPob()) {
+    if (mejora === 'cargando') return `<div class="sec"><div class="cargando">Calculando impacto en tu build de PoB2…</div></div>`;
+    if (mejora && 'error' in mejora) return `<div class="sec"><div class="error">${esc(mejora.error)}</div></div>`;
+    if (!Array.isArray(mejora) || mejora.length === 0) {
+      return `<div class="sec"><div class="nota">Este item no encaja en ningún hueco de la build activa.</div></div>`;
+    }
+    return `<div class="sec ov-mejora-vista">${detalleMejora()}</div>`;
+  }
+  const actual = item;
+  const cols = Array.isArray(mejora) && mejora.length
+    ? mejora.map((h) => `<div class="mejora-col">
+        <div class="mejora-col-cab">
+          <span class="mejora-hueco">${esc(h.hueco)}</span>
+          <span class="mejora-badge is-sym ${h.basico?.mismo ? '' : `v-${h.veredicto}`}" title="${esc(etiquetaBasica(h))}" aria-label="${esc(etiquetaBasica(h))}">${h.basico?.mismo ? '=' : simboloVeredictoOverlay(h.veredicto)}</span>
+        </div>
+        <div class="mejora-actual" title="${esc(h.actual)}">${esc(h.actual)}</div>
+        ${h.basico?.mismo ? '' : `<div class="mejora-lineas">${h.lineas.map((l) =>
+          `<div class="mejora-linea ${l.sentido}"><span class="mejora-etq">${esc(l.etiqueta)}</span><span class="mejora-val">${esc(formatearValorLinea(l))}</span></div>`).join('')}</div>
+        ${modsComparadosHtml(actual, h.modsActual ?? [])}`}
+      </div>`).join('')
+    : '<div class="nota">Copia lo que llevas puesto y guárdalo aquí: los demás items se compararán con ello.</div>';
+  return `<div class="sec ov-mejora-vista">
+    <div class="mejora-cols">${cols}</div>
+    ${botonesEquipar(actual, leerEquipado())}
+    <div class="ov-mejora-nota">Para ver el cambio exacto de DPS y defensas, elige tu build de PoB2 en Ajustes.</div>
+  </div>`;
 }
 
 /** Sin PoB2 y sin pieza guardada para ese hueco: se dice a la vista qué falta para poder comparar. */
@@ -459,31 +651,6 @@ function avisoSinEquipado(): string {
   if (usaPob() || !item || !Array.isArray(mejora) || mejora.length || !huecosPosibles(item).length) return '';
   return `<div class="sin-equipado"><div>Para comparar, analiza con <b>${esc(teclaAnalizar())}</b> la pieza que llevas puesta. Si esta es la que llevas:</div>
     ${botonesEquipar(item, leerEquipado())}</div>`;
-}
-
-/** Sin PoB2: cuántos mods suben y bajan frente a lo guardado, y los botones «Lo llevo puesto» al pasar el ratón. */
-function etiquetaMejoraBasica(): string {
-  if (!item || !Array.isArray(mejora)) return '';
-  const actual = item;
-  const mejor = mejorHueco(mejora);
-  const cols = mejora.map((h) => `<div class="mejora-col">
-      <div class="mejora-col-cab">
-        <span class="mejora-hueco">${esc(h.hueco)}</span>
-        <span class="mejora-badge v-${h.veredicto}">${esc(etiquetaBasica(h))}</span>
-      </div>
-      <div class="mejora-actual" title="${esc(h.actual)}">${esc(h.actual)}</div>
-      ${h.basico?.mismo ? '' : `<div class="mejora-lineas">${h.lineas.map((l) =>
-        `<div class="mejora-linea ${l.sentido}"><span class="mejora-etq">${esc(l.etiqueta)}</span><span class="mejora-val">${esc(formatearValorLinea(l))}</span></div>`).join('')}</div>
-      ${modsComparadosHtml(actual, h.modsActual ?? [])}`}
-    </div>`).join('');
-  const texto = !mejor ? 'Comparar' : mejor.basico?.mismo ? 'Equipado' : mejor.basico && (mejor.basico.suben || mejor.basico.bajan)
-    ? `${mejor.basico.suben ? `<span class="cmp-delta sube">+${mejor.basico.suben}</span>` : ''} ${mejor.basico.bajan ? `<span class="cmp-delta baja">−${mejor.basico.bajan}</span>` : ''}`
-    : 'Mismos mods';
-  const ayuda = mejor ? '' : '<div class="mejora-vacio">Copia lo que llevas puesto y guárdalo aquí: los demás items se compararán con ello.</div>';
-  return `<div class="mejora-tag basica ${mejor ? `v-${mejor.veredicto}` : ''}" tabindex="0">${texto}
-    <div class="mejora-pop"><div class="mejora-pop-tit">Comparado con tu equipo</div>${ayuda}
-      ${cols ? `<div class="mejora-cols">${cols}</div>` : ''}${botonesEquipar(actual, leerEquipado())}
-      <div class="mejora-vacio">Para ver el cambio en tu DPS y defensas, elige tu build de PoB2 en Ajustes.</div></div></div>`;
 }
 
 function detalleMejora(): string {
@@ -502,30 +669,21 @@ function detalleMejora(): string {
     return `<div class="mejora-col">
       <div class="mejora-col-cab">
         <span class="mejora-hueco">${esc(h.hueco)}</span>
-        <span class="mejora-badge v-${h.veredicto}">${esc(etiquetaVeredicto(h.veredicto))}</span>
+        <span class="mejora-badge is-sym v-${h.veredicto}" title="${esc(etiquetaVeredicto(h.veredicto))}" aria-label="${esc(etiquetaVeredicto(h.veredicto))}">${simboloVeredictoOverlay(h.veredicto)}</span>
       </div>
       ${actualHtml}
       <div class="mejora-lineas">${filas}</div>
       ${botonMas}
     </div>`;
   }).join('');
-  return `<div class="mejora-pop-tit">¿Me mejora? · PoB2</div><div class="mejora-cols">${cols}</div>`;
-}
-
-/** Sección plegable «▸ Crafteo» (cerrada por defecto) debajo de «¿Me mejora?». */
-/** Crafteo: en el overlay solo un resumen y un botón que abre la ventana principal en la vista Crafteo. */
-function seccionCrafteo(): string {
-  if (!item || !esCrafteable(item) || crafteo === null) return '';
-  const resumen = crafteo === 'cargando' ? 'Cargando…' : 'error' in crafteo ? 'No disponible' : resumenHuecosTexto(crafteo.huecos);
-  // Etiqueta en la esquina izquierda de la cabecera, con el mismo estilo que la de «¿Me mejora?».
-  return `<button type="button" class="crafteo-tag" data-accion="crafteo" title="Abrir el laboratorio de crafteo con este item · ${esc(resumen)}">Crafteo ›</button>`;
+  return `<div class="mejora-pop-tit">Upgrade · PoB2</div><div class="mejora-cols">${cols}</div>`;
 }
 
 /** Gráfico de 7 días con el cambio coloreado y mín/máx en el tooltip. Vacío si poe.ninja no trae serie. */
 function tendenciaHtml(p: PrecioNinja): string {
   const s = p.serie;
   if (!s) return '';
-  const fmt = (v: number) => ninja!.divisas.formatear(v);
+  const fmt = (v: number) => precioEn(ninja!.divisas, v, monedaPreferida(ajustes.divisa)).texto;
   const precios = preciosDeSerie(s, p.valor);
   const rango = precios.length ? ` · mín ${fmt(Math.min(...precios))} · máx ${fmt(Math.max(...precios))}` : '';
   const etiqueta = `Últimos 7 días: ${formatearCambio(s.cambio)}${rango}`;
@@ -534,9 +692,56 @@ function tendenciaHtml(p: PrecioNinja): string {
     <span class="cambio">${flecha} ${formatearCambio(s.cambio)}</span><span class="ventana">7 días</span></div>`;
 }
 
+/** Formatea un valor de poe.ninja en la moneda natural (div/ex) junto con su icono real de divisa. */
+function precioNinjaHtml(valorPrimaria: number): string {
+  const d = ninja!.divisas;
+  const habitual = valorPrimaria < 1 && d.tasas.get(d.secundaria) ? d.secundaria : d.primaria;
+  const elegida = monedaPreferida(ajustes.divisa);
+  const idMoneda = elegida && d.tasas.get(elegida) ? elegida : habitual;
+  const cantidad = valorPrimaria * (idMoneda === d.primaria ? 1 : d.tasas.get(idMoneda)!);
+  const url = urlIconoSegura(iconosCargados().get(idMoneda)?.url);
+  const num = esc(redondear(cantidad));
+  if (url) {
+    return `<span class="oferta-precio ${claseDivisa(idMoneda)}">${num}<img class="moneda" src="${esc(url)}" alt="${esc(abreviar(idMoneda))}" draggable="false"></span>`;
+  }
+  return `<span class="oferta-precio ${claseDivisa(idMoneda)}">${num} ${esc(abreviar(idMoneda))}</span>`;
+}
+
+/** Banda compacta de 1 línea con la referencia de poe.ninja para únicos (sobre los mods y el trade). */
+function bandaNinjaUnico(variantes: PrecioNinja[]): string {
+  const p = variantes[0];
+  if (!p) return '';
+  const s = p.serie;
+  const fmt = (v: number) => precioEn(ninja!.divisas, v, monedaPreferida(ajustes.divisa)).texto;
+  let tend = '';
+  if (s) {
+    const precios = preciosDeSerie(s, p.valor);
+    const rango = precios.length ? ` · mín ${fmt(Math.min(...precios))} · máx ${fmt(Math.max(...precios))}` : '';
+    const etq = `Últimos 7 días: ${formatearCambio(s.cambio)}${rango}`;
+    const dir = tendencia(s.cambio);
+    const flecha = ({ sube: '▲', baja: '▼', igual: '■' })[dir];
+    tend = `<span class="ov-ninja-tend ${dir}" title="${esc(etq)}">${svgSparkline(s, etq)}<span>${flecha} ${formatearCambio(s.cambio)}</span></span>`;
+  }
+  const otras = variantes.slice(1, 3)
+    .map((o) => `${o.variante ?? o.base ?? 'variante'}: ${fmt(o.valor)}`)
+    .join(' · ');
+  const ofertasTxt = p.ofertas ? `${p.ofertas.toLocaleString('es-ES')} of.` : '';
+  return `<div class="ov-ninja-bar"${otras ? ` title="${esc(otras)}"` : ''}>
+    <span class="ov-ninja-izq">
+      <span class="ov-ninja-etq">poe.ninja</span>
+      <span class="ov-ninja-precio">${precioNinjaHtml(p.valor)}</span>
+    </span>
+    ${tend}
+    <span class="ov-ninja-der">
+      ${ofertasTxt ? `<span class="dim">${esc(ofertasTxt)}</span>` : ''}
+      <a data-url="${esc(p.enlace)}">poe.ninja ↗</a>
+    </span>
+  </div>`;
+}
+
 function seccionPrecio(): string {
   if (!item) return '';
-  const fmt = (v: number) => ninja!.divisas.formatear(v);
+  const fmt = (v: number) => precioEn(ninja!.divisas, v, monedaPreferida(ajustes.divisa)).texto;
   if (valoracion === 'cargando') return `<div class="sec"><div class="cargando">Buscando precio…</div></div>`;
   if ('error' in valoracion) return `<div class="sec"><div class="error">${esc(valoracion.error)}</div></div>`;
   const v = valoracion;
@@ -545,69 +750,50 @@ function seccionPrecio(): string {
       return `<div class="sec"><h2>Precio</h2><div class="nota">${esc(v.motivo)}</div></div>`;
     case 'exchange':
       return `<div class="sec"><h2>Precio · poe.ninja</h2>
-        <div class="precio"><b>${fmt(v.precio.valor)}</b><span class="rango">cada uno</span></div>
+        <div class="precio"><b>${precioNinjaHtml(v.precio.valor)}</b><span class="rango">cada uno</span></div>
         ${tendenciaHtml(v.precio)}
         ${v.total ? `<div class="nota">Pila de ${item.cantidad?.toLocaleString('es-ES')}: <i>${fmt(v.total)}</i></div>` : ''}
         <div class="nota">${esc(v.precio.tipo)} · <a data-url="${esc(v.precio.enlace)}">ver en poe.ninja</a></div>
         <div class="acciones"><button data-accion="a-trade">Ver ofertas en el trade</button></div></div>`;
-    case 'unico': {
-      const [p, ...otras] = v.variantes;
-      const filas = otras.slice(0, 4).map((o) => `<tr><td class="dim">${esc(o.variante ?? o.base ?? 'otra variante')}</td><td class="r">${fmt(o.valor)}</td></tr>`).join('');
-      return `<div class="sec"><h2>Precio · poe.ninja</h2>
-        <div class="precio"><b>${fmt(p.valor)}</b></div>
-        ${tendenciaHtml(p)}
-        <div class="nota">${esc(p.variante ?? 'variante más habitual')} · ${p.ofertas ?? '?'} ofertas · <a data-url="${esc(p.enlace)}">ver en poe.ninja</a></div>
-        ${filas ? `<table style="margin-top:6px">${filas}</table>` : ''}
-        <div class="acciones"><button data-accion="a-trade">Comparar en el trade</button></div></div>`;
-    }
+    case 'unico':
+      return `${bandaNinjaUnico(v.variantes)}${seccionTrade()}`;
     case 'trade':
       return seccionTrade();
   }
 }
 
-/** Campos mínimo y máximo de un filtro; vacío = sin límite. */
-function limitesHtml(f: Filtro, i: number): string {
-  const mal = rangoInvalido(f) ? ' invalido' : '';
-  const aviso = mal ? ' title="El mínimo supera al máximo: se intercambian al buscar"' : '';
-  const editado = f.editado ? ' editado' : '';
-  const tEditado = f.editado ? ' title="Editado a mano: el modo Rápido/Amplio no lo cambia"' : '';
-  return `<span class="limites"${aviso}><input class="min${mal}${editado}"${tEditado} data-min="${i}" placeholder="mín" inputmode="decimal" value="${f.min ?? ''}"><span class="sep">–</span><input class="min max${mal}" data-max="${i}" placeholder="máx" inputmode="decimal" value="${f.max ?? ''}"></span>`;
-}
-
-/** Fila de un filtro (mod del item o derivado) con su casilla y sus límites. */
-function filaFiltro(f: Filtro, i: number): string {
+/** Fila de un filtro estilo PoE Overlay: [P1/S3] | [Mod centrado clicable con resaltado] | [mín–máx]. */
+function filaFiltro(f: Filtro, i: number, contenido?: string): string {
   const emp = !f.derivado && !f.propiedad && crafteo && typeof crafteo === 'object' && 'emparejados' in crafteo
     ? crafteo.emparejados.find((e) => e.mod === f.mod)
     : undefined;
   const afijoTipo = f.mod.afijo ?? emp?.afijo;
-  const afijoTitulo = afijoTipo
-    ? `${afijoTipo === 'prefix' ? 'Prefijo' : 'Sufijo'}${f.mod.afijo ? '' : ' estimado'}`
-    : '';
-  // Marca P/S (prefijo/sufijo) junto a la caja del tier, a la izquierda.
-  const afijo = afijoTipo
-    ? `<span class="afijo ${afijoTipo}" title="${esc(afijoTitulo)}">${afijoTipo === 'prefix' ? 'P' : 'S'}</span>`
-    : '';
   const tierVal = f.mod.tier ?? emp?.tier;
-  const tierTitulo = emp && tierVal !== undefined ? tituloTierEstimado(emp) : '';
-  const tier = tierVal !== undefined
-    ? `<span class="tier ${tierVal === 1 ? 't1' : ''}"${tierTitulo ? ` title="${esc(tierTitulo)}"` : ''}>T${tierVal}</span>`
-    : '';
-  const sigma = f.derivado ? `<span class="sigma" title="${f.derivado === 'info' ? 'Calculado (solo información)' : 'Mod derivado: total calculado'}">${f.derivado === 'contador' ? '#' : 'Σ'}</span>` : '';
+  const codigo = etiquetaAfijoTier(afijoTipo, tierVal);
+  const titulos = [
+    afijoTipo ? `${afijoTipo === 'prefix' ? 'Prefijo' : 'Sufijo'}${f.mod.afijo ? '' : ' estimado'}` : '',
+    emp && tierVal !== undefined ? tituloTierEstimado(emp) : '',
+  ].filter(Boolean).join(' · ');
+  let colIzq = '';
+  if (f.derivado) {
+    colIzq = `<span class="sigma" title="${f.derivado === 'info' ? 'Calculado (solo información)' : 'Mod derivado: total calculado'}">${f.derivado === 'contador' ? '#' : 'Σ'}</span>`;
+  } else if (codigo) {
+    const cls = `mod-codigo${afijoTipo ? ` ${afijoTipo}` : ''}${tierVal === 1 ? ' t1' : ''}`;
+    colIzq = `<span class="${cls}"${titulos ? ` title="${esc(titulos)}"` : ''}>${esc(codigo)}</span>`;
+  }
   const filtrable = Boolean(f.statId || f.propiedad);
   const clase = `mod ${f.mod.tipo} ${f.propiedad ? 'propiedad' : f.derivado ? `derivado ${f.derivado}` : f.statId ? '' : 'sin-stat'}`;
   const limites = filtrable && (f.min !== undefined || f.max !== undefined || valorMod(f.mod) !== undefined) ? limitesHtml(f, i) : '';
   // Comparación con lo equipado (PoB2), solo en mods del item (no en propiedades ni derivados).
   const cmp = f.propiedad || f.derivado ? { antes: '', despues: '' } : marcasEquipado(f.mod.texto, referenciaEquipado(Array.isArray(mejora) ? mejora : null), item?.mods.map((m) => m.texto));
-  return `<tr><td><label class="fila"><input type="checkbox" data-filtro="${i}" ${f.activo ? 'checked' : ''} ${filtrable ? '' : 'disabled'}>
-    <span>${cmp.antes}${afijo}${tier}${sigma}<span class="${clase}" title="${esc(f.statTexto ?? 'No encontrado en el trade')}">${esc(f.mod.texto)}</span>${cmp.despues}</span></label></td>
-    <td class="r">${limites}</td></tr>`;
+  return `<tr class="mod-fila${filtrable ? '' : ' no-filtrable'}"><td class="col-tier">${colIzq}</td><td class="col-mod"><label class="fila"><input type="checkbox" class="ov-chk-oculta" data-filtro="${i}" ${f.activo ? 'checked' : ''} ${filtrable ? '' : 'disabled'}><span class="mod-pill">${cmp.antes}${contenido ?? `<span class="${clase}" title="${esc(ayudaFiltro(f))}">${esc(f.mod.texto)}</span>`}${cmp.despues}</span></label></td><td class="col-lim r">${limites}</td></tr>`;
 }
 
-/** Selector Rápido / Amplio (radio): cambia los mínimos sugeridos de las filas no editadas a mano. */
+/** Selector Rápido / Amplio estilo PoE2 con rombos (◈ / ◇): cambia los mínimos sugeridos no editados a mano. */
 function selectorModo(): string {
   if (!filtros.some((f) => f.minBase !== undefined)) return '';
-  return `<div class="modo-precio" role="radiogroup" aria-label="Mínimos de la búsqueda">${MODOS_PRECIO.map(([m, t, ayuda]) =>
-    `<label title="${esc(ayuda)}"><input type="radio" name="modo-precio" data-modo="${m}" ${ajustes.modoPrecio === m ? 'checked' : ''}>${esc(t)}</label>`).join('')}</div>`;
+  return `<div class="modo-precio-wrap"><div class="modo-precio" role="radiogroup" aria-label="Mínimos de la búsqueda">${MODOS_PRECIO.map(([m, t, ayuda]) =>
+    `<label title="${esc(ayuda)}"><input type="radio" name="modo-precio" data-modo="${m}" ${ajustes.modoPrecio === m ? 'checked' : ''}><span class="modo-rombo" aria-hidden="true"></span><span>${esc(t)}</span></label>`).join('')}</div></div>`;
 }
 
 /** Un desplegable propio de la barra del trade: botón con la opción elegida y, si está abierto, su menú. */
@@ -642,7 +828,7 @@ function desplegable(id: MenuTrade, etiqueta: string, opciones: Array<[string, s
 function barraTrade(): string {
   const estados = ESTADOS_TRADE.map(([v, t]): [string, string, string] => [v, ESTADOS_CORTOS[v], t]);
   const partes = [
-    desplegable('divisa', 'Divisa', DIVISAS_TRADE, ajustes.divisa, iconosDivisa),
+    desplegable('divisa', 'Divisa', DIVISAS_TRADE, divisaItem ?? ajustes.divisa, iconosDivisa),
     desplegable('estado', 'Ofertas', estados, ajustes.estado),
     desplegable('tiempo', 'Listado', TIEMPOS_TRADE, ajustes.tiempo),
   ];
@@ -655,11 +841,14 @@ function seccionTrade(): string {
   if (!item) return '';
   const propias = filtros.map((f, i) => (f.derivado || f.propiedad ? '' : filaFiltro(f, i))).join('');
   const derivados = filtros.map((f, i) => (f.derivado ? filaFiltro(f, i) : '')).join('');
-  const filasProp = filtros.map((f, i) => (f.propiedad ? filaFiltro(f, i) : '')).join('');
-  const nProp = filtros.filter((f) => f.propiedad).length;
-  const nPropActivas = filtros.filter((f) => f.propiedad && f.activo).length;
+  // Las propiedades del bloque de arriba ya se filtran allí; aquí quedan las que no salen en él (niveles).
+  const arriba = new Set(lineasDePropiedades().map((l) => filtroDeLinea(l.etiqueta, filtros)));
+  const resto = filtros.map((f, i) => ({ f, i })).filter(({ f, i }) => f.propiedad && !arriba.has(i));
+  const filasProp = resto.map(({ f, i }) => filaFiltro(f, i)).join('');
+  const nProp = resto.length;
+  const nPropActivas = resto.filter(({ f }) => f.activo).length;
   const plegableProp = nProp
-    ? `<button type="button" class="plegar" data-accion="propiedades" aria-expanded="${verPropiedades}">${verPropiedades ? '▾ Ocultar propiedades' : `▸ Filtrar por ${nProp} propiedades`}${nPropActivas ? ` · ${nPropActivas} activa${nPropActivas > 1 ? 's' : ''}` : ''}</button>
+    ? `<button type="button" class="plegar" data-accion="propiedades" aria-expanded="${verPropiedades}">${verPropiedades ? '▾ Ocultar nivel' : '▸ Filtrar por nivel'}${nPropActivas ? ` · ${nPropActivas} activa${nPropActivas > 1 ? 's' : ''}` : ''}</button>
        ${verPropiedades ? `<table class="propiedades">${filasProp}</table>` : ''}`
     : '';
   const nDerivados = filtros.filter((f) => f.derivado).length;
@@ -675,10 +864,11 @@ function seccionTrade(): string {
   else if (busqueda && 'error' in busqueda) resultado = `<div class="error">${esc(busqueda.error)}</div>`;
   else if (busqueda) {
     const r = resumirOfertas(busqueda.ofertas, ninja!.divisas);
-    const fmt = (v: number) => ninja!.divisas.formatear(v);
+    const fmt = (v: number) => precioEn(ninja!.divisas, v, r.moneda).texto;
+    const equivale = r.estimado !== undefined ? precioEn(ninja!.divisas, r.estimado, r.moneda).equivale : undefined;
     const resumen = r.estimado !== undefined
       ? `<div class="resumen-trade">
-           <span class="precio-mini"><b>${fmt(r.estimado)}</b><span class="rango">desde ${fmt(r.minimo!)}</span></span>
+           <span class="precio-mini"><b>${fmt(r.estimado)}</b><span class="rango">${equivale ? `≈ ${equivale} · ` : ''}desde ${fmt(r.minimo!)}</span></span>
            <span class="nota-mini">${busqueda.total.toLocaleString('es-ES')} ofertas · <a data-url="${esc(busqueda.enlace)}">abrir trade</a></span>
          </div>`
       : `<div class="nota">${busqueda.total ? 'Hay ofertas pero sin precio convertible.' : (ajustes.modoPrecio === 'amplio' ? 'No hay ofertas parecidas: prueba con menos mods o mínimos más bajos.' : 'No hay ofertas parecidas: prueba el modo Amplio o con menos mods.')} <a data-url="${esc(busqueda.enlace)}">abrir en el trade</a></div>`;
@@ -686,11 +876,11 @@ function seccionTrade(): string {
   }
 
   return `<div class="sec">
-    ${plegableProp}
     ${filas ? `<table>${filas}</table>` : `<div class="nota">Sin mods para filtrar: se buscará por tipo de objeto.</div>`}
     ${perdidosHtml(item.mods.map((m) => m.texto), referenciaEquipado(Array.isArray(mejora) ? mejora : null))}
     ${item.fracturado ? '<div class="marca-fracturado">Fractured Item</div>' : ''}
     ${plegable}
+    ${plegableProp}
     ${barraTrade()}
     ${selectorModo()}
     <div class="acciones"><button data-accion="buscar" ${busqueda === 'buscando' ? 'disabled' : ''}>Buscar</button></div>
@@ -719,9 +909,10 @@ function precioHtml(o: Oferta): string {
 function barraSeleccion(ofertas: Oferta[]): string {
   if (!seleccion.size || !ninja) return '';
   const r = resumirSeleccion(ofertas, seleccion, ninja.divisas);
-  const fmt = (v: number) => ninja!.divisas.formatear(v);
+  const fmt = (v: number) => precioEn(ninja!.divisas, v, r.moneda).texto;
+  const equivale = r.mediana !== undefined ? precioEn(ninja.divisas, r.mediana, r.moneda).equivale : undefined;
   const precios = r.mediana !== undefined
-    ? `<span>mediana <b>${fmt(r.mediana)}</b></span><span class="dim">${fmt(r.minimo!)}${r.maximo !== r.minimo ? ` – ${fmt(r.maximo!)}` : ''}</span>`
+    ? `<span>mediana <b>${fmt(r.mediana)}</b>${equivale ? ` ≈ ${equivale}` : ''}</span><span class="dim">${fmt(r.minimo!)}${r.maximo !== r.minimo ? ` – ${fmt(r.maximo!)}` : ''}</span>`
     : '<span class="dim">sin precio convertible</span>';
   return `<div class="barra-seleccion"><span><b>${r.cantidad}</b> ${r.cantidad === 1 ? 'seleccionada' : 'seleccionadas'}</span>${precios}
     <span class="acc"><button type="button" data-accion="copiar-seleccion">${seleccionCopiada ? '✓ Copiado' : 'Copiar'}</button>
@@ -835,36 +1026,62 @@ function seccionAjustes(): string {
   const check = (k: keyof Ajustes, txt: string) => `<label>${txt}<input type="checkbox" data-ajuste="${k}" ${ajustes[k] ? 'checked' : ''}></label>`;
   const patronesMapa = patronesEvitables();
   const activosMapa = new Set(ajustes.mapasPeligro);
-  const listaMapasHtml = verAjustesMapa
-    ? `<div class="mapa-checks-wrap"><div class="mapa-checks">${patronesMapa.map((p) =>
-      `<label class="mapa-check"><span class="mapa-check-izq"><input type="checkbox" data-mapa-peligro="${esc(p.id)}" ${activosMapa.has(p.id) ? 'checked' : ''}><span>${esc(p.etiqueta)}</span></span><span class="mapa-check-cat">${esc(p.categoria)}</span></label>`,
-    ).join('')}</div><div class="mapa-checks-pie"><span>Los marcados muestran «Evitar»</span><button type="button" data-accion="reset-mapas-peligro">Por defecto</button></div></div>`
-    : '';
-  const plegableMapas = `<div class="ajustes-mapas"><button type="button" class="mapa-plegar" data-accion="ajustes-mapas" aria-expanded="${verAjustesMapa}"><span>${verAjustesMapa ? '▾' : '▸'} Mods de mapa a evitar</span><span class="mapa-plegar-num">${activosMapa.size}/${patronesMapa.length}</span></button>${listaMapasHtml}</div>`;
-  return `<div class="top" data-tauri-drag-region><h1>Ajustes</h1><div class="sub">On my Path ${esc(version)} · versión de prueba</div></div>
-    <div class="sec ajustes">
-      <label>Liga (poe.ninja)<select data-ajuste="ligaNinja">${opcionesNinja || `<option>${esc(ajustes.ligaNinja || 'sin conexión')}</option>`}</select></label>
-      <label>Liga (trade)<select data-ajuste="ligaTrade">${opcionesTrade || `<option>${esc(ajustes.ligaTrade || 'sin conexión')}</option>`}</select></label>
+  const tabsHtml = `<div class="ov-aj-tabs" role="tablist" aria-label="Secciones de ajustes">${TABS_AJUSTES_OVERLAY.map((t) =>
+    `<button type="button" class="ov-tab${tabAjustes === t.id ? ' activo' : ''}" role="tab" aria-selected="${tabAjustes === t.id}" data-ov-aj-tab="${t.id}">${t.etiqueta}</button>`).join('')}</div>`;
+
+  let bloque = '';
+  if (tabAjustes === 'general') {
+    bloque = `<div class="ajustes-bloque">
       <label>Build de PoB2<select data-ajuste="buildPob">${opcionesPob}</select></label>
       ${notaPob}
-      ${plegableMapas}
-      <label>Ofertas del trade<select data-ajuste="estado">
-        ${ESTADOS_TRADE.map(([v, t]) => `<option value="${v}" ${ajustes.estado === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-      <label>Margen de los mods<select data-ajuste="tolerancia">
-        ${[0, 0.05, 0.1, 0.2, 0.3].map((t) => `<option value="${t}" ${t === ajustes.tolerancia ? 'selected' : ''}>−${t * 100} %</option>`).join('')}</select></label>
       <label>Fuente<select data-fuente-sel>
         ${FUENTES.map((f) => `<option value="${f.id}" ${leerFuente() === f.id ? 'selected' : ''}>${f.nombre}</option>`).join('')}</select></label>
       <label>Opacidad del fondo <input type="range" min="0.4" max="1" step="0.02" value="${ajustes.opacidad}" data-ajuste="opacidad"></label>
       ${check('soloJuego', 'Solo con el juego activo')}
-      ${check('mismaBase', 'Buscar raros con la misma base')}
       ${check('fijado', 'Mantener el panel abierto al mover el ratón')}
       ${check('tomarFoco', 'El panel toma el foco (si los clics no funcionan)')}
-      <div class="nota">Arrastra el panel por la cabecera para moverlo; se recuerda por monitor</div>
-      <div class="acciones"><button data-accion="restablecer-posicion">Restablecer posición del panel</button></div>
+      <div class="nota">Arrastra por la cabecera para mover el panel; se recuerda por monitor</div>
+      <div class="acciones">
+        <button data-accion="restablecer-posicion">Restablecer posición</button>
+        <button data-accion="buscar-actualizacion">Actualizaciones</button>
+        <button data-accion="actualizar-pob" title="Vuelve a leer la build de PoB2. Se hace solo cada 2 minutos si la guardas en PoB2" ${actualizandoPob ? 'disabled' : ''}>${esc(actualizandoPob || 'Actualizar PoB2')}</button>
+      </div>
+    </div>`;
+  } else if (tabAjustes === 'trade') {
+    bloque = `<div class="ajustes-bloque">
+      <label>Liga (poe.ninja)<select data-ajuste="ligaNinja">${opcionesNinja || `<option>${esc(ajustes.ligaNinja || 'sin conexión')}</option>`}</select></label>
+      <label>Liga (trade)<select data-ajuste="ligaTrade">${opcionesTrade || `<option>${esc(ajustes.ligaTrade || 'sin conexión')}</option>`}</select></label>
+      <label title="Con la que se busca y se muestran los precios. En cada item la puedes cambiar sin tocar este ajuste">Divisa por defecto<select data-ajuste="divisa">
+        ${DIVISAS_TRADE.map(([v, , t]) => `<option value="${v}" ${ajustes.divisa === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label>Ofertas del trade<select data-ajuste="estado">
+        ${ESTADOS_TRADE.map(([v, t]) => `<option value="${v}" ${ajustes.estado === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label>Margen de los mods<select data-ajuste="tolerancia">
+        ${[0, 0.05, 0.1, 0.2, 0.3].map((t) => `<option value="${t}" ${t === ajustes.tolerancia ? 'selected' : ''}>−${t * 100} %</option>`).join('')}</select></label>
+      ${check('mismaBase', 'Buscar raros con la misma base')}
+    </div>`;
+  } else if (tabAjustes === 'mapas') {
+    bloque = `<div class="ajustes-bloque">
+      <div class="mapa-checks-pie">
+        <span>Mods a evitar (${activosMapa.size}/${patronesMapa.length})</span>
+        <button type="button" data-accion="reset-mapas-peligro">Por defecto</button>
+      </div>
+      <div class="mapa-checks">${patronesMapa.map((p) =>
+        `<label class="mapa-check"><span class="mapa-check-izq"><input type="checkbox" data-mapa-peligro="${esc(p.id)}" ${activosMapa.has(p.id) ? 'checked' : ''}><span>${esc(p.etiqueta)}</span></span><span class="mapa-check-cat">${esc(p.categoria)}</span></label>`,
+      ).join('')}</div>
+    </div>`;
+  } else {
+    bloque = `<div class="ajustes-bloque">
       ${atajosHtml()}
-      <div class="acciones"><button data-accion="buscar-actualizacion">Buscar actualizaciones</button></div>
-      <div class="acciones"><button data-accion="ver-texto">${verTexto ? 'Ocultar' : 'Ver'} el texto copiado</button><button data-accion="volver">Volver</button></div>
+      <div class="acciones"><button data-accion="ver-texto">${verTexto ? 'Ocultar' : 'Ver'} texto copiado</button></div>
       ${verTexto ? `<pre class="crudo">${esc(textoCrudo || '(vacío)')}</pre>` : ''}
+    </div>`;
+  }
+
+  return `<div class="top" data-tauri-drag-region><h1>Ajustes</h1><div class="sub">On my Path ${esc(version)}</div></div>
+    ${tabsHtml}
+    <div class="sec ajustes">
+      ${bloque}
+      <div class="acciones"><button data-accion="volver">Volver al item</button></div>
     </div>`;
 }
 
@@ -910,20 +1127,46 @@ function atajosHtml(): string {
 }
 
 function pintar() {
+  // Si llega un dato mientras se escribe en un campo mín/máx, el repintado no puede comerse lo escrito.
+  const campo = document.activeElement instanceof HTMLInputElement && document.activeElement.closest('.campo-lim') ? document.activeElement : null;
+  const escrito = campo && { sel: campo.dataset.min ? `[data-min="${campo.dataset.min}"]` : `[data-max="${campo.dataset.max}"]`, valor: campo.value, item };
+  pintarPanel();
+  if (escrito && escrito.item === item) {
+    const nuevo = app.querySelector<HTMLInputElement>(escrito.sel);
+    if (nuevo) {
+      nuevo.focus();
+      nuevo.value = escrito.valor;
+      nuevo.setSelectionRange(escrito.valor.length, escrito.valor.length);
+    }
+  }
+}
+
+function pintarPanel() {
   ocultarTooltip();
   // Sin item copiado (p. ej. tras recargar la página con el panel abierto) no se enseña el panel vacío.
   if (vista !== 'ajustes' && !item && !textoCrudo) { void invoke('ocultar').catch(() => {}); }
-  // La cabecera va fuera de la zona con scroll: así su fondo llega a los bordes (el hueco reservado para
-  // la barra de desplazamiento solo afecta al cuerpo).
-  const cab = vista === 'ajustes' ? '' : `<div class="ov-cab">${cabecera()}</div>`;
-  const cuerpo = vista === 'ajustes' ? seccionAjustes() : `${avisoSinEquipado()}${planOverlay.html()}${seccionMapa()}${propiedadesHtml()}${seccionPrecio()}`;
+  // La cabecera y las pestañas van fuera de la zona con scroll: así el fondo llega a los bordes y las pestañas quedan fijas.
+  const disponibles = tabsActivasOverlay();
+  const activa = resolverTabOverlay(tabOverlay, disponibles);
+  tabOverlay = activa;
+  const cab = vista === 'ajustes' ? '' : `<div class="ov-cab">${cabecera()}${barraTabsOverlay(disponibles, activa)}</div>`;
+  let cuerpo = '';
+  if (vista === 'ajustes') {
+    cuerpo = seccionAjustes();
+  } else if (activa === 'mapa') {
+    cuerpo = seccionMapa();
+  } else if (activa === 'mejora') {
+    cuerpo = vistaMejoraOverlay();
+  } else {
+    cuerpo = `${avisoSinEquipado()}${planOverlay.html()}${propiedadesHtml()}${seccionPrecio()}`;
+  }
   app.innerHTML = `<div class="ov">${cab}<div class="ov-cuerpo">${cuerpo}</div>${avisoActualizacion()}
     <div class="foot"><span>${esc(teclaAnalizar())} sobre un item · ${esc(formatearAtajo(leerAtajos(ajustes as unknown as Record<string, unknown>).atajoCerrar))} cierra</span>
       <span class="iconos">
-        <button data-accion="principal" title="Abrir la ventana principal">▣</button>
-        <button data-accion="fijar" class="${ajustes.fijado ? 'on' : ''}" title="${ajustes.fijado ? 'Fijado: no se oculta al mover el ratón' : 'Sin fijar: se oculta al apartar el ratón'}">⚲</button>
-        <button data-accion="ajustes" title="Ajustes">⚙</button>
-        <button data-accion="cerrar" title="Ocultar">✕</button>
+        <button data-accion="principal" title="Abrir la ventana principal" aria-label="Abrir la ventana principal">${ICO_OV_PRINCIPAL}</button>
+        <button data-accion="fijar" class="${ajustes.fijado ? 'on' : ''}" title="${ajustes.fijado ? 'Fijado: no se oculta al mover el ratón' : 'Sin fijar: se oculta al apartar el ratón'}" aria-label="Fijar panel">${ICO_OV_FIJAR}</button>
+        <button data-accion="ajustes" class="${vista === 'ajustes' ? 'on' : ''}" title="Ajustes" aria-label="Ajustes">${ICO_OV_AJUSTES}</button>
+        <button data-accion="cerrar" title="Ocultar" aria-label="Ocultar">${ICO_OV_CERRAR}</button>
       </span></div></div>`;
   colocarMenu();
 }
@@ -985,6 +1228,17 @@ function cerrarMenu() {
 
 app.addEventListener('click', (e) => {
   const el = e.target as HTMLElement;
+  const ovTab = el.closest('[data-ov-tab]')?.getAttribute('data-ov-tab') as TabOverlay | null | undefined;
+  if (ovTab) {
+    cerrarMenu();
+    tabOverlay = ovTab;
+    return pintar();
+  }
+  const ovAjTab = el.closest('[data-ov-aj-tab]')?.getAttribute('data-ov-aj-tab') as TabAjustesOverlay | null | undefined;
+  if (ovAjTab) {
+    tabAjustes = ovAjTab;
+    return pintar();
+  }
   const menu = el.closest('[data-menu]')?.getAttribute('data-menu') as MenuTrade | null | undefined;
   if (menu) {
     e.stopPropagation();
@@ -997,7 +1251,7 @@ app.addEventListener('click', (e) => {
     const valor = opcion.dataset.valor ?? '';
     const cual = opcion.dataset.opcion as MenuTrade;
     menuAbierto = null;
-    if (cual === 'divisa' && DIVISAS_TRADE.some(([v]) => v === valor)) ajustes.divisa = valor;
+    if (cual === 'divisa' && DIVISAS_TRADE.some(([v]) => v === valor)) divisaItem = valor;
     else if (cual === 'tiempo' && TIEMPOS_TRADE.some(([v]) => v === valor)) ajustes.tiempo = valor;
     else if (cual === 'estado' && valor in ESTADOS_CORTOS) ajustes.estado = valor as EstadoTrade;
     guardar();
@@ -1039,7 +1293,6 @@ app.addEventListener('click', (e) => {
     case 'buscar': return void buscarEnTrade();
     case 'derivados': verDerivados = !verDerivados; return pintar();
     case 'propiedades': verPropiedades = !verPropiedades; return pintar();
-    case 'ajustes-mapas': verAjustesMapa = !verAjustesMapa; return pintar();
     case 'reset-mapas-peligro': ajustes.mapasPeligro = idsPeligroPorDefecto(); guardar(); return pintar();
     case 'limpiar-seleccion': seleccion = new Set(); seleccionCopiada = false; return pintar();
     case 'copiar-seleccion': {
@@ -1057,7 +1310,16 @@ app.addEventListener('click', (e) => {
       busqueda = null;
       seleccion = new Set();
       whisperCopiado = null;
-      void trade?.cargarStats().then(() => { filtros = item ? crearFiltros(item) : []; pintar(); });
+      {
+        const actual = item;
+        void trade?.cargarStats().then(async () => {
+          if (!actual || item !== actual) return;
+          const nuevos = await crearFiltros(actual);
+          if (item !== actual) return;
+          filtros = nuevos;
+          return buscarEnTrade(true);
+        }).catch((e) => { busqueda = { error: String(e) }; pintar(); });
+      }
       return pintar();
     case 'ajustes':
       vista = vista === 'ajustes' ? 'item' : 'ajustes';
@@ -1066,6 +1328,7 @@ app.addEventListener('click', (e) => {
     case 'volver': vista = 'item'; return pintar();
     case 'actualizar': return void instalarActualizacion();
     case 'buscar-actualizacion': return void comprobarActualizacion();
+    case 'actualizar-pob': if (esTauri && !actualizandoPob) void actualizarPob(); return;
     case 'restablecer-posicion': if (esTauri) void invoke('restablecer_posicion'); return;
     case 'ver-texto': verTexto = !verTexto; return pintar();
     case 'principal': if (esTauri) void invoke('abrir_principal'); return;
@@ -1113,6 +1376,17 @@ function marcarLimites(el: HTMLInputElement, f: Filtro) {
   el.closest('.limites')?.toggleAttribute('title', mal);
 }
 
+/** Poner un límite a mano marca también la fila: si no, ese valor no contaría al buscar. */
+function activarAlEditar(el: HTMLInputElement, f: Filtro, valor: number | undefined) {
+  if (valor === undefined || f.activo) return;
+  f.activo = true;
+  const casilla = el.closest('tr')?.querySelector<HTMLInputElement>('[data-filtro]');
+  if (casilla) casilla.checked = true;
+}
+
+// El panel no coge el teclado para no quitárselo al juego: solo mientras se escribe en un campo.
+iniciarLimites(app, esTauri ? (activo) => invoke('usar_teclado', { activo }) : undefined);
+
 app.addEventListener('change', (e) => {
   const el = e.target as HTMLInputElement;
   if (el.hasAttribute('data-fuente-sel')) {
@@ -1152,17 +1426,21 @@ app.addEventListener('change', (e) => {
     // A mano: el selector Rápido/Amplio ya no lo toca (salvo que coincida con lo que pondría el modo).
     f.editado = f.min !== minimoSegunModo(f, ajustes.modoPrecio);
     el.classList.toggle('editado', f.editado);
-    marcarLimites(el, filtros[Number(el.dataset.min)]);
+    marcarLimites(el, f);
+    activarAlEditar(el, f, f.min);
   }
   if (el.dataset.max) {
-    filtros[Number(el.dataset.max)].max = parsearLimite(el.value);
-    marcarLimites(el, filtros[Number(el.dataset.max)]);
+    const f = filtros[Number(el.dataset.max)];
+    f.max = parsearLimite(el.value);
+    marcarLimites(el, f);
+    activarAlEditar(el, f, f.max);
   }
   const k = el.dataset.ajuste as keyof Ajustes | undefined;
   if (!k) return;
   const valor = el.type === 'checkbox' ? el.checked : ['opacidad', 'tolerancia'].includes(k) ? Number(el.value) : el.value;
   (ajustes as unknown as Record<string, unknown>)[k] = valor;
   if (k === 'ligaNinja' || k === 'ligaTrade') { ninja = undefined; trade = undefined; void prepararLigas(); }
+  if (k === 'divisa') divisaItem = null;
   if (k === 'buildPob') {
     if (item && esEquipableParaPob(item)) void calcularMejora(item);
     else {
@@ -1221,6 +1499,10 @@ async function arrancar() {
   pintar();
   if (esTauri) {
     void cargarEstadoPob();
+    setInterval(() => void revisarPob(), REVISAR_POB_MS);
+    void listen<string>('pob-actualizado', (ev) => {
+      if (ev.payload !== 'overlay') void cargarEstadoPob().then(recalcularConPob);
+    });
     // Iconos de divisa para el desplegable (también se usan en los precios): una sola petición, en caché 6 h.
     void cargarIconos(http).then(() => { if (item) pintar(); });
     // Atajos globales guardados (Esc por defecto): el núcleo arranca con Esc y aquí se aplican los del usuario.
@@ -1239,6 +1521,12 @@ async function arrancar() {
           ajustes.opacidad = Math.min(1, Math.max(0.4, nuevos.opacidad));
           document.documentElement.style.setProperty('--opacidad', String(ajustes.opacidad));
           repintar = vista === 'ajustes';
+        }
+        // Divisa por defecto cambiada en la ventana principal.
+        if (typeof nuevos.divisa === 'string' && nuevos.divisa !== ajustes.divisa && DIVISAS_TRADE.some(([v]) => v === nuevos.divisa)) {
+          ajustes.divisa = nuevos.divisa;
+          divisaItem = null;
+          repintar = true;
         }
         // Atajos cambiados en la ventana principal: sin copiarlos aquí, el próximo guardar() los perdería.
         Object.assign(ajustes, leerAtajos(nuevos as Record<string, unknown>));
