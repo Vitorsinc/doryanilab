@@ -192,11 +192,11 @@ export function renderPanelAtajos(
 export function renderAtajosRapidos(atajos: MapaAtajos): string {
   const filas = ACCIONES_ATAJO.filter(({ clave }) => Boolean(atajos[clave]))
     .map(
-      ({ clave, etiqueta }) =>
-        `<div><span class="kbd">${esc(formatearAtajo(atajos[clave]))}</span> ${esc(etiqueta)}</div>`,
+      ({ clave, etiqueta, corta }) =>
+        `<div class="atajo-fila"><span>${esc(corta ?? etiqueta)}</span><span class="kbd">${esc(formatearAtajo(atajos[clave]))}</span></div>`,
     )
     .join('');
-  return `<div>Atajos rápidos</div>${filas}`;
+  return `<div class="nav-group-label">Atajos rápidos</div>${filas}`;
 }
 
 /** Conecta el editor interactivo de atajos en Ajustes y mantiene sincronizada la barra lateral. */

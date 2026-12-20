@@ -483,12 +483,12 @@ function fmtDelta(d: number, pct: boolean): string {
 export function marcasEquipado(texto: string, ref: ReferenciaEquipado | undefined, modsItem: readonly string[] = []): { antes: string; despues: string } {
   const vacio = { antes: '', despues: '' };
   if (!ref) return vacio;
-  // Mod repetido en el item (runa + explícito): se compara la suma y se muestra solo en la primera línea.
+  // Mod repetido en el item (runa + explícito): se compara la suma y se muestra solo en la última línea, «en total».
   const plantilla = plantillaMod(texto);
   const iguales = modsItem.filter((m) => plantillaMod(m) === plantilla);
   if (iguales.length > 1) {
-    if (iguales[0] !== texto) return vacio;
-    return { antes: '', despues: marcasContraItem(iguales, ref.mods)[0] };
+    if (iguales[iguales.length - 1] !== texto) return vacio;
+    return { antes: '', despues: marcasContraItem(iguales, ref.mods)[iguales.length - 1] };
   }
   const c = compararConEquipado(texto, ref.mods);
   if (!c || c.estado === 'igual' || c.delta === undefined) return vacio;
@@ -536,16 +536,22 @@ export function marcasContraItem(modsOferta: readonly string[], modsItem: readon
     const iguales = mods.filter((m) => plantillaMod(m) === plantilla);
     return { iguales, total: iguales.reduce((a, m) => a + (valorMedio(m) ?? 0), 0) };
   };
-  const vistas = new Set<string>();
-  return modsOferta.map((texto) => {
+  // Si la oferta repite el mod en varias líneas (implícito + explícito), la diferencia va en la última y dice «en total».
+  const ultima = new Map<string, number>();
+  modsOferta.forEach((texto, i) => ultima.set(plantillaMod(texto), i));
+  return modsOferta.map((texto, i) => {
     const plantilla = plantillaMod(texto);
-    if (valorMedio(texto) === undefined || vistas.has(plantilla)) return '';
-    vistas.add(plantilla);
+    if (valorMedio(texto) === undefined || ultima.get(plantilla) !== i) return '';
     const mio = sumar(modsItem, plantilla);
-    const delta = sumar(modsOferta, plantilla).total - mio.total;
+    const suya = sumar(modsOferta, plantilla);
+    const delta = suya.total - mio.total;
     if (Math.abs(delta) < 1e-9) return '';
-    const titulo = mio.iguales.length ? `Tu item: ${mio.iguales.map(limpiarMod).join(' + ')}` : 'Tu item no tiene este mod';
-    return ` <span class="cmp-delta ${delta > 0 ? 'sube' : 'baja'}" title="${escAttr(titulo)}">(${fmtDelta(delta, /%/.test(texto))})</span>`;
+    const varias = suya.iguales.length > 1;
+    const titulo = [
+      varias ? `Suma de la oferta: ${suya.iguales.map(limpiarMod).join(' + ')}` : '',
+      mio.iguales.length ? `Tu item: ${mio.iguales.map(limpiarMod).join(' + ')}` : 'Tu item no tiene este mod',
+    ].filter(Boolean).join(' · ');
+    return ` <span class="cmp-delta ${delta > 0 ? 'sube' : 'baja'}" title="${escAttr(titulo)}">(${fmtDelta(delta, /%/.test(texto))}${varias ? ' en total' : ''})</span>`;
   });
 }
 

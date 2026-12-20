@@ -1,5 +1,6 @@
 // Historial local de items copiados con Ctrl+C (persiste en localStorage bajo "onmypath.historial").
 import type { Rareza } from '../item';
+import type { VeredictoMejora } from '../mejora';
 
 export const CLAVE_HISTORIAL = 'onmypath.historial';
 export const LIMITE_HISTORIAL = 200;
@@ -13,6 +14,8 @@ export interface EntradaHistorial {
   texto: string;
   precio?: string;
   icono?: string;
+  /** Último veredicto de «¿Me mejora?» para este item (con PoB2 o con lo equipado). */
+  veredicto?: VeredictoMejora;
 }
 
 export interface Almacenamiento {
@@ -82,6 +85,22 @@ export function actualizarIconoHistorial(
   return copia;
 }
 
+const VEREDICTOS_VALIDOS = new Set<string>(['mejora', 'empeora', 'mixto', 'igual']);
+
+/** Guarda el veredicto de «¿Me mejora?» en la entrada más reciente que coincida con el texto copiado. */
+export function actualizarVeredictoHistorial(
+  lista: readonly EntradaHistorial[],
+  texto: string,
+  veredicto: VeredictoMejora,
+): EntradaHistorial[] {
+  const textoNorm = texto.trim();
+  const idx = lista.findIndex((e) => e.texto.trim() === textoNorm);
+  if (idx < 0 || lista[idx].veredicto === veredicto) return lista.slice();
+  const copia = lista.slice();
+  copia[idx] = { ...copia[idx], veredicto };
+  return copia;
+}
+
 export function serializarHistorial(lista: readonly EntradaHistorial[]): string {
   return JSON.stringify(lista.slice(0, LIMITE_HISTORIAL));
 }
@@ -98,6 +117,7 @@ function esEntradaValida(v: unknown): v is EntradaHistorial {
     typeof o.texto === 'string' &&
     (o.precio === undefined || typeof o.precio === 'string') &&
     (o.icono === undefined || typeof o.icono === 'string') &&
+    (o.veredicto === undefined || VEREDICTOS_VALIDOS.has(o.veredicto as string)) &&
     (o.nivelItem === undefined || typeof o.nivelItem === 'number')
   );
 }

@@ -85,7 +85,9 @@ describe('precio en la moneda más usada', () => {
     d.secundaria = 'chaos';
     d.tasas.set('chaos', 30).set('exalted', 400);
     expect(precioEn(d, 1 / 400, 'exalted')).toEqual({ texto: '1 ex' });
-    expect(precioEn(d, 0.25, 'exalted')).toEqual({ texto: '100 ex', equivale: '7,5 chaos' });
+    // Por debajo de 1 div el texto habitual ya va en ex (no en la secundaria de poe.ninja): no hay equivalente que dar.
+    expect(precioEn(d, 0.25, 'exalted')).toEqual({ texto: '100 ex' });
+    expect(precioEn(d, 2, 'exalted')).toEqual({ texto: '800 ex', equivale: '2 div' });
   });
   it('la selección copiada lleva el equivalente', () => {
     const t = textoSeleccion([of(600, 'exalted'), of(600, 'exalted'), of(2, 'divine')], [0, 1, 2], divisas);

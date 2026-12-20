@@ -29,6 +29,7 @@ import retratosClase from '../datos-retratos-clase.json';
 import { actualizarBase, calcularBeneficio, CLAVE_BASE_SESION, formatearDuracion, leerBase, mapasDeSesion, resumirSesion } from '../sesion';
 import { parsearItem } from '../item';
 import {
+  esMapa,
   etiquetaVeredictoMapa,
   evaluarMapa,
   formatearPropiedadesMapa,
@@ -57,7 +58,7 @@ import {
 } from './datos';
 import { iniciarEditorAtajos } from './atajos-vista';
 import { teclaAnalizar } from '../atajos';
-import { DIVISAS_TRADE, guardarAjustesTrade, leerAjustesTrade, renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosTrade } from './trade-vista';
+import { DIVISAS_TRADE, ESTADOS_TRADE, guardarAjustesTrade, leerAjustesTrade, renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosTrade } from './trade-vista';
 import { guardarPlan } from "../planificador";
 import { crearSelectorBase } from './base-vista';
 import { crearEmulador } from './emulador-vista';
@@ -848,7 +849,7 @@ import { crearPlanPrincipal } from './plan-principal';
   function verdictTagClass(v) {
     if (v === "Mejora") return "tag tag-good";
     if (v === "Empeora") return "tag tag-bad";
-    if (v === "Incierto") return "tag tag-warn";
+    if (v === "Incierto" || v === "Mixto" || v === "Lateral") return "tag tag-warn";
     return "tag";
   }
 
@@ -997,7 +998,7 @@ import { crearPlanPrincipal } from './plan-principal';
         return {
           tagTexto: "Sin PoB2",
           tagCls: "tag",
-          detalleHtml: '<div class="c-muted">Instala Path of Building PoE2 para usar ¿Me mejora?.</div>',
+          detalleHtml: '<div class="c-muted">Instala Path of Building PoE2 para usar Upgrade.</div>',
         };
       case "sin-build":
         return {
@@ -1224,6 +1225,10 @@ import { crearPlanPrincipal } from './plan-principal';
       if (enItem) destino.prepend(filtersPanel);
       else destino.after(filtersPanel);
     }
+    // Las ofertas van debajo de la estimación, junto al item, en vez de a todo el ancho tras un hueco vacío.
+    if (enItem && listingsPanel.parentElement !== destino) destino.append(listingsPanel);
+    else if (!enItem && listingsPanel.previousElementSibling !== filtersPanel) filtersPanel.after(listingsPanel);
+    document.getElementById("price-hero-panel")?.classList.toggle("is-compacta", enItem);
     // Los botones Buscar / Abrir de la estimación repiten los del panel: fuera mientras el panel está al lado.
     const accionesHero = document.getElementById("price-hero-acciones");
     if (accionesHero) accionesHero.style.display = enItem ? "none" : "flex";
@@ -1311,7 +1316,7 @@ import { crearPlanPrincipal } from './plan-principal';
             <div>Pasa el ratón por un objeto en Path of Exile 2 y pulsa <span class="kbd">${teclaAnalizar()}</span> para verlo aquí y valorar su precio.</div>
           </div>
           <div class="home-btn-row">
-            <button type="button" class="btn-primary" id="home-btn-view-price">Ver precio</button>
+            <button type="button" class="btn-primary" id="home-btn-view-price">Price Check</button>
             <button type="button" id="home-btn-search-trade" disabled title="Copia un item para buscar en el trade">Buscar</button>
           </div>
         </div>
@@ -1365,7 +1370,7 @@ import { crearPlanPrincipal } from './plan-principal';
               <div class="home-item-price num">${renderRealPriceInline(item, 18)}</div>
               ${item.precioTotal ? `<div class="c-currency num" style="font-size: var(--fs-sm); margin-top: 2px;">${escHtml(item.precioTotal)}</div>` : ""}
               <div style="margin-top: 4px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                ${item.enlaceNinja && item.confianza === "poe.ninja" ? "" : `<span class="${escHtml(item.confCls)}">${escHtml(item.confianza)}</span>`}
+                ${(item.enlaceNinja && item.confianza === "poe.ninja") || item.confianza === "Trade oficial" ? "" : `<span class="${escHtml(item.confCls)}">${escHtml(item.confianza)}</span>`}
                 ${linkHtml}
               </div>
             </div>
@@ -1376,13 +1381,13 @@ import { crearPlanPrincipal } from './plan-principal';
         <div class="home-diff-box">
           ${mapaResumenHtml}
           <div class="home-diff-row">
-            <span class="c-muted">¿Me mejora? (PoB2)</span>
+            <span class="c-muted">Upgrade (PoB2)</span>
             <span class="${escHtml(mejoraResumen.tagCls)}">${escHtml(mejoraResumen.tagTexto)}</span>
           </div>
           ${mejoraResumen.detalleHtml}
           <div class="poe-sep" style="margin: 2px 0;" aria-hidden="true"><span class="poe-sep-diamond"></span></div>
           <div class="home-diff-row">
-            <span class="c-muted">Crafteo</span>
+            <span class="c-muted">Craft</span>
             <span class="${escHtml(craftResumen.tagCls)}">${escHtml(craftResumen.tagTexto)}</span>
           </div>
           ${craftResumen.detalleHtml}
@@ -1392,11 +1397,11 @@ import { crearPlanPrincipal } from './plan-principal';
         </div>
 
         <div class="home-btn-row">
-          <button type="button" class="btn-primary" id="home-btn-view-price">Ver precio</button>
+          <button type="button" class="btn-primary" id="home-btn-view-price">Price Check</button>
           <button type="button" id="home-btn-search-trade" ${buscando ? "disabled" : ""}>${buscando ? "Buscando…" : "Buscar"}</button>
           ${mapaActual
-            ? '<button type="button" id="home-btn-view-mapas">Ver en Mapas</button>'
-            : '<button type="button" id="home-btn-view-mejora">¿Me mejora?</button><button type="button" id="home-btn-view-crafteo">Crafteo</button>'}
+            ? '<button type="button" id="home-btn-view-mapas" data-mapas-ir="chequeo">Ver en Mapas</button>'
+            : '<button type="button" id="home-btn-view-mejora">Upgrade</button><button type="button" id="home-btn-view-crafteo">Craft</button>'}
         </div>
       </div>
     `;
@@ -1557,6 +1562,21 @@ import { crearPlanPrincipal } from './plan-principal';
     if (stratWrap) stratWrap.style.display = "none";
     if (sideMetrics) sideMetrics.style.display = "none";
     if (btnRefresh) btnRefresh.textContent = "Volver a valorar";
+    confBadge.hidden = false;
+
+    // Sin buscar todavía: la fuente se dice una vez (en «Fuente:») y el aviso de «Buscar» queda solo en Ofertas.
+    const esSoloFuente = (c) => c === "poe.ninja" || c === "Trade oficial";
+    const sinFuente = (s) => String(s || "").replace(/\s*·\s*poe\.ninja\s*$/i, "");
+    const pintarSinBuscar = () => {
+      confBadge.textContent = item.confianza;
+      confBadge.className = item.confCls;
+      confBadge.hidden = esSoloFuente(item.confianza);
+      rangeVal.innerHTML = renderRealPriceInline(item, 18);
+      const detalle = item.precioTotal || item.precioDetalle || "";
+      exaltVal.textContent = /^Pulsa «Buscar»/.test(detalle) ? "" : sinFuente(detalle);
+      const fuente = esSoloFuente(item.confianza) ? item.confianza : sinFuente(item.precioDetalle);
+      explainEl.innerHTML = `<span><strong>Fuente:</strong> ${escHtml(fuente)}</span><span class="c-muted num">Copiado a las ${escHtml(item.hora)}</span>`;
+    };
 
     if (!item) {
       if (card) {
@@ -1661,7 +1681,7 @@ import { crearPlanPrincipal } from './plan-principal';
           confBadge.textContent = `${busqueda.total.toLocaleString("es-ES")} ofertas`;
           confBadge.className = "tag";
         }
-        explainEl.innerHTML = `<span><strong>Fuente:</strong> Trade oficial (${busqueda.total.toLocaleString("es-ES")} ofertas)</span><span class="c-muted num">Copiado a las ${escHtml(item.hora)}</span>`;
+        explainEl.innerHTML = `<span><strong>Fuente:</strong> Trade oficial</span><span class="c-muted num">Copiado a las ${escHtml(item.hora)}</span>`;
         btnOpen.disabled = false;
         btnOpen.title = "Abrir resultados en pathofexile.com/trade2";
         btnOpenLabel.textContent = "Abrir en el trade";
@@ -1675,11 +1695,7 @@ import { crearPlanPrincipal } from './plan-principal';
         btnOpen.title = "Volver a buscar en el trade oficial";
         btnOpenLabel.textContent = "Buscar";
       } else {
-        confBadge.textContent = item.confianza;
-        confBadge.className = item.confCls;
-        rangeVal.innerHTML = renderRealPriceInline(item, 18);
-        exaltVal.textContent = item.precioTotal || item.precioDetalle;
-        explainEl.innerHTML = `<span><strong>Fuente:</strong> ${escHtml(item.precioDetalle)}</span><span class="c-muted num">Copiado a las ${escHtml(item.hora)}</span>`;
+        pintarSinBuscar();
         btnOpen.disabled = false;
         btnOpen.title = "Buscar ofertas en el trade oficial";
         btnOpenLabel.textContent = "Buscar";
@@ -1689,11 +1705,7 @@ import { crearPlanPrincipal } from './plan-principal';
       return;
     }
 
-    confBadge.textContent = item.confianza;
-    confBadge.className = item.confCls;
-    rangeVal.innerHTML = renderRealPriceInline(item, 18);
-    exaltVal.textContent = item.precioTotal || item.precioDetalle;
-    explainEl.innerHTML = `<span><strong>Fuente:</strong> ${escHtml(item.precioDetalle)}</span><span class="c-muted num">Copiado a las ${escHtml(item.hora)}</span>`;
+    pintarSinBuscar();
 
     if (item.variantes && item.variantes.length) {
       variantsWrap.style.display = "block";
@@ -1751,15 +1763,15 @@ import { crearPlanPrincipal } from './plan-principal';
 
         <div class="home-diff-box">
           <div class="home-diff-row">
-            <span class="c-muted">¿Me mejora? (PoB2)</span>
+            <span class="c-muted">Upgrade (PoB2)</span>
             <span class="${verdictTagClass(item.verdict)}">${escHtml(item.verdict)}</span>
           </div>
           <div style="color: var(--text-main);">${escHtml(item.verdictNote || "Simulación local lista con tu build activa.")}</div>
-          <div class="c-muted">Crafteo: ${escHtml(item.craftHint || "Abre Crafteo para ver afijos y ruta.")}</div>
+          <div class="c-muted">Crafteo: ${escHtml(item.craftHint || "Abre Craft para ver afijos y ruta.")}</div>
         </div>
 
         <div class="home-btn-row">
-          <button type="button" class="btn-primary" id="home-btn-view-price">Ver precio</button>
+          <button type="button" class="btn-primary" id="home-btn-view-price">Price Check</button>
           <button type="button" id="home-btn-search-trade">Buscar</button>
         </div>
       </div>
@@ -1900,7 +1912,7 @@ import { crearPlanPrincipal } from './plan-principal';
       return `<div class="home-list-row">
           <div class="home-list-main">${ico}
             <div style="min-width: 0;">${nombre}
-              <div class="c-muted num">${precioConIcono(formatearEnPrimaria(p.valor), 16)}${p.variante ? ` · ${escHtml(p.variante)}` : ""}</div>
+              <div class="c-muted num">${precioConIcono(n.divisas.formatear(p.valor), 16)}${p.variante ? ` · ${escHtml(p.variante)}` : ""}</div>
             </div>
           </div>
           <div class="home-list-right num ${cls}" style="font-weight: 700;">${escHtml(formatearCambio(p.serie.cambio))}</div>
@@ -2574,7 +2586,7 @@ import { crearPlanPrincipal } from './plan-principal';
       setPips(null);
       headline.textContent = m ? "Path of Building PoE2 no detectado" : "Comprobando instalación de PoB2…";
       summary.textContent = m
-        ? "Instala Path of Building PoE2 para usar ¿Me mejora?."
+        ? "Instala Path of Building PoE2 para usar Upgrade."
         : "Leyendo la lista de builds locales.";
       grid.classList.add("single-col");
       grid.innerHTML = `<div class="panel empty-item-box">${escHtml(summary.textContent)}</div>`;
@@ -2659,7 +2671,7 @@ import { crearPlanPrincipal } from './plan-principal';
       grid.classList.toggle("single-col", m.huecos.length < 2);
       grid.innerHTML = m.huecos.map((h) => `
           <div class="panel compare-card">
-            <div class="panel-title"><span>vs ${escHtml(h.hueco)}</span><span class="${h.basico?.mismo ? "tag" : verdictTagClassReal(h.veredicto)}">${escHtml(etiquetaBasica(h))}</span></div>
+            <div class="panel-title"><span>Frente a ${escHtml(h.hueco)}</span><span class="${h.basico?.mismo ? "tag" : verdictTagClassReal(h.veredicto)}">${escHtml(etiquetaBasica(h))}</span></div>
             <div class="c-muted" style="font-size: var(--fs-sm); margin: -4px 0 8px 0;">Equipado: ${escHtml(h.actual || "")}</div>
             ${h.lineas.length ? `<table class="poe-table"><thead><tr><th>Del item</th><th class="ta-r">Cambio</th></tr></thead><tbody>${h.lineas.map((l) =>
               `<tr><td>${escHtml(l.etiqueta)}</td><td class="ta-r num ${l.sentido === "mejor" ? "c-good" : "c-bad"}" style="font-weight: 600;">${escHtml(formatearValorLinea(l))}</td></tr>`).join("")}</tbody></table>` : ""}
@@ -2719,8 +2731,8 @@ import { crearPlanPrincipal } from './plan-principal';
         return `
           <div class="panel compare-card ${recomendado ? "is-recommended" : ""}">
             <div class="panel-title">
-              <span>vs ${escHtml(h.hueco)}</span>
-              <span class="${verdictTagClassReal(h.veredicto)}">${escHtml(etiquetaVeredicto(h.veredicto))}</span>
+              <span>Frente a ${escHtml(h.hueco)}</span>
+              ${huecos.length > 1 ? `<span class="${verdictTagClassReal(h.veredicto)}">${escHtml(etiquetaVeredicto(h.veredicto))}</span>` : ""}
             </div>
             ${actualSub}
             <table class="poe-table">
@@ -2772,7 +2784,7 @@ import { crearPlanPrincipal } from './plan-principal';
       const cuando = guardada
         ? ` Guardada en PoB2 el ${new Date(guardada * 1000).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.`
         : "";
-      desc.textContent = `Se usa automáticamente en «¿Me mejora?». Si la guardas de nuevo en PoB2, se actualiza sola cada 2 minutos.${cuando}`;
+      desc.textContent = `Se usa automáticamente en «Upgrade». Si la guardas de nuevo en PoB2, se actualiza sola cada 2 minutos.${cuando}`;
     }
 
     const nombreVisible = realInfoBuild?.nombre || nombreBuildDesdeRuta(realBuildPob, builds) || "Ninguna";
@@ -2872,9 +2884,11 @@ import { crearPlanPrincipal } from './plan-principal';
     const resumen = sesionRust ? resumirSesion(sesionRust) : null;
     const nota = $("home-session-note");
     if (!resumen) {
+      $("home-session-title").textContent = "Sesión actual";
       $("home-session-duration").textContent = "—";
       $("home-session-maps-share").hidden = true;
       $("home-session-bar").innerHTML = "";
+      $("home-session-bar").hidden = true;
       $("home-session-legend").innerHTML = "";
       $("home-session-profit").textContent = "—";
       $("home-session-rate").textContent = "—";
@@ -2900,6 +2914,7 @@ import { crearPlanPrincipal } from './plan-principal';
       ["seg-campaign", "Campaña y otros", resumen.porTipo.campana + resumen.porTipo.otros],
     ].filter(([, , seg], i) => i < 3 || seg >= 60);
     const bar = $("home-session-bar");
+    bar.hidden = false;
     bar.innerHTML = tramos
       .map(([cls, nombre, seg]) => `<span class="${cls}" style="width: ${(seg / total) * 100}%;" title="${nombre}: ${formatearDuracion(seg)} (${pct(seg)}%)"></span>`)
       .join("");
@@ -3329,7 +3344,7 @@ import { crearPlanPrincipal } from './plan-principal';
     if (est.estado === "no-crafteable") {
       ponerEstadoSimple(
         tituloItem,
-        "El laboratorio de crafteo solo aplica a items equipables de rareza Normal, Mágico o Raro.",
+        "Craft solo aplica a items equipables de rareza Normal, Mágico o Raro.",
         "Los únicos, divisas, gemas, mapas y tablets no tienen pool de afijos crafteables.",
         "No aplicable a este tipo de objeto.",
         itemVisual,
@@ -3702,9 +3717,9 @@ import { crearPlanPrincipal } from './plan-principal';
       deltaEl.className = "tag";
       deltaEl.textContent = "Sin lecturas";
       subEl.textContent = ligaTrade
-        ? `Pestañas públicas (${ligaTrade}) · Pulsa «Actualizar» en Stash.`
-        : "Abre Stash y pulsa «Actualizar» para valorar tus pestañas públicas.";
-      chartBox.innerHTML = '<div class="empty-item-box" style="padding: 16px 8px;">El gráfico aparecerá tras tu primera actualización en Stash.</div>';
+        ? `Pestañas públicas (${ligaTrade}) · Pulsa «Actualizar» en Patrimonio.`
+        : "Abre Patrimonio y pulsa «Actualizar» para valorar tus pestañas públicas.";
+      chartBox.innerHTML = '<div class="empty-item-box" style="padding: 16px 8px;">El gráfico aparecerá tras tu primera actualización en Patrimonio.</div>';
       return;
     }
 
@@ -3813,9 +3828,9 @@ import { crearPlanPrincipal } from './plan-principal';
     }
 
     if (secEl) {
-      const tasaSec = divisas?.tasas?.get(divisas.secundaria);
-      if (totalMostrar !== null && tasaSec && tasaSec > 0 && divisas.secundaria !== divisas.primaria) {
-        secEl.innerHTML = precioConIcono(`≈ ${redondear(totalMostrar * tasaSec)} ${abreviar(divisas.secundaria)}`, 16);
+      const tasaSec = divisas?.tasas?.get(divisas.menor);
+      if (totalMostrar !== null && tasaSec && tasaSec > 0 && divisas.menor !== divisas.primaria) {
+        secEl.innerHTML = precioConIcono(`≈ ${redondear(totalMostrar * tasaSec)} ${abreviar(divisas.menor)}`, 16);
       } else {
         secEl.textContent = "";
       }
@@ -4178,7 +4193,11 @@ import { crearPlanPrincipal } from './plan-principal';
     const mmss = (seg) => `${Math.floor(seg / 60)}m ${String(Math.round(seg % 60)).padStart(2, "0")}s`;
     const signo = (v) => `${v >= 0 ? "+" : "−"}${formatearEnPrimaria(Math.abs(v))}`;
     const fuente = document.getElementById("mapas-fuente");
-    if (fuente) fuente.textContent = sesionRust?.archivo ? "Client.txt + Patrimonio" : "No se encontró logs/Client.txt";
+    if (fuente) {
+      fuente.textContent = sesionRust?.archivo ? "" : "No se encontró logs/Client.txt de Path of Exile 2.";
+      // Sin aviso que dar, la franja sobra (el título ya está en la pestaña).
+      fuente.parentElement.hidden = !fuente.textContent;
+    }
 
     const kpis = document.getElementById("mapas-kpis");
     if (kpis) {
@@ -4202,7 +4221,7 @@ import { crearPlanPrincipal } from './plan-principal';
     const titulo = document.getElementById("mapas-reparto-titulo");
     if (titulo) titulo.textContent = "En qué se fue el tiempo de la sesión";
     const der = document.getElementById("mapas-reparto-derecha");
-    if (der) der.innerHTML = `<span class="c-muted" style="font-family: var(--font-body); font-variant: normal; font-size: var(--fs-sm);">Según las zonas de Client.txt</span>`;
+    if (der) der.innerHTML = "";
     const reparto = document.getElementById("mapas-reparto");
     if (reparto) {
       const tipos = [["mapas", "Mapas"], ["escondite", "Escondite"], ["ciudad", "Ciudades"], ["campana", "Campaña"], ["otros", "Otros"]];
@@ -4499,7 +4518,7 @@ import { crearPlanPrincipal } from './plan-principal';
     const filtered = realHistory
       .map((entry, idx) => ({ entry, idx }))
       .filter(({ entry }) => {
-        if (historyVerdictFilter !== "all") return false;
+        if (historyVerdictFilter !== "all" && entry.veredicto !== historyVerdictFilter) return false;
         if (!q) return true;
         const haystack = `${entry.nombre} ${entry.base} ${entry.texto}`.toLowerCase();
         return haystack.includes(q);
@@ -4528,7 +4547,7 @@ import { crearPlanPrincipal } from './plan-principal';
             </td>
             <td class="c-muted">${escHtml(baseMeta)}</td>
             <td class="ta-r num c-rare">${priceHtml}</td>
-            <td class="ta-c"><span class="tag">—</span></td>
+            <td class="ta-c">${entry.veredicto ? `<span class="${verdictTagClass(etiquetaVeredicto(entry.veredicto))}">${escHtml(etiquetaVeredicto(entry.veredicto))}</span>` : '<span class="c-muted">—</span>'}</td>
             <td class="ta-r">
               <button type="button" class="btn-trade-row" data-real-trade-idx="${idx}" ${buscando ? "disabled" : ""} title="Buscar en el trade" aria-label="Buscar ${escHtml(entry.nombre)} en el trade">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
@@ -4573,7 +4592,7 @@ import { crearPlanPrincipal } from './plan-principal';
 
     const q = document.getElementById("history-search").value.trim().toLowerCase();
     const filtered = SAMPLE_ITEMS.filter((item) => {
-      if (historyVerdictFilter !== "all" && item.verdict !== historyVerdictFilter) return false;
+      if (historyVerdictFilter !== "all" && ({ Lateral: "mixto", Incierto: "igual" }[item.verdict] ?? item.verdict.toLowerCase()) !== historyVerdictFilter) return false;
       if (!q) return true;
       const haystack = (item.name + " " + item.base + " " + item.mods.map((m) => m.text).join(" ")).toLowerCase();
       return haystack.includes(q);
@@ -4686,7 +4705,26 @@ import { crearPlanPrincipal } from './plan-principal';
 
   // Divisa por defecto de los price check (compartida con el overlay).
   const selDivisa = document.getElementById("setting-divisa");
-  const pintarDivisaDefecto = () => { selDivisa.value = leerAjustesTrade().divisa; };
+  const selEstado = document.getElementById("setting-estado");
+  const selTolerancia = document.getElementById("setting-tolerancia");
+  const chkMismaBase = document.getElementById("setting-misma-base");
+  selEstado.innerHTML = ESTADOS_TRADE.map(([v, t]) => `<option value="${v}">${escHtml(t)}</option>`).join("");
+  selTolerancia.innerHTML = [0, 0.05, 0.1, 0.2, 0.3].map((t) => `<option value="${t}">−${t * 100} %</option>`).join("");
+  const pintarDivisaDefecto = () => {
+    const a = leerAjustesTrade();
+    selDivisa.value = a.divisa;
+    selEstado.value = a.estado;
+    selTolerancia.value = String(a.tolerancia);
+    chkMismaBase.checked = a.mismaBase;
+  };
+  // Mismos ajustes que en el overlay (se guardan en el mismo sitio).
+  const guardarAjusteTradeApp = (parcial) => {
+    guardarAjustesTrade(parcial);
+    controladorReal?.actualizarAjusteTrade({});
+  };
+  selEstado.addEventListener("change", () => guardarAjusteTradeApp({ estado: selEstado.value }));
+  selTolerancia.addEventListener("change", () => guardarAjusteTradeApp({ tolerancia: Number(selTolerancia.value) }));
+  chkMismaBase.addEventListener("change", () => guardarAjusteTradeApp({ mismaBase: chkMismaBase.checked }));
   selDivisa.innerHTML = DIVISAS_TRADE.map(([v, , largo]) => `<option value="${v}">${escHtml(largo)}</option>`).join("");
   pintarDivisaDefecto();
   selDivisa.addEventListener("change", () => {
@@ -4887,12 +4925,8 @@ import { crearPlanPrincipal } from './plan-principal';
     const craftSub = document.getElementById("crafteo-view-sub");
     if (craftSub) craftSub.textContent = "Tiers estimados y probabilidades locales con Path of Building 2 · Precios de poe.ninja";
 
-    const scaleEl = document.getElementById("verdict-scale");
-    if (scaleEl) {
-      scaleEl.innerHTML = ["Mejora", "Mixto", "Igual", "Empeora"]
-        .map((v) => `<span class="verdict-pip" data-vlevel="${v}">${v}</span>`)
-        .join("");
-    }
+    // La escala de cuatro niveles repetía el veredicto que ya se ve en grande.
+    document.getElementById("verdict-scale")?.remove();
 
     const ratesStatus = document.getElementById("home-rates-status");
     if (ratesStatus) ratesStatus.textContent = "poe.ninja · cargando…";
@@ -5099,6 +5133,8 @@ import { crearPlanPrincipal } from './plan-principal';
       },
       alCambiarItem(item) {
         realCurrentItem = item;
+        // El aviso de Mapas en el menú solo se enseña mientras el item activo es un waystone o una tablet.
+        document.body.dataset.itemMapa = esMapa(item) ? "1" : "";
         renderRightRailReal(item);
         renderPriceReal(item);
       },
@@ -5192,8 +5228,6 @@ import { crearPlanPrincipal } from './plan-principal';
         }
         const rs = document.getElementById("home-rates-status");
         if (rs) rs.textContent = tasas.actualizado;
-        const topNinja = document.getElementById("topbar-ninja-status");
-        if (topNinja) topNinja.innerHTML = `poe.ninja <strong>${escHtml(tasas.actualizado.replace(/^poe\.ninja\s*·\s*/, ""))}</strong>`;
         if (realCrafteo?.estado === "listo") renderCrafteoReal();
         renderHomeWealthReal();
         renderStashReal();

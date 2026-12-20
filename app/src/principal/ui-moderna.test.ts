@@ -6,6 +6,7 @@ import {
   convertirExADiv,
   extraerTasaDivEx,
   filtrarComandos,
+  simboloVeredicto,
 } from './ui-moderna';
 
 describe('ui-moderna: conversor de divisas', () => {
@@ -60,5 +61,16 @@ describe('ui-moderna: clase de rareza para la píldora superior', () => {
     expect(clasePuntoRareza('gem')).toBe('r-gem');
     expect(clasePuntoRareza('currency')).toBe('r-currency');
     expect(clasePuntoRareza('white')).toBe('r-normal');
+  });
+});
+
+describe('ui-moderna: símbolo del veredicto', () => {
+  it('distingue mejora, empeora, mixto e igual, y no pone nada mientras no hay resultado', () => {
+    expect(simboloVeredicto('Mejora')).toEqual({ simbolo: '▲', tono: 'is-good' });
+    expect(simboloVeredicto('Empeora')).toEqual({ simbolo: '▼', tono: 'is-bad' });
+    expect(simboloVeredicto('Mixto')).toEqual({ simbolo: '±', tono: 'is-warn' });
+    expect(simboloVeredicto('Igual')).toEqual({ simbolo: '=' });
+    expect(simboloVeredicto('—')).toBeUndefined();
+    expect(simboloVeredicto('Calculando…')).toBeUndefined();
   });
 });

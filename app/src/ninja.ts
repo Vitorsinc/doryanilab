@@ -32,10 +32,18 @@ export class Divisas {
     return t ? cantidad / t : undefined;
   }
 
-  /** Texto corto de un valor en la primaria, pasando a la secundaria si es menor que 1. */
+  /**
+   * Moneda para valores por debajo de 1 de la primaria. Exalted si se conoce su cambio: es la que usa el resto de la
+   * app («1 div = 334 ex») aunque poe.ninja dé chaos como secundaria.
+   */
+  get menor(): string {
+    return this.primaria !== 'exalted' && this.tasas.get('exalted') ? 'exalted' : this.secundaria;
+  }
+
+  /** Texto corto de un valor en la primaria, pasando a la menor (exalted) si es menor que 1. */
   formatear(valorPrimaria: number): string {
-    const sec = this.tasas.get(this.secundaria);
-    if (valorPrimaria < 1 && sec) return `${redondear(valorPrimaria * sec)} ${abreviar(this.secundaria)}`;
+    const sec = this.tasas.get(this.menor);
+    if (valorPrimaria < 1 && sec) return `${redondear(valorPrimaria * sec)} ${abreviar(this.menor)}`;
     return `${redondear(valorPrimaria)} ${abreviar(this.primaria)}`;
   }
 }
@@ -47,7 +55,7 @@ export function precioEn(divisas: Divisas, valorPrimaria: number, moneda?: strin
   if (!moneda || !tasa) return { texto: habitual };
   const texto = `${redondear(valorPrimaria * tasa)} ${abreviar(moneda)}`;
   // «≈ 0,08 chaos» no ayuda a nadie: solo se da el equivalente si llega a una unidad.
-  const enHabitual = valorPrimaria < 1 ? valorPrimaria * (divisas.tasas.get(divisas.secundaria) ?? 0) : valorPrimaria;
+  const enHabitual = valorPrimaria < 1 ? valorPrimaria * (divisas.tasas.get(divisas.menor) ?? 0) : valorPrimaria;
   return habitual.endsWith(` ${abreviar(moneda)}`) || enHabitual < 1 ? { texto } : { texto, equivale: habitual };
 }
 
@@ -301,9 +309,10 @@ export class Ninja {
   /**
    * Mayores subidas y bajadas de 7 días entre lo ya descargado (exchange y únicos). Para que no salgan
    * cosas sin valor con porcentajes enormes, exige un valor mínimo (en la divisa primaria) y algo de
-   * mercado (ofertas o volumen), y deja fuera la propia divisa primaria.
+   * mercado (ofertas o volumen), y deja fuera la propia divisa primaria. Los cambios de más de `maxCambio` %
+   * suelen ser ruido de poco mercado (+1796 %) y tampoco se enseñan.
    */
-  mayoresCambios(n = 5, minValor = 0.05, minOfertas = 10): { subidas: PrecioNinja[]; bajadas: PrecioNinja[] } {
+  mayoresCambios(n = 5, minValor = 0.05, minOfertas = 20, minVolumen = 1, maxCambio = 500): { subidas: PrecioNinja[]; bajadas: PrecioNinja[] } {
     const todos: PrecioNinja[] = [...this.exchange.values()];
     for (const lista of this.unicos.values()) {
       const p = lista.slice().sort((a, b) => (b.ofertas ?? 0) - (a.ofertas ?? 0))[0];
@@ -311,8 +320,8 @@ export class Ninja {
     }
     const primaria = this.divisas.nombres.get(this.divisas.primaria);
     const validos = todos.filter((p) =>
-      p.serie && Number.isFinite(p.serie.cambio) && p.valor >= minValor &&
-      (p.ofertas === undefined ? (p.volumen ?? 0) > 0 : p.ofertas >= minOfertas) &&
+      p.serie && Number.isFinite(p.serie.cambio) && Math.abs(p.serie.cambio) <= maxCambio && p.valor >= minValor &&
+      (p.ofertas === undefined ? (p.volumen ?? 0) >= minVolumen : p.ofertas >= minOfertas) &&
       p.nombre !== primaria);
     const orden = validos.slice().sort((a, b) => b.serie!.cambio - a.serie!.cambio);
     return {

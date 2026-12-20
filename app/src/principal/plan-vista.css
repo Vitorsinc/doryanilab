@@ -358,8 +358,14 @@
   white-space: nowrap;
 }
 
+/* En el panel estrecho el botón baja de línea en vez de salirse del recuadro. */
 .plan-compra-cab {
   align-items: center;
+  flex-wrap: wrap;
+}
+
+.plan-compra-cab button {
+  margin-left: auto;
 }
 
 .plan-compra-estado {

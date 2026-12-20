@@ -190,6 +190,7 @@ describe('Ninja.mayoresCambios', () => {
         linea('Baja', 3, -40),
         linea('Barato', 0.001, 900),
         linea('Sin mercado', 5, 300, 2),
+        linea('Ruido', 5, 1796),
       ],
     });
     const { subidas, bajadas } = ninja.mayoresCambios(5);

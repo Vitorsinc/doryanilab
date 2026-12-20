@@ -50,10 +50,10 @@ describe('ofertas del trade contra el item del price check', () => {
     expect(r[3]).toContain('(+43)');
   });
 
-  it('suma los mods repetidos y lo enseña una sola vez', () => {
+  it('suma los mods repetidos y lo enseña una sola vez, en la última línea', () => {
     const r = marcasContraItem(['20% increased Physical Damage', '50% increased Physical Damage'], mio);
-    expect(r[0]).toContain('(+34%)');
-    expect(r[1]).toBe('');
+    expect(r[0]).toBe('');
+    expect(r[1]).toContain('(+34% en total)');
   });
 
   it('lista lo que le falta a la oferta, salvo si no trae mods', () => {

@@ -540,7 +540,7 @@ function barraTabsOverlay(disponibles: readonly TabOverlay[], activa: TabOverlay
   if (disponibles.length <= 1 && !conCrafteo) return '';
   const defs: Record<TabOverlay, { etiqueta: string; badge: () => string }> = {
     mapa: { etiqueta: 'Mapa', badge: badgeMapaOverlay },
-    trade: { etiqueta: 'Trade', badge: badgeTradeOverlay },
+    trade: { etiqueta: 'Price Check', badge: badgeTradeOverlay },
     mejora: { etiqueta: 'Upgrade', badge: badgeMejoraOverlay },
   };
   const tabsHtml = disponibles.map((id) => {
@@ -552,7 +552,7 @@ function barraTabsOverlay(disponibles: readonly TabOverlay[], activa: TabOverlay
     ? ` · ${resumenHuecosTexto(crafteo.huecos)}`
     : '';
   const accesoCraft = conCrafteo
-    ? `<button type="button" class="ov-tab-link" data-accion="crafteo" title="Abrir el laboratorio de crafteo con este item${esc(resumenCraft)}"><span>Craft</span>${badgeCrafteoOverlay()}<span class="ov-tab-arrow" aria-hidden="true">›</span></button>`
+    ? `<button type="button" class="ov-tab-link" data-accion="crafteo" title="Abrir Craft con este item${esc(resumenCraft)}"><span>Craft</span>${badgeCrafteoOverlay()}<span class="ov-tab-arrow" aria-hidden="true">›</span></button>`
     : '';
   return `<div class="ov-tabs" role="tablist" aria-label="Vistas del item">${tabsHtml}${accesoCraft}</div>`;
 }
@@ -695,7 +695,7 @@ function tendenciaHtml(p: PrecioNinja): string {
 /** Formatea un valor de poe.ninja en la moneda natural (div/ex) junto con su icono real de divisa. */
 function precioNinjaHtml(valorPrimaria: number): string {
   const d = ninja!.divisas;
-  const habitual = valorPrimaria < 1 && d.tasas.get(d.secundaria) ? d.secundaria : d.primaria;
+  const habitual = valorPrimaria < 1 && d.tasas.get(d.menor) ? d.menor : d.primaria;
   const elegida = monedaPreferida(ajustes.divisa);
   const idMoneda = elegida && d.tasas.get(elegida) ? elegida : habitual;
   const cantidad = valorPrimaria * (idMoneda === d.primaria ? 1 : d.tasas.get(idMoneda)!);
@@ -854,7 +854,7 @@ function seccionTrade(): string {
   const nDerivados = filtros.filter((f) => f.derivado).length;
   const nActivos = filtros.filter((f) => f.derivado && f.activo).length;
   const plegable = nDerivados
-    ? `<button type="button" class="plegar" data-accion="derivados" aria-expanded="${verDerivados}">${verDerivados ? '▾ Ocultar mods derivados' : `▸ Mostrar ${nDerivados} mods derivados`}${nActivos ? ` · ${nActivos} activo${nActivos > 1 ? 's' : ''}` : ''}</button>
+    ? `<button type="button" class="plegar" data-accion="derivados" aria-expanded="${verDerivados}">${verDerivados ? '▾ Ocultar mods derivados' : `▸ Mostrar ${nDerivados} ${nDerivados === 1 ? 'mod derivado' : 'mods derivados'}`}${nActivos ? ` · ${nActivos} activo${nActivos > 1 ? 's' : ''}` : ''}</button>
        ${verDerivados ? `<table class="derivados">${derivados}</table>` : ''}`
     : '';
   const filas = propias;

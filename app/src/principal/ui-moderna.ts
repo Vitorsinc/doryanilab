@@ -143,12 +143,25 @@ function ponerBadge(
   el.className = clases.join(' ');
 }
 
+/** Símbolo y color del veredicto de «¿Me mejora?»; undefined si aún no hay (sin item, calculando…). */
+export function simboloVeredicto(texto: string): { simbolo: string; tono?: 'is-good' | 'is-bad' | 'is-warn' } | undefined {
+  const v = normalizarTexto(texto);
+  if (v.includes('empeora')) return { simbolo: '▼', tono: 'is-bad' };
+  if (v.includes('mejora')) return { simbolo: '▲', tono: 'is-good' };
+  if (v.includes('mixto') || v.includes('lateral')) return { simbolo: '±', tono: 'is-warn' };
+  if (v.includes('igual')) return { simbolo: '=' };
+  return undefined;
+}
+
 function acortarPrecioBadge(texto: string): string {
   const t = texto.trim();
   if (!t || t === '—' || /sin datos|sin precio/i.test(t)) return '';
   const m = t.match(/([0-9]+(?:[.,][0-9]+)?)\s*(div|ex|chaos|mirror)/i);
   if (!m) return t.length <= 9 ? t : '';
-  return `${m[1]} ${m[2].toLowerCase()}`;
+  // En el menú no caben decimales de cifras grandes: «184,5 div» → «185 div».
+  const n = Number(m[1].replace(/\./g, '').replace(',', '.'));
+  const cifra = Number.isFinite(n) && n >= 10 ? Math.round(n).toLocaleString('es-ES') : m[1];
+  return `${cifra} ${m[2].toLowerCase()}`;
 }
 
 export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiModerna {
@@ -203,14 +216,14 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
   historyBody?.addEventListener('click', (ev) => {
     const target = ev.target as HTMLElement | null;
     if (!target || target.closest('button, a')) return;
-    if (target.closest('tr[data-item-id], tr[data-real-idx]')) {
+    if (target.closest('tr[data-item-id], tr[data-real-hist-idx]')) {
       abrirInspector();
     }
   });
 
   // 3. Submenús de Crafteo, Mapas y Ajustes
   let tabCrafteoElegida = 'afijos'; // la que eligió el usuario: se recupera cuando vuelve a estar disponible
-  let tabMapasActual = 'chequeo';
+  let tabMapasActual = 'sesion';
   let tabAjustesActual = 'overlay';
 
   /** Planificador y Emulador solo tienen pestaña con un item crafteable; mientras tanto se ve Afijos. */
@@ -277,6 +290,12 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
       if (tab) activarSubtabMapas(tab);
     });
   });
+
+  // Los botones de Inicio que llevan a Mapas abren la pestaña de la que hablan («Ver en Mapas» → chequeo del waystone).
+  document.addEventListener('click', (ev) => {
+    const tab = (ev.target as HTMLElement | null)?.closest?.<HTMLElement>('[data-mapas-ir]')?.dataset.mapasIr;
+    if (tab) activarSubtabMapas(tab);
+  }, true);
 
   document.querySelectorAll<HTMLElement>('#ajustes-subnav [data-ajustes-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -366,19 +385,19 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
 
   const comandos: ComandoPaleta[] = [
     { id: 'v-inicio', titulo: 'Ir a Inicio', categoria: 'Vista', palabrasClave: 'home resumen sesion', ejecutar: () => opciones.irAVista('inicio') },
-    { id: 'v-precio', titulo: 'Ir a Precio y tasación', categoria: 'Item activo', palabrasClave: 'trade ofertas mercado', ejecutar: () => opciones.irAVista('precio') },
-    { id: 'v-mejora', titulo: 'Ir a ¿Me mejora? (PoB2)', categoria: 'Item activo', palabrasClave: 'pob build dps upgrade', ejecutar: () => opciones.irAVista('mejora') },
-    { id: 'v-craft-afijos', titulo: 'Crafteo › Afijos y simulación', categoria: 'Crafteo', palabrasClave: 'tiers mods currency omen', ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('afijos'); } },
-    { id: 'v-craft-plan', titulo: 'Crafteo › Planificador de ruta', categoria: 'Crafteo', palabrasClave: 'plan pasos coste base', ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('planificador'); } },
-    { id: 'v-craft-emu', titulo: 'Crafteo › Emulador', categoria: 'Crafteo', palabrasClave: 'simular tirar orbes', ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('emulador'); } },
+    { id: 'v-precio', titulo: 'Ir a Price Check', categoria: 'Item activo', palabrasClave: 'trade ofertas mercado', ejecutar: () => opciones.irAVista('precio') },
+    { id: 'v-mejora', titulo: 'Ir a Upgrade (PoB2)', categoria: 'Item activo', palabrasClave: 'pob build dps upgrade', ejecutar: () => opciones.irAVista('mejora') },
+    { id: 'v-craft-afijos', titulo: 'Craft › Afijos y simulación', categoria: 'Craft', palabrasClave: 'tiers mods currency omen', ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('afijos'); } },
+    { id: 'v-craft-plan', titulo: 'Craft › Planificador de ruta', categoria: 'Craft', palabrasClave: 'plan pasos coste base', ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('planificador'); } },
+    { id: 'v-craft-emu', titulo: 'Craft › Emulador', categoria: 'Craft', palabrasClave: 'simular tirar orbes', ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('emulador'); } },
     { id: 'v-mapas-chequeo', titulo: 'Mapas › Chequeo de Waystones y filtros', categoria: 'Mapas', palabrasClave: 'waystone tablet peligro evitar', ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('chequeo'); } },
     { id: 'v-mapas-sesion', titulo: 'Mapas › Sesión del Atlas', categoria: 'Mapas', palabrasClave: 'beneficio hora kpis tabla', ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('sesion'); } },
-    { id: 'v-stash', titulo: 'Ir a Patrimonio en Stash', categoria: 'Economía', palabrasClave: 'pestanas valor riqueza capturas', ejecutar: () => opciones.irAVista('stash') },
+    { id: 'v-stash', titulo: 'Ir a Patrimonio', categoria: 'Economía', palabrasClave: 'stash pestanas valor riqueza capturas', ejecutar: () => opciones.irAVista('stash') },
     { id: 'v-historial', titulo: 'Ir a Historial de consultas', categoria: 'Archivo', palabrasClave: 'recientes items copiados', ejecutar: () => opciones.irAVista('historial') },
     { id: 'v-aj-overlay', titulo: 'Ajustes › Overlay, fuente y liga', categoria: 'Ajustes', palabrasClave: 'opacidad tipografia poe.ninja', ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('overlay'); } },
     { id: 'v-aj-atajos', titulo: 'Ajustes › Atajos de teclado', categoria: 'Ajustes', palabrasClave: 'hotkeys teclas ctrl', ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('atajos'); } },
     { id: 'v-aj-pob', titulo: 'Ajustes › Path of Building 2', categoria: 'Ajustes', palabrasClave: 'build xml ruta', ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('pob'); } },
-    { id: 'v-aj-mapas', titulo: 'Ajustes › Mods de mapa a evitar', categoria: 'Ajustes', palabrasClave: 'peligros waystone', ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('mapas'); } },
+    { id: 'v-aj-mapas', titulo: 'Mapas › Mods de mapa a evitar', categoria: 'Mapas', palabrasClave: 'peligros waystone ajustes', ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('chequeo'); } },
     { id: 'v-aj-sistema', titulo: 'Ajustes › Arranque, updates y privacidad', categoria: 'Ajustes', palabrasClave: 'windows actualizar version', ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('sistema'); } },
     { id: 'a-inspector', titulo: 'Abrir o cerrar inspector rápido del item', categoria: 'Acción', palabrasClave: 'panel derecho rail', ejecutar: () => alternarInspector() },
     { id: 'a-sidebar', titulo: 'Contraer o expandir menú lateral', categoria: 'Acción', palabrasClave: 'barra compacta iconos', ejecutar: () => alternarSidebar() },
@@ -504,8 +523,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
       if (railName && !/sin item|copia un item/i.test(railName)) {
         pillItem.hidden = false;
         pillName.textContent = railName;
-        const metaPart = acortarPrecioBadge(railPrice) || (railVerdict && railVerdict !== '—' ? railVerdict : '');
-        pillMeta.textContent = metaPart;
+        pillMeta.textContent = acortarPrecioBadge(railPrice);
         pillDot.className = `topbar-item-dot ${clasePuntoRareza(arte || hdrClass)}`;
       } else {
         pillItem.hidden = true;
@@ -513,15 +531,15 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     }
 
     // Badge Precio
-    ponerBadge('nav-badge-precio', acortarPrecioBadge(railPrice), 'is-gold');
+    // El precio ya está en el item de la barra superior; en el menú, junto a «Price Check», no cabía.
+    ponerBadge('nav-badge-precio', '');
 
     // Badge ¿Me mejora? (símbolos ▲ / ▼ / ± / = con tooltip del veredicto)
-    const vNorm = normalizarTexto(railVerdict);
-    if (vNorm.includes('mejora')) ponerBadge('nav-badge-mejora', '▲', 'is-good', { titulo: railVerdict, simbolo: true });
-    else if (vNorm.includes('empeora')) ponerBadge('nav-badge-mejora', '▼', 'is-bad', { titulo: railVerdict, simbolo: true });
-    else if (vNorm.includes('mixto') || vNorm.includes('lateral')) ponerBadge('nav-badge-mejora', '±', 'is-warn', { titulo: railVerdict, simbolo: true });
-    else if (vNorm.includes('igual')) ponerBadge('nav-badge-mejora', '=', undefined, { titulo: railVerdict, simbolo: true });
-    else ponerBadge('nav-badge-mejora', '');
+    // En el menú lateral y, junto al precio, en la píldora del item activo.
+    const veredicto = simboloVeredicto(railVerdict);
+    for (const id of ['nav-badge-mejora', 'topbar-item-veredicto']) {
+      ponerBadge(id, veredicto?.simbolo ?? '', veredicto?.tono, { titulo: railVerdict, simbolo: true });
+    }
 
     // Badge Crafteo (ej. 3/3 -> 3P/3S)
     const pre = document.getElementById('craft-pre-count')?.textContent?.trim() ?? '';
@@ -533,17 +551,16 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     }
 
     // Badge Mapas (veredicto del último waystone)
+    // Símbolo como el de ¿Me mejora?, con la palabra en el título. En la app solo con un mapa activo.
     const mapaVer = document.getElementById('mapas-check-verdict')?.textContent?.trim() ?? '';
-    const mNorm = normalizarTexto(mapaVer);
-    if (mNorm.includes('evitar')) ponerBadge('nav-badge-mapas', 'Evitar', 'is-bad');
-    else if (mNorm.includes('precaucion')) ponerBadge('nav-badge-mapas', 'Aviso', 'is-warn');
-    else if (mNorm === 'ok') ponerBadge('nav-badge-mapas', 'OK', 'is-good');
+    const mNorm = document.body.dataset.itemMapa === '' ? '' : normalizarTexto(mapaVer);
+    if (mNorm.includes('evitar')) ponerBadge('nav-badge-mapas', '✕', 'is-bad', { titulo: 'Evitar', simbolo: true });
+    else if (mNorm.includes('precaucion')) ponerBadge('nav-badge-mapas', '!', 'is-warn', { titulo: 'Precaución', simbolo: true });
+    else if (mNorm === 'ok') ponerBadge('nav-badge-mapas', '✓', 'is-good', { titulo: 'OK', simbolo: true });
     else ponerBadge('nav-badge-mapas', '');
 
-    // Badge Stash (patrimonio total)
-    const stashRealTotal = document.getElementById('stash-real-total')?.textContent?.trim() ?? '';
-    const homeWealth = document.getElementById('home-wealth-total')?.textContent?.trim() ?? '';
-    ponerBadge('nav-badge-stash', acortarPrecioBadge(stashRealTotal !== '—' && stashRealTotal ? stashRealTotal : homeWealth));
+    // Patrimonio: sin cifra en el menú, no cabe junto al nombre sin cortarse (ya está en Inicio y en la vista).
+    ponerBadge('nav-badge-stash', '');
 
     // Badge Historial (nº de entradas)
     const filasHist = document.querySelectorAll('#history-table-body tr[data-item-id], #history-table-body tr[data-real-idx]').length;
@@ -570,8 +587,6 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
       'craft-emulador',
       'craft-planner-grid',
       'mapas-check-verdict',
-      'stash-real-total',
-      'home-wealth-total',
       'history-table-body',
       'price-rate-summary',
     ];

@@ -13,6 +13,7 @@ import { abreviar, type Divisas, precioEn, redondear } from '../ninja';
 import { resumirOfertas } from '../precio';
 import { formatearPropiedades, leerPropiedades } from '../propiedades';
 import { ayudaFiltro } from '../pesos';
+import { etiquetaAfijoTier } from '../overlay-ui';
 import { filtrosDerivados } from '../pseudo';
 import { resumirSeleccion } from '../seleccion';
 import {
@@ -42,7 +43,7 @@ export interface AjustesTrade {
 }
 
 /** Claves editables desde los controles del trade de la ventana principal. */
-export type AjustesTradeEditable = Pick<AjustesTrade, 'divisa' | 'estado' | 'tiempo' | 'modoPrecio'>;
+export type AjustesTradeEditable = Pick<AjustesTrade, 'divisa' | 'estado' | 'tiempo' | 'modoPrecio' | 'tolerancia' | 'mismaBase'>;
 
 export type EstadoBusquedaTrade = ResultadoTrade | 'buscando' | { error: string } | null;
 
@@ -164,7 +165,7 @@ export function leerAjustesTrade(
 }
 
 /**
- * Guarda únicamente las claves modificadas (divisa, estado, tiempo, modoPrecio)
+ * Guarda únicamente las claves modificadas (divisa, estado, tiempo, modoPrecio, tolerancia, mismaBase)
  * dentro del objeto JSON compartido en localStorage ('ajustes').
  */
 export function guardarAjustesTrade(
@@ -192,6 +193,12 @@ export function guardarAjustesTrade(
     }
     if (parcial.modoPrecio !== undefined && esModoPrecio(parcial.modoPrecio)) {
       obj.modoPrecio = parcial.modoPrecio;
+    }
+    if (parcial.tolerancia !== undefined && Number.isFinite(parcial.tolerancia) && parcial.tolerancia >= 0 && parcial.tolerancia <= 1) {
+      obj.tolerancia = parcial.tolerancia;
+    }
+    if (typeof parcial.mismaBase === 'boolean') {
+      obj.mismaBase = parcial.mismaBase;
     }
     storage.setItem('ajustes', JSON.stringify(obj));
   } catch {
@@ -255,15 +262,14 @@ function filaFiltroHtml(f: Filtro, i: number, crafteo?: EstadoCrafteo, equipado?
   const afijoTitulo = afijoTipo
     ? `${afijoTipo === 'prefix' ? 'Prefijo' : 'Sufijo'}${f.mod.afijo ? '' : ' estimado'}`
     : '';
-  const afijo = afijoTipo
-    ? `<span class="afijo ${afijoTipo}" title="${esc(afijoTitulo)}">${afijoTipo === 'prefix' ? 'P' : 'S'}</span>`
-    : '';
   const tierVal = f.mod.tier ?? emp?.tier;
   const tierTitulo = emp && tierVal !== undefined ? tituloTierEstimado(emp) : '';
-  const tier =
-    tierVal !== undefined
-      ? `<span class="trade-tier ${tierVal === 1 ? 't1' : ''}"${tierTitulo ? ` title="${esc(tierTitulo)}"` : ''}>T${tierVal}</span>`
-      : '';
+  // Un solo código «P6» / «S1» / «T3», como en el overlay.
+  const codigo = etiquetaAfijoTier(afijoTipo, tierVal);
+  const titulos = [afijoTitulo, tierTitulo].filter(Boolean).join(' · ');
+  const afijo = codigo
+    ? `<span class="trade-tier${afijoTipo ? ` ${afijoTipo}` : ''}${tierVal === 1 ? ' t1' : ''}"${titulos ? ` title="${esc(titulos)}"` : ''}>${esc(codigo)}</span>`
+    : '';
   const sigma = f.derivado
     ? `<span class="sigma" title="${f.derivado === 'info' ? 'Calculado (solo información)' : 'Mod derivado: total calculado'}">${f.derivado === 'contador' ? '#' : 'Σ'}</span>`
     : '';
@@ -278,7 +284,7 @@ function filaFiltroHtml(f: Filtro, i: number, crafteo?: EstadoCrafteo, equipado?
     <td>
       <label class="trade-fila">
         <input type="checkbox" data-trade-filtro="${i}" ${f.activo ? 'checked' : ''} ${filtrable ? '' : 'disabled'}>
-        <span class="trade-fila-texto">${cmp.antes}${afijo}${tier}${sigma}${contenido ?? `<span class="${clase}" title="${esc(ayudaFiltro(f))}">${esc(f.mod.texto)}</span>`}${cmp.despues}</span>
+        <span class="trade-fila-texto">${cmp.antes}${afijo}${sigma}${contenido ?? `<span class="${clase}" title="${esc(ayudaFiltro(f))}">${esc(f.mod.texto)}</span>`}${cmp.despues}</span>
       </label>
     </td>
     <td class="ta-r trade-col-lim">${limites}</td>
@@ -358,7 +364,7 @@ export function renderFiltrosItemTrade(opts: OpcionesRenderFiltrosTrade): string
   const nDerivados = filtros.filter((f) => f.derivado).length;
   const nDerivActivos = filtros.filter((f) => f.derivado && f.activo).length;
   const plegableDeriv = nDerivados
-    ? `<button type="button" class="trade-plegar" data-trade-accion="derivados" aria-expanded="${verDerivados}">${verDerivados ? '▾ Ocultar mods derivados' : `▸ Mostrar ${nDerivados} mods derivados`}${nDerivActivos ? ` · ${nDerivActivos} activo${nDerivActivos > 1 ? 's' : ''}` : ''}</button>
+    ? `<button type="button" class="trade-plegar" data-trade-accion="derivados" aria-expanded="${verDerivados}">${verDerivados ? '▾ Ocultar mods derivados' : `▸ Mostrar ${nDerivados} ${nDerivados === 1 ? 'mod derivado' : 'mods derivados'}`}${nDerivActivos ? ` · ${nDerivActivos} activo${nDerivActivos > 1 ? 's' : ''}` : ''}</button>
        ${verDerivados ? `<table class="trade-filtros-tabla derivados">${derivados}</table>` : ''}`
     : '';
   return `${propiedadesFiltrablesHtml(item, filtros)}
@@ -399,7 +405,7 @@ export function renderPanelFiltrosTrade(opts: OpcionesRenderFiltrosTrade): strin
   const nDerivados = filtros.filter((f) => f.derivado).length;
   const nDerivActivos = filtros.filter((f) => f.derivado && f.activo).length;
   const plegableDeriv = nDerivados
-    ? `<button type="button" class="trade-plegar" data-trade-accion="derivados" aria-expanded="${verDerivados}">${verDerivados ? '▾ Ocultar mods derivados' : `▸ Mostrar ${nDerivados} mods derivados`}${nDerivActivos ? ` · ${nDerivActivos} activo${nDerivActivos > 1 ? 's' : ''}` : ''}</button>
+    ? `<button type="button" class="trade-plegar" data-trade-accion="derivados" aria-expanded="${verDerivados}">${verDerivados ? '▾ Ocultar mods derivados' : `▸ Mostrar ${nDerivados} ${nDerivados === 1 ? 'mod derivado' : 'mods derivados'}`}${nDerivActivos ? ` · ${nDerivActivos} activo${nDerivActivos > 1 ? 's' : ''}` : ''}</button>
        ${verDerivados ? `<table class="trade-filtros-tabla derivados">${derivados}</table>` : ''}`
     : '';
 
@@ -547,30 +553,10 @@ export function renderPanelResultadosTrade(opts: OpcionesRenderResultadosTrade):
   }
 
   const r = divisas ? resumirOfertas(busqueda.ofertas, divisas) : undefined;
-  const fmt = (v: number) => (divisas ? precioEn(divisas, v, r?.moneda).texto : redondear(v));
-  const equivale = divisas && r?.estimado !== undefined ? precioEn(divisas, r.estimado, r.moneda).equivale : undefined;
 
-  let resumenHtml: string;
-  if (r && r.estimado !== undefined) {
-    const maxVal = r.valores[r.valores.length - 1];
-    const rangoTxt =
-      maxVal !== undefined && maxVal !== r.minimo
-        ? `desde ${fmt(r.minimo!)} · rango ${fmt(r.minimo!)} – ${fmt(maxVal)}`
-        : `desde ${fmt(r.minimo!)}`;
-    resumenHtml = `
-      <div class="trade-resumen-bar">
-        <div class="trade-resumen-precio num">
-          <strong>${esc(fmt(r.estimado))}</strong>
-          <span class="c-muted">${equivale ? `≈ ${esc(equivale)} · ` : ''}${esc(rangoTxt)}</span>
-        </div>
-        <div class="trade-resumen-meta num">
-          <span>${busqueda.total.toLocaleString('es-ES')} ofertas</span>
-          <span>·</span>
-          <a class="ninja-link" data-trade-url="${esc(busqueda.enlace)}">abrir en el trade</a>
-        </div>
-      </div>
-    `;
-  } else {
+  // El precio y el rango ya están en «Estimación de mercado»: con ofertas, solo el enlace (en el título).
+  let resumenHtml = '';
+  if (!r || r.estimado === undefined) {
     const sinOfertasTexto = busqueda.total
       ? 'Hay ofertas pero sin precio convertible.'
       : ajustes.modoPrecio === 'amplio'
@@ -645,7 +631,7 @@ export function renderPanelResultadosTrade(opts: OpcionesRenderResultadosTrade):
   return `
     <div class="panel-title">
       <span>Ofertas del trade oficial</span>
-      <span class="c-muted num" style="font-size: var(--fs-sm);">Mostrando ${busqueda.ofertas.length} de ${busqueda.total.toLocaleString('es-ES')} · clic en filas para comparar</span>
+      <span class="c-muted num" style="font-size: var(--fs-sm);">Mostrando ${busqueda.ofertas.length} de ${busqueda.total.toLocaleString('es-ES')}, de más barata a más cara · <a class="ninja-link" data-trade-url="${esc(busqueda.enlace)}">abrir en el trade</a></span>
     </div>
     ${resumenHtml}
     ${barraSeleccionHtml(busqueda.ofertas, seleccion, seleccionCopiada, divisas)}

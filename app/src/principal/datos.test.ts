@@ -579,7 +579,7 @@ describe('búsqueda en el trade desde la ventana principal (trade-vista)', () =>
       whisperCopiado: null,
     });
 
-    expect(htmlOk).toContain('12 ofertas');
+    expect(htmlOk).toContain('de 12');
     expect(htmlOk).toContain('abrir en el trade');
     expect(htmlOk).toContain('https://www.pathofexile.com/trade2/search/poe2/Standard/abc123');
     expect(htmlOk).toContain('i80');
