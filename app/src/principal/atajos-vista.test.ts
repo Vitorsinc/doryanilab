@@ -194,19 +194,19 @@ describe('atajos-vista: renderizado del panel y barra lateral', () => {
   it('renderiza la barra lateral con solo los atajos configurados', () => {
     const porDefecto = renderAtajosRapidos(ATAJOS_POR_DEFECTO);
     expect(porDefecto).toContain('Atajos rápidos');
-    expect(porDefecto).toContain('<span class="kbd">Ctrl+C</span> Analizar item');
-    expect(porDefecto).toContain('<span class="kbd">Esc</span> Cerrar overlay');
-    expect(porDefecto).not.toContain('Abrir la ventana principal');
-    expect(porDefecto).not.toContain('Mostrar el último item');
+    expect(porDefecto).toContain('<span>Analizar item</span><span class="kbd">Ctrl+C</span>');
+    expect(porDefecto).toContain('<span>Cerrar overlay</span><span class="kbd">Esc</span>');
+    expect(porDefecto).not.toContain('Abrir la app');
+    expect(porDefecto).not.toContain('Último item');
 
     const personalizados = renderAtajosRapidos({
       atajoAnalizar: 'Alt+KeyD', atajoCerrar: '',
       atajoPrincipal: 'Alt+KeyP',
       atajoUltimo: 'Ctrl+Shift+Digit1', atajoCaptura: 'F8',
     });
-    expect(personalizados).toContain('<span class="kbd">Alt+D</span> Analizar item');
+    expect(personalizados).toContain('<span>Analizar item</span><span class="kbd">Alt+D</span>');
     expect(personalizados).not.toContain('Cerrar overlay');
-    expect(personalizados).toContain('<span class="kbd">Alt+P</span> Abrir la ventana principal');
-    expect(personalizados).toContain('<span class="kbd">Ctrl+Shift+1</span> Mostrar el último item');
+    expect(personalizados).toContain('<span>Abrir la app</span><span class="kbd">Alt+P</span>');
+    expect(personalizados).toContain('<span>Último item</span><span class="kbd">Ctrl+Shift+1</span>');
   });
 });

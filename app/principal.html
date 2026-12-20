@@ -46,6 +46,7 @@
           <span class="topbar-item-dot" id="topbar-item-dot" aria-hidden="true"></span>
           <span class="topbar-item-name" id="topbar-item-name">Sin item</span>
           <span class="topbar-item-meta num" id="topbar-item-meta"></span>
+          <span class="nav-badge" id="topbar-item-veredicto" hidden></span>
         </button>
 
         <div class="topbar-pop-wrap">
@@ -68,9 +69,6 @@
             <div class="rate-conv-foot c-muted num" id="rate-conv-foot">Tasa activa: 1 div = 277,5 ex</div>
           </div>
         </div>
-
-        <span class="status-item status-pill"><span class="status-dot dot-ok" aria-hidden="true"></span><strong>PoE2</strong></span>
-        <span class="status-item status-pill"><span class="status-dot dot-ok" aria-hidden="true"></span><span id="topbar-ninja-status">poe.ninja <strong>listo</strong></span></span>
       </div>
 
       <!-- Botones de la ventana (solo en la app: sustituyen a la barra de título de Windows) -->
@@ -103,28 +101,28 @@
 
           <div class="nav-group">
             <div class="nav-group-label">Item activo</div>
-            <button type="button" class="nav-btn" data-view="precio" title="Precio">
+            <button type="button" class="nav-btn" data-view="precio" title="Price Check">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <circle cx="12" cy="12" r="8"/>
                 <path d="M12 7v10M9.5 10c0-1.2 1.1-2 2.5-2s2.5.8 2.5 2-1.1 1.8-2.5 2-2.5.8-2.5 2 1.1 2 2.5 2 2.5-.8 2.5-2"/>
               </svg>
-              <span class="nav-label">Precio</span>
+              <span class="nav-label">Price Check</span>
               <span class="nav-badge num" id="nav-badge-precio" hidden></span>
             </button>
 
-            <button type="button" class="nav-btn" data-view="mejora" title="¿Me mejora?">
+            <button type="button" class="nav-btn" data-view="mejora" title="Upgrade">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M12 4v16M5 10l7-6 7 6M7 18h10"/>
               </svg>
-              <span class="nav-label">¿Me mejora?</span>
+              <span class="nav-label">Upgrade</span>
               <span class="nav-badge" id="nav-badge-mejora" hidden></span>
             </button>
 
-            <button type="button" class="nav-btn" data-view="crafteo" title="Crafteo">
+            <button type="button" class="nav-btn" data-view="crafteo" title="Craft">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M14 5l5 5-9 9H5v-5l9-9zM12 7l5 5"/>
               </svg>
-              <span class="nav-label">Crafteo</span>
+              <span class="nav-label">Craft</span>
               <span class="nav-badge num" id="nav-badge-crafteo" hidden></span>
             </button>
           </div>
@@ -139,12 +137,12 @@
               <span class="nav-badge" id="nav-badge-mapas" hidden></span>
             </button>
 
-            <button type="button" class="nav-btn" data-view="stash" title="Stash">
+            <button type="button" class="nav-btn" data-view="stash" title="Patrimonio">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <rect x="3" y="6" width="18" height="13" rx="1"/>
                 <path d="M3 11h18M10 11v3h4v-3"/>
               </svg>
-              <span class="nav-label">Stash</span>
+              <span class="nav-label">Patrimonio</span>
               <span class="nav-badge num" id="nav-badge-stash" hidden></span>
             </button>
 
@@ -169,9 +167,9 @@
           </button>
 
           <div class="sidebar-foot" id="sidebar-shortcuts">
-            <div>Atajos rápidos</div>
-            <div><span class="kbd">Ctrl+C</span> Analizar item</div>
-            <div><span class="kbd">Esc</span> Cerrar overlay</div>
+            <div class="nav-group-label">Atajos rápidos</div>
+            <div class="atajo-fila"><span>Analizar item</span><span class="kbd">Ctrl+C</span></div>
+            <div class="atajo-fila"><span>Cerrar overlay</span><span class="kbd">Esc</span></div>
           </div>
         </div>
       </aside>
@@ -212,7 +210,7 @@
           </div>
 
           <div class="home-grid">
-            <!-- Tarjeta destacada: item copiado (Precio + ¿Me mejora? + Crafteo) -->
+            <!-- Tarjeta destacada: item copiado (Price Check + Upgrade + Craft) -->
             <article class="panel home-card home-card-featured" id="home-last-item" aria-label="Item copiado">
               <!-- Rellenado dinámicamente por JS -->
             </article>
@@ -278,7 +276,7 @@
                   <span>Patrimonio</span>
                   <span class="panel-title-right">
                     <span class="tag tag-est" id="home-wealth-demo-tag">Datos de ejemplo</span>
-                    <button type="button" class="btn-link" data-jump="stash">Ver stash</button>
+                    <button type="button" class="btn-link" data-jump="stash">Ver patrimonio</button>
                   </span>
                 </div>
                 <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
@@ -313,7 +311,7 @@
                   <span>Mapas de la sesión</span>
                   <span class="panel-title-right">
                     <span class="tag tag-est" id="home-maps-demo-tag">Datos de ejemplo</span>
-                    <button type="button" class="btn-link" data-jump="mapas">Ver todos</button>
+                    <button type="button" class="btn-link" data-jump="mapas" data-mapas-ir="sesion">Ver todos</button>
                   </span>
                 </div>
 
@@ -371,7 +369,7 @@
                   <!-- Rellenado por JS -->
                 </div>
               </div>
-              <div class="c-muted" style="font-size: var(--fs-sm);">Liga <span data-bind-league>Conquerors of Wraeclast</span> · tasas usadas en tasación y stash</div>
+              <div class="c-muted" style="font-size: var(--fs-sm);">Liga <span data-bind-league>Conquerors of Wraeclast</span> · tasas usadas en Precio y Patrimonio</div>
             </article>
 
             <!-- Mayores subidas -->
@@ -432,7 +430,7 @@
                   <button type="submit" class="btn-primary">Guardar</button>
                 </form>
               </div>
-              <div class="c-muted" style="font-size: var(--fs-sm);" id="fav-pie">Comprobación local con poe.ninja · sin notificaciones invasivas</div>
+              <div class="c-muted" style="font-size: var(--fs-sm);" id="fav-pie">Se comprueba con los precios de poe.ninja</div>
             </article>
           </div>
         </section>
@@ -442,7 +440,7 @@
              =============================================================== -->
         <section class="view-section" id="view-precio" aria-labelledby="heading-precio">
           <div class="view-header">
-            <h1 class="view-title" id="heading-precio">Tasación de item</h1>
+            <h1 class="view-title" id="heading-precio">Price Check</h1>
           </div>
 
           <div class="price-top-grid">
@@ -571,7 +569,7 @@
         <section class="view-section" id="view-mejora" aria-labelledby="heading-mejora">
           <div class="view-header">
             <div class="view-title-group">
-              <h1 class="view-title" id="heading-mejora">¿Me mejora?</h1>
+              <h1 class="view-title" id="heading-mejora">Upgrade</h1>
               <span class="tag tag-est" id="mejora-demo-tag">Datos de ejemplo</span>
             </div>
             <p class="view-sub" id="mejora-view-sub">Simulación local con Path of Building 2 · Comparativa contra equipo actual</p>
@@ -625,7 +623,7 @@
         <section class="view-section" id="view-crafteo" aria-labelledby="heading-crafteo">
           <div class="view-header">
             <div class="view-title-group">
-              <h1 class="view-title" id="heading-crafteo">Laboratorio de crafteo</h1>
+              <h1 class="view-title" id="heading-crafteo">Craft</h1>
               <span class="tag tag-est" id="crafteo-demo-tag">Datos de ejemplo</span>
               <button type="button" id="btn-limpiar-crafteo" title="Quita el item y borra el plan guardado" hidden>Limpiar</button>
             </div>
@@ -829,7 +827,7 @@
         <section class="view-section" id="view-stash" aria-labelledby="heading-stash">
           <div class="view-header">
             <div class="view-title-group">
-              <h1 class="view-title" id="heading-stash">Patrimonio en Stash</h1>
+              <h1 class="view-title" id="heading-stash">Patrimonio</h1>
               <span class="tag tag-est" id="stash-demo-tag">Datos de ejemplo</span>
             </div>
             <p class="view-sub" id="stash-view-sub">Valorado con precios locales de poe.ninja · Liga <span data-bind-league>Conquerors of Wraeclast</span></p>
@@ -1018,8 +1016,8 @@
 
           <!-- Submenú de Mapas -->
           <div class="omp-subtabs" id="mapas-subtabs" role="tablist" aria-label="Secciones de mapas">
-            <button type="button" class="omp-subtab is-active" role="tab" aria-selected="true" data-mapas-tab="chequeo">Chequeo y filtros</button>
-            <button type="button" class="omp-subtab" role="tab" aria-selected="false" data-mapas-tab="sesion">Sesión del Atlas</button>
+            <button type="button" class="omp-subtab is-active" role="tab" aria-selected="true" data-mapas-tab="sesion">Sesión del Atlas</button>
+            <button type="button" class="omp-subtab" role="tab" aria-selected="false" data-mapas-tab="chequeo">Chequeo y filtros</button>
           </div>
 
           <!-- Chequeo del último Waystone / Tablet copiado + lista de mods a evitar -->
@@ -1051,7 +1049,6 @@
           </div>
 
           <div class="mapas-demo-heading" data-mapas-panel="sesion">
-            <span>Registro de sesión del Atlas</span>
             <span class="tag tag-est" id="mapas-demo-tag">Datos de ejemplo</span>
             <span class="c-muted" id="mapas-fuente" style="font-size: var(--fs-sm); font-variant: normal;"></span>
           </div>
@@ -1151,7 +1148,7 @@
         <section class="view-section" id="view-historial" aria-labelledby="heading-historial">
           <div class="view-header">
             <h1 class="view-title" id="heading-historial">Historial de consultas</h1>
-            <p class="view-sub">Items analizados · Haz clic en cualquiera para verlo en el panel derecho</p>
+            <p class="view-sub">Items analizados · Haz clic en uno para cargarlo y verlo en el inspector</p>
           </div>
 
           <div class="panel">
@@ -1159,10 +1156,10 @@
               <input type="search" id="history-search" class="history-search" placeholder="Buscar por nombre, base o mod (ej. Ring, Bow, Life)..." aria-label="Buscar en el historial de items">
               <div style="display: flex; gap: 6px; flex-wrap: wrap;" role="group" aria-label="Filtrar historial por veredicto">
                 <button type="button" class="is-active" data-hist-filter="all">Todos</button>
-                <button type="button" data-hist-filter="Mejora">Mejora</button>
-                <button type="button" data-hist-filter="Lateral">Lateral</button>
-                <button type="button" data-hist-filter="Incierto">Incierto</button>
-                <button type="button" data-hist-filter="Empeora">Empeora</button>
+                <button type="button" data-hist-filter="mejora">Mejora</button>
+                <button type="button" data-hist-filter="mixto">Mixto</button>
+                <button type="button" data-hist-filter="igual">Igual</button>
+                <button type="button" data-hist-filter="empeora">Empeora</button>
               </div>
             </div>
 
@@ -1202,7 +1199,7 @@
               <button type="button" class="settings-subtab is-active" role="tab" aria-selected="true" data-ajustes-tab="overlay">Overlay y datos</button>
               <button type="button" class="settings-subtab" role="tab" aria-selected="false" data-ajustes-tab="atajos">Atajos de teclado</button>
               <button type="button" class="settings-subtab" role="tab" aria-selected="false" data-ajustes-tab="pob">Path of Building 2</button>
-              <button type="button" class="settings-subtab" role="tab" aria-selected="false" data-ajustes-tab="mapas">Mods de mapa</button>
+              <button type="button" class="settings-subtab" role="tab" aria-selected="false" data-ajustes-tab="mapas" hidden>Mods de mapa</button>
               <button type="button" class="settings-subtab" role="tab" aria-selected="false" data-ajustes-tab="sistema">Inicio y privacidad</button>
             </nav>
 
@@ -1258,7 +1255,7 @@
               <div class="setting-row">
                 <div>
                   <div>Build activa</div>
-                  <div class="setting-desc" id="setting-pob-build-desc">Se usa automáticamente en «¿Me mejora?»</div>
+                  <div class="setting-desc" id="setting-pob-build-desc">Se usa automáticamente en «Upgrade»</div>
                 </div>
                 <select id="setting-pob-build" aria-label="Seleccionar build activa de Path of Building 2">
                   <option value="Ranger Deadeye (archivo builds/Deadeye.xml)" selected>builds/Deadeye.xml (Ranger Deadeye)</option>
@@ -1293,6 +1290,30 @@
 
               <div class="setting-row">
                 <div>
+                  <div>Ofertas del trade</div>
+                  <div class="setting-desc">Qué vendedores cuentan por defecto en la búsqueda</div>
+                </div>
+                <select id="setting-estado" aria-label="Ofertas del trade por defecto"></select>
+              </div>
+
+              <div class="setting-row">
+                <div>
+                  <div>Margen de los mods</div>
+                  <div class="setting-desc">Cuánto por debajo de tus valores empieza la búsqueda. Vale desde el siguiente item</div>
+                </div>
+                <select id="setting-tolerancia" aria-label="Margen de los mods"></select>
+              </div>
+
+              <div class="setting-row">
+                <div>
+                  <div>Buscar raros con la misma base</div>
+                  <div class="setting-desc">Solo ofertas de la misma base que tu item. Vale desde el siguiente item</div>
+                </div>
+                <input type="checkbox" id="setting-misma-base" aria-label="Buscar raros con la misma base">
+              </div>
+
+              <div class="setting-row">
+                <div>
                   <div>Intervalo de poe.ninja</div>
                   <div class="setting-desc">Los datos se guardan 15 min (poe.ninja pide no consultarlo más a menudo)</div>
                 </div>
@@ -1301,7 +1322,8 @@
             </div>
 
             <!-- Sección Mods de mapa a evitar -->
-            <div class="panel settings-full" id="ajustes-mapas-panel" data-ajustes-panel="mapas">
+            <!-- Oculto: la misma lista se edita en Mapas › Chequeo y filtros. -->
+            <div class="panel settings-full" id="ajustes-mapas-panel" data-ajustes-panel="mapas" hidden>
               <div class="panel-title">
                 <span>Mods de mapa a evitar</span>
                 <span class="panel-title-right">
@@ -1380,8 +1402,8 @@
             <span class="tag" id="rail-verdict">—</span>
           </div>
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
-            <button type="button" data-jump="precio">Precio</button>
-            <button type="button" data-jump="mejora">¿Me mejora?</button>
+            <button type="button" data-jump="precio">Price Check</button>
+            <button type="button" data-jump="mejora">Upgrade</button>
           </div>
         </div>
 

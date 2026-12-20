@@ -15,7 +15,7 @@ describe('overlay-ui: navegación por pestañas', () => {
     expect(tabInicialOverlay(false)).toBe('trade');
   });
 
-  it('calcula las pestañas disponibles según el tipo de item (Trade / Upgrade o Mapa / Trade)', () => {
+  it('calcula las pestañas disponibles según el tipo de item (Price Check / Upgrade o Mapa / Price Check)', () => {
     expect(tabsDisponiblesOverlay({ esUnMapa: true, tieneMejora: false })).toEqual(['mapa', 'trade']);
     expect(tabsDisponiblesOverlay({ esUnMapa: false, tieneMejora: true })).toEqual(['trade', 'mejora']);
     expect(tabsDisponiblesOverlay({ esUnMapa: false, tieneMejora: false })).toEqual(['trade']);

@@ -6,12 +6,12 @@
 
 export type AccionAtajo = 'atajoAnalizar' | 'atajoCerrar' | 'atajoPrincipal' | 'atajoUltimo' | 'atajoCaptura';
 
-export const ACCIONES_ATAJO: Array<{ clave: AccionAtajo; etiqueta: string; ayuda: string }> = [
+export const ACCIONES_ATAJO: Array<{ clave: AccionAtajo; etiqueta: string; corta?: string; ayuda: string }> = [
   { clave: 'atajoAnalizar', etiqueta: 'Analizar item', ayuda: 'Con el ratón sobre el item, dentro del juego' },
   { clave: 'atajoCerrar', etiqueta: 'Cerrar overlay', ayuda: 'Solo está activo mientras el overlay se ve' },
-  { clave: 'atajoPrincipal', etiqueta: 'Abrir la ventana principal', ayuda: 'Global: funciona también dentro del juego' },
-  { clave: 'atajoUltimo', etiqueta: 'Mostrar el último item', ayuda: 'Vuelve a abrir el overlay con el item copiado' },
-  { clave: 'atajoCaptura', etiqueta: 'Capturar la pantalla del juego', ayuda: 'Una captura por pulsación, solo con el juego activo. Se guarda en tu equipo' },
+  { clave: 'atajoPrincipal', etiqueta: 'Abrir la ventana principal', corta: 'Abrir la app', ayuda: 'Global: funciona también dentro del juego' },
+  { clave: 'atajoUltimo', etiqueta: 'Mostrar el último item', corta: 'Último item', ayuda: 'Vuelve a abrir el overlay con el item copiado' },
+  { clave: 'atajoCaptura', etiqueta: 'Capturar la pantalla del juego', corta: 'Capturar pantalla', ayuda: 'Una captura por pulsación, solo con el juego activo. Se guarda en tu equipo' },
 ];
 
 /** Copia del propio juego: el atajo de analizar por defecto. */

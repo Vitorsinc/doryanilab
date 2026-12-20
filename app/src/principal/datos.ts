@@ -31,6 +31,7 @@ import {
   type RespuestaBuildPob,
   type RespuestaDeltaPob,
   type ResumenHuecoMejora,
+  mejorHueco,
 } from '../mejora';
 import { alCambiarEquipado, compararBasica, huecosPosibles, leerEquipado } from '../equipado';
 import { type Divisas, monedaPreferida, Ninja, precioEn, redondear } from '../ninja';
@@ -51,6 +52,7 @@ import { type Filtro, parsearLimite, type ResultadoTrade, Trade } from '../trade
 import {
   actualizarIconoHistorial,
   actualizarPrecioHistorial,
+  actualizarVeredictoHistorial,
   anadirAlHistorial,
   cargarHistorial,
   type EntradaHistorial,
@@ -1138,6 +1140,18 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   }
 
   function notificarMejora(estado: EstadoMejoraReal): void {
+    // El veredicto queda en el historial para su columna y sus filtros.
+    if ((estado.estado === 'listo' || estado.estado === 'basica') && estado.huecos.length) {
+      const v = mejorHueco(estado.huecos)?.veredicto;
+      if (v) {
+        const nuevo = actualizarVeredictoHistorial(historial, estado.item.texto, v);
+        if (nuevo.some((e, i) => e !== historial[i])) {
+          historial = nuevo;
+          guardarHistorial(historial);
+          cb.alCambiarHistorial(historial);
+        }
+      }
+    }
     cb.alCambiarMejora?.(estado);
   }
 

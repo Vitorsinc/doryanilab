@@ -236,13 +236,6 @@ button.btn-primary:hover {
   overflow: visible;
 }
 
-.status-pill {
-  padding: 2px 7px;
-  border-radius: 3px;
-  background: rgba(20, 15, 10, 0.72);
-  border: 1px solid rgba(122, 95, 56, 0.22);
-}
-
 /* Píldora de item activo en la barra superior */
 .topbar-item-pill {
   height: 28px;
@@ -430,14 +423,15 @@ button.btn-primary:hover {
 }
 
 .nav-btn {
-  padding: 8px 10px;
+  padding: 8px 6px 8px 10px;
   border-radius: 3px;
-  gap: 9px;
+  gap: 6px;
   position: relative;
 }
 
+/* El nombre de la vista nunca se corta: si falta sitio, se acorta la etiqueta de la derecha. */
 .nav-label {
-  flex: 1;
+  flex: 1 0 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -461,13 +455,16 @@ button.btn-primary:hover {
   font-variant: normal;
   font-size: 11px;
   line-height: 1.2;
-  padding: 1px 6px;
+  padding: 1px 4px;
   border-radius: 3px;
   border: 1px solid rgba(122, 95, 56, 0.35);
   background: rgba(13, 10, 7, 0.85);
   color: var(--text-muted);
   white-space: nowrap;
-  flex-shrink: 0;
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .nav-badge[hidden] {
@@ -515,9 +512,28 @@ button.btn-primary:hover {
 
 .sidebar-foot {
   border-top: 0;
-  padding-top: 4px;
-  padding-left: 6px;
-  padding-right: 6px;
+  padding: 6px 8px 4px;
+  gap: 6px;
+}
+
+.sidebar-foot .nav-group-label {
+  padding: 0 0 2px;
+}
+
+/* Texto a la izquierda y tecla a la derecha, en columna, como en un menú. */
+.atajo-fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  line-height: 1.25;
+}
+
+.atajo-fila .kbd {
+  flex-shrink: 0;
+  min-width: 30px;
+  text-align: center;
+  white-space: nowrap;
 }
 
 /* Estado colapsado de la barra lateral */
@@ -807,9 +823,6 @@ button.btn-primary:hover {
     padding: 0 8px;
   }
   .topbar-cmd-label {
-    display: none;
-  }
-  .status-pill {
     display: none;
   }
   /* Con el inspector abierto la tabla del Historial no cabe: el botón se queda en la lupa. */

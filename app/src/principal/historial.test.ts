@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   actualizarPrecioHistorial,
+  actualizarVeredictoHistorial,
   type Almacenamiento,
   anadirAlHistorial,
   cargarHistorial,
@@ -83,6 +84,15 @@ describe('historial de items copiados', () => {
     const actualizada = actualizarPrecioHistorial(lista, e2.texto, '19,8 div');
     expect(actualizada[0].precio).toBe('19,8 div');
     expect(actualizada[1].precio).toBeUndefined();
+  });
+
+  it('guarda el veredicto de ¿Me mejora? y lo conserva al recargar', () => {
+    const lista = [crearEntrada(2), crearEntrada(1)];
+    const actualizada = actualizarVeredictoHistorial(lista, lista[1].texto, 'empeora');
+    expect(actualizada[1].veredicto).toBe('empeora');
+    expect(actualizada[0].veredicto).toBeUndefined();
+    expect(deserializarHistorial(serializarHistorial(actualizada))[1].veredicto).toBe('empeora');
+    expect(deserializarHistorial(JSON.stringify([{ ...lista[0], veredicto: 'raro' }]))).toEqual([]);
   });
 
   it('serializa, deserializa y persiste en localStorage bajo onmypath.historial', () => {

@@ -70,8 +70,8 @@ describe('equipo guardado y comparación básica', () => {
   it('suma los mods repetidos (runa + explícito) al comparar con lo equipado', () => {
     const ref = { hueco: 'Arma 1', mods: ['36% increased Physical Damage', '102% increased Physical Damage'] };
     const mios = ['36% increased Physical Damage', '110% increased Physical Damage'];
-    expect(marcasEquipado(mios[0], ref, mios).despues).toContain('(+8%)');
-    expect(marcasEquipado(mios[1], ref, mios).despues).toBe('');
+    expect(marcasEquipado(mios[0], ref, mios).despues).toBe('');
+    expect(marcasEquipado(mios[1], ref, mios).despues).toContain('(+8% en total)');
   });
 });
 

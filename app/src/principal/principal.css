@@ -5,6 +5,11 @@
 @import '@fontsource/alegreya-sans/500.css';
 @import '@fontsource/alegreya-sans/700.css';
 
+/* «hidden» siempre oculta, aunque la clase del elemento fije su display (p. ej. .tag). */
+[hidden] {
+  display: none !important;
+}
+
 /* =========================================================================
    SISTEMA VISUAL — ON MY PATH (inspirado en Path of Exile 2)
    Reglas estrictas:
@@ -969,7 +974,7 @@ table.poe-table tbody tr.is-selected {
   grid-template-columns: minmax(320px, 410px) minmax(0, 1fr);
   gap: 14px;
   margin-bottom: 14px;
-  align-items: stretch;
+  align-items: start;
 }
 
 .price-right-col {
@@ -978,7 +983,34 @@ table.poe-table tbody tr.is-selected {
   gap: 14px;
   min-width: 0;
 }
-.price-right-col > .price-hero { flex: 1 1 auto; }
+.price-right-col > .price-hero { flex: 0 0 auto; }
+.price-right-col > #price-listings-panel { margin: 0; }
+.price-right-col .trade-col-precio { white-space: nowrap; }
+
+/* Estimación compacta (con los filtros en el item): precio y cifras en una franja, la fuente en una línea pequeña. */
+.price-hero.is-compacta {
+  gap: 6px;
+  justify-content: flex-start;
+}
+.price-hero.is-compacta .panel-title {
+  margin-bottom: 4px;
+}
+.price-hero.is-compacta .price-main-block {
+  align-items: center;
+}
+.price-hero.is-compacta .price-exalt {
+  font-size: var(--fs-sm);
+}
+.price-hero.is-compacta .price-exalt:empty {
+  display: none;
+}
+.price-hero.is-compacta .confidence-box {
+  padding: 0;
+  background: none;
+  border: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
 .price-right-col > #price-filters-panel { margin-bottom: 0 !important; }
 
 .price-hero {
@@ -1122,11 +1154,9 @@ table.poe-table tbody tr.is-selected {
   accent-color: #B8925A;
   flex-shrink: 0;
 }
+/* Texto seguido: la diferencia con lo equipado va pegada al mod («Armour (+55)») y parte con él. */
 .trade-fila-texto {
-  display: inline-flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0;
+  display: block;
   line-height: 1.35;
 }
 .trade-col-lim {
@@ -1165,6 +1195,12 @@ table.poe-table tbody tr.is-selected {
   border-radius: var(--radius);
   background: #17120C;
   color: #B8A27A;
+}
+.trade-tier.prefix {
+  color: #C96F67;
+}
+.trade-tier.suffix {
+  color: #7DA7E0;
 }
 .trade-tier.t1 {
   border-color: var(--gold-t1);
@@ -2627,6 +2663,10 @@ button.kbd.atajo-btn.is-capturing {
   flex-direction: column;
   justify-content: space-between;
   gap: 10px;
+}
+/* Las tarjetas sin datos no reparten su contenido por todo el alto (dejaba huecos grandes). */
+.home-card:not(.home-card-featured) {
+  justify-content: flex-start;
 }
 .home-card-featured {
   padding: 1px;
