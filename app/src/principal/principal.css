@@ -1883,6 +1883,10 @@ table.poe-table tbody tr.is-selected {
   margin-top: 14px;
 }
 
+.planner-grid[hidden] {
+  display: none;
+}
+
 .step-list {
   list-style: none;
   margin: 10px 0 0 0;
@@ -2352,6 +2356,15 @@ svg.spark.igual { color: #C8A86B; }
 }
 .setting-row:last-child {
   border-bottom: none;
+}
+label.setting-row { cursor: pointer; }
+.setting-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: #A88754;
+  cursor: pointer;
 }
 .setting-desc {
   color: var(--text-muted);
@@ -3090,3 +3103,5 @@ button.kbd.atajo-btn.is-capturing {
 .equipar-bloque { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border-bronze); font-size: var(--fs-sm); }
 .equipar-bloque .equipar, .equipar-bloque { justify-content: center; text-align: center; }
 .basica-mods { margin-top: 8px; }
+
+#btn-limpiar-crafteo[hidden] { display: none; }
