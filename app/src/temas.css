@@ -8,26 +8,21 @@
 /* --- Selector visual de temas en Ajustes (ventana principal) --- */
 .tema-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 8px;
-}
-
-@media (max-width: 900px) {
-  .tema-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 6px;
+  margin-top: 6px;
 }
 
 .tema-card {
   display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding: 8px;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
   text-align: left;
   background: var(--omp-sunken, #0D0A07);
   border: 1px solid var(--border-subtle, rgba(110, 85, 50, 0.35));
-  border-radius: 6px;
+  border-radius: 5px;
   cursor: pointer;
   transition: border-color 90ms ease, background-color 90ms ease, box-shadow 90ms ease;
 }
@@ -41,101 +36,33 @@
   box-shadow: 0 0 0 1px var(--omp-gold-accent, #DFC07C);
 }
 
-.tema-preview {
-  height: 44px;
-  border-radius: 4px;
+.tema-swatch {
+  width: 24px;
+  height: 16px;
+  border-radius: 3px;
   border: 1px solid transparent;
   overflow: hidden;
   display: flex;
-  flex-direction: column;
-}
-
-.tema-preview-bar {
-  height: 13px;
-  padding: 0 6px;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  border-bottom: 1px solid transparent;
-}
-
-.tema-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
   flex-shrink: 0;
 }
 
-.tema-line {
-  height: 3px;
-  width: 42%;
-  border-radius: 2px;
+.tema-swatch-panel {
+  width: 55%;
+  height: 100%;
 }
 
-.tema-preview-body {
-  flex: 1;
-  padding: 6px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.tema-chip {
-  flex: 1;
-  height: 14px;
-  border-radius: 3px;
-  border: 1px solid transparent;
-}
-
-.tema-chip-sm {
-  width: 20px;
-  height: 14px;
-  border-radius: 3px;
-  opacity: 0.9;
-}
-
-.tema-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.tema-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+.tema-swatch-accent {
+  width: 45%;
+  height: 100%;
 }
 
 .tema-nombre {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--text-strong, #EDE2CC);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.tema-modo {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  padding: 1px 5px;
-  border-radius: 999px;
-  flex-shrink: 0;
-  border: 1px solid var(--border-subtle, rgba(110, 85, 50, 0.4));
-  color: var(--text-muted, #8C7A5B);
-}
-
-.tema-modo.is-claro {
-  background: rgba(255, 255, 255, 0.14);
-}
-
-.tema-desc {
-  font-size: 11.5px;
-  line-height: 1.25;
-  color: var(--text-muted, #8C7A5B);
 }
 
 /* =========================================================================
@@ -437,6 +364,13 @@ html[data-tema]:not([data-tema='poe2']).arte-item.con-fondo body {
   background-color: var(--bg-base);
   background-image: none;
   color: var(--text-main);
+}
+
+/* El overlay debe conservar el fondo de ventana transparente para no dibujar un rectángulo sólido fuera de .ov */
+html[data-tema]:not([data-tema='poe2']):has(#app),
+html[data-tema]:not([data-tema='poe2']) body:has(#app) {
+  background-color: transparent;
+  background-image: none;
 }
 
 html[data-tema]:not([data-tema='poe2']) .topbar {

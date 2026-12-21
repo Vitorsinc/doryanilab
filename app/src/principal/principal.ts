@@ -3,7 +3,7 @@ import './principal.css';
 import './ui-moderna.css';
 import { iniciarUiModerna } from './ui-moderna';
 import { FUENTES, guardarFuente, iniciarFuente, leerFuente, esFuente } from '../fuentes';
-import { esTema, guardarTema, iniciarTema, leerTema, renderSelectorTemas } from '../temas';
+import { TEMAS, esTema, guardarTema, iniciarTema, leerTema } from '../temas';
 import { invoke } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
 import { version as versionPaquete } from '../../package.json';
@@ -69,19 +69,16 @@ import { crearPlanPrincipal } from './plan-principal';
 
 (function () {
   // Tema visual (compartido con el overlay).
-  const gridTemas = document.getElementById("setting-theme-grid");
-  const pintarTemas = (activo) => {
-    if (gridTemas) gridTemas.innerHTML = renderSelectorTemas(activo);
-  };
-  iniciarTema((id) => pintarTemas(id));
-  pintarTemas(leerTema());
-  gridTemas?.addEventListener("click", (e) => {
-    const btn = e.target instanceof Element ? e.target.closest("[data-tema-id]") : null;
-    const id = btn?.getAttribute("data-tema-id");
-    if (esTema(id)) {
-      guardarTema(id);
-      pintarTemas(id);
-    }
+  const selTema = document.getElementById("setting-theme") as HTMLSelectElement | null;
+  if (selTema) {
+    selTema.innerHTML = TEMAS.map((t) => `<option value="${t.id}">${t.nombre} (${t.modo === "claro" ? "Claro" : "Oscuro"})</option>`).join("");
+    selTema.value = leerTema();
+    selTema.addEventListener("change", () => {
+      if (esTema(selTema.value)) guardarTema(selTema.value);
+    });
+  }
+  iniciarTema((id) => {
+    if (selTema) selTema.value = id;
   });
 
   // Fuente de la interfaz (compartida con el overlay).
@@ -4730,7 +4727,6 @@ import { crearPlanPrincipal } from './plan-principal';
   const selDivisa = document.getElementById("setting-divisa");
   const selEstado = document.getElementById("setting-estado");
   const selTolerancia = document.getElementById("setting-tolerancia");
-  const chkMismaBase = document.getElementById("setting-misma-base");
   selEstado.innerHTML = ESTADOS_TRADE.map(([v, t]) => `<option value="${v}">${escHtml(t)}</option>`).join("");
   selTolerancia.innerHTML = [0, 0.05, 0.1, 0.2, 0.3].map((t) => `<option value="${t}">−${t * 100} %</option>`).join("");
   const pintarDivisaDefecto = () => {
@@ -4738,7 +4734,6 @@ import { crearPlanPrincipal } from './plan-principal';
     selDivisa.value = a.divisa;
     selEstado.value = a.estado;
     selTolerancia.value = String(a.tolerancia);
-    chkMismaBase.checked = a.mismaBase;
   };
   // Mismos ajustes que en el overlay (se guardan en el mismo sitio).
   const guardarAjusteTradeApp = (parcial) => {
@@ -4747,7 +4742,6 @@ import { crearPlanPrincipal } from './plan-principal';
   };
   selEstado.addEventListener("change", () => guardarAjusteTradeApp({ estado: selEstado.value }));
   selTolerancia.addEventListener("change", () => guardarAjusteTradeApp({ tolerancia: Number(selTolerancia.value) }));
-  chkMismaBase.addEventListener("change", () => guardarAjusteTradeApp({ mismaBase: chkMismaBase.checked }));
   selDivisa.innerHTML = DIVISAS_TRADE.map(([v, , largo]) => `<option value="${v}">${escHtml(largo)}</option>`).join("");
   pintarDivisaDefecto();
   selDivisa.addEventListener("change", () => {
@@ -4758,6 +4752,7 @@ import { crearPlanPrincipal } from './plan-principal';
     if (ev.key !== "ajustes") return;
     pintarDivisaDefecto();
     pintarLecturaLibro();
+    pintarLecturaRitual();
   });
 
   const opacitySlider = document.getElementById("setting-opacity");
@@ -4796,7 +4791,7 @@ import { crearPlanPrincipal } from './plan-principal';
     if (descLecturaLibro) {
       const comboCaptura = leerAtajos(guardados).atajoCaptura;
       const teclaCaptura = comboCaptura ? formatearAtajo(comboCaptura) : "el atajo de captura";
-      descLecturaLibro.textContent = `Apagado: pulsa ${teclaCaptura} con el libro abierto (una lectura por pulsación). Encendido: la app mira cada segundo la zona del libro mientras juegas y pone los valores sola. Solo lee la pantalla: no envía nada al juego.`;
+      descLecturaLibro.textContent = `Sin marcar: pulsa ${teclaCaptura} con el libro abierto. Solo lee la pantalla.`;
     }
   };
   pintarLecturaLibro();
@@ -4808,7 +4803,32 @@ import { crearPlanPrincipal } from './plan-principal';
     localStorage.setItem("ajustes", JSON.stringify(a));
     if (esTauri) void invoke("configurar_lectura_libro", { automatica }).catch(() => {});
   });
-  document.getElementById("ajustes-subnav")?.addEventListener("click", () => pintarLecturaLibro());
+  document.getElementById("ajustes-subnav")?.addEventListener("click", () => {
+    pintarLecturaLibro();
+    pintarLecturaRitual();
+  });
+
+  // Lectura automática del altar de Ritual (compartida con el overlay en localStorage 'ajustes').
+  const chkLecturaRitual = document.getElementById("setting-lectura-ritual");
+  const descLecturaRitual = document.getElementById("setting-lectura-ritual-desc");
+  const pintarLecturaRitual = () => {
+    const guardados = leerAjustesOverlay();
+    if (chkLecturaRitual) chkLecturaRitual.checked = guardados.lecturaRitualAutomatica === true;
+    if (descLecturaRitual) {
+      const comboCaptura = leerAtajos(guardados).atajoCaptura;
+      const teclaCaptura = comboCaptura ? formatearAtajo(comboCaptura) : "el atajo de captura";
+      descLecturaRitual.textContent = `Sin marcar: pulsa ${teclaCaptura} con el altar abierto. Solo lee la pantalla.`;
+    }
+  };
+  pintarLecturaRitual();
+  chkLecturaRitual?.addEventListener("change", () => {
+    const automatica = chkLecturaRitual.checked;
+    const raw = leerAjustesOverlay();
+    const a = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    a.lecturaRitualAutomatica = automatica;
+    localStorage.setItem("ajustes", JSON.stringify(a));
+    if (esTauri) void invoke("configurar_lectura_ritual", { automatica }).catch(() => {});
+  });
 
   function aplicarFondoClase(ascendencia) {
     const banner = document.querySelector(".char-banner");

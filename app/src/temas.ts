@@ -108,30 +108,17 @@ export function iniciarTema(alCambiar?: (id: IdTema) => void): void {
   });
 }
 
-/** Renderiza las tarjetas visuales del selector de temas para la ventana principal. */
+/** Renderiza las tarjetas compactas del selector de temas para la ventana principal. */
 export function renderSelectorTemas(activo: IdTema): string {
   return TEMAS.map((t) => {
-    const [bg, panel, acento, texto] = t.muestras;
+    const [bg, panel, acento] = t.muestras;
     const marcado = t.id === activo;
-    const etiquetaModo = t.modo === 'claro' ? 'Claro' : 'Oscuro';
-    return `<button type="button" class="tema-card${marcado ? ' is-active' : ''}" data-tema-id="${t.id}" aria-pressed="${marcado ? 'true' : 'false'}">
-      <div class="tema-preview" style="background:${bg};border-color:${acento}44" aria-hidden="true">
-        <div class="tema-preview-bar" style="background:${panel};border-bottom-color:${acento}33">
-          <span class="tema-dot" style="background:${acento}"></span>
-          <span class="tema-line" style="background:${texto}99"></span>
-        </div>
-        <div class="tema-preview-body">
-          <span class="tema-chip" style="background:${panel};border-color:${acento}66;color:${texto}"></span>
-          <span class="tema-chip-sm" style="background:${acento}"></span>
-        </div>
-      </div>
-      <div class="tema-meta">
-        <div class="tema-head">
-          <span class="tema-nombre">${t.nombre}</span>
-          <span class="tema-modo ${t.modo === 'claro' ? 'is-claro' : 'is-oscuro'}">${etiquetaModo}</span>
-        </div>
-        <span class="tema-desc">${t.descripcion}</span>
-      </div>
+    return `<button type="button" class="tema-card${marcado ? ' is-active' : ''}" data-tema-id="${t.id}" aria-pressed="${marcado ? 'true' : 'false'}" title="${t.descripcion}">
+      <span class="tema-swatch" style="background:${bg};border-color:${acento}66" aria-hidden="true">
+        <span class="tema-swatch-panel" style="background:${panel}"></span>
+        <span class="tema-swatch-accent" style="background:${acento}"></span>
+      </span>
+      <span class="tema-nombre">${t.nombre}</span>
     </button>`;
   }).join('');
 }

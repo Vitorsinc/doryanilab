@@ -342,6 +342,11 @@ export class Ninja {
     return this.exchange.get(norm(nombre));
   }
 
+  /** Todos los objetos del Currency Exchange descargados de poe.ninja en una sola lista. */
+  todosLosExchange(): PrecioNinja[] {
+    return [...this.exchange.values()];
+  }
+
   /** Todos los únicos descargados de poe.ninja en una sola lista. */
   todosLosUnicos(): PrecioNinja[] {
     return [...this.unicos.values()].flat();

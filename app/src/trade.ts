@@ -246,7 +246,7 @@ export class Trade {
    * `web`: consulta para abrir en la web del trade. Lleva todos los mods con id, los marcados activados y el resto
    * desactivados (`disabled: true`) para poder activarlos allí. Sin `web` solo van los marcados (la búsqueda de la app).
    */
-  consulta(item: Item, filtros: Filtro[], opciones: { estado: string; mismaBase: boolean; divisa?: string; tiempo?: string; web?: boolean }) {
+  consulta(item: Item, filtros: Filtro[], opciones: { estado: string; mismaBase: boolean; filtrarCategoria?: boolean; filtrarRareza?: boolean; divisa?: string; tiempo?: string; web?: boolean }) {
     // En un Waystone mágico el tier va dentro del nombre: «Chilling Waystone (Tier 5) of Fire».
     const base = item.base || /Waystone \(Tier \d+\)/.exec(item.nombre)?.[0] || '';
     const categoria = CATEGORIAS[item.clase] ?? (base ? undefined : CATEGORIAS_SIN_BASE[item.clase]);
@@ -271,8 +271,10 @@ export class Trade {
       filters: {
         type_filters: {
           filters: {
-            ...(item.rareza === 'Normal' || item.rareza === 'Magic' || item.rareza === 'Rare' ? { rarity: { option: 'nonunique' } } : {}),
-            ...(categoria && !(opciones.mismaBase && base) ? { category: { option: categoria } } : {}),
+            ...(item.rareza === 'Normal' || item.rareza === 'Magic' || item.rareza === 'Rare'
+              ? { rarity: { option: opciones.filtrarRareza ? item.rareza.toLowerCase() : 'nonunique' } }
+              : {}),
+            ...(categoria && !(opciones.mismaBase && base) && opciones.filtrarCategoria !== false ? { category: { option: categoria } } : {}),
             ...(tipoProp?.filters ?? {}),
           },
         },

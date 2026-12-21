@@ -116,8 +116,9 @@ end
 -- Texto de los mods del item equipado (implícitos, runas, explícitos) para compararlos con el analizado.
 local function lineasItem(item)
   local lineas = {}
-  if not item then return lineas end
-  for _, campo in ipairs({ "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }) do
+  local n_imp = 0
+  if not item then return lineas, 0 end
+  for idx, campo in ipairs({ "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }) do
     for _, m in ipairs(item[campo] or {}) do
       if type(m) == "table" and type(m.line) == "string" then
         local linea = m.line
@@ -127,10 +128,44 @@ local function lineasItem(item)
           if ok and type(subida) == "string" then linea = subida end
         end
         lineas[#lineas + 1] = linea
+        if idx <= 3 then n_imp = n_imp + 1 end
       end
     end
   end
-  return lineas
+  return lineas, n_imp
+end
+
+-- Propiedades calculadas del item equipado (defensas, DPS, crítico, velocidad, habilidades) para mostrar (+n)/(−n).
+local function propiedadesItem(item)
+  local props = {}
+  if not item then return props end
+  local function add(etiqueta, valor)
+    props[#props + 1] = { etiqueta = etiqueta, valor = valor, tipo = "normal" }
+  end
+  local ad = item.armourData
+  if type(ad) == "table" then
+    if type(ad.Armour) == "number" and ad.Armour > 0 then add("Armour", tostring(math.floor(ad.Armour + 0.5))) end
+    if type(ad.Evasion) == "number" and ad.Evasion > 0 then add("Evasion Rating", tostring(math.floor(ad.Evasion + 0.5))) end
+    if type(ad.EnergyShield) == "number" and ad.EnergyShield > 0 then add("Energy Shield", tostring(math.floor(ad.EnergyShield + 0.5))) end
+    if type(ad.BlockChance) == "number" and ad.BlockChance > 0 then add("Block chance", tostring(math.floor(ad.BlockChance + 0.5)) .. "%") end
+    if type(ad.Spirit) == "number" and ad.Spirit > 0 then add("Spirit", tostring(math.floor(ad.Spirit + 0.5))) end
+  end
+  local wd = type(item.weaponData) == "table" and item.weaponData[1] or nil
+  if type(wd) == "table" then
+    if type(wd.TotalDPS) == "number" and wd.TotalDPS > 0 then add("DPS", string.format("%.1f", wd.TotalDPS)) end
+    if type(wd.PhysicalDPS) == "number" and wd.PhysicalDPS > 0 then add("pDPS", string.format("%.1f", wd.PhysicalDPS)) end
+    if type(wd.ElementalDPS) == "number" and wd.ElementalDPS > 0 then add("eDPS", string.format("%.1f", wd.ElementalDPS)) end
+    if type(wd.CritChance) == "number" and wd.CritChance > 0 then add("Critical Hit Chance", string.format("%.2f%%", wd.CritChance)) end
+    if type(wd.AttackRate) == "number" and wd.AttackRate > 0 then add("Attacks per Second", string.format("%.2f", wd.AttackRate)) end
+    if type(wd.ReloadTime) == "number" and wd.ReloadTime > 0 then add("Reload Time", string.format("%.2fs", wd.ReloadTime)) end
+  end
+  if type(item.raw) == "string" then
+    for linea in item.raw:gmatch("[^\r\n]+") do
+      local skill = linea:match("^Grants Skill:%s*(.+)$")
+      if skill then add("Grants Skill", skill) end
+    end
+  end
+  return props
 end
 
 local function delta(peticion)
@@ -143,10 +178,14 @@ local function delta(peticion)
   for _, nombre in ipairs(peticion.huecos or huecosValidos(item)) do
     local actual = itemsTab.items[itemsTab.slots[nombre] and itemsTab.slots[nombre].selItemId or 0]
     local despues = calc({ repSlotName = nombre, repItem = item })
+    local mods_act, n_imp = nil, nil
+    if actual then mods_act, n_imp = lineasItem(actual) end
     huecos[#huecos + 1] = {
       hueco = nombre,
       actual = actual and actual.name or nil,
-      mods = actual and lineasItem(actual) or nil,
+      mods = mods_act,
+      nImplicitos = n_imp,
+      propiedades = actual and propiedadesItem(actual) or nil,
       despues = copiarStats(despues),
     }
   end

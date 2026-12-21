@@ -13,6 +13,7 @@ mod ocr;
 mod pob;
 mod registro;
 mod red;
+mod ritual;
 mod sistema;
 
 use std::collections::HashMap;
@@ -91,6 +92,8 @@ struct Estado {
     /// true = el libro de runas de Expedición se lee solo, mirando la pantalla cada poco (opción del usuario,
     /// apagada por defecto). false = solo al pulsar el atajo de captura.
     lectura_libro_auto: AtomicBool,
+    /// true = el altar de Ritual («FAVOURS») se lee solo, mirando la pantalla cada poco (apagada por defecto).
+    lectura_ritual_auto: AtomicBool,
 }
 
 #[derive(Serialize, Clone)]
@@ -116,10 +119,16 @@ static GENERACION_ETIQUETAS: AtomicU64 = AtomicU64::new(0);
 /// Con las etiquetas puestas, cada cuánto se mira si el libro sigue abierto (dos veces seguidas distinto = cerrado).
 const INTERVALO_CIERRE: Duration = Duration::from_millis(200);
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OrigenEtiquetas {
+    Libro,
+    Ritual,
+}
+
 /// Cubre el rectángulo del juego (x, y, ancho, alto en píxeles físicos) con la capa de etiquetas, sin darle el foco.
-/// Se quitan solas en cuanto el libro se cierra o cambia, o si el juego deja de ser la ventana activa. No se toca el
-/// Esc: tiene que llegar al juego para cerrar el libro.
-fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>) {
+/// Se quitan solas en cuanto el libro o el altar de Ritual se cierra o cambia, o si el juego deja de ser la ventana
+/// activa. No se toca el Esc: tiene que llegar al juego para cerrar la ventana del juego.
+fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>, origen: OrigenEtiquetas) {
     let (x, y, ancho, alto) = rect;
     let Some(v) = ventana_etiquetas(app) else { return };
     let _ = v.set_ignore_cursor_events(true);
@@ -140,7 +149,13 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
                 return;
             }
             let igual = sistema::rect_juego_activo() == Some(rect)
-                && mirar_libro(rect).is_some_and(|rgb| ocr::diferencia(&firma, &firma_de(&rgb, rect)) < CAMBIO_LIBRO);
+                && match origen {
+                    OrigenEtiquetas::Libro => {
+                        mirar_libro(rect).is_some_and(|rgb| ocr::diferencia(&firma, &firma_de(&rgb, rect)) < CAMBIO_LIBRO)
+                    }
+                    OrigenEtiquetas::Ritual => mirar_cabecera_ritual(rect)
+                        .is_some_and(|(rgb, w, h)| ocr::diferencia(&firma, &ritual::firma_de_recorte(&rgb, w, h, 16, 6)) < CAMBIO_RITUAL),
+                };
             distintas = if igual { 0 } else { distintas + 1 };
             if distintas >= 2 {
                 if GENERACION_ETIQUETAS.load(Ordering::SeqCst) == mia {
@@ -411,8 +426,9 @@ fn capturar(app: &AppHandle) {
             Ok((ruta, rgb)) => {
                 sistema::pitido();
                 let _ = app.emit("captura-guardada", ruta.to_string_lossy().into_owned());
-                // La misma foto sirve para leer el libro de runas de Expedición: sin segunda captura.
+                // La misma foto sirve para leer el libro de runas de Expedición o el altar de Ritual: sin segunda captura.
                 let (ancho, alto) = (rect.2 as usize, rect.3 as usize);
+                let mut reconocido = false;
                 if let Ok(lineas) = ocr::leer(&rgb, ancho, alto, ocr::zona_libro(ancho, alto)) {
                     if ocr::es_libro_de_runas(&lineas, true) {
                         // Cubre el juego con la capa de etiquetas y le pasa lo leído a la interfaz, que calcula el valor
@@ -420,8 +436,15 @@ fn capturar(app: &AppHandle) {
                         let firma = ocr::recortar(&rgb, ancho, alto, ocr::zona_libro(ancho, alto))
                             .map(|(r, _, _, w, h)| ocr::firma_libro(&r, w, h, alto))
                             .unwrap_or_default();
-                        mostrar_etiquetas(&app, rect, firma);
+                        mostrar_etiquetas(&app, rect, firma, OrigenEtiquetas::Libro);
                         let _ = app.emit("runeshape-leido", CapturaTexto { ancho, alto, lineas });
+                        reconocido = true;
+                    }
+                }
+                if !reconocido {
+                    if let Some((datos, firma)) = ritual::analizar_captura(&rgb, ancho, alto) {
+                        mostrar_etiquetas(&app, rect, firma, OrigenEtiquetas::Ritual);
+                        let _ = app.emit("ritual-leido", datos);
                     }
                 }
             }
@@ -551,55 +574,109 @@ const FALLOS_PARA_QUITAR: u8 = 2;
 /// Diferencia de brillo medio en la columna de runas a partir de la cual el libro es otro. En capturas reales, el mismo
 /// libro difiere menos de 1 y dos libros distintos, más de 4,5.
 const CAMBIO_LIBRO: f32 = 2.0;
+/// Diferencia de brillo medio en la cabecera de Ritual («FAVOURS» + «TRIBUTE») para detectar cierre o reroll.
+const CAMBIO_RITUAL: f32 = 3.0;
 
-/// Lectura automática del libro de runas (opción del usuario, apagada por defecto). Solo mira la pantalla mientras
-/// el juego es la ventana activa y solo la zona del libro; no envía teclas ni lee la memoria del juego.
-///
-/// Se vuelve a leer cuando el libro cambia de contenido (otro monolito, desplazar la lista) o cuando algo ha ocultado
-/// las etiquetas (cerrar el panel del overlay). Antes de releer se quitan, para que el OCR no las lea a ellas.
+/// Lectura automática del libro de runas y del altar de Ritual (opción del usuario, apagada por defecto). Solo mira
+/// la pantalla mientras el juego es la ventana activa; no envía teclas ni lee la memoria del juego.
 fn vigilar_libro(app: AppHandle) {
-    // Etiquetas puestas: firma del libro leído y generación de la capa en ese momento.
-    let mut puesto: Option<(Vec<u8>, u64)> = None;
+    // Etiquetas puestas: origen, firma leída y generación de la capa en ese momento.
+    let mut puesto: Option<(OrigenEtiquetas, Vec<u8>, u64)> = None;
     let mut fallos = 0u8;
-    let quitar = |app: &AppHandle, puesto: &mut Option<(Vec<u8>, u64)>| {
+    let quitar = |app: &AppHandle, puesto: &mut Option<(OrigenEtiquetas, Vec<u8>, u64)>| {
         if puesto.take().is_some() {
             ocultar_etiquetas(app);
         }
     };
     thread::spawn(move || loop {
         thread::sleep(INTERVALO_LIBRO);
-        let rect = if app.state::<Arc<Estado>>().lectura_libro_auto.load(Ordering::Relaxed) { sistema::rect_juego_activo() } else { None };
+        let estado = app.state::<Arc<Estado>>();
+        let auto_libro = estado.lectura_libro_auto.load(Ordering::Relaxed);
+        let auto_ritual = estado.lectura_ritual_auto.load(Ordering::Relaxed);
+        let rect = if auto_libro || auto_ritual { sistema::rect_juego_activo() } else { None };
         let Some(rect) = rect else {
             quitar(&app, &mut puesto);
             fallos = 0;
             continue;
         };
-        let Some(l) = leer_libro(rect) else { continue };
-        if !ocr::es_libro_de_runas(&l.lineas, false) {
-            fallos = fallos.saturating_add(1);
-            if fallos >= FALLOS_PARA_QUITAR {
-                quitar(&app, &mut puesto);
-            }
-            continue;
-        }
-        fallos = 0;
         let visibles = GENERACION_ETIQUETAS.load(Ordering::SeqCst);
-        let l = match &puesto {
-            Some((firma, generacion)) if *generacion == visibles && ocr::diferencia(firma, &l.firma) < CAMBIO_LIBRO => continue,
-            Some(_) => {
-                quitar(&app, &mut puesto);
-                thread::sleep(Duration::from_millis(150));
-                match leer_libro(rect) {
-                    Some(l) if ocr::es_libro_de_runas(&l.lineas, false) => l,
-                    _ => continue,
+
+        // 1. Primero el libro de Expedición (si su lectura automática está activa).
+        if auto_libro {
+            if let Some(l) = leer_libro(rect) {
+                if ocr::es_libro_de_runas(&l.lineas, false) {
+                    fallos = 0;
+                    let l = match &puesto {
+                        Some((OrigenEtiquetas::Libro, firma, generacion))
+                            if *generacion == visibles && ocr::diferencia(firma, &l.firma) < CAMBIO_LIBRO =>
+                        {
+                            continue;
+                        }
+                        Some(_) => {
+                            quitar(&app, &mut puesto);
+                            thread::sleep(Duration::from_millis(150));
+                            match leer_libro(rect) {
+                                Some(l) if ocr::es_libro_de_runas(&l.lineas, false) => l,
+                                _ => continue,
+                            }
+                        }
+                        None => l,
+                    };
+                    mostrar_etiquetas(&app, rect, l.firma.clone(), OrigenEtiquetas::Libro);
+                    puesto = Some((OrigenEtiquetas::Libro, l.firma, GENERACION_ETIQUETAS.load(Ordering::SeqCst)));
+                    let _ = app.emit("runeshape-leido", CapturaTexto { ancho: rect.2 as usize, alto: rect.3 as usize, lineas: l.lineas });
+                    continue;
                 }
             }
-            None => l,
-        };
-        mostrar_etiquetas(&app, rect, l.firma.clone());
-        puesto = Some((l.firma, GENERACION_ETIQUETAS.load(Ordering::SeqCst)));
-        let _ = app.emit("runeshape-leido", CapturaTexto { ancho: rect.2 as usize, alto: rect.3 as usize, lineas: l.lineas });
+        }
+
+        // 2. Si no es Expedición, comprobar la franja superior del altar de Ritual («FAVOURS» + «TRIBUTE»).
+        if auto_ritual {
+            if let Some((rgb_cab, w_cab, h_cab)) = mirar_cabecera_ritual(rect) {
+                let firma_cab = ritual::firma_de_recorte(&rgb_cab, w_cab, h_cab, 16, 6);
+                if matches!(&puesto, Some((OrigenEtiquetas::Ritual, f, g)) if *g == visibles && ocr::diferencia(f, &firma_cab) < CAMBIO_RITUAL) {
+                    fallos = 0;
+                    continue;
+                }
+                if let Ok(lineas_cab) = ocr::leer_recorte(&rgb_cab, w_cab, h_cab) {
+                    if ritual::es_ventana_ritual(&lineas_cab).is_some() {
+                        fallos = 0;
+                        if puesto.is_some() {
+                            quitar(&app, &mut puesto);
+                            thread::sleep(Duration::from_millis(150));
+                        }
+                        let (ancho, alto) = (rect.2.max(0) as usize, rect.3.max(0) as usize);
+                        if let Some(rgb) = sistema::capturar(rect.0, rect.1, rect.2, rect.3) {
+                            if let Some((datos, firma)) = ritual::analizar_captura(&rgb, ancho, alto) {
+                                mostrar_etiquetas(&app, rect, firma.clone(), OrigenEtiquetas::Ritual);
+                                puesto = Some((OrigenEtiquetas::Ritual, firma, GENERACION_ETIQUETAS.load(Ordering::SeqCst)));
+                                let _ = app.emit("ritual-leido", datos);
+                                continue;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        fallos = fallos.saturating_add(1);
+        if fallos >= FALLOS_PARA_QUITAR {
+            quitar(&app, &mut puesto);
+        }
     });
+}
+
+fn mirar_cabecera_ritual(rect: (i32, i32, i32, i32)) -> Option<(Vec<u8>, usize, usize)> {
+    let (ancho, alto) = (rect.2.max(0) as usize, rect.3.max(0) as usize);
+    let (x0, y0, x1, y1) = ritual::zona_cabecera(ancho, alto);
+    let px = |f: f32, total: usize| ((f * total as f32) as usize).min(total) as i32;
+    let (x, y) = (px(x0, ancho), px(y0, alto));
+    let (w, h) = (px(x1, ancho) - x, px(y1, alto) - y);
+    if w <= 0 || h <= 0 {
+        return None;
+    }
+    let rgb = sistema::capturar(rect.0 + x, rect.1 + y, w, h)?;
+    Some((rgb, w as usize, h as usize))
 }
 
 struct LecturaLibro {
@@ -645,6 +722,12 @@ fn leer_libro(rect: (i32, i32, i32, i32)) -> Option<LecturaLibro> {
 #[tauri::command]
 fn configurar_lectura_libro(app: AppHandle, automatica: bool) {
     app.state::<Arc<Estado>>().lectura_libro_auto.store(automatica, Ordering::Relaxed);
+}
+
+/// Activa o desactiva la lectura automática del altar de Ritual («FAVOURS»).
+#[tauri::command]
+fn configurar_lectura_ritual(app: AppHandle, automatica: bool) {
+    app.state::<Arc<Estado>>().lectura_ritual_auto.store(automatica, Ordering::Relaxed);
 }
 
 /// Vigila el número de secuencia del portapapeles. Solo lee el portapapeles cuando ha cambiado y el
@@ -994,6 +1077,7 @@ fn main() {
         copia_pedida: Mutex::new(None),
         captura: Mutex::new((None, None)),
         lectura_libro_auto: AtomicBool::new(false),
+        lectura_ritual_auto: AtomicBool::new(false),
     });
 
     tauri::Builder::default()
@@ -1133,6 +1217,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             configurar_lectura_libro,
+            configurar_lectura_ritual,
             red::http_json,
             red::trade_limites,
             pob::pob_estado,
@@ -1150,6 +1235,9 @@ fn main() {
             configurar_atajos,
             configurar_captura,
             abrir_capturas,
+            ritual::ritual_icono,
+            ritual::ritual_leer_cache,
+            ritual::ritual_guardar_cache,
             arranque::arranque_activo,
             arranque::configurar_arranque,
             ajustar_ancho,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compararConEquipado, faltanEnOfertaHtml, marcasContraItem, marcasEquipado, plantillaMod } from './mejora';
+import { compararConEquipado, faltanEnOfertaHtml, marcaPropiedad, marcasContraItem, marcasEquipado, plantillaMod, referenciaEquipado, resumirMejora } from './mejora';
 
 const equipado = [
   'Adds 2 to 14 Lightning Damage',
@@ -84,5 +84,27 @@ describe('ofertas del trade contra el item del price check', () => {
     expect(html).not.toContain('Fire Damage');
     expect(html).not.toContain('(rune)');
     expect(faltanEnOfertaHtml([], mio)).toBe('');
+  });
+
+  it('compara Armour y propiedades del item equipado también cuando viene de PoB2', () => {
+    const res = resumirMejora({
+      item: 'Vaal Mitts',
+      build: { nombre: 'Test' },
+      base: { Armour: 1000 },
+      huecos: [
+        {
+          hueco: 'Gloves',
+          actual: 'Old Mitts',
+          mods: ['+50 to maximum Life'],
+          nImplicitos: 0,
+          propiedades: [{ etiqueta: 'Armour', valor: '250', tipo: 'normal' }],
+          despues: { Armour: 1076 },
+        },
+      ],
+    });
+    const ref = referenciaEquipado(res);
+    const html = marcaPropiedad({ etiqueta: 'Armour', valor: '326', tipo: 'mod' }, ref);
+    expect(html).toContain('sube');
+    expect(html).toContain('(+76)');
   });
 });

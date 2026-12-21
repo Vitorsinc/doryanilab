@@ -68,6 +68,10 @@ export interface HuecoDeltaPob {
   actual?: string;
   /** Líneas de mods del item equipado en ese hueco. */
   mods?: string[];
+  /** Cuántas de las primeras líneas de `mods` no son explícitas. */
+  nImplicitos?: number;
+  /** Propiedades calculadas del item equipado (Armour, Evasion, ES, DPS, crítico, etc.). */
+  propiedades?: LineaPropiedad[];
   despues: Stats;
 }
 
@@ -99,7 +103,7 @@ export interface ResumenHuecoMejora {
   modsActual?: string[];
   /** Cuántas de las primeras líneas de `modsActual` no son explícitas (implícitos, runas, encantamientos). */
   nImplicitosActual?: number;
-  /** Propiedades de la pieza equipada (DPS, defensas, habilidad…); solo en la comparación básica. */
+  /** Propiedades de la pieza equipada (DPS, defensas, habilidad…). */
   propsActual?: LineaPropiedad[];
   lineas: LineaMejora[];
   veredicto: VeredictoMejora;
@@ -366,6 +370,8 @@ function resumirHueco(base: Stats, hueco: HuecoDeltaPob): ResumenHuecoMejora {
     hueco: traducirHueco(hueco.hueco),
     ...(hueco.actual ? { actual: hueco.actual } : {}),
     ...(hueco.mods?.length ? { modsActual: hueco.mods } : {}),
+    ...(hueco.nImplicitos !== undefined ? { nImplicitosActual: hueco.nImplicitos } : {}),
+    ...(hueco.propiedades?.length ? { propsActual: hueco.propiedades } : {}),
     lineas,
     veredicto: calcularVeredicto(lineas),
   };

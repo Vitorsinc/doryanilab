@@ -77,4 +77,22 @@ describe('etiquetas-pos — posicionamiento sobre el juego', () => {
     expect(pos.left).toBeGreaterThanOrEqual(0);
     expect(pos.top).toBeGreaterThanOrEqual(0);
   });
+
+  it('en modo celda (Ritual) centra la etiqueta en la parte inferior del objeto', () => {
+    const celda: EtiquetaRune = {
+      x: 306,
+      y: 266,
+      ancho: 105,
+      alto: 210,
+      texto: '1,5 div',
+      estado: 'ok',
+      mejor: true,
+      modo: 'celda',
+    };
+    const pos = posicionarEtiqueta(celda, 1, 1920);
+    expect(pos.centrado).toBe(true);
+    expect(pos.left).toBeCloseTo(306 + 105 / 2, 5);
+    expect(pos.top).toBeGreaterThan(266 + 180);
+    expect(pos.top + pos.alturaMinima).toBeLessThanOrEqual(266 + 210);
+  });
 });

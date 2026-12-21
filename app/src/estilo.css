@@ -21,7 +21,7 @@ html, body { margin: 0; background: transparent; overflow: hidden; user-select: 
 body { font: 15px/1.4 var(--cuerpo); color: var(--texto); }
 
 .ov {
-  margin: 6px;
+  margin: 0;
   background: rgba(12, 10, 9, var(--opacidad));
   border: 1px solid #000;
   outline: 1px solid var(--bronce);
@@ -175,7 +175,7 @@ input[type='checkbox'] { accent-color: #b8925a; }
 /* Iconos de divisa, selección de filas y tarjeta lateral del objeto */
 /* Mismo ancho que ANCHO en main.rs; la tarjeta lateral del objeto se coloca a partir de él. */
 :root { --ancho-panel: 540px; }
-#app { width: var(--ancho-panel); }
+#app { width: var(--ancho-panel); padding: 6px; }
 body.lat-izq #app { margin-left: 340px; }
 .moneda { width: 18px; height: 18px; vertical-align: middle; margin-left: 3px; object-fit: contain; }
 .oferta-fila.seleccionada { background: rgba(201, 160, 74, 0.22); box-shadow: inset 3px 0 0 #c9a04a; }

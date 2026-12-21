@@ -78,6 +78,17 @@ import {
 } from './mejora';
 import { abreviar, type Liga, Ninja, monedaPreferida, precioEn, type PrecioNinja, redondear } from './ninja';
 import { cajasAlineadas, leerFilas, marcarMejor, valorarFilas, type CapturaTexto } from './runeshape';
+import {
+  construirCatalogoRitual,
+  deserializarCacheFirmas,
+  extraerFirmaDesdeDataUrl,
+  identificarCuadricula,
+  marcarMejorRitual,
+  serializarCacheFirmas,
+  type CandidatoConFirma,
+  type CapturaRitual,
+  type FirmaIcono,
+} from './ritual';
 import type { EtiquetaRune, PayloadEtiquetas } from './etiquetas-pos';
 import { iniciarLimites, limitesHtml } from './limites';
 import { resumirOfertas, type Valoracion, valorar } from './precio';
@@ -115,12 +126,14 @@ interface Ajustes {
   mapasPeligro: string[];
   /** Lectura automática del libro «Runeshape Combinations» de Expedición (apagada por defecto). */
   lecturaLibroAutomatica: boolean;
+  /** Lectura automática del altar de Ritual («FAVOURS», apagada por defecto). */
+  lecturaRitualAutomatica: boolean;
 }
 
 const POR_DEFECTO: Ajustes = {
   ligaNinja: '', ligaTrade: '', opacidad: 0.94, soloJuego: true, tomarFoco: false, fijado: true,
   tolerancia: 0, estado: 'securable', mismaBase: false, modoPrecio: 'rapido', divisa: '', tiempo: '', buildPob: '',
-  mapasPeligro: idsPeligroPorDefecto(), lecturaLibroAutomatica: false,
+  mapasPeligro: idsPeligroPorDefecto(), lecturaLibroAutomatica: false, lecturaRitualAutomatica: false,
 };
 
 type EstadoTrade = 'available' | 'securable' | 'onlineleague' | 'online' | 'any';
@@ -184,6 +197,7 @@ if (!guardados.toleranciaMigrada && guardados.tolerancia === 0.1) guardados.tole
 let ajustes: Ajustes = { ...POR_DEFECTO, ...guardados, fijadoMigrado: true, estadoMigrado: true, toleranciaMigrada: true };
 ajustes.mapasPeligro = normalizarMapasPeligro(ajustes.mapasPeligro);
 ajustes.lecturaLibroAutomatica = guardados.lecturaLibroAutomatica === true;
+ajustes.lecturaRitualAutomatica = guardados.lecturaRitualAutomatica === true;
 let ninja: Ninja | undefined;
 let trade: Trade | undefined;
 let ligasNinja: Liga[] = [];
@@ -198,7 +212,9 @@ let busqueda: ResultadoTrade | 'buscando' | { error: string } | null = null;
 let seleccion = new Set<number>(); // filas marcadas de la lista de ofertas
 let seleccionCopiada = false;
 let whisperCopiado: number | null = null;
-let baseItem: boolean | null = null; // buscar solo con la misma base, cambiado para este item; lo de siempre, en Ajustes
+let baseItem: boolean | null = null; // buscar solo con la misma base, cambiado para este item
+let usarCategoriaItem = true; // filtrar por tipo/categoría del item (p. ej. Gloves); clic en la cabecera para alternar
+let usarRarezaItem = false; // filtrar por rareza exacta (Normal/Magic/Rare); apagado = cualquier no-único
 let divisaItem: string | null = null; // divisa cambiada solo para este item; la de siempre se elige en Ajustes
 let vista: 'item' | 'ajustes' = 'item';
 let tabOverlay: TabOverlay = 'trade';
@@ -233,8 +249,8 @@ const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.ch
 function guardar() {
   localStorage.setItem('ajustes', JSON.stringify(ajustes));
   document.documentElement.style.setProperty('--opacidad', String(ajustes.opacidad));
-  // El panel nunca más alto que la pantalla (o 900 px): lo que sobre se desplaza dentro.
-  document.documentElement.style.setProperty('--alto-max', `${Math.min(900, screen.availHeight - 24)}px`);
+  // El panel nunca más alto que la pantalla (o 900 px con su relleno exterior de 12 px): lo que sobre se desplaza dentro.
+  document.documentElement.style.setProperty('--alto-max', `${Math.min(886, screen.availHeight - 36)}px`);
   if (esTauri) {
     void invoke('configurar', { soloJuego: ajustes.soloJuego, tomarFoco: ajustes.tomarFoco, fijado: ajustes.fijado });
   }
@@ -370,6 +386,8 @@ async function procesar(texto: string) {
   seqBusqueda++;
   divisaItem = null;
   baseItem = null;
+  usarCategoriaItem = true;
+  usarRarezaItem = false;
   seleccion = new Set();
   whisperCopiado = null;
   menuAbierto = null;
@@ -481,6 +499,99 @@ async function procesarRuneshape(captura: CapturaTexto) {
   }
 }
 
+let firmasRitual: Map<string, FirmaIcono> | null = null;
+
+async function asegurarFirmasRitual(catalogo: ReturnType<typeof construirCatalogoRitual>, resCelda: number): Promise<Map<string, FirmaIcono>> {
+  if (!firmasRitual) {
+    try {
+      const json = await invoke<string>('ritual_leer_cache');
+      firmasRitual = deserializarCacheFirmas(json);
+    } catch {
+      firmasRitual = new Map();
+    }
+  }
+  const faltantes = catalogo.filter((c) => !firmasRitual!.has(c.icono));
+  if (!faltantes.length) return firmasRitual;
+
+  // Deduplica por URL (varios ítems pueden compartir icono) y descarga en lotes moderados.
+  const porUrl = new Map<string, string>();
+  for (const c of faltantes) if (!porUrl.has(c.icono)) porUrl.set(c.icono, c.tipo);
+  const lista = [...porUrl.entries()];
+  let nuevas = 0;
+  for (let i = 0; i < lista.length; i += 8) {
+    await Promise.all(
+      lista.slice(i, i + 8).map(async ([url, tipo]) => {
+        try {
+          const dataUrl = await invoke<string>('ritual_icono', { url });
+          const firma = await extraerFirmaDesdeDataUrl(dataUrl, url, tipo, resCelda);
+          if (firma) {
+            firmasRitual!.set(url, firma);
+            nuevas++;
+          }
+        } catch {
+          // icono inaccesible: se omite sin bloquear el resto
+        }
+      }),
+    );
+  }
+  if (nuevas > 0) {
+    void invoke('ritual_guardar_cache', { contenido: serializarCacheFirmas(firmasRitual) }).catch(() => {});
+  }
+  return firmasRitual;
+}
+
+async function procesarRitual(captura: CapturaRitual) {
+  const mio = ++seqRuneshape;
+  emitirEtiquetas({
+    ancho: captura.ancho,
+    alto: captura.alto,
+    etiquetas: [
+      {
+        x: Math.round(captura.grid_x),
+        y: Math.round(captura.grid_y),
+        ancho: Math.round(captura.columnas * captura.celda),
+        alto: Math.round(captura.celda),
+        texto: 'Analizando Ritual…',
+        estado: 'cargando',
+        mejor: false,
+        modo: 'celda',
+      },
+    ],
+  });
+  try {
+    await prepararLigas();
+    if (mio !== seqRuneshape) return;
+    await Promise.all([ninja!.cargarExchange(), ninja!.cargarUnicos()]);
+    if (mio !== seqRuneshape) return;
+    const catalogo = construirCatalogoRitual(ninja!);
+    const firmas = await asegurarFirmasRitual(catalogo, captura.res_celda);
+    if (mio !== seqRuneshape) return;
+
+    const conFirma: CandidatoConFirma[] = [];
+    for (const c of catalogo) {
+      const firma = firmas.get(c.icono);
+      if (firma) conFirma.push({ ...c, firma });
+    }
+    const items = identificarCuadricula(captura, conFirma);
+    const mejorIdx = marcarMejorRitual(items);
+    const moneda = monedaPreferida(ajustes.divisa);
+    const etiquetas: EtiquetaRune[] = items.map((it, i) => ({
+      x: it.x,
+      y: it.y,
+      ancho: it.ancho,
+      alto: it.alto,
+      texto: precioEn(ninja!.divisas, it.valorTotal, moneda).texto,
+      estado: 'ok',
+      mejor: i === mejorIdx,
+      modo: 'celda',
+    }));
+    emitirEtiquetas({ ancho: captura.ancho, alto: captura.alto, etiquetas });
+  } catch {
+    if (mio !== seqRuneshape) return;
+    emitirEtiquetas({ ancho: captura.ancho, alto: captura.alto, etiquetas: [] });
+  }
+}
+
 // Búsqueda del item al analizarlo: espera un momento por si se copian varios seguidos (solo se busca el último) y, si se
 // repite el mismo item con los mismos filtros, reutiliza el resultado en vez de gastar otra petición del cupo de GGG.
 const ESPERA_BUSQUEDA = 300;
@@ -502,10 +613,10 @@ async function buscarEnTrade(automatica = false) {
     await Promise.all([ninja.cargarDivisas(), cargarIconos(http)]);
     if (automatica) await new Promise((r) => setTimeout(r, ESPERA_BUSQUEDA));
     if (mio !== seqBusqueda) return;
-    const consulta = t.consulta(actual, filtros, { ...ajustes, divisa: divisaItem ?? ajustes.divisa, mismaBase: baseItem ?? ajustes.mismaBase });
+    const consulta = t.consulta(actual, filtros, { ...ajustes, divisa: divisaItem ?? ajustes.divisa, mismaBase: baseItem ?? ajustes.mismaBase, filtrarCategoria: usarCategoriaItem, filtrarRareza: usarRarezaItem });
     const clave = `${t.liga}|${JSON.stringify(consulta)}`;
     const guardado = automatica ? recientes.leer(clave) : undefined;
-    const consultaWeb = t.consulta(actual, filtros, { ...ajustes, divisa: divisaItem ?? ajustes.divisa, mismaBase: baseItem ?? ajustes.mismaBase, web: true });
+    const consultaWeb = t.consulta(actual, filtros, { ...ajustes, divisa: divisaItem ?? ajustes.divisa, mismaBase: baseItem ?? ajustes.mismaBase, filtrarCategoria: usarCategoriaItem, filtrarRareza: usarRarezaItem, web: true });
     resultado = guardado ?? await t.buscar(consulta, undefined, consultaWeb);
     recientes.guardar(clave, resultado, guardado !== undefined);
     // La ventana principal enseña el mismo resultado sin repetir la búsqueda.
@@ -544,12 +655,89 @@ function cabecera(): string {
   const clase = { Normal: 'normal', Magic: 'magic', Rare: 'rare', Unique: 'unique', Currency: 'currency', Gem: 'gem' }[item.rareza as string] ?? '';
   const rarezas: Record<string, string> = { Normal: 'Normal', Magic: 'Mágico', Rare: 'Raro', Unique: 'Único', Currency: 'Divisa', Gem: 'Gema' };
   const requerido = leerPropiedades(textoCrudo).nivelRequerido;
-  const sub = [rarezas[item.rareza] ?? '', item.clase, item.nivelItem ? `iLvl ${item.nivelItem}` : '',
-    requerido ? `Requiere nivel ${requerido}` : '', item.corrupto ? 'corrupto' : '']
-    .filter(Boolean).join(' · ');
-  const base = item.base && item.base !== item.nombre ? `<div class="base">${esc(item.base)}</div>` : '';
+  const conTrade = valoracion !== 'cargando' && 'tipo' in valoracion && valoracion.tipo === 'trade';
+  const elegibleBase = conTrade && puedeElegirBase(item);
+  const baseActiva = Boolean(baseItem ?? ajustes.mismaBase);
+  const iIlvl = conTrade ? filtroDeLinea('Item Level', filtros) : -1;
+  const iReqLvl = conTrade ? filtroDeLinea('Requires Level', filtros) : -1;
+  const catActiva = usarCategoriaItem && !(elegibleBase && baseActiva);
+
+  const chipSub = (texto: string, accion: string, activo: boolean, ayuda: string, extraAttr = '') =>
+    `<button type="button" class="cab-sub-btn${activo ? ' is-active' : ''}" data-accion="${accion}"${extraAttr} aria-pressed="${activo}" title="${esc(ayuda)}">${esc(texto)}</button>`;
+
+  const partesSub: string[] = [];
+  if (rarezas[item.rareza]) {
+    const elegibleRareza = conTrade && (item.rareza === 'Normal' || item.rareza === 'Magic' || item.rareza === 'Rare');
+    partesSub.push(
+      elegibleRareza
+        ? chipSub(
+            rarezas[item.rareza],
+            'alternar-rareza',
+            usarRarezaItem,
+            usarRarezaItem
+              ? `Filtrando solo rareza ${rarezas[item.rareza]} (clic para buscar cualquier no-único)`
+              : `Clic para filtrar solo rareza ${rarezas[item.rareza]}`,
+          )
+        : esc(rarezas[item.rareza]),
+    );
+  }
+  if (item.clase) {
+    partesSub.push(
+      conTrade && item.rareza !== 'Unique'
+        ? chipSub(
+            item.clase,
+            'alternar-categoria',
+            catActiva,
+            catActiva
+              ? `Filtrando por tipo ${item.clase} (clic para buscar en cualquier tipo)`
+              : `Clic para filtrar por tipo ${item.clase}`,
+          )
+        : esc(item.clase),
+    );
+  }
+  if (item.nivelItem) {
+    partesSub.push(
+      iIlvl >= 0
+        ? chipSub(
+            `iLvl ${item.nivelItem}`,
+            'alternar-filtro',
+            filtros[iIlvl].activo,
+            `Filtrar por Item Level ≥ ${filtros[iIlvl].min ?? item.nivelItem}`,
+            ` data-idx="${iIlvl}"`,
+          )
+        : esc(`iLvl ${item.nivelItem}`),
+    );
+  }
+  if (requerido) {
+    partesSub.push(
+      iReqLvl >= 0
+        ? chipSub(
+            `Requiere nivel ${requerido}`,
+            'alternar-filtro',
+            filtros[iReqLvl].activo,
+            `Filtrar por nivel requerido ≤ ${filtros[iReqLvl].max ?? requerido}`,
+            ` data-idx="${iReqLvl}"`,
+          )
+        : esc(`Requiere nivel ${requerido}`),
+    );
+  }
+  if (item.corrupto) partesSub.push('corrupto');
+  const subHtml = partesSub.join(' <span class="cab-sub-sep">·</span> ');
+
+  const ayudaBase = baseActiva
+    ? `Filtrando solo ofertas de ${item.base} (clic para quitar)`
+    : `Clic para filtrar solo ofertas de ${item.base}`;
+  const tieneSegundaLinea = Boolean(item.base && item.base !== item.nombre);
+  const titulo = !tieneSegundaLinea && elegibleBase
+    ? `<h1><button type="button" class="cab-base-btn${baseActiva ? ' is-active' : ''}" data-accion="alternar-base" aria-pressed="${baseActiva}" title="${esc(ayudaBase)}">${esc(item.nombre || 'Item')}</button></h1>`
+    : `<h1>${esc(item.nombre || 'Item')}</h1>`;
+  const base = tieneSegundaLinea
+    ? elegibleBase
+      ? `<div class="base"><button type="button" class="cab-base-btn${baseActiva ? ' is-active' : ''}" data-accion="alternar-base" aria-pressed="${baseActiva}" title="${esc(ayudaBase)}">${esc(item.base)}</button></div>`
+      : `<div class="base">${esc(item.base)}</div>`
+    : '';
   const arte = rarezaDeArte(item.rareza);
-  return `<div class="top ${clase} arte-${arte}" data-tauri-drag-region><div class="cab-banda"><h1>${esc(item.nombre || 'Item')}</h1>${base}</div><div class="sub">${esc(sub)}</div></div>`;
+  return `<div class="top ${clase} arte-${arte}" data-tauri-drag-region><div class="cab-banda">${titulo}${base}</div><div class="sub">${subHtml}</div></div>`;
 }
 
 /** Pestañas disponibles para el item actual y su barra compacta con badges en vivo. */
@@ -677,20 +865,11 @@ function lineasDePropiedades() {
 }
 
 /** Bloque de propiedades y DPS del item copiado. */
-/** Base del item como un filtro más: marcada, solo ofertas de esa base; sin marcar, cualquiera de su clase. */
-function filaBase(): string {
-  const conTrade = valoracion !== 'cargando' && 'tipo' in valoracion && valoracion.tipo === 'trade';
-  if (!item || !conTrade || !puedeElegirBase(item)) return '';
-  const ayuda = `Marcada: solo ofertas de ${item.base}. Sin marcar: cualquier base de ${item.clase}`;
-  return `<tr class="mod-fila"><td class="col-tier"></td><td class="col-mod"><label class="fila" title="${esc(ayuda)}"><input type="checkbox" class="ov-chk-oculta" data-misma-base ${baseItem ?? ajustes.mismaBase ? 'checked' : ''}><span class="mod-pill"><span class="prop-etq">Base: </span><span class="prop-val">${esc(item.base)}</span></span></label></td><td class="col-lim"></td></tr>`;
-}
-
 function propiedadesHtml(): string {
   if (!item) return '';
   const lineas = lineasDePropiedades();
-  const base = filaBase();
   const ref = referenciaEquipado(Array.isArray(mejora) ? mejora : null);
-  if (!lineas.length && !base) return '';
+  if (!lineas.length) return '';
   // Cada línea es su propio filtro, como los mods: clic para marcarla y mín/máx a la derecha.
   const filas = lineas
     .filter((l) => l.tipo !== 'separador')
@@ -703,7 +882,7 @@ function propiedadesHtml(): string {
         : `<tr class="mod-fila no-filtrable"><td class="col-tier"></td><td class="col-mod"><span class="mod-pill">${texto}</span></td><td class="col-lim"></td></tr>`;
     })
     .join('');
-  return `<div class="sec props"><table>${base}${filas}</table></div><div class="sep" aria-hidden="true"></div>`;
+  return `<div class="sec props"><table>${filas}</table></div><div class="sep" aria-hidden="true"></div>`;
 }
 
 /** Vista de la pestaña «Upgrade» dentro del cuerpo del overlay. */
@@ -932,16 +1111,8 @@ function seccionTrade(): string {
   if (!item) return '';
   const propias = filtros.map((f, i) => (f.derivado || f.propiedad ? '' : filaFiltro(f, i))).join('');
   const derivados = filtros.map((f, i) => (f.derivado ? filaFiltro(f, i) : '')).join('');
-  // Las propiedades del bloque de arriba ya se filtran allí; aquí quedan las que no salen en él (niveles).
-  const arriba = new Set(lineasDePropiedades().map((l) => filtroDeLinea(l.etiqueta, filtros)));
-  const resto = filtros.map((f, i) => ({ f, i })).filter(({ f, i }) => f.propiedad && !arriba.has(i));
-  const filasProp = resto.map(({ f, i }) => filaFiltro(f, i)).join('');
-  const nProp = resto.length;
-  const nPropActivas = resto.filter(({ f }) => f.activo).length;
-  const plegableProp = nProp
-    ? `<button type="button" class="plegar" data-accion="propiedades" aria-expanded="${verPropiedades}">${verPropiedades ? '▾ Ocultar nivel' : '▸ Filtrar por nivel'}${nPropActivas ? ` · ${nPropActivas} activa${nPropActivas > 1 ? 's' : ''}` : ''}</button>
-       ${verPropiedades ? `<table class="propiedades">${filasProp}</table>` : ''}`
-    : '';
+  // Las propiedades de arriba (defensas/DPS) y los niveles de la cabecera (iLvl / Req. lvl) ya se filtran allí.
+  const plegableProp = '';
   const nDerivados = filtros.filter((f) => f.derivado).length;
   const nActivos = filtros.filter((f) => f.derivado && f.activo).length;
   const plegable = nDerivados
@@ -1136,8 +1307,10 @@ function seccionAjustes(): string {
       ${check('soloJuego', 'Solo con el juego activo')}
       ${check('fijado', 'Mantener el panel abierto al mover el ratón')}
       ${check('tomarFoco', 'El panel toma el foco (si los clics no funcionan)')}
-      ${check('lecturaLibroAutomatica', 'Leer el libro de runas automáticamente')}
-      <div class="nota mejora-nota" style="text-align:left">Apagado: pulsa ${esc(teclaCaptura)} con el libro abierto (una lectura por pulsación). Encendido: la app mira cada segundo la zona del libro mientras juegas y pone los valores sola. Solo lee la pantalla: no envía nada al juego.</div>
+      ${check('lecturaLibroAutomatica', 'Leer Expedición automáticamente')}
+      <div class="nota mejora-nota" style="text-align:left">Sin marcar: pulsa ${esc(teclaCaptura)} con el libro abierto. Solo lee la pantalla.</div>
+      ${check('lecturaRitualAutomatica', 'Leer Ritual automáticamente')}
+      <div class="nota mejora-nota" style="text-align:left">Sin marcar: pulsa ${esc(teclaCaptura)} con el altar abierto. Solo lee la pantalla.</div>
       <div class="nota">Arrastra por la cabecera para mover el panel; se recuerda por monitor</div>
       <div class="acciones">
         <button data-accion="restablecer-posicion">Restablecer posición</button>
@@ -1155,7 +1328,6 @@ function seccionAjustes(): string {
         ${ESTADOS_TRADE.map(([v, t]) => `<option value="${v}" ${ajustes.estado === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label>Margen de los mods<select data-ajuste="tolerancia">
         ${[0, 0.05, 0.1, 0.2, 0.3].map((t) => `<option value="${t}" ${t === ajustes.tolerancia ? 'selected' : ''}>−${t * 100} %</option>`).join('')}</select></label>
-      ${check('mismaBase', 'Buscar raros con la misma base')}
     </div>`;
   } else if (tabAjustes === 'mapas') {
     bloque = `<div class="ajustes-bloque">
@@ -1389,6 +1561,23 @@ app.addEventListener('click', (e) => {
   }
   switch (el.closest('[data-accion]')?.getAttribute('data-accion')) {
     case 'buscar': return void buscarEnTrade();
+    case 'alternar-base': baseItem = !(baseItem ?? ajustes.mismaBase); return pintar();
+    case 'alternar-rareza': usarRarezaItem = !usarRarezaItem; return pintar();
+    case 'alternar-categoria': {
+      const baseActiva = Boolean(baseItem ?? ajustes.mismaBase);
+      if (baseActiva) {
+        baseItem = false;
+        usarCategoriaItem = true;
+      } else {
+        usarCategoriaItem = !usarCategoriaItem;
+      }
+      return pintar();
+    }
+    case 'alternar-filtro': {
+      const idx = Number(el.closest('[data-accion]')?.getAttribute('data-idx'));
+      if (Number.isInteger(idx) && filtros[idx]) filtros[idx].activo = !filtros[idx].activo;
+      return pintar();
+    }
     case 'derivados': verDerivados = !verDerivados; return pintar();
     case 'propiedades': verPropiedades = !verPropiedades; return pintar();
     case 'reset-mapas-peligro': ajustes.mapasPeligro = idsPeligroPorDefecto(); guardar(); return pintar();
@@ -1548,6 +1737,9 @@ app.addEventListener('change', (e) => {
   if (k === 'lecturaLibroAutomatica' && esTauri) {
     void invoke('configurar_lectura_libro', { automatica: ajustes.lecturaLibroAutomatica }).catch(() => {});
   }
+  if (k === 'lecturaRitualAutomatica' && esTauri) {
+    void invoke('configurar_lectura_ritual', { automatica: ajustes.lecturaRitualAutomatica }).catch(() => {});
+  }
   if (k === 'buildPob') {
     if (item && esEquipableParaPob(item)) void calcularMejora(item);
     else {
@@ -1614,8 +1806,9 @@ async function arrancar() {
     void cargarIconos(http).then(() => { if (item) pintar(); });
     // Atajos globales guardados (Esc por defecto): el núcleo arranca con Esc y aquí se aplican los del usuario.
     void enviarAtajos(invoke, leerAtajos(ajustes as unknown as Record<string, unknown>)).catch(() => {});
-    // El núcleo arranca siempre con la lectura automática del libro apagada: se aplica el valor guardado.
+    // El núcleo arranca siempre con las lecturas automáticas apagadas: se aplican los valores guardados.
     void invoke('configurar_lectura_libro', { automatica: ajustes.lecturaLibroAutomatica }).catch(() => {});
+    void invoke('configurar_lectura_ritual', { automatica: ajustes.lecturaRitualAutomatica }).catch(() => {});
     // Precalienta PoB2 (~3 s la primera vez) para que el primer item no espere.
     if (ajustes.buildPob) void invoke('pob_build', { build: ajustes.buildPob }).catch(() => {});
     window.addEventListener('storage', (ev) => {
@@ -1644,6 +1837,7 @@ async function arrancar() {
         if (typeof nuevos.tolerancia === 'number' && nuevos.tolerancia >= 0 && nuevos.tolerancia <= 1) ajustes.tolerancia = nuevos.tolerancia;
         if (typeof nuevos.mismaBase === 'boolean') ajustes.mismaBase = nuevos.mismaBase;
         ajustes.lecturaLibroAutomatica = nuevos.lecturaLibroAutomatica === true;
+        ajustes.lecturaRitualAutomatica = nuevos.lecturaRitualAutomatica === true;
         // Atajos cambiados en la ventana principal: sin copiarlos aquí, el próximo guardar() los perdería.
         Object.assign(ajustes, leerAtajos(nuevos as Record<string, unknown>));
         if (vista === 'ajustes') repintar = true;
@@ -1668,6 +1862,9 @@ async function arrancar() {
     });
     await listen<CapturaTexto>('runeshape-leido', (e) => {
       void procesarRuneshape(e.payload);
+    });
+    await listen<CapturaRitual>('ritual-leido', (e) => {
+      void procesarRitual(e.payload);
     });
     await listen<{ version: string }>('actualizacion-disponible', (e) => {
       // Se repite cada media hora: si ya se avisó de esa versión o se está descargando, no se repinta nada.
