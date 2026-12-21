@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Ninja } from './ninja';
 import type { Peticion } from './red';
 import {
+  cajasAlineadas,
   corregirTextoOcr,
   leerFilas,
   marcarMejor,
@@ -95,6 +96,34 @@ describe('runeshape — lectura y corrección de OCR', () => {
     });
   });
 
+  it('lee un libro solo con gemas y Verisium (captura real con trozos sueltos y restos del borde)', () => {
+    const l = (y: number, x: number, ancho: number, alto: number, texto: string) => ({ texto, x, y, ancho, alto });
+    const filas = leerFilas({ ancho: 2560, alto: 1440, lineas: [
+      l(161, 276, 224, 29, 'QuEhape Combiwat10W6'), l(213, 567, 192, 25, 'Verisium Pile B:'),
+      l(282, 411, 303, 24, 'Support: Concussive Runes'), l(344, 451, 44, 20, 'Sklll'), l(344, 478, 236, 20, '• : Conductive Runes'),
+      l(407, 544, 169, 25, 'Skill: Repulsion'), l(470, 468, 247, 20, 'Skill: Frostflame Nova'), l(533, 398, 51, 20, 'Sklll:'),
+      l(533, 425, 331, 27, '• Fragments Of The Past C'), l(596, 493, 220, 20, 'Skill: Eternal March'), l(659, 476, 239, 26, 'Skill: Detonate Living'),
+      l(1034, 218, 100, 16, 'on a druid?'), l(194, 801, 91, 20, 'Attack, Tr'),
+    ] });
+    expect(filas.map((f) => f.premio)).toEqual([
+      'Verisium Pile', 'Concussive Runes', 'Conductive Runes', 'Repulsion', 'Frostflame Nova', 'Fragments Of The Past', 'Eternal March', 'Detonate Living',
+    ].map((nombre) => ({ tipo: 'otro', nombre })));
+    for (const f of filas) expect(Math.abs(f.x + f.ancho - 715)).toBeLessThan(25);
+  });
+
+  it('las etiquetas salen en columna y del mismo tamaño aunque el OCR mida distinto cada línea', () => {
+    const cajas = cajasAlineadas(leerFilas(CAPTURA_REAL));
+    expect(new Set(cajas.map((c) => c.x + c.ancho)).size).toBe(1);
+    expect(new Set(cajas.map((c) => c.alto)).size).toBe(1);
+    expect(cajasAlineadas([])).toEqual([]);
+  });
+
+  it('con el título a la vista, unos premios que no conoce salen como desconocidos en vez de desaparecer', () => {
+    const lineas = ['Runeshape Combinations', 'Algo Nuevo', 'Otra Cosa', 'Tercer Premio'].map((texto, i) => ({ texto, x: i ? 500 : 276, y: 160 + 60 * i, ancho: 200, alto: 24 }));
+    expect(leerFilas({ ancho: 2560, alto: 1440, lineas }).map((f) => f.premio.tipo)).toEqual(['desconocido', 'desconocido', 'desconocido']);
+    expect(leerFilas({ ancho: 2560, alto: 1440, lineas: lineas.slice(1) })).toEqual([]);
+  });
+
   it('conserva una fila desconocida alineada dentro del libro', () => {
     const captura: CapturaTexto = {
       ancho: 2560,
@@ -109,13 +138,14 @@ describe('runeshape — lectura y corrección de OCR', () => {
     expect(filas[1].premio).toEqual({ tipo: 'desconocido' });
   });
 
-  it('devuelve [] si la captura no contiene el libro (menos de 2 líneas o sin premios)', () => {
+  it('devuelve [] si la captura no contiene el libro (sin líneas o sin premios reconocibles)', () => {
     expect(leerFilas({ ancho: 2560, alto: 1440, lineas: [] })).toEqual([]);
+    // Una sola línea que no es un premio: nada que mostrar (una sola de premio sí vale: libros de una combinación).
     expect(
       leerFilas({
         ancho: 2560,
         alto: 1440,
-        lineas: [{ texto: '2x Orb of Chance', x: 524, y: 268, ancho: 191, alto: 20 }],
+        lineas: [{ texto: 'Life 2.001/2.106', x: 524, y: 268, ancho: 191, alto: 20 }],
       }),
     ).toEqual([]);
     // Líneas dispersas cuyo borde derecho no coincide
@@ -296,5 +326,29 @@ describe('lecturas con más ruido del OCR (resoluciones bajas)', () => {
       { texto: 'Unique Helmet', x: 610, y: 452, ancho: 165, alto: 25 },
     ] };
     expect(leerFilas(captura).map((f) => f.texto)).not.toContain('Unique Helmet');
+  });
+});
+
+describe('libro con una sola combinación (caso real de otro usuario)', () => {
+  it('lee la única fila aunque el OCR no haya leído el título', () => {
+    const captura = { ancho: 1846, alto: 1057, lineas: [
+      { texto: "IX Farrul's Rune of the Chase", x: 310, y: 218, ancho: 223, alto: 15 },
+    ] };
+    const filas = leerFilas(captura);
+    expect(filas).toHaveLength(1);
+    expect(filas[0].premio).toEqual({ tipo: 'moneda', nombre: "Farrul's Rune of the Chase", cantidad: 1 });
+    expect(filas[0].texto).toBe("1x Farrul's Rune of the Chase");
+  });
+
+  it('con ruido suelto alrededor sigue encontrando la única fila reconocible', () => {
+    const captura = { ancho: 1846, alto: 1057, lineas: [
+      { texto: 'GAME P/', x: 808, y: 160, ancho: 129, alto: 30 },
+      { texto: "1x Farrul's Rune of the Chase", x: 305, y: 124, ancho: 223, alto: 15 },
+    ] };
+    expect(leerFilas(captura).map((f) => f.texto)).toEqual(["1x Farrul's Rune of the Chase"]);
+  });
+
+  it('sin ningún premio reconocible no inventa filas', () => {
+    expect(leerFilas({ ancho: 1846, alto: 1057, lineas: [{ texto: 'GAME P/', x: 808, y: 160, ancho: 129, alto: 30 }] })).toEqual([]);
   });
 });

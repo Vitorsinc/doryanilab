@@ -23,7 +23,7 @@ pub fn zona_libro(ancho: usize, alto: usize) -> (f32, f32, f32, f32) {
 }
 
 /// Por debajo de este alto de recorte el texto es tan pequeño que el OCR falla más: se amplía antes de leer.
-const ALTO_MINIMO_OCR: usize = 700;
+const ALTO_MINIMO_OCR: usize = 1100;
 
 /// Amplía una imagen RGB con interpolación bilinear (factor entero).
 pub fn ampliar(rgb: &[u8], ancho: usize, alto: usize, factor: usize) -> Vec<u8> {
@@ -160,19 +160,87 @@ fn reconocer(rgb: &[u8], ancho: usize, alto: usize) -> Result<Vec<Linea>, String
     Ok(salida)
 }
 
+/// Resumen de la columna de runas del libro (brillo medio de cada celda), para saber si ha cambiado de contenido sin
+/// leer el texto. Esa columna queda a la izquierda de los premios: las etiquetas nunca la tapan.
+/// `rgb` es el recorte de `zona_libro` y `alto_juego` el alto de la ventana.
+pub fn firma_libro(rgb: &[u8], w: usize, h: usize, alto_juego: usize) -> Vec<u8> {
+    const COLUMNAS: usize = 12;
+    const FILAS: usize = 48;
+    let a = alto_juego as f32;
+    let (x0, x1) = ((0.045 * a) as usize, ((0.165 * a) as usize).min(w));
+    let (y0, y1) = ((0.065 * a) as usize, ((0.59 * a) as usize).min(h));
+    if rgb.len() != w * h * 3 || x1 < x0 + COLUMNAS || y1 < y0 + FILAS {
+        return Vec::new();
+    }
+    let mut firma = Vec::with_capacity(COLUMNAS * FILAS);
+    for f in 0..FILAS {
+        let (fy0, fy1) = (y0 + (y1 - y0) * f / FILAS, y0 + (y1 - y0) * (f + 1) / FILAS);
+        for c in 0..COLUMNAS {
+            let (cx0, cx1) = (x0 + (x1 - x0) * c / COLUMNAS, x0 + (x1 - x0) * (c + 1) / COLUMNAS);
+            let mut suma = 0u32;
+            for y in fy0..fy1 {
+                suma += rgb[(y * w + cx0) * 3..(y * w + cx1) * 3].iter().map(|&v| v as u32).sum::<u32>();
+            }
+            firma.push((suma / ((fy1 - fy0) * (cx1 - cx0) * 3) as u32) as u8);
+        }
+    }
+    firma
+}
+
+/// Diferencia media de brillo entre dos firmas (0-255). Si no se pueden comparar, la máxima.
+pub fn diferencia(a: &[u8], b: &[u8]) -> f32 {
+    if a.is_empty() || a.len() != b.len() {
+        return 255.0;
+    }
+    a.iter().zip(b).map(|(x, y)| x.abs_diff(*y) as f32).sum::<f32>() / a.len() as f32
+}
+
+/// ¿Una línea parece un premio del libro? «Nx nombre» (el OCR lee a veces «IX», «lx» o «ZX» por «1x» y «2x»),
+/// «Unique …», «… Orb of …», «… Rune of …», «Skill: …» o «Support: …».
+fn parece_premio(texto: &str) -> bool {
+    let t = texto.trim().to_lowercase();
+    let digitos = t.chars().take_while(|c| c.is_ascii_digit()).count();
+    let tras_digitos = &t[digitos..];
+    let numerica = digitos > 0 && tras_digitos.starts_with("x ") && tras_digitos.len() > 6;
+    // Cantidad mal leída: «ix», «lx», «zx», «|x», «!x» seguido de un nombre.
+    let mut c = t.chars();
+    let mal_leida = matches!(c.next(), Some('i' | 'l' | '|' | '!' | 'z')) && c.as_str().starts_with("x ") && c.as_str().len() > 6;
+    numerica
+        || mal_leida
+        || t.contains("unique")
+        || t.contains("orb of")
+        || t.contains("rune of")
+        || t.starts_with("skill:")
+        || t.starts_with("support:")
+}
+
+/// ¿Hay encima de esta línea de premio otra línea de texto, cerca y solapada en horizontal? Es lo que deja el título del
+/// libro cuando el OCR no consigue leerlo (sale pequeño y tenue y lo lee como «C.ow.bipntlff.s .»): sigue ahí, justo
+/// sobre las combinaciones.
+fn hay_titulo_encima(lineas: &[Linea], premio: &Linea) -> bool {
+    lineas.iter().any(|t| {
+        let base = t.y + t.alto;
+        let hueco = premio.y - base;
+        let solape = (t.x + t.ancho).min(premio.x + premio.ancho) - t.x.max(premio.x);
+        hueco >= 0 && hueco <= premio.alto * 6 && solape >= t.ancho.min(premio.ancho) / 3
+    })
+}
+
 /// ¿Es el libro «Runeshape Combinations» de Expedición? Se reconoce por el título (el OCR lo lee a veces torcido:
-/// «ZuweshapeCombiwat10W6») o, si no, por varias líneas de premios («Unique Boots», «2x Orb of Chance»…).
-pub fn es_libro_de_runas(lineas: &[Linea]) -> bool {
-    let min = |l: &Linea| l.texto.to_lowercase();
+/// «ZuweshapeCombiwat10W6», «QuEhape Combiwat10W6»), por varias líneas de premios («Unique Boots», «2x Orb of Chance»,
+/// «Skill: Repulsion»…) o, en un libro con una sola combinación, por un premio con una línea de texto ilegible encima
+/// (el título que el OCR no leyó). Con `permisivo` (el usuario acaba de pulsar su atajo) basta un premio suelto; la
+/// lectura automática pide una de las señales anteriores para no confundirlo con otro texto de la pantalla.
+pub fn es_libro_de_runas(lineas: &[Linea], permisivo: bool) -> bool {
     let titulo = lineas.iter().any(|l| {
-        let t = min(l);
-        t.contains("shape") && (t.contains("comb") || t.contains("ombi"))
+        let t = l.texto.to_lowercase();
+        (t.contains("hape") && t.contains("omb")) || t.contains("runeshape")
     });
-    let premios = lineas.iter().filter(|l| {
-        let t = min(l);
-        t.contains("unique") || t.contains("orb of")
-    });
-    titulo || premios.count() >= 3
+    let premios: Vec<&Linea> = lineas.iter().filter(|l| parece_premio(&l.texto)).collect();
+    titulo
+        || premios.len() >= 3
+        || premios.iter().any(|p| hay_titulo_encima(lineas, p))
+        || (permisivo && !premios.is_empty())
 }
 
 #[cfg(test)]
@@ -185,14 +253,61 @@ mod tests {
 
     #[test]
     fn reconoce_el_libro_por_el_titulo_aunque_el_ocr_lo_lea_mal() {
-        assert!(es_libro_de_runas(&[l("ZuweshapeCombiwat10W6"), l("Life")]));
-        assert!(es_libro_de_runas(&[l("Runeshape Combinations")]));
+        assert!(es_libro_de_runas(&[l("ZuweshapeCombiwat10W6"), l("Life")], false));
+        assert!(es_libro_de_runas(&[l("QuEhape Combiwat10W6"), l("Verisium Pile")], false));
+        assert!(es_libro_de_runas(&[l("Runeshape Combinations")], false));
     }
 
     #[test]
     fn reconoce_el_libro_por_los_premios_y_no_confunde_otras_pantallas() {
-        assert!(es_libro_de_runas(&[l("2x Orb of Chance"), l("Unique Boots"), l("Unique Gloves")]));
-        assert!(!es_libro_de_runas(&[l("Life"), l("Unique Boots"), l("Stash")]));
+        assert!(es_libro_de_runas(&[l("2x Orb of Chance"), l("Unique Boots"), l("Unique Gloves")], false));
+        assert!(!es_libro_de_runas(&[l("Life"), l("Unique Boots"), l("Stash")], false));
+    }
+
+    fn en(texto: &str, x: i32, y: i32, ancho: i32, alto: i32) -> Linea {
+        Linea { texto: texto.into(), x, y, ancho, alto }
+    }
+
+    #[test]
+    fn un_libro_de_una_combinacion_se_lee_solo_si_el_titulo_ilegible_esta_encima() {
+        // Geometría real (captura de otro usuario): el OCR leyó el título como «C.ow.bipntlff.s .».
+        let premio = en("1x Farrul's Rune of the Chase", 310, 218, 223, 15);
+        let titulo = en("C.ow.bipntlff.s .", 301, 146, 94, 17);
+        assert!(es_libro_de_runas(&[titulo.clone(), premio.clone()], false));
+        // Una línea lejos (otra parte de la pantalla) o sin solapar en horizontal no vale como título.
+        assert!(!es_libro_de_runas(&[en("Life", 301, 900, 94, 17), premio.clone()], false));
+        assert!(!es_libro_de_runas(&[en("Mana", 800, 146, 94, 17), premio.clone()], false));
+        // Un premio solo, sin nada encima: solo con el atajo pulsado.
+        assert!(!es_libro_de_runas(&[premio.clone()], false));
+        assert!(es_libro_de_runas(&[premio], true));
+    }
+
+    #[test]
+    fn un_libro_con_una_sola_combinacion_solo_vale_con_el_atajo_pulsado() {
+        // Caso real de otro usuario: el OCR no leyó el título y hay un único premio.
+        let lineas = [l("GAME P/"), l("IX Farrul's Rune of the Chase")];
+        assert!(!es_libro_de_runas(&lineas, false));
+        assert!(es_libro_de_runas(&lineas, true));
+        assert!(es_libro_de_runas(&[l("1x Farrul's Rune of the Chase")], true));
+        // Texto corriente de la pantalla no cuenta, ni siquiera con el atajo.
+        assert!(!es_libro_de_runas(&[l("Life"), l("Shield"), l("Stash")], true));
+    }
+
+    #[test]
+    fn la_firma_cambia_con_el_contenido_y_no_con_las_etiquetas() {
+        let (w, h, alto) = (892, 979, 1440);
+        let base = vec![100u8; w * h * 3];
+        let pintar = |x0: usize, x1: usize| {
+            let mut v = base.clone();
+            for y in 100..800 {
+                v[(y * w + x0) * 3..(y * w + x1) * 3].fill(200);
+            }
+            v
+        };
+        let f = |v: &[u8]| firma_libro(v, w, h, alto);
+        assert_eq!(diferencia(&f(&base), &f(&pintar(400, 890))), 0.0);
+        assert!(diferencia(&f(&base), &f(&pintar(80, 230))) > 20.0);
+        assert_eq!(diferencia(&f(&base), &[]), 255.0);
     }
 
     #[test]
@@ -229,18 +344,36 @@ mod tests {
         assert!(recortar(&rgb, 5, 2, (0.0, 0.0, 1.0, 1.0)).is_none());
     }
 
+    /// Compara a mano las firmas de varias capturas: OMP_PRUEBA_FIRMA=a.png;b.png cargo test firma_real -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn firma_real() {
+        let firmas: Vec<Vec<u8>> = std::env::var("OMP_PRUEBA_FIRMA").expect("falta OMP_PRUEBA_FIRMA").split(';').map(|ruta| {
+            let (rgb, ancho, alto) = abrir_png(ruta);
+            let (r, _, _, w, h) = recortar(&rgb, ancho, alto, zona_libro(ancho, alto)).unwrap();
+            firma_libro(&r, w, h, alto)
+        }).collect();
+        for a in &firmas {
+            println!("{}", firmas.iter().map(|b| format!("{:>6.1}", diferencia(a, b))).collect::<String>());
+        }
+    }
+
+    fn abrir_png(ruta: &str) -> (Vec<u8>, usize, usize) {
+        let mut lector = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(ruta).unwrap())).read_info().unwrap();
+        let mut buf = vec![0; lector.output_buffer_size().unwrap()];
+        let info = lector.next_frame(&mut buf).unwrap();
+        let canales = info.color_type.samples();
+        let rgb = buf[..info.buffer_size()].chunks_exact(canales).flat_map(|p| [p[0], p[1], p[2]]).collect();
+        (rgb, info.width as usize, info.height as usize)
+    }
+
     /// Prueba a mano con una captura real: OMP_PRUEBA_OCR=ruta.png cargo test ocr_real -- --ignored --nocapture
     #[test]
     #[ignore]
     #[cfg(windows)]
     fn ocr_real() {
         let ruta = std::env::var("OMP_PRUEBA_OCR").expect("falta OMP_PRUEBA_OCR");
-        let mut lector = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(ruta).unwrap())).read_info().unwrap();
-        let mut buf = vec![0; lector.output_buffer_size().unwrap()];
-        let info = lector.next_frame(&mut buf).unwrap();
-        let canales = info.color_type.samples();
-        let rgb: Vec<u8> = buf[..info.buffer_size()].chunks_exact(canales).flat_map(|p| [p[0], p[1], p[2]]).collect();
-        let (mut ancho, mut alto, mut rgb) = (info.width as usize, info.height as usize, rgb);
+        let (mut rgb, mut ancho, mut alto) = abrir_png(&ruta);
         // OMP_ALTO=1080 reduce la captura (vecino más cercano) para probar otras resoluciones.
         if let Some(nuevo) = std::env::var("OMP_ALTO").ok().and_then(|v| v.parse::<usize>().ok()) {
             let nw = ancho * nuevo / alto;

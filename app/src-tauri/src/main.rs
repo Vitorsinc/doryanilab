@@ -111,12 +111,16 @@ fn ventana_etiquetas(app: &AppHandle) -> Option<WebviewWindow> {
     app.get_webview_window("etiquetas")
 }
 
-/// Cada vez que se muestra u oculta la capa cambia: el temporizador de 30 s solo oculta la capa que él mostró.
+/// Cada vez que se muestra u oculta la capa cambia: quien vigila el libro solo oculta la capa que él mostró.
 static GENERACION_ETIQUETAS: AtomicU64 = AtomicU64::new(0);
-const DURACION_ETIQUETAS: Duration = Duration::from_secs(30);
+/// Con las etiquetas puestas, cada cuánto se mira si el libro sigue abierto (dos veces seguidas distinto = cerrado).
+const INTERVALO_CIERRE: Duration = Duration::from_millis(200);
 
 /// Cubre el rectángulo del juego (x, y, ancho, alto en píxeles físicos) con la capa de etiquetas, sin darle el foco.
-fn mostrar_etiquetas(app: &AppHandle, (x, y, ancho, alto): (i32, i32, i32, i32), temporizador: bool) {
+/// Se quitan solas en cuanto el libro se cierra o cambia, o si el juego deja de ser la ventana activa. No se toca el
+/// Esc: tiene que llegar al juego para cerrar el libro.
+fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>) {
+    let (x, y, ancho, alto) = rect;
     let Some(v) = ventana_etiquetas(app) else { return };
     let _ = v.set_ignore_cursor_events(true);
     let _ = v.set_position(PhysicalPosition::new(x, y));
@@ -127,17 +131,23 @@ fn mostrar_etiquetas(app: &AppHandle, (x, y, ancho, alto): (i32, i32, i32, i32),
         let _ = v.show();
     }
     let mia = GENERACION_ETIQUETAS.fetch_add(1, Ordering::SeqCst) + 1;
-    // Lectura automática: las etiquetas se van solas al cerrar el libro, sin temporizador ni quitarle el Esc al juego.
-    if !temporizador {
-        return;
-    }
-    registrar_escape(app, true);
     let app = app.clone();
     thread::spawn(move || {
-        thread::sleep(DURACION_ETIQUETAS);
-        if GENERACION_ETIQUETAS.load(Ordering::SeqCst) == mia {
-            ocultar_etiquetas(&app);
-            registrar_escape(&app, false);
+        let mut distintas = 0u8;
+        loop {
+            thread::sleep(INTERVALO_CIERRE);
+            if GENERACION_ETIQUETAS.load(Ordering::SeqCst) != mia {
+                return;
+            }
+            let igual = sistema::rect_juego_activo() == Some(rect)
+                && mirar_libro(rect).is_some_and(|rgb| ocr::diferencia(&firma, &firma_de(&rgb, rect)) < CAMBIO_LIBRO);
+            distintas = if igual { 0 } else { distintas + 1 };
+            if distintas >= 2 {
+                if GENERACION_ETIQUETAS.load(Ordering::SeqCst) == mia {
+                    ocultar_etiquetas(&app);
+                }
+                return;
+            }
         }
     });
 }
@@ -404,10 +414,13 @@ fn capturar(app: &AppHandle) {
                 // La misma foto sirve para leer el libro de runas de Expedición: sin segunda captura.
                 let (ancho, alto) = (rect.2 as usize, rect.3 as usize);
                 if let Ok(lineas) = ocr::leer(&rgb, ancho, alto, ocr::zona_libro(ancho, alto)) {
-                    if ocr::es_libro_de_runas(&lineas) {
+                    if ocr::es_libro_de_runas(&lineas, true) {
                         // Cubre el juego con la capa de etiquetas y le pasa lo leído a la interfaz, que calcula el valor
                         // de cada línea y lo escribe junto a ella.
-                        mostrar_etiquetas(&app, rect, true);
+                        let firma = ocr::recortar(&rgb, ancho, alto, ocr::zona_libro(ancho, alto))
+                            .map(|(r, _, _, w, h)| ocr::firma_libro(&r, w, h, alto))
+                            .unwrap_or_default();
+                        mostrar_etiquetas(&app, rect, firma);
                         let _ = app.emit("runeshape-leido", CapturaTexto { ancho, alto, lineas });
                     }
                 }
@@ -535,50 +548,97 @@ fn ocultar_panel(app: &AppHandle) {
 const INTERVALO_LIBRO: Duration = Duration::from_millis(1200);
 /// Lecturas seguidas sin libro antes de quitar las etiquetas (evita parpadeos si el OCR falla una vez).
 const FALLOS_PARA_QUITAR: u8 = 2;
+/// Diferencia de brillo medio en la columna de runas a partir de la cual el libro es otro. En capturas reales, el mismo
+/// libro difiere menos de 1 y dos libros distintos, más de 4,5.
+const CAMBIO_LIBRO: f32 = 2.0;
 
 /// Lectura automática del libro de runas (opción del usuario, apagada por defecto). Solo mira la pantalla mientras
 /// el juego es la ventana activa y solo la zona del libro; no envía teclas ni lee la memoria del juego.
+///
+/// Se vuelve a leer cuando el libro cambia de contenido (otro monolito, desplazar la lista) o cuando algo ha ocultado
+/// las etiquetas (cerrar el panel del overlay). Antes de releer se quitan, para que el OCR no las lea a ellas.
 fn vigilar_libro(app: AppHandle) {
-    thread::spawn(move || {
-        let mut abierto = false;
-        let mut fallos = 0u8;
-        loop {
-            thread::sleep(INTERVALO_LIBRO);
-            if !app.state::<Arc<Estado>>().lectura_libro_auto.load(Ordering::Relaxed) {
-                if abierto {
-                    abierto = false;
-                    ocultar_etiquetas(&app);
-                }
-                fallos = 0;
-                continue;
-            }
-            let Some(rect) = sistema::rect_juego_activo() else { continue };
-            let (ancho, alto) = (rect.2 as usize, rect.3 as usize);
-            let (x0, y0, x1, y1) = ocr::zona_libro(ancho, alto);
-            let (zx, zy) = ((x0 * ancho as f32) as i32, (y0 * alto as f32) as i32);
-            let (zw, zh) = (((x1 - x0) * ancho as f32) as i32, ((y1 - y0) * alto as f32) as i32);
-            let Some(rgb) = sistema::capturar(rect.0 + zx, rect.1 + zy, zw, zh) else { continue };
-            let Ok(mut lineas) = ocr::leer_recorte(&rgb, zw as usize, zh as usize) else { continue };
-            if ocr::es_libro_de_runas(&lineas) {
-                fallos = 0;
-                if !abierto {
-                    abierto = true;
-                    for l in &mut lineas {
-                        l.x += zx;
-                        l.y += zy;
-                    }
-                    mostrar_etiquetas(&app, rect, false);
-                    let _ = app.emit("runeshape-leido", CapturaTexto { ancho, alto, lineas });
-                }
-            } else {
-                fallos = fallos.saturating_add(1);
-                if abierto && fallos >= FALLOS_PARA_QUITAR {
-                    abierto = false;
-                    ocultar_etiquetas(&app);
-                }
-            }
+    // Etiquetas puestas: firma del libro leído y generación de la capa en ese momento.
+    let mut puesto: Option<(Vec<u8>, u64)> = None;
+    let mut fallos = 0u8;
+    let quitar = |app: &AppHandle, puesto: &mut Option<(Vec<u8>, u64)>| {
+        if puesto.take().is_some() {
+            ocultar_etiquetas(app);
         }
+    };
+    thread::spawn(move || loop {
+        thread::sleep(INTERVALO_LIBRO);
+        let rect = if app.state::<Arc<Estado>>().lectura_libro_auto.load(Ordering::Relaxed) { sistema::rect_juego_activo() } else { None };
+        let Some(rect) = rect else {
+            quitar(&app, &mut puesto);
+            fallos = 0;
+            continue;
+        };
+        let Some(l) = leer_libro(rect) else { continue };
+        if !ocr::es_libro_de_runas(&l.lineas, false) {
+            fallos = fallos.saturating_add(1);
+            if fallos >= FALLOS_PARA_QUITAR {
+                quitar(&app, &mut puesto);
+            }
+            continue;
+        }
+        fallos = 0;
+        let visibles = GENERACION_ETIQUETAS.load(Ordering::SeqCst);
+        let l = match &puesto {
+            Some((firma, generacion)) if *generacion == visibles && ocr::diferencia(firma, &l.firma) < CAMBIO_LIBRO => continue,
+            Some(_) => {
+                quitar(&app, &mut puesto);
+                thread::sleep(Duration::from_millis(150));
+                match leer_libro(rect) {
+                    Some(l) if ocr::es_libro_de_runas(&l.lineas, false) => l,
+                    _ => continue,
+                }
+            }
+            None => l,
+        };
+        mostrar_etiquetas(&app, rect, l.firma.clone());
+        puesto = Some((l.firma, GENERACION_ETIQUETAS.load(Ordering::SeqCst)));
+        let _ = app.emit("runeshape-leido", CapturaTexto { ancho: rect.2 as usize, alto: rect.3 as usize, lineas: l.lineas });
     });
+}
+
+struct LecturaLibro {
+    firma: Vec<u8>,
+    /// Con las cajas ya situadas en la ventana del juego.
+    lineas: Vec<ocr::Linea>,
+}
+
+/// Zona del libro en píxeles, relativa a la ventana del juego: (x, y, ancho, alto).
+fn zona_en_pixeles(rect: (i32, i32, i32, i32)) -> (i32, i32, i32, i32) {
+    // Las mismas cuentas que `ocr::recortar`, para que las firmas de F8 y las de aquí sean comparables.
+    let (ancho, alto) = (rect.2.max(0) as usize, rect.3.max(0) as usize);
+    let (x0, y0, x1, y1) = ocr::zona_libro(ancho, alto);
+    let px = |f: f32, total: usize| ((f * total as f32) as usize).min(total) as i32;
+    let (x, y) = (px(x0, ancho), px(y0, alto));
+    (x, y, px(x1, ancho) - x, px(y1, alto) - y)
+}
+
+/// Píxeles de la zona del libro, sin guardarlos en ningún sitio.
+fn mirar_libro(rect: (i32, i32, i32, i32)) -> Option<Vec<u8>> {
+    let (x, y, w, h) = zona_en_pixeles(rect);
+    sistema::capturar(rect.0 + x, rect.1 + y, w, h)
+}
+
+fn firma_de(rgb: &[u8], rect: (i32, i32, i32, i32)) -> Vec<u8> {
+    let (_, _, w, h) = zona_en_pixeles(rect);
+    ocr::firma_libro(rgb, w as usize, h as usize, rect.3 as usize)
+}
+
+/// Lee el texto de la zona del libro dentro del rectángulo del juego.
+fn leer_libro(rect: (i32, i32, i32, i32)) -> Option<LecturaLibro> {
+    let (x, y, w, h) = zona_en_pixeles(rect);
+    let rgb = mirar_libro(rect)?;
+    let mut lineas = ocr::leer_recorte(&rgb, w as usize, h as usize).ok()?;
+    for l in &mut lineas {
+        l.x += x;
+        l.y += y;
+    }
+    Some(LecturaLibro { firma: firma_de(&rgb, rect), lineas })
 }
 
 /// Activa o desactiva la lectura automática del libro de runas.

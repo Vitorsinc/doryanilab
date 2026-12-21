@@ -6,6 +6,15 @@ Versión de prueba de On my Path: overlay de precios para Path of Exile 2 (Windo
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/on-my-path/blob/main/docs/instalacion.md).
 
+Novedades de la 0.5.1:
+- Expedición: las etiquetas desaparecen al cerrar el libro, cambiar de libro o pasar a otra ventana (antes, con F8, se quedaban 30 segundos). Mientras haya etiquetas, la app mira la zona del libro unas 5 veces por segundo para saberlo, sin guardar ni enviar nada.
+- Arreglado: los libros con solo gemas («Skill», «Support») o «Verisium Pile» no mostraban nada.
+- Un premio bien leído sin precio en poe.ninja sale como «sin precio»; el «?» queda para lo que no se ha podido leer.
+- Arreglado: Esc cierra el libro a la primera con las etiquetas puestas.
+- Arreglado: la lectura automática vuelve a leer al cambiar de libro o si algo oculta las etiquetas.
+- Las etiquetas salen en columna y del mismo tamaño.
+- Arreglado: los libros con una sola combinación no mostraban nada; ahora se leen con el atajo y en automático, aunque el título salga borroso.
+
 Novedades de la 0.5.0:
 - Expedición: con el libro «Runeshape Combinations» abierto, pulsa F8 (o tu atajo de captura) y el valor de cada premio aparece escrito junto a su línea, encima del juego. En Ajustes puedes activar «Leer el libro de runas automáticamente» (desactivado por defecto: mira la zona del libro cada segundo mientras juegas, sin enviar nada al juego). Funciona con cualquier resolución. Es nueva: los valores de los únicos son una estimación (mediana de poe.ninja por categoría).
 - Planificador de crafteo: puedes marcar hasta 3 «mods a evitar» y el plan los tiene en cuenta; compartir un plan con un código («Compartir» en el planificador). Arreglado un fallo que daba «No hay ninguna ruta razonable» con objetos que ya llevan un mod a evitar.

@@ -20,6 +20,8 @@ export interface CapturaTexto {
 export type PremioRuneshape =
   | { tipo: 'moneda'; nombre: string; cantidad: number }
   | { tipo: 'unico'; categoria: string }
+  /** Gemas («Skill: Repulsion») y montones de Verisium: casi nunca tienen precio en poe.ninja. */
+  | { tipo: 'otro'; nombre: string }
   | { tipo: 'desconocido' };
 
 export interface FilaRuneshape {
@@ -59,6 +61,8 @@ export interface MapaBasesRuneshape {
 /** Tolerancia horizontal para considerar que dos líneas comparten el mismo borde derecho (1,5 % del ancho en 16:9). */
 const TOLERANCIA_BORDE_DERECHO = 0.015;
 const MIN_FILAS_COLUMNA = 2;
+/** Título del libro, que el OCR lee torcido («QuEhape Combiwat10W6»). */
+const TITULO = /hape.*omb/i;
 const MIN_UNICOS_MEDIANA = 3;
 const MAX_DISTANCIA_NOMBRE = 2;
 
@@ -132,16 +136,47 @@ export function parsearPremio(texto: string): PremioRuneshape {
     }
   }
 
+  // «Skill: X» y «Support: X»; el OCR lee «Sklll» y a veces pierde los dos puntos.
+  const gema = /^(?:Sk[il1|]{3}|Support)\b[^A-Za-z]*(.+)$/i.exec(limpio);
+  if (gema) return { tipo: 'otro', nombre: gema[1].trim() };
+  if (/^Verisium\s+P[il1|]{2}e\b/i.test(limpio)) return { tipo: 'otro', nombre: 'Verisium Pile' };
+
   return { tipo: 'desconocido' };
+}
+
+/** Une los trozos de una misma fila que el OCR separa («Sklll» + «• : Conductive Runes»). */
+function unirTrozos(lineas: readonly LineaOcr[]): LineaOcr[] {
+  const salida: LineaOcr[] = [];
+  for (const l of [...lineas].sort((a, b) => a.x - b.x)) {
+    const previa = salida.find((p) => {
+      const alto = Math.max(p.alto, l.alto);
+      return Math.abs(p.y + p.alto / 2 - l.y - l.alto / 2) < alto / 2 && l.x - (p.x + p.ancho) < alto;
+    });
+    if (!previa) { salida.push({ ...l }); continue; }
+    const der = Math.max(previa.x + previa.ancho, l.x + l.ancho);
+    const abajo = Math.max(previa.y + previa.alto, l.y + l.alto);
+    previa.texto += ` ${l.texto}`;
+    previa.y = Math.min(previa.y, l.y);
+    previa.ancho = der - previa.x;
+    previa.alto = abajo - previa.y;
+  }
+  return salida;
+}
+
+/** Quita la letra suelta que deja el borde del libro al final («Verisium Pile B:») y encoge la caja en proporción. */
+function sinRestoFinal(l: LineaOcr): LineaOcr {
+  // I, V, X y l pueden ser un número romano («Close Combat II»).
+  const texto = l.texto.replace(/(?<=[a-z])\s+(?:[A-HJ-UWYZ]:?|[^A-Za-z0-9)]+)$/, '');
+  return texto === l.texto ? l : { ...l, texto, ancho: Math.round((l.ancho * texto.length) / l.texto.length) };
 }
 
 /**
  * Extrae las filas de premios del libro: elige el grupo más numeroso de líneas alineadas por el borde
  * derecho (`x + ancho`, tolerancia del 1,5 % del ancho de la captura) que contenga al menos un premio
- * reconocible, descarta si hay menos de 2 líneas y devuelve las filas ordenadas de arriba abajo por `y`.
+ * reconocible (o sea de un libro con el título a la vista: así un premio nuevo sale como «?»), descarta si hay menos de 2 líneas y devuelve las filas ordenadas de arriba abajo por `y`.
  */
 export function leerFilas(captura: CapturaTexto): FilaRuneshape[] {
-  if (captura.ancho <= 0 || captura.lineas.length < MIN_FILAS_COLUMNA) return [];
+  if (captura.ancho <= 0 || captura.lineas.length < 1) return [];
 
   interface Entrada {
     texto: string;
@@ -154,7 +189,9 @@ export function leerFilas(captura: CapturaTexto): FilaRuneshape[] {
   }
 
   const entradas: Entrada[] = [];
-  for (const l of captura.lineas) {
+  const conTitulo = captura.lineas.some((l) => TITULO.test(l.texto));
+  for (const l of unirTrozos(captura.lineas).map(sinRestoFinal)) {
+    if (TITULO.test(l.texto)) continue;
     const texto = corregirTextoOcr(l.texto);
     if (!texto) continue;
     entradas.push({
@@ -167,7 +204,7 @@ export function leerFilas(captura: CapturaTexto): FilaRuneshape[] {
       der: l.x + l.ancho,
     });
   }
-  if (entradas.length < MIN_FILAS_COLUMNA) return [];
+  if (entradas.length < 1) return [];
 
   entradas.sort((a, b) => a.der - b.der);
   // El interfaz escala con el alto: se mide con el ancho que tendría la captura en 16:9, no con el real (panorámicos).
@@ -187,7 +224,7 @@ export function leerFilas(captura: CapturaTexto): FilaRuneshape[] {
     for (let k = i; k < j; k++) {
       if (entradas[k].premio.tipo !== 'desconocido') reconocidos++;
     }
-    if (reconocidos === 0) continue;
+    if (reconocidos === 0 && !(conTitulo && longitud >= 3)) continue;
 
     const dispersion = entradas[j - 1].der - entradas[i].der;
     const esMejor =
@@ -202,11 +239,28 @@ export function leerFilas(captura: CapturaTexto): FilaRuneshape[] {
     }
   }
 
-  if (mejor.length < MIN_FILAS_COLUMNA) return [];
+  if (mejor.length < MIN_FILAS_COLUMNA) {
+    // Un libro con una sola combinación: no hay columna que alinear, vale la única línea que sea un premio reconocible.
+    const reconocidas = entradas.filter((e) => e.premio.tipo !== 'desconocido');
+    mejor = reconocidas.length === 1 ? reconocidas : [];
+  }
+  if (mejor.length === 0) return [];
 
   return mejor
     .sort((a, b) => a.y - b.y || a.x - b.x)
     .map(({ texto, premio, x, y, ancho, alto }) => ({ texto, premio, x, y, ancho, alto }));
+}
+
+/**
+ * Cajas para colocar las etiquetas: el OCR mide cada línea según sus letras, así que se igualan el borde derecho y el
+ * alto (la mediana) para que salgan en columna y del mismo tamaño.
+ */
+export function cajasAlineadas(filas: readonly FilaRuneshape[]): Array<Pick<FilaRuneshape, 'x' | 'y' | 'ancho' | 'alto'>> {
+  if (!filas.length) return [];
+  const central = (v: number[]) => v.sort((a, b) => a - b)[Math.floor(v.length / 2)];
+  const derecha = central(filas.map((f) => f.x + f.ancho));
+  const alto = central(filas.map((f) => f.alto));
+  return filas.map((f) => ({ x: f.x, y: Math.round(f.y + (f.alto - alto) / 2), ancho: derecha - f.x, alto }));
 }
 
 /** Distancia de edición (Levenshtein) entre dos cadenas. */
@@ -307,6 +361,11 @@ function valorarFilaConMapa(
       valor: encontrado.valor * premio.cantidad,
       ...(encontrado.nombreEncontrado ? { detalle: encontrado.nombreEncontrado } : {}),
     };
+  }
+
+  if (premio.tipo === 'otro') {
+    const precio = fuente.buscarExchange(premio.nombre);
+    return precio && precio.valor > 0 ? { valor: precio.valor } : null;
   }
 
   const unicos = fuente.todosLosUnicos();
