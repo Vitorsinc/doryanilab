@@ -13,6 +13,7 @@ Novedades de la 0.5.1:
 - Arreglado: Esc cierra el libro a la primera con las etiquetas puestas.
 - Arreglado: la lectura automática vuelve a leer al cambiar de libro o si algo oculta las etiquetas.
 - Las etiquetas salen en columna y del mismo tamaño.
+- Arreglado: los libros con una sola combinación no mostraban nada; ahora se leen con el atajo y en automático, aunque el título salga borroso.
 
 Novedades de la 0.5.0:
 - Expedición: con el libro «Runeshape Combinations» abierto, pulsa F8 (o tu atajo de captura) y el valor de cada premio aparece escrito junto a su línea, encima del juego. En Ajustes puedes activar «Leer el libro de runas automáticamente» (desactivado por defecto: mira la zona del libro cada segundo mientras juegas, sin enviar nada al juego). Funciona con cualquier resolución. Es nueva: los valores de los únicos son una estimación (mediana de poe.ninja por categoría).

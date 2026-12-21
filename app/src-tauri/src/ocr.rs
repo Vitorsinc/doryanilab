@@ -23,7 +23,7 @@ pub fn zona_libro(ancho: usize, alto: usize) -> (f32, f32, f32, f32) {
 }
 
 /// Por debajo de este alto de recorte el texto es tan pequeño que el OCR falla más: se amplía antes de leer.
-const ALTO_MINIMO_OCR: usize = 700;
+const ALTO_MINIMO_OCR: usize = 1100;
 
 /// Amplía una imagen RGB con interpolación bilinear (factor entero).
 pub fn ampliar(rgb: &[u8], ancho: usize, alto: usize, factor: usize) -> Vec<u8> {
@@ -195,19 +195,52 @@ pub fn diferencia(a: &[u8], b: &[u8]) -> f32 {
     a.iter().zip(b).map(|(x, y)| x.abs_diff(*y) as f32).sum::<f32>() / a.len() as f32
 }
 
+/// ¿Una línea parece un premio del libro? «Nx nombre» (el OCR lee a veces «IX», «lx» o «ZX» por «1x» y «2x»),
+/// «Unique …», «… Orb of …», «… Rune of …», «Skill: …» o «Support: …».
+fn parece_premio(texto: &str) -> bool {
+    let t = texto.trim().to_lowercase();
+    let digitos = t.chars().take_while(|c| c.is_ascii_digit()).count();
+    let tras_digitos = &t[digitos..];
+    let numerica = digitos > 0 && tras_digitos.starts_with("x ") && tras_digitos.len() > 6;
+    // Cantidad mal leída: «ix», «lx», «zx», «|x», «!x» seguido de un nombre.
+    let mut c = t.chars();
+    let mal_leida = matches!(c.next(), Some('i' | 'l' | '|' | '!' | 'z')) && c.as_str().starts_with("x ") && c.as_str().len() > 6;
+    numerica
+        || mal_leida
+        || t.contains("unique")
+        || t.contains("orb of")
+        || t.contains("rune of")
+        || t.starts_with("skill:")
+        || t.starts_with("support:")
+}
+
+/// ¿Hay encima de esta línea de premio otra línea de texto, cerca y solapada en horizontal? Es lo que deja el título del
+/// libro cuando el OCR no consigue leerlo (sale pequeño y tenue y lo lee como «C.ow.bipntlff.s .»): sigue ahí, justo
+/// sobre las combinaciones.
+fn hay_titulo_encima(lineas: &[Linea], premio: &Linea) -> bool {
+    lineas.iter().any(|t| {
+        let base = t.y + t.alto;
+        let hueco = premio.y - base;
+        let solape = (t.x + t.ancho).min(premio.x + premio.ancho) - t.x.max(premio.x);
+        hueco >= 0 && hueco <= premio.alto * 6 && solape >= t.ancho.min(premio.ancho) / 3
+    })
+}
+
 /// ¿Es el libro «Runeshape Combinations» de Expedición? Se reconoce por el título (el OCR lo lee a veces torcido:
-/// «ZuweshapeCombiwat10W6», «QuEhape Combiwat10W6») o, si no, por varias líneas de premios («Unique Boots», «2x Orb of Chance», «Skill: Repulsion»…).
-pub fn es_libro_de_runas(lineas: &[Linea]) -> bool {
-    let min = |l: &Linea| l.texto.to_lowercase();
+/// «ZuweshapeCombiwat10W6», «QuEhape Combiwat10W6»), por varias líneas de premios («Unique Boots», «2x Orb of Chance»,
+/// «Skill: Repulsion»…) o, en un libro con una sola combinación, por un premio con una línea de texto ilegible encima
+/// (el título que el OCR no leyó). Con `permisivo` (el usuario acaba de pulsar su atajo) basta un premio suelto; la
+/// lectura automática pide una de las señales anteriores para no confundirlo con otro texto de la pantalla.
+pub fn es_libro_de_runas(lineas: &[Linea], permisivo: bool) -> bool {
     let titulo = lineas.iter().any(|l| {
-        let t = min(l);
-        t.contains("hape") && t.contains("omb")
+        let t = l.texto.to_lowercase();
+        (t.contains("hape") && t.contains("omb")) || t.contains("runeshape")
     });
-    let premios = lineas.iter().filter(|l| {
-        let t = min(l);
-        t.contains("unique") || t.contains("orb of") || t.starts_with("skill:") || t.starts_with("support:")
-    });
-    titulo || premios.count() >= 3
+    let premios: Vec<&Linea> = lineas.iter().filter(|l| parece_premio(&l.texto)).collect();
+    titulo
+        || premios.len() >= 3
+        || premios.iter().any(|p| hay_titulo_encima(lineas, p))
+        || (permisivo && !premios.is_empty())
 }
 
 #[cfg(test)]
@@ -220,15 +253,44 @@ mod tests {
 
     #[test]
     fn reconoce_el_libro_por_el_titulo_aunque_el_ocr_lo_lea_mal() {
-        assert!(es_libro_de_runas(&[l("ZuweshapeCombiwat10W6"), l("Life")]));
-        assert!(es_libro_de_runas(&[l("QuEhape Combiwat10W6"), l("Verisium Pile")]));
-        assert!(es_libro_de_runas(&[l("Runeshape Combinations")]));
+        assert!(es_libro_de_runas(&[l("ZuweshapeCombiwat10W6"), l("Life")], false));
+        assert!(es_libro_de_runas(&[l("QuEhape Combiwat10W6"), l("Verisium Pile")], false));
+        assert!(es_libro_de_runas(&[l("Runeshape Combinations")], false));
     }
 
     #[test]
     fn reconoce_el_libro_por_los_premios_y_no_confunde_otras_pantallas() {
-        assert!(es_libro_de_runas(&[l("2x Orb of Chance"), l("Unique Boots"), l("Unique Gloves")]));
-        assert!(!es_libro_de_runas(&[l("Life"), l("Unique Boots"), l("Stash")]));
+        assert!(es_libro_de_runas(&[l("2x Orb of Chance"), l("Unique Boots"), l("Unique Gloves")], false));
+        assert!(!es_libro_de_runas(&[l("Life"), l("Unique Boots"), l("Stash")], false));
+    }
+
+    fn en(texto: &str, x: i32, y: i32, ancho: i32, alto: i32) -> Linea {
+        Linea { texto: texto.into(), x, y, ancho, alto }
+    }
+
+    #[test]
+    fn un_libro_de_una_combinacion_se_lee_solo_si_el_titulo_ilegible_esta_encima() {
+        // Geometría real (captura de otro usuario): el OCR leyó el título como «C.ow.bipntlff.s .».
+        let premio = en("1x Farrul's Rune of the Chase", 310, 218, 223, 15);
+        let titulo = en("C.ow.bipntlff.s .", 301, 146, 94, 17);
+        assert!(es_libro_de_runas(&[titulo.clone(), premio.clone()], false));
+        // Una línea lejos (otra parte de la pantalla) o sin solapar en horizontal no vale como título.
+        assert!(!es_libro_de_runas(&[en("Life", 301, 900, 94, 17), premio.clone()], false));
+        assert!(!es_libro_de_runas(&[en("Mana", 800, 146, 94, 17), premio.clone()], false));
+        // Un premio solo, sin nada encima: solo con el atajo pulsado.
+        assert!(!es_libro_de_runas(&[premio.clone()], false));
+        assert!(es_libro_de_runas(&[premio], true));
+    }
+
+    #[test]
+    fn un_libro_con_una_sola_combinacion_solo_vale_con_el_atajo_pulsado() {
+        // Caso real de otro usuario: el OCR no leyó el título y hay un único premio.
+        let lineas = [l("GAME P/"), l("IX Farrul's Rune of the Chase")];
+        assert!(!es_libro_de_runas(&lineas, false));
+        assert!(es_libro_de_runas(&lineas, true));
+        assert!(es_libro_de_runas(&[l("1x Farrul's Rune of the Chase")], true));
+        // Texto corriente de la pantalla no cuenta, ni siquiera con el atajo.
+        assert!(!es_libro_de_runas(&[l("Life"), l("Shield"), l("Stash")], true));
     }
 
     #[test]

@@ -138,13 +138,14 @@ describe('runeshape — lectura y corrección de OCR', () => {
     expect(filas[1].premio).toEqual({ tipo: 'desconocido' });
   });
 
-  it('devuelve [] si la captura no contiene el libro (menos de 2 líneas o sin premios)', () => {
+  it('devuelve [] si la captura no contiene el libro (sin líneas o sin premios reconocibles)', () => {
     expect(leerFilas({ ancho: 2560, alto: 1440, lineas: [] })).toEqual([]);
+    // Una sola línea que no es un premio: nada que mostrar (una sola de premio sí vale: libros de una combinación).
     expect(
       leerFilas({
         ancho: 2560,
         alto: 1440,
-        lineas: [{ texto: '2x Orb of Chance', x: 524, y: 268, ancho: 191, alto: 20 }],
+        lineas: [{ texto: 'Life 2.001/2.106', x: 524, y: 268, ancho: 191, alto: 20 }],
       }),
     ).toEqual([]);
     // Líneas dispersas cuyo borde derecho no coincide
@@ -325,5 +326,29 @@ describe('lecturas con más ruido del OCR (resoluciones bajas)', () => {
       { texto: 'Unique Helmet', x: 610, y: 452, ancho: 165, alto: 25 },
     ] };
     expect(leerFilas(captura).map((f) => f.texto)).not.toContain('Unique Helmet');
+  });
+});
+
+describe('libro con una sola combinación (caso real de otro usuario)', () => {
+  it('lee la única fila aunque el OCR no haya leído el título', () => {
+    const captura = { ancho: 1846, alto: 1057, lineas: [
+      { texto: "IX Farrul's Rune of the Chase", x: 310, y: 218, ancho: 223, alto: 15 },
+    ] };
+    const filas = leerFilas(captura);
+    expect(filas).toHaveLength(1);
+    expect(filas[0].premio).toEqual({ tipo: 'moneda', nombre: "Farrul's Rune of the Chase", cantidad: 1 });
+    expect(filas[0].texto).toBe("1x Farrul's Rune of the Chase");
+  });
+
+  it('con ruido suelto alrededor sigue encontrando la única fila reconocible', () => {
+    const captura = { ancho: 1846, alto: 1057, lineas: [
+      { texto: 'GAME P/', x: 808, y: 160, ancho: 129, alto: 30 },
+      { texto: "1x Farrul's Rune of the Chase", x: 305, y: 124, ancho: 223, alto: 15 },
+    ] };
+    expect(leerFilas(captura).map((f) => f.texto)).toEqual(["1x Farrul's Rune of the Chase"]);
+  });
+
+  it('sin ningún premio reconocible no inventa filas', () => {
+    expect(leerFilas({ ancho: 1846, alto: 1057, lineas: [{ texto: 'GAME P/', x: 808, y: 160, ancho: 129, alto: 30 }] })).toEqual([]);
   });
 });

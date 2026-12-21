@@ -176,7 +176,7 @@ function sinRestoFinal(l: LineaOcr): LineaOcr {
  * reconocible (o sea de un libro con el título a la vista: así un premio nuevo sale como «?»), descarta si hay menos de 2 líneas y devuelve las filas ordenadas de arriba abajo por `y`.
  */
 export function leerFilas(captura: CapturaTexto): FilaRuneshape[] {
-  if (captura.ancho <= 0 || captura.lineas.length < MIN_FILAS_COLUMNA) return [];
+  if (captura.ancho <= 0 || captura.lineas.length < 1) return [];
 
   interface Entrada {
     texto: string;
@@ -204,7 +204,7 @@ export function leerFilas(captura: CapturaTexto): FilaRuneshape[] {
       der: l.x + l.ancho,
     });
   }
-  if (entradas.length < MIN_FILAS_COLUMNA) return [];
+  if (entradas.length < 1) return [];
 
   entradas.sort((a, b) => a.der - b.der);
   // El interfaz escala con el alto: se mide con el ancho que tendría la captura en 16:9, no con el real (panorámicos).
@@ -239,7 +239,12 @@ export function leerFilas(captura: CapturaTexto): FilaRuneshape[] {
     }
   }
 
-  if (mejor.length < MIN_FILAS_COLUMNA) return [];
+  if (mejor.length < MIN_FILAS_COLUMNA) {
+    // Un libro con una sola combinación: no hay columna que alinear, vale la única línea que sea un premio reconocible.
+    const reconocidas = entradas.filter((e) => e.premio.tipo !== 'desconocido');
+    mejor = reconocidas.length === 1 ? reconocidas : [];
+  }
+  if (mejor.length === 0) return [];
 
   return mejor
     .sort((a, b) => a.y - b.y || a.x - b.x)

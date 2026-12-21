@@ -414,7 +414,7 @@ fn capturar(app: &AppHandle) {
                 // La misma foto sirve para leer el libro de runas de Expedición: sin segunda captura.
                 let (ancho, alto) = (rect.2 as usize, rect.3 as usize);
                 if let Ok(lineas) = ocr::leer(&rgb, ancho, alto, ocr::zona_libro(ancho, alto)) {
-                    if ocr::es_libro_de_runas(&lineas) {
+                    if ocr::es_libro_de_runas(&lineas, true) {
                         // Cubre el juego con la capa de etiquetas y le pasa lo leído a la interfaz, que calcula el valor
                         // de cada línea y lo escribe junto a ella.
                         let firma = ocr::recortar(&rgb, ancho, alto, ocr::zona_libro(ancho, alto))
@@ -575,7 +575,7 @@ fn vigilar_libro(app: AppHandle) {
             continue;
         };
         let Some(l) = leer_libro(rect) else { continue };
-        if !ocr::es_libro_de_runas(&l.lineas) {
+        if !ocr::es_libro_de_runas(&l.lineas, false) {
             fallos = fallos.saturating_add(1);
             if fallos >= FALLOS_PARA_QUITAR {
                 quitar(&app, &mut puesto);
@@ -590,7 +590,7 @@ fn vigilar_libro(app: AppHandle) {
                 quitar(&app, &mut puesto);
                 thread::sleep(Duration::from_millis(150));
                 match leer_libro(rect) {
-                    Some(l) if ocr::es_libro_de_runas(&l.lineas) => l,
+                    Some(l) if ocr::es_libro_de_runas(&l.lineas, false) => l,
                     _ => continue,
                 }
             }
