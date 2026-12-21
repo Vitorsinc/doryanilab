@@ -14,6 +14,8 @@ interface EntradaStat { id: string; text: string; type: string; option?: unknown
 export interface Filtro {
   mod: Mod;
   statId?: string;
+  /** Otras estadísticas del trade con el mismo texto (local/global): se busca cualquiera de ellas. */
+  statAlternativas?: string[];
   /** Texto de la estadística del trade, para mostrarlo. */
   statTexto?: string;
   min?: number;
@@ -180,7 +182,7 @@ export class Trade {
   }
 
   /** Busca la estadística del trade para un mod. Devuelve también si el valor hay que invertirlo. */
-  emparejar(mod: Mod, clase: string): { stat: EntradaStat; signo: 1 | -1 } | undefined {
+  emparejar(mod: Mod, clase: string): { stat: EntradaStat; alternativas: string[]; signo: 1 | -1 } | undefined {
     const categorias = [mod.tipo === 'crafted' || mod.tipo === 'fractured' ? 'explicit' : mod.tipo, 'explicit'];
     const plantilla = plantillaMod(mod.texto);
     const variantes: Array<[string, 1 | -1]> = [
@@ -196,7 +198,10 @@ export class Trade {
         if (!lista?.length) continue;
         const local = CLASES_LOCALES.test(clase);
         const stat = lista.find((s) => /\(Local\)$/i.test(s.text) === local) ?? lista[0];
-        return { stat, signo };
+        // El trade repite textos con ids distintos y no siempre marca cuál es la "(Local)" (p. ej. el crítico de las
+        // armas), y hay piezas de armadura con la global (velocidad de ataque en guantes): se guardan todas.
+        const alternativas = [...new Set(lista.map((s) => s.id))].filter((id) => id !== stat.id);
+        return { stat, alternativas, signo };
       }
     }
     return undefined;
@@ -212,6 +217,7 @@ export class Trade {
       return {
         mod,
         statId: m?.stat.id,
+        ...(m?.alternativas.length ? { statAlternativas: m.alternativas } : {}),
         statTexto: m?.stat.text,
         min,
         minBase: min,
@@ -223,16 +229,20 @@ export class Trade {
   consulta(item: Item, filtros: Filtro[], opciones: { estado: string; mismaBase: boolean; divisa?: string; tiempo?: string }) {
     const categoria = CATEGORIAS[item.clase];
     const { type_filters: tipoProp, ...otrosProp } = filtrosDePropiedades(filtros);
+    const deStats = filtros.filter((f) => f.activo && f.statId && !f.propiedad);
     const query: Record<string, unknown> = {
       status: { option: opciones.estado },
       stats: [{
         type: 'and',
-        filters: filtros.filter((f) => f.activo && f.statId && !f.propiedad).map((f) => ({
-          id: f.statId,
-          ...valorFiltro(f),
-          disabled: false,
-        })),
-      }],
+        filters: deStats.filter((f) => !f.statAlternativas?.length)
+          .map((f) => ({ id: f.statId, ...valorFiltro(f), disabled: false })),
+      },
+      // Texto con varios ids: basta con que el item tenga uno de ellos.
+      ...deStats.filter((f) => f.statAlternativas?.length).map((f) => ({
+        type: 'count',
+        value: { min: 1 },
+        filters: [f.statId, ...f.statAlternativas!].map((id) => ({ id, ...valorFiltro(f), disabled: false })),
+      }))],
       filters: {
         type_filters: {
           filters: {

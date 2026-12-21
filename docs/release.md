@@ -6,6 +6,15 @@ Versión de prueba de On my Path: overlay de precios para Path of Exile 2 (Windo
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/on-my-path/blob/main/docs/instalacion.md).
 
+Novedades de la 0.4.1:
+- Arreglado: el price check daba 0 ofertas con algunos mods, como el crítico en armas o la velocidad de ataque en guantes. El trade repite esos textos con identificadores distintos y ahora se buscan todos.
+- El trade busca «Compra inmediata» por defecto, que suele tener más ofertas. Si usabas «En persona», se cambia una vez al actualizar; puedes volver a elegirlo cuando quieras.
+- El historial guarda si cada item era mejora, mixto, igual o peor, con filtros, y al pulsar uno se abre su detalle.
+- Price Check más compacto en la ventana principal, con las ofertas a la derecha.
+- Mismos nombres en el overlay y en la app: Price Check, Upgrade y Craft.
+- Los precios pequeños salen en Exalted, y hay iconos para waystones y tablets.
+- Los ajustes del trade del overlay también están en la app.
+
 Novedades de la 0.4.0:
 - Diseño nuevo del overlay y de la ventana principal: pestañas Trade, Upgrade y Mapa en el overlay, menú lateral plegable, paleta de comandos con Ctrl+K y conversor rápido Divine ↔ Exalted.
 - El overlay busca en el trade solo al analizar un item (los mapas siguen a mano).

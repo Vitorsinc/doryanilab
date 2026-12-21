@@ -99,7 +99,7 @@ export const MODOS_PRECIO: Array<[ModoPrecio, string, string]> = [
 
 export const AJUSTES_TRADE_DEFECTO: AjustesTrade = {
   ligaTrade: '',
-  estado: 'online',
+  estado: 'securable',
   divisa: '',
   tiempo: '',
   modoPrecio: 'rapido',

@@ -93,6 +93,7 @@ interface Ajustes {
   tomarFoco: boolean;
   fijado: boolean;
   fijadoMigrado?: boolean;
+  estadoMigrado?: boolean;
   /** No abrir el panel con copias de otras herramientas (p. ej. PoE Overlay II con Alt+E). */
   tolerancia: number;
   /** Opción `status` del trade2: ids verificados contra la API (un id desconocido da "Unknown status type"). */
@@ -111,7 +112,7 @@ interface Ajustes {
 
 const POR_DEFECTO: Ajustes = {
   ligaNinja: '', ligaTrade: '', opacidad: 0.94, soloJuego: true, tomarFoco: false, fijado: true,
-  tolerancia: 0.1, estado: 'online', mismaBase: false, modoPrecio: 'rapido', divisa: '', tiempo: '', buildPob: '',
+  tolerancia: 0.1, estado: 'securable', mismaBase: false, modoPrecio: 'rapido', divisa: '', tiempo: '', buildPob: '',
   mapasPeligro: idsPeligroPorDefecto(),
 };
 
@@ -168,7 +169,9 @@ const guardados = JSON.parse(localStorage.getItem('ajustes') ?? '{}') as Partial
 // Desde la 0.2.2 el panel sale fijado por defecto. Quien venía de antes tiene guardado el «false» de entonces: se
 // activa una vez y, a partir de ahí, se respeta lo que elija.
 if (!guardados.fijadoMigrado) guardados.fijado = true;
-let ajustes: Ajustes = { ...POR_DEFECTO, ...guardados, fijadoMigrado: true };
+// Desde la 0.4.1 se busca «Compra inmediata» por defecto: el «En persona» de antes se cambia una sola vez.
+if (!guardados.estadoMigrado && guardados.estado === 'online') guardados.estado = 'securable';
+let ajustes: Ajustes = { ...POR_DEFECTO, ...guardados, fijadoMigrado: true, estadoMigrado: true };
 ajustes.mapasPeligro = normalizarMapasPeligro(ajustes.mapasPeligro);
 let ninja: Ninja | undefined;
 let trade: Trade | undefined;
@@ -1528,6 +1531,12 @@ async function arrancar() {
           divisaItem = null;
           repintar = true;
         }
+        // Resto de ajustes del trade cambiados allí: se usan en la próxima búsqueda y el próximo guardar() no los pisa.
+        if (ESTADOS_TRADE.some(([v]) => v === nuevos.estado)) ajustes.estado = nuevos.estado!;
+        if (TIEMPOS_TRADE.some(([v]) => v === nuevos.tiempo)) ajustes.tiempo = nuevos.tiempo!;
+        if (MODOS_PRECIO.some(([v]) => v === nuevos.modoPrecio)) ajustes.modoPrecio = nuevos.modoPrecio!;
+        if (typeof nuevos.tolerancia === 'number' && nuevos.tolerancia >= 0 && nuevos.tolerancia <= 1) ajustes.tolerancia = nuevos.tolerancia;
+        if (typeof nuevos.mismaBase === 'boolean') ajustes.mismaBase = nuevos.mismaBase;
         // Atajos cambiados en la ventana principal: sin copiarlos aquí, el próximo guardar() los perdería.
         Object.assign(ajustes, leerAtajos(nuevos as Record<string, unknown>));
         if (vista === 'ajustes') repintar = true;

@@ -156,6 +156,33 @@ describe('Trade', () => {
     expect(t.emparejar(mod, 'Rings')?.stat.id).toBe('explicit.stat_es');
   });
 
+  it('mods con varios ids en el trade: busca cualquiera de ellos', () => {
+    // Ids reales (2026-12-21). El crítico está repetido sin "(Local)": con solo el primero, las armas daban 0 ofertas.
+    // La velocidad de ataque de los guantes es la global aunque sean una pieza de armadura.
+    const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
+    t.indexarStats({ result: [{ id: 'explicit', entries: [
+      { id: 'explicit.stat_587431675', text: '#% increased Critical Hit Chance', type: 'explicit' },
+      { id: 'explicit.stat_2375316951', text: '#% increased Critical Hit Chance', type: 'explicit' },
+      { id: 'explicit.stat_210067635', text: '#% increased Attack Speed (Local)', type: 'explicit' },
+      { id: 'explicit.stat_681332047', text: '#% increased Attack Speed', type: 'explicit' },
+      { id: 'explicit.stat_vida', text: '# to maximum Life', type: 'explicit' },
+    ] }] });
+    const stats = (clase: string, texto: string, v: number) => {
+      const item = { ...parsearItem(ANILLO_RARO)!, clase, mods: [
+        { texto, tipo: 'explicit' as const, valores: [v] },
+        { texto: '+50 to maximum Life', tipo: 'explicit' as const, valores: [50] },
+      ] };
+      const c = t.consulta(item, t.filtros(item, 0.1), { estado: 'online', mismaBase: false }) as { query: Record<string, any> };
+      return c.query.stats;
+    };
+    const uno = (min: number, ...ids: string[]) => ({
+      type: 'count', value: { min: 1 }, filters: ids.map((id) => ({ id: `explicit.stat_${id}`, value: { min }, disabled: false })),
+    });
+    const vida = { type: 'and', filters: [{ id: 'explicit.stat_vida', value: { min: 45 }, disabled: false }] };
+    expect(stats('Two Hand Swords', '26% increased Critical Hit Chance', 26)).toEqual([vida, uno(23, '587431675', '2375316951')]);
+    expect(stats('Gloves', '10% increased Attack Speed', 10)).toEqual([vida, uno(9, '210067635', '681332047')]);
+  });
+
   it('carcaj (copia avanzada): el implícito va como implicit.* y desmarcado, no como explicit.*', () => {
     // Ids reales de /api/trade2/data/stats. Con explicit.stat_3032590688 activo el trade daba 0 ofertas.
     const reales = {
