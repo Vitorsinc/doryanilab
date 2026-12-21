@@ -88,11 +88,13 @@ describe('calcularDerivados', () => {
 });
 
 describe('filtrosDerivados', () => {
-  it('desmarcados, con mínimo igual al valor del objeto en sumas, exacto en contadores y sin id en informativos', () => {
+  it('desmarcados, con mínimo según tolerancia en sumas, exacto en contadores y sin id en informativos', () => {
     const f = filtrosDerivados(parsearItem(CARCAJ_AVANZADO)!, 0.1);
     expect(f.every((x) => !x.activo)).toBe(true);
     const dex = f.find((x) => x.statId === 'pseudo.pseudo_total_dexterity')!;
-    expect(dex).toMatchObject({ min: dex.mod.valores?.[0], minBase: dex.mod.valores?.[0], derivado: 'suma' });
+    expect(dex).toMatchObject({ min: 5, minBase: 5, derivado: 'suma' });
+    const exacto = filtrosDerivados(parsearItem(CARCAJ_AVANZADO)!, 0).find((x) => x.statId === 'pseudo.pseudo_total_dexterity')!;
+    expect(exacto.min).toBe(exacto.mod.valores?.[0]);
     expect(f.find((x) => x.statId === 'pseudo.pseudo_number_of_affix_mods')).toMatchObject({ min: 5, derivado: 'contador' });
     const info = f.filter((x) => x.derivado === 'info');
     expect(info.length).toBe(2);

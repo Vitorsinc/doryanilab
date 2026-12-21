@@ -19,9 +19,15 @@ EXE = APP / 'src-tauri' / 'target' / 'debug' / 'on-my-path.exe'
 # Los mismos tipos que sabe traducir src/bases.ts.
 TIPOS = {
     'Amulet', 'Belt', 'Body Armour', 'Boots', 'Bow', 'Claw', 'Crossbow', 'Dagger', 'Flail', 'Focus', 'Gloves',
-    'Helmet', 'One Hand Axe', 'One Hand Mace', 'One Hand Sword', 'Quiver', 'Ring', 'Sceptre', 'Shield', 'Spear',
-    'Staff', 'Talisman', 'Two Hand Axe', 'Two Hand Mace', 'Two Hand Sword', 'Wand',
+    'Helmet', 'Jewel', 'One Hand Axe', 'One Hand Mace', 'One Hand Sword', 'Quiver', 'Ring', 'Sceptre', 'Shield', 'Spear',
+    'Staff', 'Talisman', 'Trap', 'Two Hand Axe', 'Two Hand Mace', 'Two Hand Sword', 'Wand',
 }
+
+# PoB2 oculta las bases que solo usan los únicos («Runemastered …», «Runic Fork»…), pero estas también salen en raros
+# (comprobado en el trade el 2026-12-21).
+OCULTAS_CON_RAROS = [
+    {'nombre': 'Runemastered Grasping Mail', 'tipo': 'Body Armour', 'subtipo': 'Armour/Evasion/Energy Shield', 'nivel': 65},
+]
 
 
 def pedir(peticiones):
@@ -39,7 +45,7 @@ def version_pob():
 
 def main():
     bases = {}
-    for b in pedir([{'cmd': 'bases'}])[0]['bases']:
+    for b in pedir([{'cmd': 'bases'}])[0]['bases'] + OCULTAS_CON_RAROS:
         if b['tipo'] in TIPOS:
             bases.setdefault(b['nombre'], b)
     nombres = sorted(bases)

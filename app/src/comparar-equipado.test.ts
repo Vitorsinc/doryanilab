@@ -50,10 +50,31 @@ describe('ofertas del trade contra el item del price check', () => {
     expect(r[3]).toContain('(+43)');
   });
 
-  it('suma los mods repetidos y lo enseña una sola vez, en la última línea', () => {
-    const r = marcasContraItem(['20% increased Physical Damage', '50% increased Physical Damage'], mio);
-    expect(r[0]).toBe('');
-    expect(r[1]).toContain('(+34% en total)');
+  it('compara los mods repetidos línea a línea', () => {
+    const limpio = (xs: string[]) => xs.map((x) => x.replace(/<[^>]*>/g, '').trim());
+    // Caso real (2026-12-21): cast speed implícito y explícito en los dos anillos.
+    const anillo = ['8% increased Cast Speed', '+132 to maximum Life', '12% increased Cast Speed'];
+    expect(limpio(marcasContraItem(['8% increased Cast Speed', '+133 to maximum Life', '18% increased Cast Speed'], anillo, 1, 1)))
+      .toEqual(['', '(+1)', '(+6%)']);
+    expect(faltanEnOfertaHtml(['8% increased Cast Speed', '+133 to maximum Life', '18% increased Cast Speed'], anillo, undefined, 1, 1)).toBe('');
+    // La oferta solo lo trae explícito: se compara con el explícito y falta el implícito.
+    const solo = ['+133 to maximum Life', '18% increased Cast Speed'];
+    expect(limpio(marcasContraItem(solo, anillo, 0, 1))).toEqual(['(+1)', '(+6%)']);
+    expect(faltanEnOfertaHtml(solo, anillo, undefined, 0, 1)).toContain('(−8%)');
+    // Solo implícito: se compara con el implícito y falta el explícito.
+    expect(limpio(marcasContraItem(['7% increased Cast Speed'], anillo, 1, 1))).toEqual(['(−1%)']);
+    expect(faltanEnOfertaHtml(['7% increased Cast Speed'], anillo, undefined, 1, 1)).toContain('(−12%)');
+    // Implícito frente a explícito, sin otro con el que compararse.
+    expect(limpio(marcasContraItem(['9% increased Cast Speed'], ['4% increased Cast Speed'], 1, 0))).toEqual(['(+5%)']);
+    // Sin saber cuáles son implícitos (piezas de PoB2): primero los iguales, luego por orden desde el final.
+    expect(limpio(marcasContraItem(['8% increased Cast Speed'], ['8% increased Cast Speed', '12% increased Cast Speed']))).toEqual(['']);
+  });
+
+  it('dos líneas idénticas del item se comparan cada una con la suya', () => {
+    const ref = { hueco: 'Anillo 1', mods: ['5% increased Cast Speed', '9% increased Cast Speed'], nImplicitos: 1 };
+    const mios = ['9% increased Cast Speed', '9% increased Cast Speed'];
+    expect(marcasEquipado(mios[0], ref, mios, 0, 1).despues).toContain('(+4%)');
+    expect(marcasEquipado(mios[1], ref, mios, 1, 1).despues).toBe('');
   });
 
   it('lista lo que le falta a la oferta, salvo si no trae mods', () => {

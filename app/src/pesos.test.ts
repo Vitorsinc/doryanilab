@@ -35,8 +35,18 @@ describe('mods marcados por peso', () => {
   });
 
   it('sin datos de la base se queda como estaba', async () => {
-    const { activos } = await marcados('Jewels', 'Ruby', ['10% increased Fire Damage', '5% increased Attack Speed', '+5 to Strength']);
+    const { activos } = await marcados('Charms', 'Ruby Charm', ['10% increased Fire Damage', '5% increased Attack Speed', '+5 to Strength']);
     expect(activos).toHaveLength(3);
+  });
+
+  it('joyas: se puntúan, y en las Time-Lost pesa el mod que dan a las pasivas', async () => {
+    const { activos, filtros } = await marcados('Jewels', 'Ruby', [
+      '12% increased Fire Damage', '18% increased Critical Damage Bonus', '9% increased Knockback Distance', '16% increased Shock Duration',
+    ]);
+    expect(filtros.every((f) => f.puntuacion !== undefined)).toBe(true);
+    expect(activos).toEqual(['12% increased Fire Damage', '18% increased Critical Damage Bonus']);
+    expect(pesoMod('Notable Passive Skills in Radius also grant 2% increased Cast Speed', 'Jewels')).toBe(4.5);
+    expect(pesoMod('Projectiles have 15% chance for an additional Projectile when Forking', 'Jewels')).toBe(2.5);
   });
 
   it('el escudo de energía es local en armaduras y global en joyería; la ayuda enseña la puntuación', () => {

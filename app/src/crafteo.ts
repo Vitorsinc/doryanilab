@@ -537,10 +537,16 @@ export function afijosDistintos(emparejados: ModEmparejado[]): ModEmparejado[] {
   return salida;
 }
 
-/** Calcula prefijos y sufijos ocupados/libres (máx. 3+3 en raros, 1+1 en mágicos). */
-export function huecosLibres(item: Pick<Item, 'rareza'>, emparejados: ModEmparejado[]): HuecosAfijos {
-  const maxPrefijos = item.rareza === 'Rare' ? 3 : item.rareza === 'Magic' ? 1 : 0;
-  const maxSufijos = item.rareza === 'Rare' ? 3 : item.rareza === 'Magic' ? 1 : 0;
+/** Máximo de prefijos (y de sufijos): 1 en mágicos y 3 en raros, pero 2 en las joyas raras. Vale la clase del juego o el tipo de PoB2. */
+export function maxAfijosPorLado(rareza: string, clase?: string): number {
+  if (rareza === 'Rare') return clase === 'Jewels' || clase === 'Jewel' ? 2 : 3;
+  return rareza === 'Magic' ? 1 : 0;
+}
+
+/** Calcula prefijos y sufijos ocupados/libres según la rareza y la clase. */
+export function huecosLibres(item: Pick<Item, 'rareza'> & Partial<Pick<Item, 'clase'>>, emparejados: ModEmparejado[]): HuecosAfijos {
+  const maxPrefijos = maxAfijosPorLado(item.rareza, item.clase);
+  const maxSufijos = maxPrefijos;
 
   let prefijosOcupados = 0;
   let sufijosOcupados = 0;

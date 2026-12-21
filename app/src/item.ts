@@ -209,6 +209,12 @@ export function leerMod(lineaOriginal: string): Mod | null {
   return { texto: linea, tipo, valores };
 }
 
+/** Cuántos de los primeros mods no son explícitos (el juego copia antes encantamientos, runas e implícitos). */
+export function contarImplicitos(mods: readonly Mod[]): number {
+  const i = mods.findIndex((m) => m.tipo !== 'implicit' && m.tipo !== 'rune' && m.tipo !== 'enchant');
+  return i < 0 ? mods.length : i;
+}
+
 /** Texto del mod en el formato de las estadísticas del trade: números sustituidos por "#". */
 export function plantillaMod(texto: string): string {
   return texto.replace(/\d+(?:\.\d+)?/g, '#').replace(/\s+/g, ' ').trim();

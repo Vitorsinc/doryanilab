@@ -1,6 +1,6 @@
 // Equipo guardado a mano («Lo llevo puesto») y comparación básica sin Path of Building 2: diferencias de
 // propiedades del item (DPS del arma, defensas) y de sus mods. No calcula el DPS ni las defensas del personaje.
-import { parsearItem, type Item } from './item';
+import { contarImplicitos, parsearItem, type Item } from './item';
 import {
   esEquipableParaPob,
   faltanEnOfertaHtml,
@@ -11,7 +11,7 @@ import {
   type ResumenHuecoMejora,
   type VeredictoMejora,
 } from './mejora';
-import { leerPropiedades, type Propiedades } from './propiedades';
+import { formatearPropiedades, leerPropiedades, type Propiedades } from './propiedades';
 
 export const CLAVE_EQUIPADO = 'onmypath.equipado';
 const EVENTO = 'onmypath:equipado';
@@ -28,7 +28,7 @@ const HUECOS_POR_CLASE: ReadonlyArray<[RegExp, string[]]> = [
   [/^Gloves$/i, ['Gloves']],
   [/^Boots$/i, ['Boots']],
   [/^(Shields|Bucklers|Quivers|Foci)$/i, ['Weapon 2']],
-  [/^(Two Hand .*|Quarterstaves|Staves|Warstaves|Bows|Crossbows|Talismans)$/i, ['Weapon 1']],
+  [/^(Two Hand .*|Quarterstaves|Staves|Warstaves|Bows|Crossbows|Talismans|Traps)$/i, ['Weapon 1']],
   [/^(One Hand .*|Daggers|Claws|Flails|Spears|Wands|Sceptres)$/i, ['Weapon 1', 'Weapon 2']],
   [/^Life Flasks$/i, ['Flask 1']],
   [/^Mana Flasks$/i, ['Flask 2']],
@@ -129,10 +129,11 @@ export function compararBasica(item: Item, equipado: Equipado): ResumenHuecoMejo
     const pieza = texto ? parsearItem(texto) : null;
     if (!pieza) return [];
     const modsPieza = pieza.mods.map((m) => m.texto);
-    const marcas = marcasContraItem(mods, modsPieza);
+    const [n, nPieza] = [contarImplicitos(item.mods), contarImplicitos(pieza.mods)];
+    const marcas = marcasContraItem(mods, modsPieza, n, nPieza);
     const suben = modsPieza.length ? marcas.filter((m) => m.includes('"cmp-delta sube"')).length : mods.filter((m) => /\d/.test(m)).length;
     const bajan = marcas.filter((m) => m.includes('"cmp-delta baja"')).length
-      + modsPerdidos(mods, { hueco: h, mods: modsPieza }).length;
+      + modsPerdidos(mods, { mods: modsPieza, nImplicitos: nPieza }, n).length;
     const lineas = lineasPropiedades(leerPropiedades(item.texto), leerPropiedades(texto));
     const mejor = suben > 0 || lineas.some((l) => l.delta > 0);
     const peor = bajan > 0 || lineas.some((l) => l.delta < 0);
@@ -141,7 +142,10 @@ export function compararBasica(item: Item, equipado: Equipado): ResumenHuecoMejo
       huecoOriginal: h,
       hueco: traducirHueco(h),
       actual: nombrePieza(texto),
-      ...(modsPieza.length ? { modsActual: modsPieza } : {}),
+      // Una pieza sin mods también cuenta: todo lo que tenga el item es ganancia (la línea vacía no empareja con nada).
+      modsActual: modsPieza.length ? modsPieza : [''],
+      nImplicitosActual: nPieza,
+      propsActual: formatearPropiedades(leerPropiedades(texto)),
       lineas,
       veredicto,
       basico: { suben, bajan, mismo: pieza.texto === item.texto },
@@ -162,11 +166,12 @@ export function etiquetaBasica(h: ResumenHuecoMejora): string {
 }
 
 /** Mods del item con su diferencia y, debajo, los que se perderían de la pieza guardada. */
-export function modsComparadosHtml(item: Item, modsPieza: readonly string[]): string {
+export function modsComparadosHtml(item: Item, modsPieza: readonly string[], nPieza?: number): string {
   const mods = item.mods.map((m) => m.texto);
-  const marcas = marcasContraItem(mods, modsPieza);
+  const n = contarImplicitos(item.mods);
+  const marcas = marcasContraItem(mods, modsPieza, n, nPieza);
   return mods.map((m, i) => `<div class="basica-mod">${esc(m)}${marcas[i]}</div>`).join('')
-    + faltanEnOfertaHtml(mods, modsPieza, 'Pierdes de lo equipado');
+    + faltanEnOfertaHtml(mods, modsPieza, 'Pierdes de lo equipado', n, nPieza);
 }
 
 /** Botones «Lo llevo puesto» (uno por hueco posible), marcando el hueco que ya tiene este item. */

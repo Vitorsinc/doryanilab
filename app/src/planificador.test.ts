@@ -6,9 +6,9 @@ import type { Item, Mod } from './item';
 import anillo from './test/pob-mods-anillo.json';
 
 const mod = (id: string, tipo: 'Prefix' | 'Suffix', grupo: string, nivel = 1, linea = `+(1-5) to ${id}`): ModPob => ({ id, tipo, grupo, afijo: id, nivel, peso: 1, lineas: [linea], tags: [] });
-const item = (rareza: Item['rareza'], mods: Mod[] = [], clase = 'Jewels'): Item => ({ idioma: 'en', clase, rareza, nombre: 'X', base: 'Base', nivelItem: 80, corrupto: false, sinIdentificar: false, mods, texto: '' });
+const item = (rareza: Item['rareza'], mods: Mod[] = [], clase = 'Charms'): Item => ({ idioma: 'en', clase, rareza, nombre: 'X', base: 'Base', nivelItem: 80, corrupto: false, sinIdentificar: false, mods, texto: '' });
 const estado = (it: Item, pool: ModPob[], esencias: RespuestaModsPob['esencias'] = []): EstadoCrafteo =>
-  analizarCrafteo(it, { base: 'Base', tipo: 'Jewel', rareza: it.rareza, nivelItem: 80, tags: [], pool, esencias });
+  analizarCrafteo(it, { base: 'Base', tipo: 'Charm', rareza: it.rareza, nivelItem: 80, tags: [], pool, esencias });
 const ok = (r: ReturnType<typeof planificar>): ResultadoPlan => { if ('error' in r) throw new Error(r.error); return r; };
 const solo = (precios: Record<string, number>) => (n: string) => precios[n];
 
@@ -162,7 +162,8 @@ describe('planificador', () => {
     expect(huesoDeClase('Rings')).toBe('Collarbone');
     expect(huesoDeClase('Gloves')).toBe('Rib');
     expect(huesoDeClase('Quivers')).toBe('Jawbone');
-    expect(huesoDeClase('Jewels')).toBeUndefined();
+    expect(huesoDeClase('Jewels')).toBe('Cranium');
+    expect(huesoDeClase('Charms')).toBeUndefined();
   });
 });
 

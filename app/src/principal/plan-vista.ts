@@ -5,6 +5,7 @@ import {
   formatearProbabilidad,
   formatearRangosDeModPob,
   gruposDisponibles,
+  maxAfijosPorLado,
   type EstadoCrafteo,
   type GrupoCrafteo,
   type TipoAfijoPob,
@@ -50,7 +51,9 @@ interface AccionesPlan {
   abrirEnlace: (url: string) => void;
 }
 
-const MAX_POR_LADO = 3;
+/** Prefijos (y sufijos) que admite la base de raro, y mods en total. */
+const maxPorLado = (c: EstadoCrafteo): number => maxAfijosPorLado('Rare', c.item.clase);
+const maxMods = (c: EstadoCrafteo): number => Math.min(MAX_OBJETIVOS, 2 * maxPorLado(c));
 let compartirAbierto = false;
 
 const esc = (s: unknown): string =>
@@ -201,9 +204,10 @@ function renderPanelIzquierdo(
   const nSuf =
     objetivos.filter((o) => o.tipo === 'Suffix').length +
     evitar.filter((e) => e.tipo === 'Suffix').length;
-  const lleno = totalMods >= MAX_OBJETIVOS;
-  const prefDesactivado = lleno || nPref >= MAX_POR_LADO;
-  const sufDesactivado = lleno || nSuf >= MAX_POR_LADO;
+  const porLado = maxPorLado(d.crafteo);
+  const lleno = totalMods >= maxMods(d.crafteo);
+  const prefDesactivado = lleno || nPref >= porLado;
+  const sufDesactivado = lleno || nSuf >= porLado;
 
   const prefijos = disponibles.filter((g) => g.tipo === 'Prefix');
   const sufijos = disponibles.filter((g) => g.tipo === 'Suffix');
@@ -305,7 +309,7 @@ function renderPanelIzquierdo(
   } else if (res === null) {
     rutaHtml =
       objetivos.length === 0
-        ? `<div class="plan-estado">Elige hasta ${MAX_OBJETIVOS} mods objetivo (máx. 3 prefijos y 3 sufijos) y su peor tier aceptable para calcular la ruta más económica.</div>`
+        ? `<div class="plan-estado">Elige hasta ${maxMods(d.crafteo)} mods objetivo (máx. ${maxPorLado(d.crafteo)} prefijos y ${maxPorLado(d.crafteo)} sufijos) y su peor tier aceptable para calcular la ruta más económica.</div>`
         : '<div class="plan-estado">Ajusta los objetivos o el precio de la base para calcular la ruta.</div>';
   } else if ('error' in res) {
     rutaHtml = `<div class="plan-estado plan-error" role="alert">${esc(res.error)}</div>`;
@@ -328,7 +332,7 @@ function renderPanelIzquierdo(
       <div class="panel-title">
         <span>Planificador de ruta</span>
         <span class="panel-title-right">
-          <span class="plan-cupo">${cupo('Mods', totalMods, MAX_OBJETIVOS)}${cupo('Prefijos', nPref, MAX_POR_LADO)}${cupo('Sufijos', nSuf, MAX_POR_LADO)}${cupo('Evitar', evitar.length, MAX_EVITAR)}</span>
+          <span class="plan-cupo">${cupo('Mods', totalMods, maxMods(d.crafteo))}${cupo('Prefijos', nPref, porLado)}${cupo('Sufijos', nSuf, porLado)}${cupo('Evitar', evitar.length, MAX_EVITAR)}</span>
           <button type="button" class="plan-btn-compartir${compartirAbierto ? ' is-activo' : ''}" data-plan="compartir" aria-expanded="${compartirAbierto ? 'true' : 'false'}">Compartir</button>
           <button type="button" class="plan-btn-borrar" data-plan="borrar"${hayAlgoQueBorrar ? '' : ' disabled'}>Borrar</button>
         </span>
@@ -547,17 +551,18 @@ export function planHtml(d: DatosPlan): string {
 const conectados = new WeakMap<HTMLElement, AccionesPlan>();
 
 function puedeAnadirMod(
+  crafteo: EstadoCrafteo,
   objetivos: ObjetivoPlan[],
   evitar: EvitarPlan[],
   elegido: { tipo: TipoAfijoPob; grupo: string },
 ): boolean {
-  if (objetivos.length + evitar.length >= MAX_OBJETIVOS) return false;
+  if (objetivos.length + evitar.length >= maxMods(crafteo)) return false;
   if (objetivos.some((o) => o.tipo === elegido.tipo && o.grupo === elegido.grupo)) return false;
   if (evitar.some((x) => x.tipo === elegido.tipo && x.grupo === elegido.grupo)) return false;
   const enLado =
     objetivos.filter((o) => o.tipo === elegido.tipo).length +
     evitar.filter((x) => x.tipo === elegido.tipo).length;
-  return enLado < MAX_POR_LADO;
+  return enLado < maxPorLado(crafteo);
 }
 
 function leerPrecioBase(input: HTMLInputElement | null, respaldo: number): number {
@@ -702,7 +707,7 @@ export function conectarPlan(contenedor: HTMLElement, acciones: AccionesPlan): v
 
       const actualesEvitar = planActivo.evitar ?? [];
       if (actualesEvitar.length >= MAX_EVITAR) return;
-      if (!puedeAnadirMod(planActivo.objetivos, actualesEvitar, elegido)) return;
+      if (!puedeAnadirMod(d.crafteo, planActivo.objetivos, actualesEvitar, elegido)) return;
 
       const evitar: EvitarPlan[] = [...actualesEvitar, { grupo: elegido.grupo, tipo: elegido.tipo }];
       act.cambiarPlan({ ...planActivo, evitar });
@@ -720,7 +725,7 @@ export function conectarPlan(contenedor: HTMLElement, acciones: AccionesPlan): v
       const planActivo = coincidePlan(d.plan, d.crafteo) ? d.plan : null;
       const actuales = planActivo ? planActivo.objetivos : [];
       const actualesEvitar = planActivo?.evitar ?? [];
-      if (!puedeAnadirMod(actuales, actualesEvitar, elegido)) return;
+      if (!puedeAnadirMod(d.crafteo, actuales, actualesEvitar, elegido)) return;
 
       const tierMin = Math.max(1, parseInt(selTier?.value ?? '1', 10) || 1);
       const precioBaseEx = leerPrecioBase(inputBase, planActivo ? planActivo.precioBaseEx : 1);

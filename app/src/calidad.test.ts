@@ -33,14 +33,14 @@ describe('mods aumentados por la calidad (catalizadores)', () => {
   it('el trade busca con el valor real', () => {
     const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
     t.indexarStats({ result: [{ id: 'explicit', entries: [{ id: 'explicit.rayo', text: 'Adds # to # Lightning damage to Attacks', type: 'explicit' }] }] });
-    expect(t.filtros(item, 0.1)[1].min).toBe(51.5);
+    expect(t.filtros(item, 0)[1].min).toBe(51.5);
   });
 
-  it('el mínimo de un mod es el valor del objeto aunque la tolerancia sea > 0', () => {
+  it('con tolerancia > 0 el mínimo baja: valor × (1 − t) redondeado a la baja', () => {
     const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
     t.indexarStats({ result: [{ id: 'explicit', entries: [{ id: 'explicit.rayo', text: 'Adds # to # Lightning damage to Attacks', type: 'explicit' }] }] });
-    expect(t.filtros(item, 0.2)[1].min).toBe(51.5);
-    expect(t.filtros(item, 0.3)[1].minBase).toBe(51.5);
+    expect(t.filtros(item, 0.2)[1].min).toBe(Math.floor(51.5 * 0.8));
+    expect(t.filtros(item, 0.3)[1].minBase).toBe(Math.floor(51.5 * 0.7));
   });
 
   it('los tiers y la puntuación usan la tirada base', async () => {

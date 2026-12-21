@@ -40,7 +40,7 @@ import {
   patronesEvitables,
 } from '../mapas';
 import { botonesEquipar, etiquetaBasica, guardarPieza, leerEquipado, modsComparadosHtml, nombrePieza } from '../equipado';
-import { traducirHueco, etiquetaVeredicto, formatearValorLinea, marcasEquipado, mejorHueco, perdidosHtml, referenciaEquipado } from '../mejora';
+import { traducirHueco, etiquetaVeredicto, formatearValorLinea, marcaPropiedad, marcasEquipado, mejorHueco, perdidosHtml, referenciaEquipado } from '../mejora';
 import { abreviar, precioEn, redondear } from '../ninja';
 import { evaluarFavorito, guardarFavoritos, leerFavoritos, parsearObjetivo } from '../favoritos';
 import { iniciarLimites } from '../limites';
@@ -58,7 +58,7 @@ import {
   rarezaACss,
 } from './datos';
 import { iniciarEditorAtajos } from './atajos-vista';
-import { teclaAnalizar } from '../atajos';
+import { formatearAtajo, leerAtajos, teclaAnalizar } from '../atajos';
 import { DIVISAS_TRADE, ESTADOS_TRADE, guardarAjustesTrade, leerAjustesTrade, renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosTrade } from './trade-vista';
 import { guardarPlan } from "../planificador";
 import { crearSelectorBase } from './base-vista';
@@ -243,6 +243,7 @@ import { crearPlanPrincipal } from './plan-principal';
   function renderPropiedadesReal(item) {
     const lineas = item.lineasPropiedades;
     if (lineas && lineas.length) {
+      const ref = referenciaEquipadoReal(item);
       const contenido = lineas
         .map((l) => {
           if (l.tipo === "separador") {
@@ -253,7 +254,7 @@ import { crearPlanPrincipal } from './plan-principal';
           }
           const valCls = l.tipo === "mod" ? "prop-val is-mod num" : "prop-val num";
           const extra = l.extra ? ` <span class="prop-extra">(${escHtml(l.extra)})</span>` : "";
-          return `<div class="item-prop-line"><span class="prop-label">${escHtml(l.etiqueta)}: </span><span class="${valCls}">${escHtml(l.valor)}</span>${extra}</div>`;
+          return `<div class="item-prop-line"><span class="prop-label">${escHtml(l.etiqueta)}: </span><span class="${valCls}">${escHtml(l.valor)}</span>${extra}${marcaPropiedad(l, ref)}</div>`;
         })
         .join("");
       return `<div class="item-props-block">${contenido}</div>`;
@@ -278,6 +279,11 @@ import { crearPlanPrincipal } from './plan-principal';
     if (!esTauri || !item || (realMejora?.estado !== "listo" && realMejora?.estado !== "basica")) return undefined;
     if (realMejora.item !== item && realMejora.item?.texto !== item.texto) return undefined;
     return referenciaEquipado(realMejora.huecos);
+  }
+
+  /** Diferencia de un implícito con lo equipado; si el mismo mod está también en los explícitos, la suma va allí. */
+  function marcaImplicito(item, texto) {
+    return marcasEquipado(texto, referenciaEquipadoReal(item), [...item.implicitos, ...item.mods.map((x) => x.text)], item.implicitos.indexOf(texto), item.implicitos.length).despues;
   }
 
   function renderModsYAmbientacionReal(item, sinModsTexto, mostrarKind = false, conPerdidos = true) {
@@ -306,12 +312,12 @@ import { crearPlanPrincipal } from './plan-principal';
           const badge = tierVal !== undefined
             ? `<span class="${tierCls}${estCls}"${tierTitle ? ` title="${escHtml(tierTitle)}"` : ""}>T${tierVal}</span>`
             : "";
-          const cmp = marcasEquipado(m.text, referenciaEquipadoReal(item), item.mods.map((x) => x.text));
+          const cmp = marcasEquipado(m.text, referenciaEquipadoReal(item), [...(item.implicitos || []), ...item.mods.map((x) => x.text)], (item.implicitos || []).length + idx, (item.implicitos || []).length);
           return `<li class="mod-row"><span>${cmp.antes}${escHtml(m.text)}${cmp.despues}</span><span class="mod-meta">${kindHtml}${badge}</span></li>`;
         })
         .join("");
       html += `<ul class="mod-list">${modsHtml}</ul>`;
-      if (conPerdidos) html += perdidosHtml([...(item.implicitos || []), ...item.mods.map((m) => m.text)], referenciaEquipadoReal(item));
+      if (conPerdidos) html += perdidosHtml([...(item.implicitos || []), ...item.mods.map((m) => m.text)], referenciaEquipadoReal(item), (item.implicitos || []).length);
     } else if (!tieneAmb) {
       html += `<ul class="mod-list"><li class="c-muted" style="font-size: var(--fs-sm); text-align: center;">${escHtml(sinModsTexto)}</li></ul>`;
     }
@@ -1261,7 +1267,7 @@ import { crearPlanPrincipal } from './plan-principal';
         divisa: "",
         tiempo: "",
         modoPrecio: "rapido",
-        tolerancia: 0.1,
+        tolerancia: 0,
         mismaBase: false,
       },
       cargandoStats: false,
@@ -1488,7 +1494,7 @@ import { crearPlanPrincipal } from './plan-principal';
     const propsSep = propsHtml ? '<div class="poe-sep" aria-hidden="true"><span class="poe-sep-diamond"></span></div>' : "";
 
     const implicitHtml = item.implicitos.length
-      ? `${item.implicitos.map((imp) => `<div class="c-mod" style="font-size: var(--fs-sm); text-align: center;">${escHtml(imp)}</div>`).join("")}
+      ? `${item.implicitos.map((imp) => `<div class="c-mod" style="font-size: var(--fs-sm); text-align: center;">${escHtml(imp)}${marcaImplicito(item, imp)}</div>`).join("")}
          <div class="poe-sep" aria-hidden="true"><span class="poe-sep-diamond"></span></div>`
       : "";
 
@@ -1617,7 +1623,7 @@ import { crearPlanPrincipal } from './plan-principal';
     const propsSep = propsHtml ? '<div class="poe-sep" aria-hidden="true"><span class="poe-sep-diamond"></span></div>' : "";
 
     const implicitHtml = item.implicitos.length
-      ? `${item.implicitos.map((imp) => `<div class="c-mod" style="font-size: var(--fs-md); text-align: center;">${escHtml(imp)}</div>`).join("")}
+      ? `${item.implicitos.map((imp) => `<div class="c-mod" style="font-size: var(--fs-md); text-align: center;">${escHtml(imp)}${marcaImplicito(item, imp)}</div>`).join("")}
          <div class="poe-sep" aria-hidden="true"><span class="poe-sep-diamond"></span></div>`
       : "";
 
@@ -2692,7 +2698,7 @@ import { crearPlanPrincipal } from './plan-principal';
             <div class="c-muted" style="font-size: var(--fs-sm); margin: -4px 0 8px 0;">Equipado: ${escHtml(h.actual || "")}</div>
             ${h.lineas.length ? `<table class="poe-table"><thead><tr><th>Del item</th><th class="ta-r">Cambio</th></tr></thead><tbody>${h.lineas.map((l) =>
               `<tr><td>${escHtml(l.etiqueta)}</td><td class="ta-r num ${l.sentido === "mejor" ? "c-good" : "c-bad"}" style="font-weight: 600;">${escHtml(formatearValorLinea(l))}</td></tr>`).join("")}</tbody></table>` : ""}
-            <div class="basica-mods">${modsComparadosHtml(m.item, h.modsActual || [])}</div>
+            <div class="basica-mods">${modsComparadosHtml(m.item, h.modsActual || [], h.nImplicitosActual)}</div>
           </div>`).join("");
       return;
     }
@@ -3410,7 +3416,7 @@ import { crearPlanPrincipal } from './plan-principal';
           ? "Item mágico con hueco libre: admite Orb of Augmentation, Regal Orb o Esencia."
           : "Item mágico completo (1/1 P · 1/1 S): admite Regal Orb o Esencia para subir a raro.";
       } else if (h.prefijosLibres === 0 && h.sufijosLibres === 0) {
-        noteEl.textContent = "Item raro completo (3/3 P · 3/3 S): sin huecos para Exalted Orb; requiere Chaos Orb o abrir hueco.";
+        noteEl.textContent = `Item raro completo (${h.maxPrefijos}/${h.maxPrefijos} P · ${h.maxSufijos}/${h.maxSufijos} S): sin huecos para Exalted Orb; requiere Chaos Orb o abrir hueco.`;
       } else {
         const partes = [];
         if (h.prefijosLibres > 0) partes.push(`${h.prefijosLibres} ${h.prefijosLibres === 1 ? "prefijo libre" : "prefijos libres"}`);
@@ -4748,7 +4754,11 @@ import { crearPlanPrincipal } from './plan-principal';
     if (controladorReal) controladorReal.fijarDivisaPorDefecto(selDivisa.value);
     else guardarAjustesTrade({ divisa: selDivisa.value });
   });
-  window.addEventListener("storage", (ev) => { if (ev.key === "ajustes") pintarDivisaDefecto(); });
+  window.addEventListener("storage", (ev) => {
+    if (ev.key !== "ajustes") return;
+    pintarDivisaDefecto();
+    pintarLecturaLibro();
+  });
 
   const opacitySlider = document.getElementById("setting-opacity");
   const pintarOpacidad = (val) => {
@@ -4776,6 +4786,29 @@ import { crearPlanPrincipal } from './plan-principal';
       localStorage.setItem("ajustes", JSON.stringify(a));
     }
   });
+
+  // Lectura automática del libro de runas (compartida con el overlay en localStorage 'ajustes').
+  const chkLecturaLibro = document.getElementById("setting-lectura-libro");
+  const descLecturaLibro = document.getElementById("setting-lectura-libro-desc");
+  const pintarLecturaLibro = () => {
+    const guardados = leerAjustesOverlay();
+    if (chkLecturaLibro) chkLecturaLibro.checked = guardados.lecturaLibroAutomatica === true;
+    if (descLecturaLibro) {
+      const comboCaptura = leerAtajos(guardados).atajoCaptura;
+      const teclaCaptura = comboCaptura ? formatearAtajo(comboCaptura) : "el atajo de captura";
+      descLecturaLibro.textContent = `Apagado: pulsa ${teclaCaptura} con el libro abierto (una lectura por pulsación). Encendido: la app mira cada segundo la zona del libro mientras juegas y pone los valores sola. Solo lee la pantalla: no envía nada al juego.`;
+    }
+  };
+  pintarLecturaLibro();
+  chkLecturaLibro?.addEventListener("change", () => {
+    const automatica = chkLecturaLibro.checked;
+    const raw = leerAjustesOverlay();
+    const a = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    a.lecturaLibroAutomatica = automatica;
+    localStorage.setItem("ajustes", JSON.stringify(a));
+    if (esTauri) void invoke("configurar_lectura_libro", { automatica }).catch(() => {});
+  });
+  document.getElementById("ajustes-subnav")?.addEventListener("click", () => pintarLecturaLibro());
 
   function aplicarFondoClase(ascendencia) {
     const banner = document.querySelector(".char-banner");

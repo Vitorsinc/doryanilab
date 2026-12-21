@@ -73,17 +73,33 @@ pub fn recortar(rgb: &[u8], ancho: usize, alto: usize, zona: (f32, f32, f32, f32
 #[cfg(windows)]
 pub fn leer(rgb: &[u8], ancho: usize, alto: usize, zona: (f32, f32, f32, f32)) -> Result<Vec<Linea>, String> {
     let (recorte, ox, oy, w, h) = recortar(rgb, ancho, alto, zona).ok_or("Zona de lectura no válida")?;
-    // Capturas pequeñas (1080p o menos): el texto sale con pocos píxeles, se amplía y luego se devuelven las cajas a su escala.
-    let factor = if h < ALTO_MINIMO_OCR { 2 } else { 1 };
-    let mut lineas = if factor > 1 { reconocer(&ampliar(&recorte, w, h, factor), w * factor, h * factor)? } else { reconocer(&recorte, w, h)? };
+    let mut lineas = leer_recorte(&recorte, w, h)?;
     for l in &mut lineas {
-        let f = factor as i32;
-        l.x = l.x / f + ox as i32;
-        l.y = l.y / f + oy as i32;
+        l.x += ox as i32;
+        l.y += oy as i32;
+    }
+    Ok(lineas)
+}
+
+/// Lee una imagen ya recortada; las cajas son de esa imagen. Las pequeñas (1080p o menos) se amplían antes de leer
+/// y las cajas se devuelven a su escala.
+#[cfg(windows)]
+pub fn leer_recorte(rgb: &[u8], w: usize, h: usize) -> Result<Vec<Linea>, String> {
+    let factor = if h < ALTO_MINIMO_OCR { 2 } else { 1 };
+    let mut lineas = if factor > 1 { reconocer(&ampliar(rgb, w, h, factor), w * factor, h * factor)? } else { reconocer(rgb, w, h)? };
+    let f = factor as i32;
+    for l in &mut lineas {
+        l.x /= f;
+        l.y /= f;
         l.ancho /= f;
         l.alto /= f;
     }
     Ok(lineas)
+}
+
+#[cfg(not(windows))]
+pub fn leer_recorte(_rgb: &[u8], _w: usize, _h: usize) -> Result<Vec<Linea>, String> {
+    Err("La lectura de texto solo existe en Windows".into())
 }
 
 #[cfg(not(windows))]

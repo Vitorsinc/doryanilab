@@ -28,6 +28,7 @@ const PESOS: ReadonlyArray<readonly [RegExp, number]> = [
   [/^(# to|#% increased) maximum life$/, 5],
   [/^(# to|#% increased) spirit$/, 5],
   [/to (all )?maximum (elemental|fire|cold|lightning|chaos) resistances?$/, 5],
+  [/when forking$/, 2.5],
   [/additional (projectile|arrow|bolt)|an additional (projectile|arrow|bolt)/, 5],
   [/^#% to all elemental resistances$/, 4.5],
   [/^#% increased (attack|cast) speed$/, 4.5],
@@ -59,7 +60,8 @@ const plantilla = (texto: string) =>
   texto.replace(/[+-]?\d+(?:\.\d+)?/g, '#').replace(/\s+/g, ' ').trim().toLowerCase();
 
 export function pesoMod(texto: string, clase: string): number {
-  const p = plantilla(texto);
+  // Joyas Time-Lost: cuenta el mod que dan a las pasivas del radio.
+  const p = plantilla(texto).replace(/^(small|notable) passive skills in radius also grant /, '');
   if (ARMADURAS.test(clase) && DEFENSA_LOCAL.test(p)) return 1.5;
   return PESOS.find(([re]) => re.test(p))?.[1] ?? PESO_NORMAL;
 }
@@ -82,7 +84,7 @@ function mejoresTiradas(pool: readonly ModPob[]): Map<string, number> {
 
 /**
  * Deja marcados solo los mods con mejor puntuación (y la guarda en cada filtro). Modifica la lista y la devuelve.
- * Sin datos de la base (joyas, mapas, mágicos…) no se puede puntuar la tirada: se queda como estaba.
+ * Sin datos de la base (frascos, mapas, mágicos…) no se puede puntuar la tirada: se queda como estaba.
  */
 export function marcarPorPeso(filtros: Filtro[], item: Pick<Item, 'clase' | 'rareza'>, pool: readonly ModPob[] | undefined): Filtro[] {
   if (!pool?.length || item.rareza === 'Unique') return filtros;

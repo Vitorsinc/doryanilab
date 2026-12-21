@@ -7,6 +7,12 @@ Versión de prueba de On my Path: overlay de precios para Path of Exile 2 (Windo
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/on-my-path/blob/main/docs/instalacion.md).
 
 Novedades de la 0.4.1:
+- Traps: se reconocen como arma, se comparan con la que llevas puesta, se buscan en su categoría del trade y salen en Craft (datos de PoB2 0.27).
+- Joyas en Craft: Ruby, Emerald, Sapphire, Diamond y las Time-Lost, con tiers, emulador y planificador y su límite de 2 prefijos y 2 sufijos. El price check también puntúa sus mods y marca los mejores.
+- Iconos para frascos, charms, joyas, reliquias, fragmentos y wombgifts.
+- Sin PoB2, la comparación con lo equipado marca también lo que sube y baja en las propiedades (DPS, crítico, defensas, nivel de la habilidad) y en los implícitos.
+- Arreglado: con un mod repetido (p. ej. cast speed implícito y explícito) cada línea se compara con la suya, no con la suma.
+- Arreglado: los frascos, charms, reliquias y mapas mágicos se buscan en su categoría (o en su tier), no en todo el trade.
 - Arreglado: el price check daba 0 ofertas con algunos mods, como el crítico en armas o la velocidad de ataque en guantes. El trade repite esos textos con identificadores distintos y ahora se buscan todos.
 - Arreglado: los mods aumentados por la calidad (anillos y amuletos con catalizadores) salen y se buscan con su valor real, el que ves en el juego.
 - Price Check: pulsa «Base» para buscar solo la misma base que tu item (p. ej. Breach Ring) en vez de cualquiera de su clase.

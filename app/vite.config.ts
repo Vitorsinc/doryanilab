@@ -13,6 +13,7 @@ export default defineConfig({
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         principal: fileURLToPath(new URL('./principal.html', import.meta.url)),
+        etiquetas: fileURLToPath(new URL('./etiquetas.html', import.meta.url)),
       },
     },
   },

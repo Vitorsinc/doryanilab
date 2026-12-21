@@ -1,5 +1,6 @@
 // Lógica pura de «¿Me mejora?» (Path of Building PoE2): tipos, cálculo de deltas,
 // traducción de huecos, veredicto y formateo en español. Sin dependencias de Tauri.
+import type { LineaPropiedad } from './propiedades';
 import type { Item } from './item';
 
 export type ClaveStat =
@@ -96,6 +97,10 @@ export interface ResumenHuecoMejora {
   hueco: string;
   actual?: string;
   modsActual?: string[];
+  /** Cuántas de las primeras líneas de `modsActual` no son explícitas (implícitos, runas, encantamientos). */
+  nImplicitosActual?: number;
+  /** Propiedades de la pieza equipada (DPS, defensas, habilidad…); solo en la comparación básica. */
+  propsActual?: LineaPropiedad[];
   lineas: LineaMejora[];
   veredicto: VeredictoMejora;
   /** Solo en la comparación básica (sin PoB2): mods que suben y bajan, y si es la propia pieza equipada. */
@@ -458,13 +463,37 @@ export interface ReferenciaEquipado {
   hueco: string;
   actual?: string;
   mods: string[];
+  nImplicitos?: number;
+  propiedades?: LineaPropiedad[];
 }
 
 /** El mejor hueco de «¿Me mejora?» como referencia de comparación, si tiene mods equipados. */
 export function referenciaEquipado(mejora: readonly ResumenHuecoMejora[] | null | undefined): ReferenciaEquipado | undefined {
   if (!mejora?.length) return undefined;
   const h = mejorHueco(mejora);
-  return h?.modsActual?.length ? { hueco: h.hueco, ...(h.actual ? { actual: h.actual } : {}), mods: h.modsActual } : undefined;
+  return h?.modsActual?.length ? { hueco: h.hueco, ...(h.actual ? { actual: h.actual } : {}), mods: h.modsActual, ...(h.nImplicitosActual !== undefined ? { nImplicitos: h.nImplicitosActual } : {}), ...(h.propsActual ? { propiedades: h.propsActual } : {}) } : undefined;
+}
+
+const PROPIEDAD_SIN_COMPARAR = /^(Item Rarity|Item Level|Requires Level)$/;
+/** «DPS (Q20)» se compara con «DPS», y cada habilidad concedida con la misma habilidad. */
+const claveDePropiedad = (l: LineaPropiedad) =>
+  l.etiqueta === 'Grants Skill' ? `skill:${l.valor.replace(/^Level \d+ /, '')}` : l.etiqueta.replace(/ \(Q20\)$/, '');
+
+/** Diferencia de una propiedad del item (DPS, crítico, defensas, nivel de habilidad…) con la pieza equipada, en HTML o ''. */
+export function marcaPropiedad(linea: LineaPropiedad, ref: ReferenciaEquipado | undefined): string {
+  if (!ref?.propiedades || linea.tipo === 'separador' || PROPIEDAD_SIN_COMPARAR.test(linea.etiqueta)) return '';
+  const valor = Number(/\d+(?:\.\d+)?/.exec(linea.valor)?.[0] ?? NaN);
+  if (!Number.isFinite(valor)) return '';
+  const suya = ref.propiedades.find((l) => l.tipo !== 'separador' && claveDePropiedad(l) === claveDePropiedad(linea));
+  const delta = Math.round((valor - Number(/\d+(?:\.\d+)?/.exec(suya?.valor ?? '0')?.[0] ?? 0)) * 100) / 100;
+  if (!delta) return '';
+  // En el tiempo de recarga, menos es mejor.
+  const gana = linea.etiqueta === 'Reload Time' ? delta < 0 : delta > 0;
+  const donde = `${ref.hueco}${ref.actual ? ` (${ref.actual})` : ''}`;
+  const titulo = suya ? `Equipado en ${donde}: ${suya.etiqueta} ${suya.valor}` : `Lo equipado en ${donde} no tiene esto`;
+  const cifra = String(Math.abs(delta)).replace('.', ',');
+  const unidad = /%$/.test(linea.valor) ? '%' : /\ds$/.test(linea.valor) ? 's' : '';
+  return ` <span class="cmp-delta ${gana ? 'sube' : 'baja'}" title="${escAttr(titulo)}">(${delta > 0 ? '+' : MENOS}${cifra}${unidad})</span>`;
 }
 
 const escAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -476,41 +505,76 @@ function fmtDelta(d: number, pct: boolean): string {
 }
 
 /**
+ * Empareja cada línea de `a` con la suya de `b` (mismo mod sin números): índice en `b`, o -1 si no tiene. Un mod puede
+ * estar repetido (implícito + explícito): se compara implícito con implícito y explícito con explícito. `nA`/`nB` son
+ * cuántas de las primeras líneas no son explícitas; sin ese dato (PoB2) se decide por los valores y el orden.
+ */
+export function emparejarLineas(a: readonly string[], b: readonly string[], nA?: number, nB?: number): number[] {
+  const salida = a.map(() => -1);
+  const plantillasB = b.map(plantillaMod);
+  const grupos = new Map<string, number[]>();
+  a.forEach((m, i) => { const p = plantillaMod(m); grupos.set(p, [...(grupos.get(p) ?? []), i]); });
+  for (const [plantilla, deA] of grupos) {
+    let libresA = deA;
+    let libresB = plantillasB.flatMap((p, j) => (p === plantilla ? [j] : []));
+    const unir = (pares: Array<[number, number]>) => {
+      for (const [i, j] of pares) salida[i] = j;
+      libresA = libresA.filter((i) => salida[i] < 0);
+      libresB = libresB.filter((j) => !pares.some(([, k]) => k === j));
+    };
+    const enOrden = (xs: number[], ys: number[]) => xs.slice(0, ys.length).map((x, k): [number, number] => [x, ys[k]]);
+    if (nA !== undefined && nB !== undefined) {
+      unir(enOrden(libresA.filter((i) => i < nA), libresB.filter((j) => j < nB)));
+      unir(enOrden(libresA.filter((i) => i >= nA), libresB.filter((j) => j >= nB)));
+    } else if (libresA.length !== libresB.length) {
+      for (const i of [...libresA]) {
+        const j = libresB.find((k) => valorMedio(b[k]) === valorMedio(a[i]));
+        if (j !== undefined) unir([[i, j]]);
+      }
+    }
+    // Lo que queda, desde el final: los explícitos van después de los implícitos.
+    const n = Math.min(libresA.length, libresB.length);
+    if (n) unir(enOrden(libresA.slice(-n), libresB.slice(-n)));
+  }
+  return salida;
+}
+
+/**
  * Marcas de comparación para una línea de mod, al estilo de Diablo IV: tras el mod, la diferencia con lo
  * equipado entre paréntesis, en verde si gana y en rojo si pierde («(+4)», «(−12%)»). Un mod que lo equipado
  * no tiene suma su valor entero. `antes` queda vacío (se mantiene por compatibilidad de llamadas).
+ * `modsItem`, `indice` y `nItem` (cuántos no son explícitos) sirven para los mods repetidos.
  */
-export function marcasEquipado(texto: string, ref: ReferenciaEquipado | undefined, modsItem: readonly string[] = []): { antes: string; despues: string } {
-  const vacio = { antes: '', despues: '' };
-  if (!ref) return vacio;
-  // Mod repetido en el item (runa + explícito): se compara la suma y se muestra solo en la última línea, «en total».
-  const plantilla = plantillaMod(texto);
-  const iguales = modsItem.filter((m) => plantillaMod(m) === plantilla);
-  if (iguales.length > 1) {
-    if (iguales[iguales.length - 1] !== texto) return vacio;
-    return { antes: '', despues: marcasContraItem(iguales, ref.mods)[iguales.length - 1] };
-  }
-  const c = compararConEquipado(texto, ref.mods);
-  if (!c || c.estado === 'igual' || c.delta === undefined) return vacio;
+export function marcasEquipado(
+  texto: string, ref: ReferenciaEquipado | undefined, modsItem: readonly string[] = [], indice = modsItem.indexOf(texto), nItem?: number,
+): { antes: string; despues: string } {
+  if (!ref?.mods.length) return { antes: '', despues: '' };
+  const lineas = indice >= 0 ? modsItem : [texto];
+  const i = Math.max(0, indice);
   const donde = `${ref.hueco}${ref.actual ? ` (${ref.actual})` : ''}`;
-  const titulo = c.estado === 'nuevo'
-    ? `Lo equipado en ${donde} no tiene este mod`
-    : `Equipado en ${donde}: ${c.equipado ?? ''}`;
-  const pct = /%/.test(texto);
-  const cls = c.estado === 'baja' ? 'baja' : 'sube';
-  return { antes: '', despues: ` <span class="cmp-delta ${cls}" title="${escAttr(titulo)}">(${fmtDelta(c.delta, pct)})</span>` };
+  return { antes: '', despues: marcaLinea(texto, ref.mods[emparejarLineas(lineas, ref.mods, nItem, ref.nImplicitos)[i]], `Equipado en ${donde}`, `Lo equipado en ${donde} no tiene este mod`) };
+}
+
+/** Diferencia de una línea con la suya del otro item («(+8)» verde, «(−4%)» rojo), o '' si son iguales o no lleva números. */
+function marcaLinea(texto: string, otra: string | undefined, tituloOtra: string, tituloNuevo: string): string {
+  const v = valorMedio(texto);
+  if (v === undefined) return '';
+  const delta = v - (otra === undefined ? 0 : valorMedio(otra) ?? 0);
+  if (Math.abs(delta) < 1e-9) return '';
+  const titulo = otra === undefined ? tituloNuevo : `${tituloOtra}: ${limpiarMod(otra)}`;
+  return ` <span class="cmp-delta ${delta > 0 ? 'sube' : 'baja'}" title="${escAttr(titulo)}">(${fmtDelta(delta, /%/.test(texto))})</span>`;
 }
 
 /** Mods del item equipado que el analizado no tiene (se perderían al cambiarlo). */
-export function modsPerdidos(modsItem: readonly string[], ref: ReferenciaEquipado | undefined): string[] {
+export function modsPerdidos(modsItem: readonly string[], ref: Pick<ReferenciaEquipado, 'mods' | 'nImplicitos'> | undefined, nItem?: number): string[] {
   if (!ref) return [];
-  const propias = new Set(modsItem.map(plantillaMod));
-  return ref.mods.filter((m) => !propias.has(plantillaMod(m)) && valorMedio(m) !== undefined);
+  const conPareja = new Set(emparejarLineas(modsItem, ref.mods, nItem, ref.nImplicitos));
+  return ref.mods.filter((m, j) => !conPareja.has(j) && valorMedio(m) !== undefined);
 }
 
 /** Bloque «Pierdes de lo equipado»: cada mod que se perdería, en rojo y con su valor en negativo. */
-export function perdidosHtml(modsItem: readonly string[], ref: ReferenciaEquipado | undefined): string {
-  const perdidos = modsPerdidos(modsItem, ref);
+export function perdidosHtml(modsItem: readonly string[], ref: ReferenciaEquipado | undefined, nItem?: number): string {
+  const perdidos = modsPerdidos(modsItem, ref, nItem);
   if (!perdidos.length || !ref) return '';
   const donde = `${ref.hueco}${ref.actual ? ` · ${ref.actual}` : ''}`;
   const filas = perdidos
@@ -527,38 +591,19 @@ export function perdidosHtml(modsItem: readonly string[], ref: ReferenciaEquipad
 // ---- Ofertas del trade comparadas con el item del price check ----
 
 /**
- * Para cada mod de una oferta, la diferencia con el item analizado en HTML («(+8)» verde, «(−4%)» rojo) o ''.
- * Si un mod se repite (runa + explícito), se compara la suma y se muestra solo en la primera línea.
+ * Para cada mod de una oferta, la diferencia con el mismo mod del item analizado en HTML o ''. `nOferta`/`nItem`:
+ * cuántas de las primeras líneas no son explícitas, para comparar implícito con implícito.
  */
-export function marcasContraItem(modsOferta: readonly string[], modsItem: readonly string[]): string[] {
+export function marcasContraItem(modsOferta: readonly string[], modsItem: readonly string[], nOferta?: number, nItem?: number): string[] {
   if (!modsItem.length) return modsOferta.map(() => '');
-  const sumar = (mods: readonly string[], plantilla: string) => {
-    const iguales = mods.filter((m) => plantillaMod(m) === plantilla);
-    return { iguales, total: iguales.reduce((a, m) => a + (valorMedio(m) ?? 0), 0) };
-  };
-  // Si la oferta repite el mod en varias líneas (implícito + explícito), la diferencia va en la última y dice «en total».
-  const ultima = new Map<string, number>();
-  modsOferta.forEach((texto, i) => ultima.set(plantillaMod(texto), i));
-  return modsOferta.map((texto, i) => {
-    const plantilla = plantillaMod(texto);
-    if (valorMedio(texto) === undefined || ultima.get(plantilla) !== i) return '';
-    const mio = sumar(modsItem, plantilla);
-    const suya = sumar(modsOferta, plantilla);
-    const delta = suya.total - mio.total;
-    if (Math.abs(delta) < 1e-9) return '';
-    const varias = suya.iguales.length > 1;
-    const titulo = [
-      varias ? `Suma de la oferta: ${suya.iguales.map(limpiarMod).join(' + ')}` : '',
-      mio.iguales.length ? `Tu item: ${mio.iguales.map(limpiarMod).join(' + ')}` : 'Tu item no tiene este mod',
-    ].filter(Boolean).join(' · ');
-    return ` <span class="cmp-delta ${delta > 0 ? 'sube' : 'baja'}" title="${escAttr(titulo)}">(${fmtDelta(delta, /%/.test(texto))}${varias ? ' en total' : ''})</span>`;
-  });
+  const pareja = emparejarLineas(modsOferta, modsItem, nOferta, nItem);
+  return modsOferta.map((texto, i) => marcaLinea(texto, modsItem[pareja[i]], 'Tu item', 'Tu item no tiene este mod'));
 }
 
 /** Mods del item analizado que la oferta no tiene, en rojo. Vacío si la oferta no trae mods (p. ej. sin identificar). */
-export function faltanEnOfertaHtml(modsOferta: readonly string[], modsItem: readonly string[], titulo = 'Le falta de tu item'): string {
+export function faltanEnOfertaHtml(modsOferta: readonly string[], modsItem: readonly string[], titulo = 'Le falta de tu item', nOferta?: number, nItem?: number): string {
   if (!modsOferta.length) return '';
-  const faltan = modsPerdidos(modsOferta, { hueco: '', mods: [...modsItem] });
+  const faltan = modsPerdidos(modsOferta, { mods: [...modsItem], nImplicitos: nItem }, nOferta);
   if (!faltan.length) return '';
   const filas = faltan
     .map((m) => `<div class="perdido-linea"><span class="perdido-txt">${escAttr(limpiarMod(m))}</span> <span class="cmp-delta baja">(${fmtDelta(-valorMedio(m)!, /%/.test(m))})</span></div>`)

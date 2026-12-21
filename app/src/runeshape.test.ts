@@ -59,6 +59,15 @@ describe('runeshape — lectura y corrección de OCR', () => {
       'Unique Body Armour',
     ]);
     expect(filas.map((f) => f.y)).toEqual([268, 327, 389, 452, 515, 579, 641]);
+    expect(filas.map(({ x, y, ancho, alto }) => ({ x, y, ancho, alto }))).toEqual([
+      { x: 524, y: 268, ancho: 191, alto: 20 },
+      { x: 518, y: 327, ancho: 196, alto: 24 },
+      { x: 527, y: 389, ancho: 189, alto: 20 },
+      { x: 547, y: 452, ancho: 168, alto: 25 },
+      { x: 556, y: 515, ancho: 159, alto: 25 },
+      { x: 565, y: 579, ancho: 149, alto: 24 },
+      { x: 479, y: 641, ancho: 236, alto: 26 },
+    ]);
     expect(filas.map((f) => f.premio)).toEqual([
       { tipo: 'moneda', nombre: 'Orb of Chance', cantidad: 2 },
       { tipo: 'unico', categoria: 'Cualquiera' },
@@ -139,14 +148,14 @@ describe('runeshape — valoración y selección de mejor fila', () => {
     const fuente = crearFuente({ 'Orb of Chance': 0.15, 'Chaos Orb': 0.05 });
 
     const doble = await valorarFila(
-      { texto: '2x Orb of Chance', premio: { tipo: 'moneda', nombre: 'Orb of Chance', cantidad: 2 }, y: 100 },
+      { texto: '2x Orb of Chance', premio: { tipo: 'moneda', nombre: 'Orb of Chance', cantidad: 2 }, x: 500, y: 100, ancho: 190, alto: 20 },
       fuente,
     );
     expect(doble?.valor).toBeCloseTo(0.3, 6);
 
     // 1 carácter confundido por OCR ("Chanoe" vs "Chance", distancia = 1)
     const aprox1 = await valorarFila(
-      { texto: '2x Orb of Chanoe', premio: { tipo: 'moneda', nombre: 'Orb of Chanoe', cantidad: 2 }, y: 160 },
+      { texto: '2x Orb of Chanoe', premio: { tipo: 'moneda', nombre: 'Orb of Chanoe', cantidad: 2 }, x: 500, y: 160, ancho: 190, alto: 20 },
       fuente,
     );
     expect(aprox1?.valor).toBeCloseTo(0.3, 6);
@@ -154,14 +163,14 @@ describe('runeshape — valoración y selección de mejor fila', () => {
 
     // 2 caracteres confundidos ("0rb of Chanoe", distancia = 2)
     const aprox2 = await valorarFila(
-      { texto: '1x 0rb of Chanoe', premio: { tipo: 'moneda', nombre: '0rb of Chanoe', cantidad: 1 }, y: 220 },
+      { texto: '1x 0rb of Chanoe', premio: { tipo: 'moneda', nombre: '0rb of Chanoe', cantidad: 1 }, x: 500, y: 220, ancho: 190, alto: 20 },
       fuente,
     );
     expect(aprox2?.valor).toBeCloseTo(0.15, 6);
 
     // Demasiado lejos (distancia > 2) → null
     const lejana = await valorarFila(
-      { texto: '1x Orb of Fusing', premio: { tipo: 'moneda', nombre: 'Orb of Fusing', cantidad: 1 }, y: 280 },
+      { texto: '1x Orb of Fusing', premio: { tipo: 'moneda', nombre: 'Orb of Fusing', cantidad: 1 }, x: 500, y: 280, ancho: 190, alto: 20 },
       fuente,
     );
     expect(lejana).toBeNull();
@@ -188,11 +197,11 @@ describe('runeshape — valoración y selección de mejor fila', () => {
     ]);
 
     const filas = [
-      { texto: 'Unique Helmet', premio: { tipo: 'unico', categoria: 'Helmet' } as const, y: 1 },
-      { texto: 'Unique Gloves', premio: { tipo: 'unico', categoria: 'Gloves' } as const, y: 2 },
-      { texto: 'Unique Boots', premio: { tipo: 'unico', categoria: 'Boots' } as const, y: 3 },
-      { texto: 'Unique Body Armour', premio: { tipo: 'unico', categoria: 'Body Armour' } as const, y: 4 },
-      { texto: 'Unique Inventado', premio: { tipo: 'unico', categoria: 'Inventado' } as const, y: 5 },
+      { texto: 'Unique Helmet', premio: { tipo: 'unico', categoria: 'Helmet' } as const, x: 500, y: 1, ancho: 170, alto: 24 },
+      { texto: 'Unique Gloves', premio: { tipo: 'unico', categoria: 'Gloves' } as const, x: 500, y: 2, ancho: 170, alto: 24 },
+      { texto: 'Unique Boots', premio: { tipo: 'unico', categoria: 'Boots' } as const, x: 500, y: 3, ancho: 170, alto: 24 },
+      { texto: 'Unique Body Armour', premio: { tipo: 'unico', categoria: 'Body Armour' } as const, x: 500, y: 4, ancho: 220, alto: 24 },
+      { texto: 'Unique Inventado', premio: { tipo: 'unico', categoria: 'Inventado' } as const, x: 500, y: 5, ancho: 190, alto: 24 },
     ];
 
     const valores = await valorarFilas(filas, fuente);
@@ -215,20 +224,20 @@ describe('runeshape — valoración y selección de mejor fila', () => {
 
     // Ordenados: [0.1, 0.25, 0.5, 0.9, 5] → mediana = 0.5
     const cualquiera = await valorarFila(
-      { texto: 'Rare Unique Item', premio: { tipo: 'unico', categoria: 'Cualquiera' }, y: 10 },
+      { texto: 'Rare Unique Item', premio: { tipo: 'unico', categoria: 'Cualquiera' }, x: 500, y: 10, ancho: 190, alto: 24 },
       fuente,
     );
     expect(cualquiera?.valor).toBeCloseTo(0.5, 6);
 
     const desconocida = await valorarFila(
-      { texto: 'Algo sin sentido', premio: { tipo: 'desconocido' }, y: 20 },
+      { texto: 'Algo sin sentido', premio: { tipo: 'desconocido' }, x: 500, y: 20, ancho: 190, alto: 24 },
       fuente,
     );
     expect(desconocida).toBeNull();
 
     // Con menos de 3 únicos en total también devuelve null
     const pocos = await valorarFila(
-      { texto: 'Rare Unique Item', premio: { tipo: 'unico', categoria: 'Cualquiera' }, y: 30 },
+      { texto: 'Rare Unique Item', premio: { tipo: 'unico', categoria: 'Cualquiera' }, x: 500, y: 30, ancho: 190, alto: 24 },
       crearFuente({}, [{ base: 'Rusted Greathelm', valor: 1 }, { base: 'Silk Robe', valor: 2 }]),
     );
     expect(pocos).toBeNull();

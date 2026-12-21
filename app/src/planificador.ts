@@ -7,6 +7,7 @@
 import {
   afijosDistintos,
   esEsenciaDeRaro,
+  maxAfijosPorLado,
   type EsenciaPob,
   type EstadoCrafteo,
   type ModPob,
@@ -83,10 +84,11 @@ export const NOTA_PLAN =
   'Estimación: GGG no publica los pesos de los mods; se asume el mismo peso por mod. Los mods exclusivos de Abyss no se cuentan en los huesos.';
 
 /** Hueso de Abyss que admite la clase del item (copia en inglés del juego). */
-export function huesoDeClase(clase: string): 'Jawbone' | 'Rib' | 'Collarbone' | undefined {
+export function huesoDeClase(clase: string): 'Jawbone' | 'Rib' | 'Collarbone' | 'Cranium' | undefined {
+  if (clase === 'Jewels') return 'Cranium';
   if (/^(Rings|Amulets|Belts)$/.test(clase)) return 'Collarbone';
   if (/^(Body Armours|Helmets|Gloves|Boots|Shields|Bucklers|Foci)$/.test(clase)) return 'Rib';
-  if (/^(Bows|Crossbows|Wands|Staves|Quarterstaves|Sceptres|One Hand Maces|Two Hand Maces|Spears|Flails|Quivers|Talismans|One Hand Swords|Two Hand Swords|One Hand Axes|Two Hand Axes|Daggers|Claws)$/.test(clase)) return 'Jawbone';
+  if (/^(Bows|Crossbows|Wands|Staves|Quarterstaves|Sceptres|One Hand Maces|Two Hand Maces|Spears|Flails|Quivers|Talismans|Traps|One Hand Swords|Two Hand Swords|One Hand Axes|Two Hand Axes|Daggers|Claws)$/.test(clase)) return 'Jawbone';
   return undefined;
 }
 
@@ -179,6 +181,8 @@ class Modelo {
     /** Mods fracturados (no se pueden quitar): objetivos ya fijados y sobrantes fijos por lado. */
     readonly fijos: Fijos,
     readonly evitar: EvitarPlan[] = [],
+    /** Prefijos (y sufijos) que admite el item de raro: 3, o 2 en joyas. */
+    readonly maxRaro = 3,
   ) {
     this.k = objetivos.length;
     this.total = this.k + evitar.length;
@@ -216,7 +220,7 @@ class Modelo {
   /** Añade un mod al azar. Solo del lado indicado si hay omen; `tres` = elegir entre tres opciones. */
   anadir(s: number, pesos: Pesos, lado?: Lado, tres = false): Dist | undefined {
     const [r, m, jp, js, d, b] = this.leer(s);
-    const max = r === R ? 3 : r === M ? 1 : 0;
+    const max = r === R ? this.maxRaro : r === M ? 1 : 0;
     const hayP = bits(m & this.mascPref) + jp < max && lado !== 'Suffix';
     const hayS = bits(m & this.mascSuf) + js < max && lado !== 'Prefix';
     if (!hayP && !hayS) return undefined;
@@ -551,12 +555,12 @@ function crearAcciones(mod: Modelo, ctx: Contexto): string[] {
     return d;
   }));
 
-  // Con omen, la alquimia llena un lado (3) y el cuarto mod va al otro.
+  // Con omen, la alquimia llena un lado y el resto de los 4 mods va al otro.
   for (const [o, lado] of LADOS) {
     const otro: Lado = lado === 'Prefix' ? 'Suffix' : 'Prefix';
     poner(`Orb of Alchemy + Omen of ${o} Alchemy`, ['Orb of Alchemy', `Omen of ${o} Alchemy`], si(N, (s) => {
       let d: Dist | undefined = new Map([[mod.conRareza(s, R), 1]]);
-      for (const l of [lado, lado, lado, otro]) d = mod.luego(d, (e) => mod.anadir(e, pesos(0), l));
+      for (let i = 0; i < 4; i++) d = mod.luego(d, (e) => mod.anadir(e, pesos(0), i < mod.maxRaro ? lado : otro));
       return d;
     }));
   }
@@ -596,7 +600,7 @@ function crearAcciones(mod: Modelo, ctx: Contexto): string[] {
       const [r, m, jp, js, d, b] = mod.leer(s);
       if ((m | b) & (1 << i)) return undefined;
       const ocupados = obj.tipo === 'Prefix' ? bits(m & mod.mascPref) + jp : bits(m & mod.mascSuf) + js;
-      return ocupados < 3 ? new Map([[mod.id(r, m | (1 << i), jp, js, d, b), 1]]) : undefined;
+      return ocupados < mod.maxRaro ? new Map([[mod.id(r, m | (1 << i), jp, js, d, b), 1]]) : undefined;
     };
     const deMagico = barata(validas.filter((e) => !esEsenciaDeRaro(e.nombre)));
     if (deMagico) poner(deMagico.nombre, [deMagico.nombre], si(M, (s) => garantizar(mod.conRareza(s, R))));
@@ -620,13 +624,14 @@ function crearAcciones(mod: Modelo, ctx: Contexto): string[] {
   // Huesos de Abyss: añaden un mod a elegir entre tres, una sola vez por item. Con el item lleno, antes quitan uno.
   const hueso = huesoDeClase(ctx.clase);
   if (hueso) {
-    const tipos: Array<[string, number]> = [...(ctx.ilvl <= 64 ? [['Gnawed', 0] as [string, number]] : []), ['Preserved', 0], ['Ancient', 40]];
+    // Para joyas solo existe Preserved Cranium.
+    const tipos: Array<[string, number]> = hueso === 'Cranium' ? [['Preserved', 0]] : [...(ctx.ilvl <= 64 ? [['Gnawed', 0] as [string, number]] : []), ['Preserved', 0], ['Ancient', 40]];
     for (const [t, min] of tipos) {
       const nombre = `${t} ${hueso}`;
       const profanar = (s: number, lado?: Lado, repetir = false): Dist | undefined => {
         const [r, m, jp, js, d] = mod.leer(s);
         if (d) return undefined;
-        const lleno = bits(m) + jp + js >= 6;
+        const lleno = bits(m) + jp + js >= 2 * mod.maxRaro;
         const marcar = (e: number) => { const [, m2, jp2, js2, , b2] = mod.leer(e); return mod.id(r, m2, jp2, js2, 1, b2); };
         const base: Dist | undefined = lleno ? mod.quitar(s, lado) : new Map([[s, 1]]);
         if (!base) return undefined;
@@ -676,7 +681,7 @@ export function monedasDelPlan(mods: RespuestaModsPob, clase: string): string[] 
     .flatMap((o) => [o, `Greater ${o}`, `Perfect ${o}`]);
   const omens = ['Sinistral', 'Dextral'].flatMap((l) => ['Alchemy', 'Coronation', 'Exaltation', 'Annulment', 'Erasure', 'Crystallisation', 'Necromancy'].map((x) => `Omen of ${l} ${x}`));
   const hueso = huesoDeClase(clase);
-  const huesos = hueso ? ['Gnawed', 'Preserved', 'Ancient'].map((t) => `${t} ${hueso}`) : [];
+  const huesos = hueso === 'Cranium' ? ['Preserved Cranium'] : hueso ? ['Gnawed', 'Preserved', 'Ancient'].map((t) => `${t} ${hueso}`) : [];
   return [...orbes, 'Orb of Alchemy', 'Orb of Annulment', 'Omen of Greater Exaltation', 'Omen of Greater Annulment', 'Omen of Abyssal Echoes', ...omens, ...huesos, ...new Set(mods.esencias.map((e) => e.nombre))];
 }
 
@@ -728,7 +733,7 @@ export function estadoDeItem(c: EstadoCrafteo, objetivos: ObjetivoPlan[], evitar
       estado.prefijosSobrantes++; if (fijo) fijos.pref++;
     } else { estado.sufijosSobrantes++; if (fijo) fijos.suf++; }
   }
-  const tope = estado.rareza === 'Rare' ? 3 : 1;
+  const tope = Math.max(1, maxAfijosPorLado(estado.rareza, c.item.clase));
   estado.prefijosSobrantes = Math.min(estado.prefijosSobrantes, Math.max(0, tope - del('Prefix')));
   estado.sufijosSobrantes = Math.min(estado.sufijosSobrantes, Math.max(0, tope - del('Suffix')));
   return { estado, fijos };
@@ -757,8 +762,9 @@ export function planificar(c: EstadoCrafteo, objetivos: ObjetivoPlan[], op: Opci
   if (objetivos.length === 0) return { error: 'Añade al menos un mod objetivo.' };
   if (objetivos.length > MAX_OBJETIVOS) return { error: `Máximo ${MAX_OBJETIVOS} mods objetivo.` };
   if (new Set(objetivos.map((o) => `${o.tipo}:${o.grupo}`)).size < objetivos.length) return { error: 'Hay un mod objetivo repetido.' };
-  if (objetivos.filter((o) => o.tipo === 'Prefix').length > 3 || objetivos.filter((o) => o.tipo === 'Suffix').length > 3) {
-    return { error: 'Un item raro admite como máximo 3 prefijos y 3 sufijos.' };
+  const maxRaro = maxAfijosPorLado('Rare', c.item.clase);
+  if (objetivos.filter((o) => o.tipo === 'Prefix').length > maxRaro || objetivos.filter((o) => o.tipo === 'Suffix').length > maxRaro) {
+    return { error: `${maxRaro === 2 ? 'Una joya rara' : 'Un item raro'} admite como máximo ${maxRaro} prefijos y ${maxRaro} sufijos.` };
   }
   const evitar = op.evitar ?? [];
   if (evitar.length > MAX_EVITAR) return { error: `Máximo ${MAX_EVITAR} mods a evitar.` };
@@ -777,13 +783,13 @@ export function planificar(c: EstadoCrafteo, objetivos: ObjetivoPlan[], op: Opci
   const { estado, fijos } = estadoDeItem(c, objetivos, evitar);
 
   // Desde una base nueva (sin mods fracturados).
-  const nuevo = new Modelo(objetivos, { mascara: 0, pref: 0, suf: 0, bloqueo: 0 }, evitar);
+  const nuevo = new Modelo(objetivos, { mascara: 0, pref: 0, suf: 0, bloqueo: 0 }, evitar, maxRaro);
   const sinPrecio = crearAcciones(nuevo, ctx);
   const base = nuevo.id(N, 0, 0, 0, 0, 0);
   const desdeBase = costeDesdeBase(nuevo, base, op.precioBase);
 
   // Desde el item tal como está: tirarlo cuesta otra base más todo el crafteo desde cero.
-  const actual = new Modelo(objetivos, fijos, evitar);
+  const actual = new Modelo(objetivos, fijos, evitar, maxRaro);
   crearAcciones(actual, ctx);
   const inicio = actual.id(estado.rareza === 'Rare' ? R : estado.rareza === 'Magic' ? M : N, estado.mascara, estado.prefijosSobrantes, estado.sufijosSobrantes, estado.profanado ? 1 : 0, estado.bloqueados);
   const completo = actual.terminado(inicio);

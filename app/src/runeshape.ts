@@ -25,7 +25,10 @@ export type PremioRuneshape =
 export interface FilaRuneshape {
   texto: string;
   premio: PremioRuneshape;
+  x: number;
   y: number;
+  ancho: number;
+  alto: number;
 }
 
 export interface UnicoFuente {
@@ -145,6 +148,8 @@ export function leerFilas(captura: CapturaTexto): FilaRuneshape[] {
     premio: PremioRuneshape;
     x: number;
     y: number;
+    ancho: number;
+    alto: number;
     der: number;
   }
 
@@ -157,6 +162,8 @@ export function leerFilas(captura: CapturaTexto): FilaRuneshape[] {
       premio: parsearPremio(texto),
       x: l.x,
       y: l.y,
+      ancho: l.ancho,
+      alto: l.alto,
       der: l.x + l.ancho,
     });
   }
@@ -199,7 +206,7 @@ export function leerFilas(captura: CapturaTexto): FilaRuneshape[] {
 
   return mejor
     .sort((a, b) => a.y - b.y || a.x - b.x)
-    .map(({ texto, premio, y }) => ({ texto, premio, y }));
+    .map(({ texto, premio, x, y, ancho, alto }) => ({ texto, premio, x, y, ancho, alto }));
 }
 
 /** Distancia de edición (Levenshtein) entre dos cadenas. */

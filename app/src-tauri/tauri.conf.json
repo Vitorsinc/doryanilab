@@ -26,6 +26,21 @@
         "focus": false
       },
       {
+        "label": "etiquetas",
+        "url": "etiquetas.html",
+        "title": "On my Path",
+        "width": 800,
+        "height": 600,
+        "transparent": true,
+        "decorations": false,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "visible": false,
+        "focus": false
+      },
+      {
         "label": "principal",
         "url": "principal.html",
         "title": "On my Path",

@@ -812,7 +812,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   function calcularEnlaceWebTrade(): string | undefined {
     if (!itemActual || !trade) return undefined;
     try {
-      return trade.enlaceWeb(trade.consulta(itemActual.item, filtrosTrade, ajustesTrade));
+      return trade.enlaceWeb(trade.consulta(itemActual.item, filtrosTrade, { ...ajustesTrade, web: true }));
     } catch {
       return undefined;
     }
@@ -993,7 +993,11 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
         filtrosTrade = marcarPorPeso(crearFiltrosItem(t, objetivo, ajustesTrade), objetivo, pool);
         cargandoStatsTrade = false;
       }
-      const res: ResultadoTrade = await t.buscar(t.consulta(objetivo, filtrosTrade, ajustesTrade));
+      const res: ResultadoTrade = await t.buscar(
+        t.consulta(objetivo, filtrosTrade, ajustesTrade),
+        undefined,
+        t.consulta(objetivo, filtrosTrade, { ...ajustesTrade, web: true }),
+      );
       if (mio !== seqBusquedaTrade || itemActual?.item.texto !== objetivo.texto) return;
       mostrarResultadoTrade(res, objetivo, n);
     } catch (e) {
