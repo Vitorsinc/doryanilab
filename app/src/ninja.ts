@@ -342,6 +342,11 @@ export class Ninja {
     return this.exchange.get(norm(nombre));
   }
 
+  /** Todos los únicos descargados de poe.ninja en una sola lista. */
+  todosLosUnicos(): PrecioNinja[] {
+    return [...this.unicos.values()].flat();
+  }
+
   /** Todas las variantes de un único, ordenadas por número de ofertas (las más fiables primero). */
   buscarUnico(nombre: string, base?: string): PrecioNinja[] {
     const lista = this.unicos.get(norm(nombre)) ?? [];

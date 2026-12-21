@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "La interfaz solo usa eventos y los comandos propios del núcleo.",
-  "windows": ["overlay", "principal"],
+  "windows": ["overlay", "etiquetas", "principal"],
   "permissions": ["core:default", "core:window:allow-start-dragging", "core:window:allow-minimize", "core:window:allow-toggle-maximize", "core:window:allow-close"]
 }

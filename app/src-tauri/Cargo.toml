@@ -1,6 +1,6 @@
 [package]
 name = "on-my-path"
-version = "0.4.0"
+version = "0.5.0"
 description = "Overlay de precios para Path of Exile 2"
 edition = "2021"
 license = "GPL-3.0-only"
@@ -33,6 +33,17 @@ windows-sys = { version = "0.59", features = [
   "Win32_UI_WindowsAndMessaging",
   "Win32_UI_Shell",
   "Win32_UI_Input_KeyboardAndMouse",
+] }
+
+# OCR de Windows (Media.Ocr) para leer el libro de runas de Expedición. Misma versión que ya trae Tauri.
+windows = { version = "0.62", features = [
+  "Foundation",
+  "Foundation_Collections",
+  "Globalization",
+  "Graphics_Imaging",
+  "Media_Ocr",
+  "Storage_Streams",
+  "Win32_System_WinRT",
 ] }
 
 [profile.release]

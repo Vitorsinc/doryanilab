@@ -119,7 +119,15 @@ local function lineasItem(item)
   if not item then return lineas end
   for _, campo in ipairs({ "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }) do
     for _, m in ipairs(item[campo] or {}) do
-      if type(m) == "table" and type(m.line) == "string" then lineas[#lineas + 1] = m.line end
+      if type(m) == "table" and type(m.line) == "string" then
+        local linea = m.line
+        -- Con catalizadores, m.line lleva el valor base: se sube como lo muestra el juego.
+        if m.valueScalar and m.valueScalar ~= 1 then
+          local ok, subida = pcall(itemLib.applyRange, linea, m.range or 1, m.valueScalar, m.corruptedRange)
+          if ok and type(subida) == "string" then linea = subida end
+        end
+        lineas[#lineas + 1] = linea
+      end
     end
   end
   return lineas

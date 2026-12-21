@@ -2587,7 +2587,7 @@ dependencies = [
 
 [[package]]
 name = "on-my-path"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "libloading 0.8.9",
  "png",
@@ -2602,6 +2602,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tauri-plugin-window-state",
  "tokio",
+ "windows",
  "windows-sys 0.59.0",
 ]
 

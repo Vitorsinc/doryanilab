@@ -9,6 +9,7 @@
 mod actualizar;
 mod arranque;
 mod captura;
+mod ocr;
 mod pob;
 mod registro;
 mod red;
@@ -16,7 +17,7 @@ mod sistema;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -26,7 +27,7 @@ use tauri_plugin_window_state::AppHandleExt;
 use tauri::image::Image;
 use tauri::menu::{IconMenuItem, Menu, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, LogicalSize, Manager, Monitor, PhysicalPosition, Position, Size, WebviewWindow, WindowEvent};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, Monitor, PhysicalPosition, PhysicalSize, Position, Size, WebviewWindow, WindowEvent};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutState};
 
@@ -87,6 +88,9 @@ struct Estado {
     copia_pedida: Mutex<Option<Instant>>,
     /// Atajo de captura (solo registrado con el juego activo) y momento de la última captura.
     captura: Mutex<(Option<Shortcut>, Option<Instant>)>,
+    /// true = el libro de runas de Expedición se lee solo, mirando la pantalla cada poco (opción del usuario,
+    /// apagada por defecto). false = solo al pulsar el atajo de captura.
+    lectura_libro_auto: AtomicBool,
 }
 
 #[derive(Serialize, Clone)]
@@ -99,6 +103,54 @@ struct ItemCopiado {
 
 fn ventana(app: &AppHandle) -> Option<WebviewWindow> {
     app.get_webview_window("overlay")
+}
+
+/// Capa transparente que se coloca sobre la ventana del juego para dibujar etiquetas (p. ej. el valor de cada
+/// fila del libro de runas). No recibe el ratón: todo clic llega al juego.
+fn ventana_etiquetas(app: &AppHandle) -> Option<WebviewWindow> {
+    app.get_webview_window("etiquetas")
+}
+
+/// Cada vez que se muestra u oculta la capa cambia: el temporizador de 30 s solo oculta la capa que él mostró.
+static GENERACION_ETIQUETAS: AtomicU64 = AtomicU64::new(0);
+const DURACION_ETIQUETAS: Duration = Duration::from_secs(30);
+
+/// Cubre el rectángulo del juego (x, y, ancho, alto en píxeles físicos) con la capa de etiquetas, sin darle el foco.
+fn mostrar_etiquetas(app: &AppHandle, (x, y, ancho, alto): (i32, i32, i32, i32), temporizador: bool) {
+    let Some(v) = ventana_etiquetas(app) else { return };
+    let _ = v.set_ignore_cursor_events(true);
+    let _ = v.set_position(PhysicalPosition::new(x, y));
+    let _ = v.set_size(PhysicalSize::new(ancho.max(1) as u32, alto.max(1) as u32));
+    if let Some(h) = hwnd(&v) {
+        sistema::mostrar_sin_foco(h);
+    } else {
+        let _ = v.show();
+    }
+    let mia = GENERACION_ETIQUETAS.fetch_add(1, Ordering::SeqCst) + 1;
+    // Lectura automática: las etiquetas se van solas al cerrar el libro, sin temporizador ni quitarle el Esc al juego.
+    if !temporizador {
+        return;
+    }
+    registrar_escape(app, true);
+    let app = app.clone();
+    thread::spawn(move || {
+        thread::sleep(DURACION_ETIQUETAS);
+        if GENERACION_ETIQUETAS.load(Ordering::SeqCst) == mia {
+            ocultar_etiquetas(&app);
+            registrar_escape(&app, false);
+        }
+    });
+}
+
+fn ocultar_etiquetas(app: &AppHandle) {
+    GENERACION_ETIQUETAS.fetch_add(1, Ordering::SeqCst);
+    if let Some(v) = ventana_etiquetas(app) {
+        let _ = v.hide();
+        if let Some(h) = hwnd(&v) {
+            sistema::ocultar(h);
+        }
+        let _ = app.emit("etiquetas-ocultas", ());
+    }
 }
 
 fn hwnd(v: &WebviewWindow) -> Option<isize> {
@@ -234,8 +286,16 @@ fn lado_equipo(cursor: (f64, f64), (x, y, w, h): (i32, i32, i32, i32)) -> Option
 }
 
 fn mostrar(app: &AppHandle, texto: String, origen: &'static str) {
+    let Some(cursor) = mostrar_panel(app) else { return };
+    // Solo al copiar con Ctrl+C dentro del juego: desde la bandeja o un atajo el ratón puede estar en cualquier sitio.
+    let puesto = (origen == "ctrl+c").then(sistema::rect_juego_activo).flatten().and_then(|r| lado_equipo(cursor, r));
+    let _ = app.emit("item-copiado", ItemCopiado { texto, origen, puesto });
+}
+
+/// Abre el panel del overlay junto al cursor y devuelve dónde ha quedado el cursor.
+fn mostrar_panel(app: &AppHandle) -> Option<(f64, f64)> {
     let estado = app.state::<Arc<Estado>>();
-    let Some(v) = ventana(app) else { return };
+    let v = ventana(app)?;
     let cursor = app.cursor_position().map(|p| (p.x, p.y)).unwrap_or_default();
     {
         let mut p = estado.panel.lock().unwrap();
@@ -253,9 +313,7 @@ fn mostrar(app: &AppHandle, texto: String, origen: &'static str) {
         let _ = v.show();
     }
     registrar_escape(app, true);
-    // Solo al copiar con Ctrl+C dentro del juego: desde la bandeja o un atajo el ratón puede estar en cualquier sitio.
-    let puesto = (origen == "ctrl+c").then(sistema::rect_juego_activo).flatten().and_then(|r| lado_equipo(cursor, r));
-    let _ = app.emit("item-copiado", ItemCopiado { texto, origen, puesto });
+    Some(cursor)
 }
 
 /// El atajo de cerrar (Esc por defecto) cierra el panel aunque no tenga el foco. Solo se registra mientras
@@ -314,6 +372,14 @@ fn sincronizar_captura(app: &AppHandle) {
     }
 }
 
+/// Texto leído de la última captura (zona del libro de runas), con el tamaño de la foto para situarlo.
+#[derive(serde::Serialize, Clone)]
+struct CapturaTexto {
+    ancho: usize,
+    alto: usize,
+    lineas: Vec<ocr::Linea>,
+}
+
 /// Una pulsación = una captura de la ventana del juego, con el overlay oculto para que no salga en la foto.
 fn capturar(app: &AppHandle) {
     let Some(rect) = sistema::rect_juego_activo() else { return };
@@ -331,10 +397,20 @@ fn capturar(app: &AppHandle) {
     thread::spawn(move || {
         // Un par de fotogramas para que Windows deje de dibujar el panel.
         thread::sleep(Duration::from_millis(150));
-        match captura::guardar(&app, rect) {
-            Ok(ruta) => {
+        match captura::guardar_con_pixeles(&app, rect) {
+            Ok((ruta, rgb)) => {
                 sistema::pitido();
                 let _ = app.emit("captura-guardada", ruta.to_string_lossy().into_owned());
+                // La misma foto sirve para leer el libro de runas de Expedición: sin segunda captura.
+                let (ancho, alto) = (rect.2 as usize, rect.3 as usize);
+                if let Ok(lineas) = ocr::leer(&rgb, ancho, alto, ocr::zona_libro(ancho, alto)) {
+                    if ocr::es_libro_de_runas(&lineas) {
+                        // Cubre el juego con la capa de etiquetas y le pasa lo leído a la interfaz, que calcula el valor
+                        // de cada línea y lo escribe junto a ella.
+                        mostrar_etiquetas(&app, rect, true);
+                        let _ = app.emit("runeshape-leido", CapturaTexto { ancho, alto, lineas });
+                    }
+                }
             }
             Err(e) => {
                 let _ = app.emit("captura-error", e);
@@ -446,12 +522,69 @@ fn ocultar_panel(app: &AppHandle) {
     estado.panel.lock().unwrap().visible = false;
     guardar_posiciones_si_cambiaron(app);
     registrar_escape(app, false);
+    ocultar_etiquetas(app);
     if let Some(v) = ventana(app) {
         let _ = v.hide();
         if let Some(h) = hwnd(&v) {
             sistema::ocultar(h);
         }
     }
+}
+
+/// Cada cuánto se mira si hay un libro de runas abierto, con la lectura automática activada.
+const INTERVALO_LIBRO: Duration = Duration::from_millis(1200);
+/// Lecturas seguidas sin libro antes de quitar las etiquetas (evita parpadeos si el OCR falla una vez).
+const FALLOS_PARA_QUITAR: u8 = 2;
+
+/// Lectura automática del libro de runas (opción del usuario, apagada por defecto). Solo mira la pantalla mientras
+/// el juego es la ventana activa y solo la zona del libro; no envía teclas ni lee la memoria del juego.
+fn vigilar_libro(app: AppHandle) {
+    thread::spawn(move || {
+        let mut abierto = false;
+        let mut fallos = 0u8;
+        loop {
+            thread::sleep(INTERVALO_LIBRO);
+            if !app.state::<Arc<Estado>>().lectura_libro_auto.load(Ordering::Relaxed) {
+                if abierto {
+                    abierto = false;
+                    ocultar_etiquetas(&app);
+                }
+                fallos = 0;
+                continue;
+            }
+            let Some(rect) = sistema::rect_juego_activo() else { continue };
+            let (ancho, alto) = (rect.2 as usize, rect.3 as usize);
+            let (x0, y0, x1, y1) = ocr::zona_libro(ancho, alto);
+            let (zx, zy) = ((x0 * ancho as f32) as i32, (y0 * alto as f32) as i32);
+            let (zw, zh) = (((x1 - x0) * ancho as f32) as i32, ((y1 - y0) * alto as f32) as i32);
+            let Some(rgb) = sistema::capturar(rect.0 + zx, rect.1 + zy, zw, zh) else { continue };
+            let Ok(mut lineas) = ocr::leer_recorte(&rgb, zw as usize, zh as usize) else { continue };
+            if ocr::es_libro_de_runas(&lineas) {
+                fallos = 0;
+                if !abierto {
+                    abierto = true;
+                    for l in &mut lineas {
+                        l.x += zx;
+                        l.y += zy;
+                    }
+                    mostrar_etiquetas(&app, rect, false);
+                    let _ = app.emit("runeshape-leido", CapturaTexto { ancho, alto, lineas });
+                }
+            } else {
+                fallos = fallos.saturating_add(1);
+                if abierto && fallos >= FALLOS_PARA_QUITAR {
+                    abierto = false;
+                    ocultar_etiquetas(&app);
+                }
+            }
+        }
+    });
+}
+
+/// Activa o desactiva la lectura automática del libro de runas.
+#[tauri::command]
+fn configurar_lectura_libro(app: AppHandle, automatica: bool) {
+    app.state::<Arc<Estado>>().lectura_libro_auto.store(automatica, Ordering::Relaxed);
 }
 
 /// Vigila el número de secuencia del portapapeles. Solo lee el portapapeles cuando ha cambiado y el
@@ -800,6 +933,7 @@ fn main() {
         teclado_de: Mutex::new(None),
         copia_pedida: Mutex::new(None),
         captura: Mutex::new((None, None)),
+        lectura_libro_auto: AtomicBool::new(false),
     });
 
     tauri::Builder::default()
@@ -811,7 +945,7 @@ fn main() {
         // El overlay tiene su propio sistema de posición por monitor (posicion-panel.json).
         .plugin(
             tauri_plugin_window_state::Builder::new()
-                .with_denylist(&["overlay"])
+                .with_denylist(&["overlay", "etiquetas"])
                 .with_state_flags(estado_ventana())
                 .build(),
         )
@@ -932,11 +1066,13 @@ fn main() {
             bandeja.build(app)?;
 
             vigilar_portapapeles(app.handle().clone());
+            vigilar_libro(app.handle().clone());
             vigilar_raton(app.handle().clone());
             actualizar::vigilar(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            configurar_lectura_libro,
             red::http_json,
             red::trade_limites,
             pob::pob_estado,

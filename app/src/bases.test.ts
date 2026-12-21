@@ -10,7 +10,8 @@ describe('bases', () => {
     expect(claseDeBase({ tipo: 'Staff' })).toBe('Staves');
     expect(claseDeBase({ tipo: 'Shield', subtipo: 'Evasion' })).toBe('Bucklers');
     expect(claseDeBase({ tipo: 'Shield', subtipo: 'Armour' })).toBe('Shields');
-    expect(claseDeBase({ tipo: 'Jewel' })).toBeUndefined();
+    expect(claseDeBase({ tipo: 'Jewel' })).toBe('Jewels');
+    expect(claseDeBase({ tipo: 'Charm' })).toBeUndefined();
   });
 
   it('construye un item normal que Crafteo acepta', () => {

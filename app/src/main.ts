@@ -24,13 +24,14 @@ import {
   type TabOverlay,
 } from './overlay-ui';
 import { FUENTES, guardarFuente, iniciarFuente, leerFuente, esFuente } from './fuentes';
+import { esTema, guardarTema, iniciarTema, leerTema, TEMAS } from './temas';
 import { invoke } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
 import { emit, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ACCIONES_ATAJO, enviarAtajos, formatearAtajo, leerAtajos, teclaAnalizar } from './atajos';
 import { aplicarModo, minimoSegunModo, type ModoPrecio } from './amplio';
-import { type Item, parsearItem, valorMod } from './item';
+import { contarImplicitos, type Item, parsearItem, valorMod } from './item';
 import { aplicarArteRarezas, rarezaDeArte } from './arte';
 import { formatearCambio, preciosDeSerie, svgSparkline, tendencia } from './grafico';
 import { modsCoincidentes } from './comparar';
@@ -61,6 +62,7 @@ import {
   esEquipableParaPob,
   etiquetaVeredicto,
   mejorHueco,
+  marcaPropiedad,
   marcasEquipado,
   perdidosHtml,
   referenciaEquipado,
@@ -75,6 +77,8 @@ import {
   marcasContraItem,
 } from './mejora';
 import { abreviar, type Liga, Ninja, monedaPreferida, precioEn, type PrecioNinja, redondear } from './ninja';
+import { leerFilas, marcarMejor, valorarFilas, type CapturaTexto } from './runeshape';
+import type { EtiquetaRune, PayloadEtiquetas } from './etiquetas-pos';
 import { iniciarLimites, limitesHtml } from './limites';
 import { resumirOfertas, type Valoracion, valorar } from './precio';
 import { formatearPropiedades, leerPropiedades } from './propiedades';
@@ -83,7 +87,7 @@ import { ayudaFiltro, marcarPorPeso, poolParaPesos } from './pesos';
 import { filtroDeLinea, filtrosPropiedades } from './filtros-propiedades';
 import { peticion, type Peticion } from './red';
 import { resumirSeleccion, textoSeleccion } from './seleccion';
-import { BusquedasRecientes, type Filtro, haceCuanto, type LigaTrade, type Oferta, parsearLimite, rangoInvalido, type ResultadoTrade, Trade } from './trade';
+import { BusquedasRecientes, type Filtro, haceCuanto, type LigaTrade, type Oferta, parsearLimite, rangoInvalido, puedeElegirBase, type ResultadoTrade, Trade } from './trade';
 
 interface Ajustes {
   ligaNinja: string;
@@ -93,6 +97,8 @@ interface Ajustes {
   tomarFoco: boolean;
   fijado: boolean;
   fijadoMigrado?: boolean;
+  estadoMigrado?: boolean;
+  toleranciaMigrada?: boolean;
   /** No abrir el panel con copias de otras herramientas (p. ej. PoE Overlay II con Alt+E). */
   tolerancia: number;
   /** Opción `status` del trade2: ids verificados contra la API (un id desconocido da "Unknown status type"). */
@@ -107,12 +113,14 @@ interface Ajustes {
   buildPob: string;
   /** Ids de mods de mapa marcados para evitar en Waystones y Tablets. */
   mapasPeligro: string[];
+  /** Lectura automática del libro «Runeshape Combinations» de Expedición (apagada por defecto). */
+  lecturaLibroAutomatica: boolean;
 }
 
 const POR_DEFECTO: Ajustes = {
   ligaNinja: '', ligaTrade: '', opacidad: 0.94, soloJuego: true, tomarFoco: false, fijado: true,
-  tolerancia: 0.1, estado: 'online', mismaBase: false, modoPrecio: 'rapido', divisa: '', tiempo: '', buildPob: '',
-  mapasPeligro: idsPeligroPorDefecto(),
+  tolerancia: 0, estado: 'securable', mismaBase: false, modoPrecio: 'rapido', divisa: '', tiempo: '', buildPob: '',
+  mapasPeligro: idsPeligroPorDefecto(), lecturaLibroAutomatica: false,
 };
 
 type EstadoTrade = 'available' | 'securable' | 'onlineleague' | 'online' | 'any';
@@ -168,8 +176,14 @@ const guardados = JSON.parse(localStorage.getItem('ajustes') ?? '{}') as Partial
 // Desde la 0.2.2 el panel sale fijado por defecto. Quien venía de antes tiene guardado el «false» de entonces: se
 // activa una vez y, a partir de ahí, se respeta lo que elija.
 if (!guardados.fijadoMigrado) guardados.fijado = true;
-let ajustes: Ajustes = { ...POR_DEFECTO, ...guardados, fijadoMigrado: true };
+// Desde la 0.4.1 se busca «Compra inmediata» por defecto: el «En persona» de antes se cambia una sola vez.
+if (!guardados.estadoMigrado && guardados.estado === 'online') guardados.estado = 'securable';
+// El «Margen de los mods» por defecto pasa de −10 % a 0 % (mínimo = valor del objeto): el 0,1 de antes, que era el
+// valor por defecto y no una elección, se cambia una sola vez. Cualquier otro margen elegido se respeta.
+if (!guardados.toleranciaMigrada && guardados.tolerancia === 0.1) guardados.tolerancia = 0;
+let ajustes: Ajustes = { ...POR_DEFECTO, ...guardados, fijadoMigrado: true, estadoMigrado: true, toleranciaMigrada: true };
 ajustes.mapasPeligro = normalizarMapasPeligro(ajustes.mapasPeligro);
+ajustes.lecturaLibroAutomatica = guardados.lecturaLibroAutomatica === true;
 let ninja: Ninja | undefined;
 let trade: Trade | undefined;
 let ligasNinja: Liga[] = [];
@@ -184,6 +198,7 @@ let busqueda: ResultadoTrade | 'buscando' | { error: string } | null = null;
 let seleccion = new Set<number>(); // filas marcadas de la lista de ofertas
 let seleccionCopiada = false;
 let whisperCopiado: number | null = null;
+let baseItem: boolean | null = null; // buscar solo con la misma base, cambiado para este item; lo de siempre, en Ajustes
 let divisaItem: string | null = null; // divisa cambiada solo para este item; la de siempre se elige en Ajustes
 let vista: 'item' | 'ajustes' = 'item';
 let tabOverlay: TabOverlay = 'trade';
@@ -205,10 +220,12 @@ let seqCrafteo = 0; // descarta respuestas de pob_mods de items anteriores
 let verCrafteo = false; // sección plegable «▸ Crafteo» (cerrada por defecto)
 let craftGrupo = '';
 let craftTierMin = 1;
+let seqRuneshape = 0; // descarta respuestas de capturas anteriores de Expedición
 
 const app = document.getElementById('app')!;
 aplicarArteRarezas();
-// Fuente elegida en Ajustes (compartida con la ventana principal); si se cambia allí, se repinta aquí.
+// Tema y fuente elegidos en Ajustes (compartidos con la ventana principal); si se cambian allí, se repinta aquí.
+iniciarTema(() => pintar());
 iniciarFuente(() => pintar());
 let version = '0.2.0';
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -352,6 +369,7 @@ async function procesar(texto: string) {
   busqueda = null;
   seqBusqueda++;
   divisaItem = null;
+  baseItem = null;
   seleccion = new Set();
   whisperCopiado = null;
   menuAbierto = null;
@@ -401,6 +419,78 @@ async function procesar(texto: string) {
   pintar();
 }
 
+function emitirEtiquetas(payload: PayloadEtiquetas) {
+  if (esTauri) void emit('runeshape-etiquetas', payload).catch(() => {});
+}
+
+async function procesarRuneshape(captura: CapturaTexto) {
+  const mio = ++seqRuneshape;
+  const filas = leerFilas(captura);
+  const cargando: EtiquetaRune[] = filas.map((f) => ({
+    x: f.x,
+    y: f.y,
+    ancho: f.ancho,
+    alto: f.alto,
+    texto: '…',
+    estado: 'cargando',
+    mejor: false,
+  }));
+  emitirEtiquetas({ ancho: captura.ancho, alto: captura.alto, etiquetas: cargando });
+  if (!filas.length) return;
+  try {
+    await prepararLigas();
+    if (mio !== seqRuneshape) return;
+    const necesitaExchange = filas.some((f) => f.premio.tipo === 'moneda');
+    const necesitaUnicos = filas.some((f) => f.premio.tipo === 'unico');
+    await Promise.all([
+      necesitaExchange ? ninja!.cargarExchange() : ninja!.cargarDivisas(),
+      necesitaUnicos ? ninja!.cargarUnicos() : Promise.resolve(),
+    ]);
+    if (mio !== seqRuneshape) return;
+    const valores = await valorarFilas(filas, ninja!);
+    if (mio !== seqRuneshape) return;
+    const mejorIdx = marcarMejor(valores);
+    const moneda = monedaPreferida(ajustes.divisa);
+    const etiquetas: EtiquetaRune[] = filas.map((f, i) => {
+      const v = valores[i];
+      if (v === null) {
+        return {
+          x: f.x,
+          y: f.y,
+          ancho: f.ancho,
+          alto: f.alto,
+          texto: '?',
+          estado: 'desconocido',
+          mejor: false,
+        };
+      }
+      const corto = precioEn(ninja!.divisas, v.valor, moneda).texto;
+      return {
+        x: f.x,
+        y: f.y,
+        ancho: f.ancho,
+        alto: f.alto,
+        texto: f.premio.tipo === 'unico' ? `≈ ${corto}` : corto,
+        estado: 'ok',
+        mejor: i === mejorIdx,
+      };
+    });
+    emitirEtiquetas({ ancho: captura.ancho, alto: captura.alto, etiquetas });
+  } catch {
+    if (mio !== seqRuneshape) return;
+    const desconocidas: EtiquetaRune[] = filas.map((f) => ({
+      x: f.x,
+      y: f.y,
+      ancho: f.ancho,
+      alto: f.alto,
+      texto: '?',
+      estado: 'desconocido',
+      mejor: false,
+    }));
+    emitirEtiquetas({ ancho: captura.ancho, alto: captura.alto, etiquetas: desconocidas });
+  }
+}
+
 // Búsqueda del item al analizarlo: espera un momento por si se copian varios seguidos (solo se busca el último) y, si se
 // repite el mismo item con los mismos filtros, reutiliza el resultado en vez de gastar otra petición del cupo de GGG.
 const ESPERA_BUSQUEDA = 300;
@@ -422,10 +512,11 @@ async function buscarEnTrade(automatica = false) {
     await Promise.all([ninja.cargarDivisas(), cargarIconos(http)]);
     if (automatica) await new Promise((r) => setTimeout(r, ESPERA_BUSQUEDA));
     if (mio !== seqBusqueda) return;
-    const consulta = t.consulta(actual, filtros, { ...ajustes, divisa: divisaItem ?? ajustes.divisa });
+    const consulta = t.consulta(actual, filtros, { ...ajustes, divisa: divisaItem ?? ajustes.divisa, mismaBase: baseItem ?? ajustes.mismaBase });
     const clave = `${t.liga}|${JSON.stringify(consulta)}`;
     const guardado = automatica ? recientes.leer(clave) : undefined;
-    resultado = guardado ?? await t.buscar(consulta);
+    const consultaWeb = t.consulta(actual, filtros, { ...ajustes, divisa: divisaItem ?? ajustes.divisa, mismaBase: baseItem ?? ajustes.mismaBase, web: true });
+    resultado = guardado ?? await t.buscar(consulta, undefined, consultaWeb);
     recientes.guardar(clave, resultado, guardado !== undefined);
     // La ventana principal enseña el mismo resultado sin repetir la búsqueda.
     if (esTauri) void emit('trade-encontrado', { texto: actual.texto, resultado }).catch(() => {});
@@ -596,23 +687,33 @@ function lineasDePropiedades() {
 }
 
 /** Bloque de propiedades y DPS del item copiado. */
+/** Base del item como un filtro más: marcada, solo ofertas de esa base; sin marcar, cualquiera de su clase. */
+function filaBase(): string {
+  const conTrade = valoracion !== 'cargando' && 'tipo' in valoracion && valoracion.tipo === 'trade';
+  if (!item || !conTrade || !puedeElegirBase(item)) return '';
+  const ayuda = `Marcada: solo ofertas de ${item.base}. Sin marcar: cualquier base de ${item.clase}`;
+  return `<tr class="mod-fila"><td class="col-tier"></td><td class="col-mod"><label class="fila" title="${esc(ayuda)}"><input type="checkbox" class="ov-chk-oculta" data-misma-base ${baseItem ?? ajustes.mismaBase ? 'checked' : ''}><span class="mod-pill"><span class="prop-etq">Base: </span><span class="prop-val">${esc(item.base)}</span></span></label></td><td class="col-lim"></td></tr>`;
+}
+
 function propiedadesHtml(): string {
   if (!item) return '';
   const lineas = lineasDePropiedades();
-  if (!lineas.length) return '';
+  const base = filaBase();
+  const ref = referenciaEquipado(Array.isArray(mejora) ? mejora : null);
+  if (!lineas.length && !base) return '';
   // Cada línea es su propio filtro, como los mods: clic para marcarla y mín/máx a la derecha.
   const filas = lineas
     .filter((l) => l.tipo !== 'separador')
     .map((l) => {
       const extra = l.extra ? ` <span class="prop-extra">(${esc(l.extra)})</span>` : '';
-      const texto = `<span class="prop-etq">${esc(l.etiqueta)}: </span><span class="prop-val${l.tipo === 'mod' ? ' prop-mod' : ''}">${esc(l.valor)}</span>${extra}`;
+      const texto = `<span class="prop-etq">${esc(l.etiqueta)}: </span><span class="prop-val${l.tipo === 'mod' ? ' prop-mod' : ''}">${esc(l.valor)}</span>${extra}${marcaPropiedad(l, ref)}`;
       const i = filtroDeLinea(l.etiqueta, filtros);
       return i >= 0
         ? filaFiltro(filtros[i], i, texto)
         : `<tr class="mod-fila no-filtrable"><td class="col-tier"></td><td class="col-mod"><span class="mod-pill">${texto}</span></td><td class="col-lim"></td></tr>`;
     })
     .join('');
-  return `<div class="sec props"><table>${filas}</table></div><div class="sep" aria-hidden="true"></div>`;
+  return `<div class="sec props"><table>${base}${filas}</table></div><div class="sep" aria-hidden="true"></div>`;
 }
 
 /** Vista de la pestaña «Upgrade» dentro del cuerpo del overlay. */
@@ -636,7 +737,7 @@ function vistaMejoraOverlay(): string {
         <div class="mejora-actual" title="${esc(h.actual)}">${esc(h.actual)}</div>
         ${h.basico?.mismo ? '' : `<div class="mejora-lineas">${h.lineas.map((l) =>
           `<div class="mejora-linea ${l.sentido}"><span class="mejora-etq">${esc(l.etiqueta)}</span><span class="mejora-val">${esc(formatearValorLinea(l))}</span></div>`).join('')}</div>
-        ${modsComparadosHtml(actual, h.modsActual ?? [])}`}
+        ${modsComparadosHtml(actual, h.modsActual ?? [], h.nImplicitosActual)}`}
       </div>`).join('')
     : '<div class="nota">Copia lo que llevas puesto y guárdalo aquí: los demás items se compararán con ello.</div>';
   return `<div class="sec ov-mejora-vista">
@@ -785,7 +886,7 @@ function filaFiltro(f: Filtro, i: number, contenido?: string): string {
   const clase = `mod ${f.mod.tipo} ${f.propiedad ? 'propiedad' : f.derivado ? `derivado ${f.derivado}` : f.statId ? '' : 'sin-stat'}`;
   const limites = filtrable && (f.min !== undefined || f.max !== undefined || valorMod(f.mod) !== undefined) ? limitesHtml(f, i) : '';
   // Comparación con lo equipado (PoB2), solo en mods del item (no en propiedades ni derivados).
-  const cmp = f.propiedad || f.derivado ? { antes: '', despues: '' } : marcasEquipado(f.mod.texto, referenciaEquipado(Array.isArray(mejora) ? mejora : null), item?.mods.map((m) => m.texto));
+  const cmp = f.propiedad || f.derivado ? { antes: '', despues: '' } : marcasEquipado(f.mod.texto, referenciaEquipado(Array.isArray(mejora) ? mejora : null), item?.mods.map((m) => m.texto), item?.mods.indexOf(f.mod), contarImplicitos(item?.mods ?? []));
   return `<tr class="mod-fila${filtrable ? '' : ' no-filtrable'}"><td class="col-tier">${colIzq}</td><td class="col-mod"><label class="fila"><input type="checkbox" class="ov-chk-oculta" data-filtro="${i}" ${f.activo ? 'checked' : ''} ${filtrable ? '' : 'disabled'}><span class="mod-pill">${cmp.antes}${contenido ?? `<span class="${clase}" title="${esc(ayudaFiltro(f))}">${esc(f.mod.texto)}</span>`}${cmp.despues}</span></label></td><td class="col-lim r">${limites}</td></tr>`;
 }
 
@@ -877,7 +978,7 @@ function seccionTrade(): string {
 
   return `<div class="sec">
     ${filas ? `<table>${filas}</table>` : `<div class="nota">Sin mods para filtrar: se buscará por tipo de objeto.</div>`}
-    ${perdidosHtml(item.mods.map((m) => m.texto), referenciaEquipado(Array.isArray(mejora) ? mejora : null))}
+    ${perdidosHtml(item.mods.map((m) => m.texto), referenciaEquipado(Array.isArray(mejora) ? mejora : null), contarImplicitos(item.mods))}
     ${item.fracturado ? '<div class="marca-fracturado">Fractured Item</div>' : ''}
     ${plegable}
     ${plegableProp}
@@ -949,7 +1050,8 @@ function mostrarTooltip(idx: number) {
   const coinc = modsCoincidentes(mods, buscados);
   // Diferencias con el item del price check: verde si la oferta tiene más, rojo si tiene menos.
   const misMods = item?.mods.map((m) => m.texto) ?? [];
-  const marcas = marcasContraItem(mods, misMods);
+  const nMios = contarImplicitos(item?.mods ?? []);
+  const marcas = marcasContraItem(mods, misMods, n, nMios);
   const linea = (m: string, i: number) => `<div class="mod ${i < n ? 'implicit' : ''} ${coinc[i] ? 'coincide' : ''}">${esc(m)}${marcas[i]}</div>`;
   const implicitos = mods.slice(0, n).map((m, i) => linea(m, i)).join('');
   const explicitos = mods.slice(n).map((m, i) => linea(m, i + n)).join('');
@@ -963,7 +1065,7 @@ function mostrarTooltip(idx: number) {
     <div><div class="tip-nombre">${esc(o.nombreItem ?? o.baseItem ?? 'Item')}</div>${datos ? `<div class="tip-datos">${datos}</div>` : ''}</div></div>
     ${implicitos}${implicitos && explicitos ? '<div class="tip-sep"></div>' : ''}${explicitos}
     ${!implicitos && !explicitos ? '<div class="dim">Sin mods</div>' : ''}
-    ${faltanEnOfertaHtml(mods, misMods)}
+    ${faltanEnOfertaHtml(mods, misMods, undefined, n, nMios)}
     ${buscados.length ? `<div class="tip-pie">${aciertos} de ${buscados.length} mods buscados</div>` : ''}`;
   if (!tarjeta) { document.body.appendChild(el); tarjeta = el; }
   if (!esTauri) { document.body.classList.add('lat-der'); return; }
@@ -1031,15 +1133,21 @@ function seccionAjustes(): string {
 
   let bloque = '';
   if (tabAjustes === 'general') {
+    const comboCaptura = leerAtajos(ajustes as unknown as Record<string, unknown>).atajoCaptura;
+    const teclaCaptura = comboCaptura ? formatearAtajo(comboCaptura) : 'el atajo de captura';
     bloque = `<div class="ajustes-bloque">
       <label>Build de PoB2<select data-ajuste="buildPob">${opcionesPob}</select></label>
       ${notaPob}
+      <label>Tema<select data-tema-sel>
+        ${TEMAS.map((t) => `<option value="${t.id}" ${leerTema() === t.id ? 'selected' : ''}>${t.nombre} (${t.modo === 'claro' ? 'Claro' : 'Oscuro'})</option>`).join('')}</select></label>
       <label>Fuente<select data-fuente-sel>
         ${FUENTES.map((f) => `<option value="${f.id}" ${leerFuente() === f.id ? 'selected' : ''}>${f.nombre}</option>`).join('')}</select></label>
       <label>Opacidad del fondo <input type="range" min="0.4" max="1" step="0.02" value="${ajustes.opacidad}" data-ajuste="opacidad"></label>
       ${check('soloJuego', 'Solo con el juego activo')}
       ${check('fijado', 'Mantener el panel abierto al mover el ratón')}
       ${check('tomarFoco', 'El panel toma el foco (si los clics no funcionan)')}
+      ${check('lecturaLibroAutomatica', 'Leer el libro de runas automáticamente')}
+      <div class="nota mejora-nota" style="text-align:left">Apagado: pulsa ${esc(teclaCaptura)} con el libro abierto (una lectura por pulsación). Encendido: la app mira cada segundo la zona del libro mientras juegas y pone los valores sola. Solo lee la pantalla: no envía nada al juego.</div>
       <div class="nota">Arrastra por la cabecera para mover el panel; se recuerda por monitor</div>
       <div class="acciones">
         <button data-accion="restablecer-posicion">Restablecer posición</button>
@@ -1389,6 +1497,10 @@ iniciarLimites(app, esTauri ? (activo) => invoke('usar_teclado', { activo }) : u
 
 app.addEventListener('change', (e) => {
   const el = e.target as HTMLInputElement;
+  if (el.hasAttribute('data-tema-sel')) {
+    if (esTema(el.value)) guardarTema(el.value);
+    return;
+  }
   if (el.hasAttribute('data-fuente-sel')) {
     if (esFuente(el.value)) guardarFuente(el.value);
     return;
@@ -1419,6 +1531,7 @@ app.addEventListener('change', (e) => {
     aplicarModo(filtros, ajustes.modoPrecio);
     return pintar();
   }
+  if (el.hasAttribute('data-misma-base')) baseItem = el.checked;
   if (el.dataset.filtro) filtros[Number(el.dataset.filtro)].activo = el.checked;
   if (el.dataset.min) {
     const f = filtros[Number(el.dataset.min)];
@@ -1441,6 +1554,10 @@ app.addEventListener('change', (e) => {
   (ajustes as unknown as Record<string, unknown>)[k] = valor;
   if (k === 'ligaNinja' || k === 'ligaTrade') { ninja = undefined; trade = undefined; void prepararLigas(); }
   if (k === 'divisa') divisaItem = null;
+  if (k === 'mismaBase') baseItem = null;
+  if (k === 'lecturaLibroAutomatica' && esTauri) {
+    void invoke('configurar_lectura_libro', { automatica: ajustes.lecturaLibroAutomatica }).catch(() => {});
+  }
   if (k === 'buildPob') {
     if (item && esEquipableParaPob(item)) void calcularMejora(item);
     else {
@@ -1507,6 +1624,8 @@ async function arrancar() {
     void cargarIconos(http).then(() => { if (item) pintar(); });
     // Atajos globales guardados (Esc por defecto): el núcleo arranca con Esc y aquí se aplican los del usuario.
     void enviarAtajos(invoke, leerAtajos(ajustes as unknown as Record<string, unknown>)).catch(() => {});
+    // El núcleo arranca siempre con la lectura automática del libro apagada: se aplica el valor guardado.
+    void invoke('configurar_lectura_libro', { automatica: ajustes.lecturaLibroAutomatica }).catch(() => {});
     // Precalienta PoB2 (~3 s la primera vez) para que el primer item no espere.
     if (ajustes.buildPob) void invoke('pob_build', { build: ajustes.buildPob }).catch(() => {});
     window.addEventListener('storage', (ev) => {
@@ -1528,6 +1647,13 @@ async function arrancar() {
           divisaItem = null;
           repintar = true;
         }
+        // Resto de ajustes del trade cambiados allí: se usan en la próxima búsqueda y el próximo guardar() no los pisa.
+        if (ESTADOS_TRADE.some(([v]) => v === nuevos.estado)) ajustes.estado = nuevos.estado!;
+        if (TIEMPOS_TRADE.some(([v]) => v === nuevos.tiempo)) ajustes.tiempo = nuevos.tiempo!;
+        if (MODOS_PRECIO.some(([v]) => v === nuevos.modoPrecio)) ajustes.modoPrecio = nuevos.modoPrecio!;
+        if (typeof nuevos.tolerancia === 'number' && nuevos.tolerancia >= 0 && nuevos.tolerancia <= 1) ajustes.tolerancia = nuevos.tolerancia;
+        if (typeof nuevos.mismaBase === 'boolean') ajustes.mismaBase = nuevos.mismaBase;
+        ajustes.lecturaLibroAutomatica = nuevos.lecturaLibroAutomatica === true;
         // Atajos cambiados en la ventana principal: sin copiarlos aquí, el próximo guardar() los perdería.
         Object.assign(ajustes, leerAtajos(nuevos as Record<string, unknown>));
         if (vista === 'ajustes') repintar = true;
@@ -1549,6 +1675,9 @@ async function arrancar() {
     await listen<{ texto: string; origen: string; puesto?: 'izq' | 'der' | null }>('item-copiado', (e) => {
       void procesar(e.payload.texto);
       guardarSiPuesta(item, e.payload.puesto);
+    });
+    await listen<CapturaTexto>('runeshape-leido', (e) => {
+      void procesarRuneshape(e.payload);
     });
     await listen<{ version: string }>('actualizacion-disponible', (e) => {
       // Se repite cada media hora: si ya se avisó de esa versión o se está descargando, no se repinta nada.

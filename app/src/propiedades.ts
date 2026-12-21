@@ -29,6 +29,8 @@ export interface Propiedades {
   escudoEnergia?: number;
   bloqueo?: number;
   espiritu?: number;
+  /** Habilidades que concede («Grants Skill: Level 12 Conduit» → «Level 12 Conduit»). */
+  habilidades?: string[];
   arma?: PropiedadesArma;
 }
 
@@ -114,6 +116,11 @@ function leerPropiedadesInterno(textoCrudo: string): Propiedades {
 
       if (esRequisitos && (m = /^Level:\s*(\d+)/i.exec(linea))) {
         prop.nivelRequerido = Number(m[1]);
+        continue;
+      }
+
+      if ((m = /^Grants Skill:\s*(.+)$/i.exec(linea))) {
+        (prop.habilidades ??= []).push(m[1].replace(/\([^)]*\)/g, '').trim());
         continue;
       }
 
@@ -366,7 +373,9 @@ export function formatearPropiedades(
     grupoStats.push({ etiqueta: 'Spirit', valor: String(prop.espiritu), tipo: tipoEsp });
   }
 
-  const grupos = [grupoCabecera, grupoRunas, grupoStats].filter((g) => g.length > 0);
+  const grupoHabilidades = (prop.habilidades ?? []).map((valor): LineaPropiedad => ({ etiqueta: 'Grants Skill', valor, tipo: 'mod' }));
+
+  const grupos = [grupoCabecera, grupoRunas, grupoStats, grupoHabilidades].filter((g) => g.length > 0);
   const lineas: LineaPropiedad[] = [];
   for (let i = 0; i < grupos.length; i++) {
     if (i > 0) lineas.push({ etiqueta: '', valor: '', tipo: 'separador' });

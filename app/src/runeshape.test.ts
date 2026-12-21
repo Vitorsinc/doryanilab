@@ -1,0 +1,300 @@
+import { describe, expect, it } from 'vitest';
+import { Ninja } from './ninja';
+import type { Peticion } from './red';
+import {
+  corregirTextoOcr,
+  leerFilas,
+  marcarMejor,
+  parsearPremio,
+  valorarFila,
+  valorarFilas,
+  type CapturaTexto,
+  type FuenteRuneshape,
+  type UnicoFuente,
+} from './runeshape';
+
+const CAPTURA_REAL: CapturaTexto = {
+  ancho: 2557,
+  alto: 1437,
+  lineas: [
+    // Intencionadamente mezcladas para comprobar que se ordenan por y.
+    { texto: 'Unique Boots', x: 565, y: 579, ancho: 149, alto: 24 },
+    { texto: 'ZuweshapeCombiwat10W6', x: 276, y: 161, ancho: 224, alto: 29 },
+    { texto: '2x Orb of Chance', x: 524, y: 268, ancho: 191, alto: 20 },
+    { texto: 't -ONGSM', x: 771, y: 450, ancho: 98, alto: 16 },
+    { texto: 'Unique Body Armour', x: 479, y: 641, ancho: 236, alto: 26 },
+    { texto: 'IX Orb of Chance', x: 527, y: 389, ancho: 189, alto: 20 },
+    { texto: 'Unique Gloves', x: 556, y: 515, ancho: 159, alto: 25 },
+    { texto: 'Rare Unique Item', x: 518, y: 327, ancho: 196, alto: 24 },
+    { texto: 'Unique Helmet', x: 547, y: 452, ancho: 168, alto: 25 },
+  ],
+};
+
+function crearFuente(
+  exchange: Record<string, number>,
+  unicos: UnicoFuente[] = [],
+): FuenteRuneshape {
+  const mapa = new Map<string, { nombre: string; valor: number }>();
+  for (const [nombre, valor] of Object.entries(exchange)) {
+    mapa.set(nombre.toLowerCase(), { nombre, valor });
+  }
+  return {
+    buscarExchange: (nombre) => mapa.get(nombre.toLowerCase().trim()),
+    nombresConocidos: () => Object.keys(exchange),
+    todosLosUnicos: () => unicos,
+  };
+}
+
+describe('runeshape — lectura y corrección de OCR', () => {
+  it('extrae las 7 filas del ejemplo real ordenadas por y, corrige IX → 1x y descarta título y ruido', () => {
+    const filas = leerFilas(CAPTURA_REAL);
+    expect(filas).toHaveLength(7);
+    expect(filas.map((f) => f.texto)).toEqual([
+      '2x Orb of Chance',
+      'Rare Unique Item',
+      '1x Orb of Chance',
+      'Unique Helmet',
+      'Unique Gloves',
+      'Unique Boots',
+      'Unique Body Armour',
+    ]);
+    expect(filas.map((f) => f.y)).toEqual([268, 327, 389, 452, 515, 579, 641]);
+    expect(filas.map(({ x, y, ancho, alto }) => ({ x, y, ancho, alto }))).toEqual([
+      { x: 524, y: 268, ancho: 191, alto: 20 },
+      { x: 518, y: 327, ancho: 196, alto: 24 },
+      { x: 527, y: 389, ancho: 189, alto: 20 },
+      { x: 547, y: 452, ancho: 168, alto: 25 },
+      { x: 556, y: 515, ancho: 159, alto: 25 },
+      { x: 565, y: 579, ancho: 149, alto: 24 },
+      { x: 479, y: 641, ancho: 236, alto: 26 },
+    ]);
+    expect(filas.map((f) => f.premio)).toEqual([
+      { tipo: 'moneda', nombre: 'Orb of Chance', cantidad: 2 },
+      { tipo: 'unico', categoria: 'Cualquiera' },
+      { tipo: 'moneda', nombre: 'Orb of Chance', cantidad: 1 },
+      { tipo: 'unico', categoria: 'Helmet' },
+      { tipo: 'unico', categoria: 'Gloves' },
+      { tipo: 'unico', categoria: 'Boots' },
+      { tipo: 'unico', categoria: 'Body Armour' },
+    ]);
+  });
+
+  it('corrige prefijos confundidos por el OCR (IX/lx/Ix/1X/|x/!x → 1x y ZX/zx → 2x)', () => {
+    expect(corregirTextoOcr('IX Orb of Chance')).toBe('1x Orb of Chance');
+    expect(corregirTextoOcr('lx Orb of Chance')).toBe('1x Orb of Chance');
+    expect(corregirTextoOcr('Ix Orb of Chance')).toBe('1x Orb of Chance');
+    expect(corregirTextoOcr('1X Orb of Chance')).toBe('1x Orb of Chance');
+    expect(corregirTextoOcr('|x Orb of Chance')).toBe('1x Orb of Chance');
+    expect(corregirTextoOcr('!x Orb of Chance')).toBe('1x Orb of Chance');
+    expect(corregirTextoOcr('ZX Orb of Chance')).toBe('2x Orb of Chance');
+    expect(corregirTextoOcr('zx Orb of Chance')).toBe('2x Orb of Chance');
+    expect(parsearPremio(corregirTextoOcr('ZX Exalted Orb'))).toEqual({
+      tipo: 'moneda',
+      nombre: 'Exalted Orb',
+      cantidad: 2,
+    });
+  });
+
+  it('conserva una fila desconocida alineada dentro del libro', () => {
+    const captura: CapturaTexto = {
+      ancho: 2560,
+      alto: 1440,
+      lineas: [
+        { texto: '2x Orb of Chance', x: 524, y: 268, ancho: 191, alto: 20 },
+        { texto: 'Texto raro de prueba', x: 500, y: 330, ancho: 215, alto: 20 },
+      ],
+    };
+    const filas = leerFilas(captura);
+    expect(filas).toHaveLength(2);
+    expect(filas[1].premio).toEqual({ tipo: 'desconocido' });
+  });
+
+  it('devuelve [] si la captura no contiene el libro (menos de 2 líneas o sin premios)', () => {
+    expect(leerFilas({ ancho: 2560, alto: 1440, lineas: [] })).toEqual([]);
+    expect(
+      leerFilas({
+        ancho: 2560,
+        alto: 1440,
+        lineas: [{ texto: '2x Orb of Chance', x: 524, y: 268, ancho: 191, alto: 20 }],
+      }),
+    ).toEqual([]);
+    // Líneas dispersas cuyo borde derecho no coincide
+    expect(
+      leerFilas({
+        ancho: 2560,
+        alto: 1440,
+        lineas: [
+          { texto: '2x Orb of Chance', x: 200, y: 200, ancho: 180, alto: 20 },
+          { texto: 'Unique Helmet', x: 900, y: 260, ancho: 160, alto: 20 },
+        ],
+      }),
+    ).toEqual([]);
+    // Líneas alineadas a la derecha pero ninguna es un premio
+    expect(
+      leerFilas({
+        ancho: 2560,
+        alto: 1440,
+        lineas: [
+          { texto: 'Options', x: 600, y: 200, ancho: 100, alto: 20 },
+          { texto: 'Exit to Login', x: 560, y: 240, ancho: 140, alto: 20 },
+        ],
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe('runeshape — valoración y selección de mejor fila', () => {
+  it('calcula moneda multiplicando por la cantidad y acepta coincidencia aproximada (distancia ≤ 2)', async () => {
+    const fuente = crearFuente({ 'Orb of Chance': 0.15, 'Chaos Orb': 0.05 });
+
+    const doble = await valorarFila(
+      { texto: '2x Orb of Chance', premio: { tipo: 'moneda', nombre: 'Orb of Chance', cantidad: 2 }, x: 500, y: 100, ancho: 190, alto: 20 },
+      fuente,
+    );
+    expect(doble?.valor).toBeCloseTo(0.3, 6);
+
+    // 1 carácter confundido por OCR ("Chanoe" vs "Chance", distancia = 1)
+    const aprox1 = await valorarFila(
+      { texto: '2x Orb of Chanoe', premio: { tipo: 'moneda', nombre: 'Orb of Chanoe', cantidad: 2 }, x: 500, y: 160, ancho: 190, alto: 20 },
+      fuente,
+    );
+    expect(aprox1?.valor).toBeCloseTo(0.3, 6);
+    expect(aprox1?.detalle).toBe('Orb of Chance');
+
+    // 2 caracteres confundidos ("0rb of Chanoe", distancia = 2)
+    const aprox2 = await valorarFila(
+      { texto: '1x 0rb of Chanoe', premio: { tipo: 'moneda', nombre: '0rb of Chanoe', cantidad: 1 }, x: 500, y: 220, ancho: 190, alto: 20 },
+      fuente,
+    );
+    expect(aprox2?.valor).toBeCloseTo(0.15, 6);
+
+    // Demasiado lejos (distancia > 2) → null
+    const lejana = await valorarFila(
+      { texto: '1x Orb of Fusing', premio: { tipo: 'moneda', nombre: 'Orb of Fusing', cantidad: 1 }, x: 500, y: 280, ancho: 190, alto: 20 },
+      fuente,
+    );
+    expect(lejana).toBeNull();
+  });
+
+  it('calcula la mediana de únicos por categoría usando datos-bases.json y devuelve null con menos de 3', async () => {
+    const fuente = crearFuente({}, [
+      // 4 Helmets → mediana de [0.1, 0.2, 0.6, 10] = 0.4
+      { base: 'Rusted Greathelm', valor: 0.1 },
+      { base: 'Soldier Greathelm', valor: 10 },
+      { base: 'Twig Circlet', valor: 0.2 },
+      { base: 'Shabby Hood', valor: 0.6 },
+      // 3 Gloves → mediana de [0.05, 0.5, 4] = 0.5
+      { base: 'Torn Gloves', valor: 4 },
+      { base: 'Stocky Mitts', valor: 0.05 },
+      { base: 'Suede Bracers', valor: 0.5 },
+      // Solo 2 Boots → null (< 3)
+      { base: 'Straw Sandals', valor: 0.3 },
+      { base: 'Stone Greaves', valor: 1.2 },
+      // 3 Body Armour → mediana de [0.02, 0.08, 2] = 0.08
+      { base: 'Rusted Cuirass', valor: 2 },
+      { base: 'Silk Robe', valor: 0.02 },
+      { base: 'Tattered Robe', valor: 0.08 },
+    ]);
+
+    const filas = [
+      { texto: 'Unique Helmet', premio: { tipo: 'unico', categoria: 'Helmet' } as const, x: 500, y: 1, ancho: 170, alto: 24 },
+      { texto: 'Unique Gloves', premio: { tipo: 'unico', categoria: 'Gloves' } as const, x: 500, y: 2, ancho: 170, alto: 24 },
+      { texto: 'Unique Boots', premio: { tipo: 'unico', categoria: 'Boots' } as const, x: 500, y: 3, ancho: 170, alto: 24 },
+      { texto: 'Unique Body Armour', premio: { tipo: 'unico', categoria: 'Body Armour' } as const, x: 500, y: 4, ancho: 220, alto: 24 },
+      { texto: 'Unique Inventado', premio: { tipo: 'unico', categoria: 'Inventado' } as const, x: 500, y: 5, ancho: 190, alto: 24 },
+    ];
+
+    const valores = await valorarFilas(filas, fuente);
+    expect(valores[0]?.valor).toBeCloseTo(0.4, 6);
+    expect(valores[1]?.valor).toBeCloseTo(0.5, 6);
+    expect(valores[2]).toBeNull();
+    expect(valores[3]?.valor).toBeCloseTo(0.08, 6);
+    expect(valores[4]).toBeNull();
+    expect(marcarMejor(valores)).toBe(1);
+  });
+
+  it('calcula la mediana global para Rare Unique Item (Cualquiera) y devuelve null en fila desconocida', async () => {
+    const fuente = crearFuente({}, [
+      { base: 'Rusted Greathelm', valor: 0.1 },
+      { base: 'Torn Gloves', valor: 0.25 },
+      { base: 'Straw Sandals', valor: 5 },
+      { base: 'Rusted Cuirass', valor: 0.5 },
+      { base: 'Silk Robe', valor: 0.9 },
+    ]);
+
+    // Ordenados: [0.1, 0.25, 0.5, 0.9, 5] → mediana = 0.5
+    const cualquiera = await valorarFila(
+      { texto: 'Rare Unique Item', premio: { tipo: 'unico', categoria: 'Cualquiera' }, x: 500, y: 10, ancho: 190, alto: 24 },
+      fuente,
+    );
+    expect(cualquiera?.valor).toBeCloseTo(0.5, 6);
+
+    const desconocida = await valorarFila(
+      { texto: 'Algo sin sentido', premio: { tipo: 'desconocido' }, x: 500, y: 20, ancho: 190, alto: 24 },
+      fuente,
+    );
+    expect(desconocida).toBeNull();
+
+    // Con menos de 3 únicos en total también devuelve null
+    const pocos = await valorarFila(
+      { texto: 'Rare Unique Item', premio: { tipo: 'unico', categoria: 'Cualquiera' }, x: 500, y: 30, ancho: 190, alto: 24 },
+      crearFuente({}, [{ base: 'Rusted Greathelm', valor: 1 }, { base: 'Silk Robe', valor: 2 }]),
+    );
+    expect(pocos).toBeNull();
+  });
+
+  it('marca el índice del mayor valor o -1 si no hay valores y funciona con Ninja.todosLosUnicos()', async () => {
+    expect(marcarMejor([])).toBe(-1);
+    expect(marcarMejor([null, null])).toBe(-1);
+    expect(marcarMejor([null, { valor: 0.2 }, { valor: 1.5 }, { valor: 0.8 }])).toBe(2);
+
+    const httpSinUso: Peticion = async () => {
+      throw new Error('No debería hacer peticiones');
+    };
+    const ninja = new Ninja(httpSinUso, 'Liga');
+    ninja.indexarExchange('Currency', {
+      core: { primary: 'divine', secondary: 'exalted', rates: { exalted: 200 } },
+      items: [{ id: 'chance', name: 'Orb of Chance' }],
+      lines: [{ id: 'chance', primaryValue: 0.2 }],
+    });
+    ninja.indexarUnicos('UniqueArmours', {
+      lines: [
+        { name: 'Casco A', baseType: 'Rusted Greathelm', primaryValue: 0.05 },
+        { name: 'Casco B', baseType: 'Soldier Greathelm', primaryValue: 0.1 },
+        { name: 'Casco C', baseType: 'Twig Circlet', primaryValue: 2 },
+      ],
+    });
+    expect(ninja.todosLosUnicos()).toHaveLength(3);
+
+    const filas = leerFilas(CAPTURA_REAL);
+    const valores = await valorarFilas(filas, ninja);
+    // 2x Orb of Chance = 0.4, 1x Orb of Chance = 0.2, Unique Helmet = 0.1, Rare Unique Item = 0.1
+    expect(valores[0]?.valor).toBeCloseTo(0.4, 6);
+    expect(valores[1]?.valor).toBeCloseTo(0.1, 6);
+    expect(valores[2]?.valor).toBeCloseTo(0.2, 6);
+    expect(valores[3]?.valor).toBeCloseTo(0.1, 6);
+    expect(marcarMejor(valores)).toBe(0);
+  });
+});
+
+describe('lecturas con más ruido del OCR (resoluciones bajas)', () => {
+  it('corrige letras mal leídas y basura delante', () => {
+    expect(parsearPremio(corregirTextoOcr('Unigue Body Armour'))).toEqual({ tipo: 'unico', categoria: 'Body Armour' });
+    expect(parsearPremio(corregirTextoOcr('Unique Cloves'))).toEqual({ tipo: 'unico', categoria: 'Gloves' });
+    expect(parsearPremio(corregirTextoOcr('• Unique Helmet'))).toEqual({ tipo: 'unico', categoria: 'Helmet' });
+    expect(parsearPremio(corregirTextoOcr('a Unique Helmet'))).toEqual({ tipo: 'unico', categoria: 'Helmet' });
+    expect(parsearPremio(corregirTextoOcr('Rare Unigue Item'))).toEqual({ tipo: 'unico', categoria: 'Cualquiera' });
+    expect(parsearPremio(corregirTextoOcr('IX Orb of Chance'))).toEqual({ tipo: 'moneda', nombre: 'Orb of Chance', cantidad: 1 });
+  });
+
+  it('en una captura panorámica la tolerancia del borde derecho sigue siendo la de 16:9', () => {
+    const captura = { ancho: 3440, alto: 1440, lineas: [
+      { texto: '2x Orb of Chance', x: 524, y: 268, ancho: 191, alto: 20 },
+      { texto: 'Unique Boots', x: 565, y: 579, ancho: 150, alto: 24 },
+      { texto: 'Unique Gloves', x: 556, y: 515, ancho: 159, alto: 25 },
+      // 60 px a la derecha: con el ancho real (3440) pasaría por tolerancia, con la de 16:9 (≈38 px) no.
+      { texto: 'Unique Helmet', x: 610, y: 452, ancho: 165, alto: 25 },
+    ] };
+    expect(leerFilas(captura).map((f) => f.texto)).not.toContain('Unique Helmet');
+  });
+});

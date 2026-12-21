@@ -14,6 +14,8 @@ interface EntradaStat { id: string; text: string; type: string; option?: unknown
 export interface Filtro {
   mod: Mod;
   statId?: string;
+  /** Otras estadísticas del trade con el mismo texto (local/global): se busca cualquiera de ellas. */
+  statAlternativas?: string[];
   /** Texto de la estadística del trade, para mostrarlo. */
   statTexto?: string;
   min?: number;
@@ -112,11 +114,24 @@ const CATEGORIAS: Record<string, string> = {
   Shields: 'armour.shield', Bucklers: 'armour.buckler', Quivers: 'armour.quiver', Foci: 'armour.focus',
   Bows: 'weapon.bow', Crossbows: 'weapon.crossbow', Wands: 'weapon.wand', Staves: 'weapon.staff',
   Quarterstaves: 'weapon.warstaff', Sceptres: 'weapon.sceptre', 'One Hand Maces': 'weapon.onemace',
-  'Two Hand Maces': 'weapon.twomace', Spears: 'weapon.spear', Flails: 'weapon.flail', Talismans: 'weapon.talisman',
+  'Two Hand Maces': 'weapon.twomace', Spears: 'weapon.spear', Flails: 'weapon.flail', Talismans: 'weapon.talisman', Traps: 'weapon.trap',
   'One Hand Swords': 'weapon.onesword', 'Two Hand Swords': 'weapon.twosword', 'One Hand Axes': 'weapon.oneaxe',
   'Two Hand Axes': 'weapon.twoaxe', Daggers: 'weapon.dagger', Claws: 'weapon.claw', Jewels: 'jewel',
 };
-const CLASES_LOCALES = /Armours|Helmets|Gloves|Boots|Shields|Bucklers|Foci|Bows|Crossbows|Wands|Staves|Sceptres|Maces|Spears|Flails|Swords|Axes|Daggers|Claws|Talismans/;
+/** Clases que se buscan por su base; la categoría solo se usa si no se sabe cuál es (los mágicos no la dicen). */
+const CATEGORIAS_SIN_BASE: Record<string, string> = {
+  'Life Flasks': 'flask.life', 'Mana Flasks': 'flask.mana', Charms: 'flask.charm', Relics: 'sanctum.relic',
+  Waystones: 'map.waystone', Tablet: 'map.tablet', Tablets: 'map.tablet',
+};
+const CLASES_LOCALES = /Armours|Helmets|Gloves|Boots|Shields|Bucklers|Foci|Bows|Crossbows|Wands|Staves|Sceptres|Maces|Spears|Flails|Swords|Axes|Daggers|Claws|Talismans|Traps/;
+
+/**
+ * Si tiene sentido elegir entre «esta base» y «cualquiera de su clase». Los únicos y lo que no tiene categoría en el
+ * trade se buscan siempre por su base; los mágicos no dicen cuál es la suya.
+ */
+export function puedeElegirBase(item: Pick<Item, 'base' | 'clase' | 'rareza'>): boolean {
+  return Boolean(item.base) && item.rareza !== 'Unique' && item.clase in CATEGORIAS;
+}
 
 /** Número escrito por el usuario (admite coma decimal y negativos). Vacío o no numérico = undefined. */
 export function parsearLimite(texto: string): number | undefined {
@@ -180,7 +195,7 @@ export class Trade {
   }
 
   /** Busca la estadística del trade para un mod. Devuelve también si el valor hay que invertirlo. */
-  emparejar(mod: Mod, clase: string): { stat: EntradaStat; signo: 1 | -1 } | undefined {
+  emparejar(mod: Mod, clase: string): { stat: EntradaStat; alternativas: string[]; signo: 1 | -1 } | undefined {
     const categorias = [mod.tipo === 'crafted' || mod.tipo === 'fractured' ? 'explicit' : mod.tipo, 'explicit'];
     const plantilla = plantillaMod(mod.texto);
     const variantes: Array<[string, 1 | -1]> = [
@@ -196,22 +211,29 @@ export class Trade {
         if (!lista?.length) continue;
         const local = CLASES_LOCALES.test(clase);
         const stat = lista.find((s) => /\(Local\)$/i.test(s.text) === local) ?? lista[0];
-        return { stat, signo };
+        // El trade repite textos con ids distintos y no siempre marca cuál es la "(Local)" (p. ej. el crítico de las
+        // armas), y hay piezas de armadura con la global (velocidad de ataque en guantes): se guardan todas.
+        const alternativas = [...new Set(lista.map((s) => s.id))].filter((id) => id !== stat.id);
+        return { stat, alternativas, signo };
       }
     }
     return undefined;
   }
 
-  /** Filtros por defecto: todos los mods explícitos emparejados, con mínimo = valor × (1 − tolerancia). */
+  /**
+   * Filtros por defecto: todos los mods explícitos emparejados. Con tolerancia 0 el mínimo es el valor exacto del
+   * objeto (decimales incluidos); con tolerancia > 0 es valor × (1 − tolerancia), redondeado a la baja.
+   */
   filtros(item: Item, tolerancia: number): Filtro[] {
     return item.mods.map((mod) => {
       const m = this.emparejar(mod, item.clase);
       const v = valorMod(mod);
       // Con un mod invertido ("reduced" buscado como "increased") no se pone mínimo.
-      const min = m && m.signo === 1 && v !== undefined ? Math.floor(v * (1 - tolerancia)) : undefined;
+      const min = m && m.signo === 1 && v !== undefined ? (tolerancia > 0 ? Math.floor(v * (1 - tolerancia)) : v) : undefined;
       return {
         mod,
         statId: m?.stat.id,
+        ...(m?.alternativas.length ? { statAlternativas: m.alternativas } : {}),
         statTexto: m?.stat.text,
         min,
         minBase: min,
@@ -220,24 +242,37 @@ export class Trade {
     });
   }
 
-  consulta(item: Item, filtros: Filtro[], opciones: { estado: string; mismaBase: boolean; divisa?: string; tiempo?: string }) {
-    const categoria = CATEGORIAS[item.clase];
+  /**
+   * `web`: consulta para abrir en la web del trade. Lleva todos los mods con id, los marcados activados y el resto
+   * desactivados (`disabled: true`) para poder activarlos allí. Sin `web` solo van los marcados (la búsqueda de la app).
+   */
+  consulta(item: Item, filtros: Filtro[], opciones: { estado: string; mismaBase: boolean; divisa?: string; tiempo?: string; web?: boolean }) {
+    // En un Waystone mágico el tier va dentro del nombre: «Chilling Waystone (Tier 5) of Fire».
+    const base = item.base || /Waystone \(Tier \d+\)/.exec(item.nombre)?.[0] || '';
+    const categoria = CATEGORIAS[item.clase] ?? (base ? undefined : CATEGORIAS_SIN_BASE[item.clase]);
     const { type_filters: tipoProp, ...otrosProp } = filtrosDePropiedades(filtros);
+    const web = opciones.web === true;
+    const deStats = filtros.filter((f) => (web || f.activo) && f.statId && !f.propiedad);
+    // Con varios ids solo se agrupan (count) si están activos: un grupo count sin filtros activos no encontraría nada.
+    const agrupado = (f: Filtro) => !!f.statAlternativas?.length && (f.activo || !web);
     const query: Record<string, unknown> = {
       status: { option: opciones.estado },
       stats: [{
         type: 'and',
-        filters: filtros.filter((f) => f.activo && f.statId && !f.propiedad).map((f) => ({
-          id: f.statId,
-          ...valorFiltro(f),
-          disabled: false,
-        })),
-      }],
+        filters: deStats.filter((f) => !agrupado(f))
+          .map((f) => ({ id: f.statId, ...valorFiltro(f), disabled: !f.activo && web })),
+      },
+      // Texto con varios ids: basta con que el item tenga uno de ellos.
+      ...deStats.filter(agrupado).map((f) => ({
+        type: 'count',
+        value: { min: 1 },
+        filters: [f.statId, ...f.statAlternativas!].map((id) => ({ id, ...valorFiltro(f), disabled: false })),
+      }))],
       filters: {
         type_filters: {
           filters: {
             ...(item.rareza === 'Normal' || item.rareza === 'Magic' || item.rareza === 'Rare' ? { rarity: { option: 'nonunique' } } : {}),
-            ...(categoria && !(opciones.mismaBase && item.base) ? { category: { option: categoria } } : {}),
+            ...(categoria && !(opciones.mismaBase && base) ? { category: { option: categoria } } : {}),
             ...(tipoProp?.filters ?? {}),
           },
         },
@@ -255,8 +290,8 @@ export class Trade {
     if (item.rareza === 'Unique') {
       query.name = item.nombre;
       if (item.base) query.type = item.base;
-    } else if (item.base && (opciones.mismaBase || !categoria)) {
-      query.type = item.base;
+    } else if (base && (opciones.mismaBase || !categoria)) {
+      query.type = base;
     }
     return { query, sort: { price: 'asc' } };
   }
@@ -265,11 +300,12 @@ export class Trade {
     return `${WEB}/${encodeURIComponent(this.liga)}?q=${encodeURIComponent(JSON.stringify(consulta))}`;
   }
 
-  async buscar(consulta: unknown, cuantas = 10): Promise<ResultadoTrade> {
+  /** `consultaWeb`: si se pasa, el enlace del resultado abre esa consulta en la web en vez de la búsqueda hecha. */
+  async buscar(consulta: unknown, cuantas = 10, consultaWeb?: unknown): Promise<ResultadoTrade> {
     const r = await this.http('POST', `${API}/search/poe2/${encodeURIComponent(this.liga)}`, consulta);
     if (r.estado !== 200) throw new Error(mensajeError('búsqueda', r.estado, r.cuerpo));
     const { id, result = [], total = 0 } = r.cuerpo as { id: string; result?: string[]; total?: number };
-    const enlace = `${WEB}/${encodeURIComponent(this.liga)}/${id}`;
+    const enlace = consultaWeb !== undefined ? this.enlaceWeb(consultaWeb) : `${WEB}/${encodeURIComponent(this.liga)}/${id}`;
     if (result.length === 0) return { total, ofertas: [], enlace };
 
     const f = await this.http('GET', `${API}/fetch/${result.slice(0, cuantas).join(',')}?query=${id}`);

@@ -1,0 +1,943 @@
+/* =========================================================================
+   TEMAS VISUALES — ON MY PATH (Overlay + Ventana Principal)
+   El tema por defecto («poe2») no altera ningún estilo original.
+   Los temas modernos (3 oscuros + 2 claros) conservan siempre los marcos de
+   rareza de PoE2 en 3 piezas, los iconos de divisa/items y la opacidad.
+   ========================================================================= */
+
+/* --- Selector visual de temas en Ajustes (ventana principal) --- */
+.tema-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+@media (max-width: 900px) {
+  .tema-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.tema-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px;
+  text-align: left;
+  background: var(--omp-sunken, #0D0A07);
+  border: 1px solid var(--border-subtle, rgba(110, 85, 50, 0.35));
+  border-radius: 6px;
+  cursor: pointer;
+  transition: border-color 90ms ease, background-color 90ms ease, box-shadow 90ms ease;
+}
+
+.tema-card:hover {
+  border-color: var(--border-bronze-hover, #A88754);
+}
+
+.tema-card.is-active {
+  border-color: var(--omp-gold-accent, #DFC07C);
+  box-shadow: 0 0 0 1px var(--omp-gold-accent, #DFC07C);
+}
+
+.tema-preview {
+  height: 44px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.tema-preview-bar {
+  height: 13px;
+  padding: 0 6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border-bottom: 1px solid transparent;
+}
+
+.tema-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.tema-line {
+  height: 3px;
+  width: 42%;
+  border-radius: 2px;
+}
+
+.tema-preview-body {
+  flex: 1;
+  padding: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tema-chip {
+  flex: 1;
+  height: 14px;
+  border-radius: 3px;
+  border: 1px solid transparent;
+}
+
+.tema-chip-sm {
+  width: 20px;
+  height: 14px;
+  border-radius: 3px;
+  opacity: 0.9;
+}
+
+.tema-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tema-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tema-nombre {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-strong, #EDE2CC);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tema-modo {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 1px 5px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  border: 1px solid var(--border-subtle, rgba(110, 85, 50, 0.4));
+  color: var(--text-muted, #8C7A5B);
+}
+
+.tema-modo.is-claro {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.tema-desc {
+  font-size: 11.5px;
+  line-height: 1.25;
+  color: var(--text-muted, #8C7A5B);
+}
+
+/* =========================================================================
+   VARIABLES BASE POR TEMA (solo aplican fuera de «poe2»)
+   ========================================================================= */
+
+/* 1. OBSIDIANA — Oscuro minimalista estilo Linear / Raycast */
+html[data-tema='obsidiana'] {
+  color-scheme: dark;
+  --bg-base: #0B0C0F;
+  --bg-panel: rgba(19, 21, 27, 0.97);
+  --bg-panel-alt: rgba(25, 28, 36, 0.98);
+  --bg-control: #161922;
+  --bg-control-hover: #202432;
+  --bg-control-active: #272C3D;
+
+  --border-outer: #07080B;
+  --border-bronze: #33394A;
+  --border-bronze-hover: #7C8CFF;
+  --border-subtle: rgba(148, 163, 184, 0.16);
+
+  --text-main: #D7DCE5;
+  --text-muted: #8B93A7;
+  --text-strong: #F4F6FA;
+
+  --omp-surface-top: rgba(22, 25, 33, 0.97);
+  --omp-surface-bot: rgba(15, 17, 23, 0.98);
+  --omp-sunken: #0D0F14;
+  --omp-line-soft: rgba(148, 163, 184, 0.14);
+  --omp-line-mid: rgba(148, 163, 184, 0.24);
+  --omp-gold-accent: #9AA7FF;
+  --omp-gold-bright: #C4CCFF;
+
+  --t-accent: #7C8CFF;
+  --t-accent-soft: rgba(124, 140, 255, 0.16);
+  --t-accent-border: rgba(124, 140, 255, 0.52);
+  --t-btn-top: #4B57C9;
+  --t-btn-bot: #3741A3;
+  --t-btn-top-h: #5B68DF;
+  --t-btn-bot-h: #444FC0;
+  --t-btn-text: #FFFFFF;
+  --t-topbar-bg: rgba(13, 15, 20, 0.98);
+  --t-sidebar-bg: #0E1016;
+  --t-radius: 6px;
+
+  /* Overlay */
+  --bronce: #363D50;
+  --bronce-claro: #9AA7FF;
+  --texto: #DCE1EA;
+  --tenue: #8C95A8;
+  --ov-rgb-top: 19, 22, 29;
+  --ov-rgb-bot: 12, 14, 19;
+  --ov-bar-bg: rgba(12, 14, 20, 0.94);
+  --ov-sunken: #0E1118;
+  --ov-pill-bg: rgba(124, 140, 255, 0.2);
+  --ov-pill-border: rgba(148, 163, 255, 0.42);
+}
+
+/* 2. NÓRDICO — Pizarra ártica y azul glaciar (Nord / Catppuccin) */
+html[data-tema='nordico'] {
+  color-scheme: dark;
+  --bg-base: #131822;
+  --bg-panel: rgba(25, 33, 47, 0.97);
+  --bg-panel-alt: rgba(32, 42, 60, 0.98);
+  --bg-control: #1E2738;
+  --bg-control-hover: #28344B;
+  --bg-control-active: #31405C;
+
+  --border-outer: #0D1119;
+  --border-bronze: #394A66;
+  --border-bronze-hover: #7EC8E3;
+  --border-subtle: rgba(136, 192, 208, 0.18);
+
+  --text-main: #D8E2EE;
+  --text-muted: #8FA3BE;
+  --text-strong: #F0F5FA;
+
+  --omp-surface-top: rgba(29, 38, 54, 0.97);
+  --omp-surface-bot: rgba(21, 28, 41, 0.98);
+  --omp-sunken: #141B27;
+  --omp-line-soft: rgba(136, 192, 208, 0.16);
+  --omp-line-mid: rgba(136, 192, 208, 0.28);
+  --omp-gold-accent: #88C0D0;
+  --omp-gold-bright: #B4E2EF;
+
+  --t-accent: #7EC8E3;
+  --t-accent-soft: rgba(126, 200, 227, 0.16);
+  --t-accent-border: rgba(126, 200, 227, 0.52);
+  --t-btn-top: #387593;
+  --t-btn-bot: #27556E;
+  --t-btn-top-h: #4589AA;
+  --t-btn-bot-h: #316987;
+  --t-btn-text: #F4FAFD;
+  --t-topbar-bg: rgba(19, 25, 36, 0.98);
+  --t-sidebar-bg: #151C28;
+  --t-radius: 6px;
+
+  /* Overlay */
+  --bronce: #3C4F6E;
+  --bronce-claro: #88C0D0;
+  --texto: #DCE6F2;
+  --tenue: #8FA3BE;
+  --ov-rgb-top: 25, 33, 47;
+  --ov-rgb-bot: 17, 23, 34;
+  --ov-bar-bg: rgba(18, 24, 35, 0.94);
+  --ov-sunken: #151D2B;
+  --ov-pill-bg: rgba(126, 200, 227, 0.18);
+  --ov-pill-border: rgba(136, 192, 208, 0.44);
+}
+
+/* 3. BOSQUE NOCTURNO — Carbón profundo con acento jade / esmeralda */
+html[data-tema='esmeralda'] {
+  color-scheme: dark;
+  --bg-base: #0B110F;
+  --bg-panel: rgba(17, 26, 23, 0.97);
+  --bg-panel-alt: rgba(23, 35, 31, 0.98);
+  --bg-control: #15211D;
+  --bg-control-hover: #1E302A;
+  --bg-control-active: #263D35;
+
+  --border-outer: #070B09;
+  --border-bronze: #2D4A3F;
+  --border-bronze-hover: #4FD198;
+  --border-subtle: rgba(79, 209, 152, 0.17);
+
+  --text-main: #D4E4DC;
+  --text-muted: #84A093;
+  --text-strong: #EEF7F2;
+
+  --omp-surface-top: rgba(20, 31, 27, 0.97);
+  --omp-surface-bot: rgba(13, 21, 18, 0.98);
+  --omp-sunken: #0D1512;
+  --omp-line-soft: rgba(79, 209, 152, 0.15);
+  --omp-line-mid: rgba(79, 209, 152, 0.28);
+  --omp-gold-accent: #63D9A6;
+  --omp-gold-bright: #98EBC7;
+
+  --t-accent: #4FD198;
+  --t-accent-soft: rgba(79, 209, 152, 0.15);
+  --t-accent-border: rgba(79, 209, 152, 0.5);
+  --t-btn-top: #267855;
+  --t-btn-bot: #1A573D;
+  --t-btn-top-h: #2F8F66;
+  --t-btn-bot-h: #216A4B;
+  --t-btn-text: #F2FBF7;
+  --t-topbar-bg: rgba(12, 19, 16, 0.98);
+  --t-sidebar-bg: #0E1613;
+  --t-radius: 6px;
+
+  /* Overlay */
+  --bronce: #2E4D41;
+  --bronce-claro: #63D9A6;
+  --texto: #D8E8E0;
+  --tenue: #86A396;
+  --ov-rgb-top: 17, 26, 23;
+  --ov-rgb-bot: 11, 17, 15;
+  --ov-bar-bg: rgba(12, 19, 16, 0.94);
+  --ov-sunken: #0E1714;
+  --ov-pill-bg: rgba(79, 209, 152, 0.18);
+  --ov-pill-border: rgba(99, 217, 166, 0.42);
+}
+
+/* 4. ALABASTRO — Modo claro minimalista moderno (Notion / Apple) */
+html[data-tema='papel'] {
+  color-scheme: light;
+  --bg-base: #F3F5F8;
+  --bg-panel: #FFFFFF;
+  --bg-panel-alt: #F8FAFC;
+  --bg-control: #FFFFFF;
+  --bg-control-hover: #F1F5F9;
+  --bg-control-active: #E8EEF6;
+
+  --border-outer: #D8E0EA;
+  --border-bronze: #CBD5E1;
+  --border-bronze-hover: #4F46E5;
+  --border-subtle: rgba(15, 23, 42, 0.1);
+
+  --text-main: #27303F;
+  --text-muted: #64748B;
+  --text-strong: #0F172A;
+
+  --rarity-normal: #475569;
+  --rarity-magic: #3B4ED8;
+  --rarity-rare: #996500;
+  --rarity-unique: #B84C14;
+  --rarity-currency: #7C653C;
+  --rarity-gem: #0F766E;
+
+  --mod-color: #3649C7;
+  --good: #187A42;
+  --bad: #C53030;
+  --warn: #A66500;
+  --gold-t1: #9A6700;
+
+  --omp-surface-top: #FFFFFF;
+  --omp-surface-bot: #FAFBFD;
+  --omp-sunken: #F1F4F8;
+  --omp-line-soft: rgba(15, 23, 42, 0.09);
+  --omp-line-mid: rgba(15, 23, 42, 0.16);
+  --omp-gold-accent: #4F46E5;
+  --omp-gold-bright: #3730A3;
+
+  --t-accent: #4F46E5;
+  --t-accent-soft: rgba(79, 70, 229, 0.1);
+  --t-accent-border: rgba(79, 70, 229, 0.45);
+  --t-btn-top: #4F46E5;
+  --t-btn-bot: #4338CA;
+  --t-btn-top-h: #5B53EE;
+  --t-btn-bot-h: #4B3FD9;
+  --t-btn-text: #FFFFFF;
+  --t-topbar-bg: rgba(255, 255, 255, 0.96);
+  --t-sidebar-bg: #F8FAFC;
+  --t-radius: 6px;
+
+  /* Overlay */
+  --bronce: #CBD5E1;
+  --bronce-claro: #4F46E5;
+  --texto: #1E293B;
+  --tenue: #64748B;
+  --ov-rgb-top: 252, 253, 255;
+  --ov-rgb-bot: 243, 246, 250;
+  --ov-bar-bg: rgba(241, 245, 249, 0.96);
+  --ov-sunken: #EEF2F7;
+  --ov-pill-bg: rgba(79, 70, 229, 0.12);
+  --ov-pill-border: rgba(79, 70, 229, 0.36);
+}
+
+/* 5. PERGAMINO — Modo claro cálido editorial */
+html[data-tema='pergamino'] {
+  color-scheme: light;
+  --bg-base: #F3EDE2;
+  --bg-panel: #FBF8F2;
+  --bg-panel-alt: #F5EFE4;
+  --bg-control: #FBF8F2;
+  --bg-control-hover: #F1E8D9;
+  --bg-control-active: #E8DCC8;
+
+  --border-outer: #D8CBB6;
+  --border-bronze: #C9B79C;
+  --border-bronze-hover: #9C6624;
+  --border-subtle: rgba(78, 56, 30, 0.14);
+
+  --text-main: #33291F;
+  --text-muted: #766653;
+  --text-strong: #1C150E;
+
+  --rarity-normal: #574E44;
+  --rarity-magic: #3547B8;
+  --rarity-rare: #8E5B00;
+  --rarity-unique: #AD4611;
+  --rarity-currency: #7A6035;
+  --rarity-gem: #13736C;
+
+  --mod-color: #3244B5;
+  --good: #1F743E;
+  --bad: #B8312B;
+  --warn: #9B5F00;
+  --gold-t1: #8D5A08;
+
+  --omp-surface-top: #FCF9F4;
+  --omp-surface-bot: #F7F1E7;
+  --omp-sunken: #EFE7D9;
+  --omp-line-soft: rgba(78, 56, 30, 0.12);
+  --omp-line-mid: rgba(78, 56, 30, 0.22);
+  --omp-gold-accent: #9C6624;
+  --omp-gold-bright: #7A4B13;
+
+  --t-accent: #9C6624;
+  --t-accent-soft: rgba(156, 102, 36, 0.12);
+  --t-accent-border: rgba(156, 102, 36, 0.48);
+  --t-btn-top: #9E6826;
+  --t-btn-bot: #7F5019;
+  --t-btn-top-h: #B0762E;
+  --t-btn-bot-h: #8F5B1E;
+  --t-btn-text: #FFFBF4;
+  --t-topbar-bg: rgba(251, 248, 242, 0.97);
+  --t-sidebar-bg: #F5EFE4;
+  --t-radius: 6px;
+
+  /* Overlay */
+  --bronce: #C8B69A;
+  --bronce-claro: #8F5A1C;
+  --texto: #282018;
+  --tenue: #746451;
+  --ov-rgb-top: 251, 248, 242;
+  --ov-rgb-bot: 242, 235, 223;
+  --ov-bar-bg: rgba(239, 231, 217, 0.96);
+  --ov-sunken: #EDE4D4;
+  --ov-pill-bg: rgba(156, 102, 36, 0.14);
+  --ov-pill-border: rgba(156, 102, 36, 0.4);
+}
+
+/* =========================================================================
+   APLICACIÓN UNIFICADA EN VENTANA PRINCIPAL (temas distintos de «poe2»)
+   ========================================================================= */
+html[data-tema]:not([data-tema='poe2']),
+html[data-tema]:not([data-tema='poe2']) body,
+html[data-tema]:not([data-tema='poe2']).arte-item.con-fondo body {
+  background-color: var(--bg-base);
+  background-image: none;
+  color: var(--text-main);
+}
+
+html[data-tema]:not([data-tema='poe2']) .topbar {
+  background: var(--t-topbar-bg);
+  border-bottom: 1px solid var(--omp-line-mid);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.14);
+}
+
+html[data-tema]:not([data-tema='poe2']) .sidebar {
+  background: var(--t-sidebar-bg);
+  border-right: 1px solid var(--omp-line-mid);
+}
+
+html[data-tema]:not([data-tema='poe2']) .sidebar-section-label {
+  color: var(--text-muted);
+}
+
+html[data-tema]:not([data-tema='poe2']) .nav-item {
+  border-radius: var(--t-radius);
+  color: var(--text-main);
+}
+
+html[data-tema]:not([data-tema='poe2']) .nav-item:hover {
+  background: var(--t-accent-soft);
+  color: var(--text-strong);
+}
+
+html[data-tema]:not([data-tema='poe2']) .nav-item.is-active {
+  background: var(--t-accent-soft);
+  border-color: var(--t-accent-border);
+  color: var(--text-strong);
+}
+
+html[data-tema]:not([data-tema='poe2']) .nav-item.is-active::before {
+  background: var(--t-accent);
+}
+
+html[data-tema]:not([data-tema='poe2']) .nav-badge {
+  background: var(--omp-sunken);
+  border-color: var(--omp-line-mid);
+  color: var(--text-muted);
+}
+
+html[data-tema]:not([data-tema='poe2']) .panel,
+html[data-tema]:not([data-tema='poe2']) .item-card {
+  background: linear-gradient(180deg, var(--omp-surface-top) 0%, var(--omp-surface-bot) 100%);
+  border: 1px solid var(--omp-line-mid);
+  border-radius: var(--t-radius);
+}
+
+html[data-tema]:not([data-tema='poe2']) .league-picker,
+html[data-tema]:not([data-tema='poe2']) .topbar-cmd-btn,
+html[data-tema]:not([data-tema='poe2']) .topbar-item-pill,
+html[data-tema]:not([data-tema='poe2']) .status-rate-btn,
+html[data-tema]:not([data-tema='poe2']) .rate-popover,
+html[data-tema]:not([data-tema='poe2']) .cmd-palette-dialog,
+html[data-tema]:not([data-tema='poe2']) .omp-subtabs,
+html[data-tema]:not([data-tema='poe2']) .settings-subnav {
+  background: var(--bg-control);
+  border-color: var(--omp-line-mid);
+  border-radius: var(--t-radius);
+  color: var(--text-main);
+}
+
+html[data-tema]:not([data-tema='poe2']) .topbar-cmd-btn:hover,
+html[data-tema]:not([data-tema='poe2']) .topbar-item-pill:hover,
+html[data-tema]:not([data-tema='poe2']) .status-rate-btn:hover {
+  background: var(--bg-control-hover);
+  border-color: var(--t-accent-border);
+  color: var(--text-strong);
+}
+
+html[data-tema]:not([data-tema='poe2']) .omp-subtab.is-active,
+html[data-tema]:not([data-tema='poe2']) .settings-subtab.is-active {
+  background: var(--t-accent-soft);
+  border-color: var(--t-accent-border);
+  color: var(--text-strong);
+}
+
+html[data-tema]:not([data-tema='poe2']) button,
+html[data-tema]:not([data-tema='poe2']) .btn {
+  background: var(--bg-control);
+  border-color: var(--omp-line-mid);
+  border-radius: var(--t-radius);
+  color: var(--text-main);
+}
+
+html[data-tema]:not([data-tema='poe2']) button:hover,
+html[data-tema]:not([data-tema='poe2']) .btn:hover {
+  background: var(--bg-control-hover);
+  border-color: var(--t-accent-border);
+  color: var(--text-strong);
+}
+
+html[data-tema]:not([data-tema='poe2']) button.btn-primary {
+  background: linear-gradient(180deg, var(--t-btn-top) 0%, var(--t-btn-bot) 100%);
+  border-color: var(--t-accent-border);
+  color: var(--t-btn-text);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+}
+
+html[data-tema]:not([data-tema='poe2']) button.btn-primary:hover {
+  background: linear-gradient(180deg, var(--t-btn-top-h) 0%, var(--t-btn-bot-h) 100%);
+  border-color: var(--t-accent);
+  color: var(--t-btn-text);
+}
+
+html[data-tema]:not([data-tema='poe2']) input,
+html[data-tema]:not([data-tema='poe2']) select,
+html[data-tema]:not([data-tema='poe2']) textarea {
+  background: var(--omp-sunken);
+  border-color: var(--omp-line-mid);
+  color: var(--text-main);
+  border-radius: calc(var(--t-radius) - 1px);
+}
+
+html[data-tema]:not([data-tema='poe2']) select option {
+  background-color: var(--bg-panel);
+  color: var(--text-main);
+}
+
+html[data-tema]:not([data-tema='poe2']) .right-rail {
+  background: var(--bg-panel);
+  border-left: 1px solid var(--omp-line-mid);
+}
+
+html[data-tema]:not([data-tema='poe2']) .home-list-row:hover,
+html[data-tema]:not([data-tema='poe2']) table.poe-table tbody tr:hover {
+  background: var(--t-accent-soft);
+}
+
+html[data-tema]:not([data-tema='poe2']) .kbd {
+  background: var(--omp-sunken);
+  border-color: var(--omp-line-mid);
+  color: var(--omp-gold-accent);
+}
+
+/* Ajustes específicos de MODO CLARO en la ventana principal */
+html[data-modo-tema='claro'] .panel,
+html[data-modo-tema='claro'] .item-card {
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 12px rgba(15, 23, 42, 0.04);
+}
+
+html[data-modo-tema='claro'] .topbar {
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.07);
+}
+
+html[data-modo-tema='claro'] .app-footer,
+html[data-modo-tema='claro'] .sidebar-foot {
+  border-color: var(--omp-line-mid);
+  background: var(--t-sidebar-bg);
+}
+
+html[data-modo-tema='claro'] .char-banner.con-arte-clase {
+  background-color: var(--bg-panel);
+  background-image:
+    linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.96) 0%,
+      rgba(255, 255, 255, 0.9) 42%,
+      rgba(255, 255, 255, 0.52) 72%,
+      rgba(255, 255, 255, 0.14) 100%
+    ),
+    var(--bg-clase);
+}
+
+html[data-tema='pergamino'] .char-banner.con-arte-clase {
+  background-image:
+    linear-gradient(
+      90deg,
+      rgba(251, 248, 242, 0.97) 0%,
+      rgba(251, 248, 242, 0.91) 42%,
+      rgba(251, 248, 242, 0.56) 72%,
+      rgba(251, 248, 242, 0.16) 100%
+    ),
+    var(--bg-clase);
+}
+
+html[data-modo-tema='claro'] .char-banner.con-arte-clase .char-quick-actions .c-muted {
+  color: var(--text-main);
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.85);
+}
+
+html[data-modo-tema='claro'] .char-emblem.con-retrato {
+  box-shadow: 0 0 0 2px var(--bg-panel), 0 2px 8px rgba(15, 23, 42, 0.18);
+}
+
+/* Mantener letras claras y nítidas sobre los marcos oscuros de rareza PoE2 en modo claro */
+html[data-modo-tema='claro'].arte-item [data-arte='rare'] .item-header,
+html[data-modo-tema='claro'].arte-item [data-arte='rare'] .item-header .item-name,
+html[data-modo-tema='claro'].arte-item [data-arte='rare'] .item-header .item-base {
+  color: #FFFF77;
+}
+html[data-modo-tema='claro'].arte-item [data-arte='unique'] .item-header,
+html[data-modo-tema='claro'].arte-item [data-arte='unique'] .item-header .item-name,
+html[data-modo-tema='claro'].arte-item [data-arte='unique'] .item-header .item-base {
+  color: #E08743;
+}
+html[data-modo-tema='claro'].arte-item [data-arte='magic'] .item-header,
+html[data-modo-tema='claro'].arte-item [data-arte='magic'] .item-header .item-name,
+html[data-modo-tema='claro'].arte-item [data-arte='magic'] .item-header .item-base {
+  color: #9DA4FF;
+}
+html[data-modo-tema='claro'].arte-item [data-arte='white'] .item-header,
+html[data-modo-tema='claro'].arte-item [data-arte='white'] .item-header .item-name,
+html[data-modo-tema='claro'].arte-item [data-arte='white'] .item-header .item-base {
+  color: #E2E2E2;
+}
+html[data-modo-tema='claro'].arte-item [data-arte='gem'] .item-header,
+html[data-modo-tema='claro'].arte-item [data-arte='gem'] .item-header .item-name,
+html[data-modo-tema='claro'].arte-item [data-arte='gem'] .item-header .item-base {
+  color: #2AD4CB;
+}
+
+html[data-modo-tema='claro'] .prop-val {
+  color: var(--text-strong);
+}
+
+html[data-modo-tema='claro'] .prop-val.is-mod,
+html[data-modo-tema='claro'] .prop-val.prop-mod {
+  color: var(--mod-color);
+}
+
+html[data-modo-tema='claro'] .opacity-preview {
+  background: var(--omp-sunken);
+  border-color: var(--omp-line-mid);
+  color: var(--text-main);
+}
+
+html[data-modo-tema='claro'] .limites input.min {
+  background: #FFFFFF;
+  border-color: var(--omp-line-mid);
+  color: var(--text-strong);
+}
+
+html[data-modo-tema='claro'] .limites input.min:focus {
+  background: #FFFFFF;
+  border-color: var(--t-accent);
+  box-shadow: 0 0 0 1px var(--t-accent);
+  color: var(--text-strong);
+}
+
+html[data-modo-tema='claro'] .plan-objetivo-item,
+html[data-modo-tema='claro'] .plan-estado,
+html[data-modo-tema='claro'] .plan-campo-base input[type='number'],
+html[data-modo-tema='claro'] .emul-base-bar {
+  background: var(--omp-sunken);
+  border-color: var(--omp-line-mid);
+  color: var(--text-main);
+}
+
+/* =========================================================================
+   APLICACIÓN UNIFICADA EN EL OVERLAY (temas distintos de «poe2»)
+   Respeta 100 % --opacidad, los marcos de rareza de PoE2 y los separadores.
+   ========================================================================= */
+html[data-tema]:not([data-tema='poe2']) .ov {
+  background: linear-gradient(
+    180deg,
+    rgba(var(--ov-rgb-top), var(--opacidad)) 0%,
+    rgba(var(--ov-rgb-bot), var(--opacidad)) 100%
+  );
+  border: 1px solid var(--omp-line-mid);
+  border-radius: var(--t-radius);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+}
+
+html[data-modo-tema='claro'] .ov {
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.24), 0 0 0 1px rgba(15, 23, 42, 0.08);
+}
+
+html[data-tema]:not([data-tema='poe2']) .ov-tabs,
+html[data-tema]:not([data-tema='poe2']) .ov-aj-tabs {
+  background: var(--ov-bar-bg);
+  border-color: var(--omp-line-mid);
+}
+
+html[data-tema]:not([data-tema='poe2']) .ov-tab {
+  color: var(--tenue);
+}
+
+html[data-tema]:not([data-tema='poe2']) .ov-tab:hover {
+  background: var(--t-accent-soft);
+  color: var(--texto);
+}
+
+html[data-tema]:not([data-tema='poe2']) .ov-tab.activo {
+  color: var(--text-strong);
+  border-bottom-color: var(--t-accent);
+  background: linear-gradient(180deg, transparent 0%, var(--t-accent-soft) 100%);
+}
+
+html[data-tema]:not([data-tema='poe2']) .ov-tab-link {
+  border-left-color: var(--omp-line-mid);
+  color: var(--omp-gold-accent);
+}
+
+html[data-tema]:not([data-tema='poe2']) .ov-tab-link:hover {
+  background: var(--t-accent-soft);
+  color: var(--text-strong);
+}
+
+html[data-tema]:not([data-tema='poe2']) .ov-tab-badge {
+  background: var(--ov-sunken);
+  border-color: var(--omp-line-mid);
+  color: var(--tenue);
+}
+
+html[data-tema]:not([data-tema='poe2']) .ov-tab-badge.is-gold {
+  color: var(--text-strong);
+  border-color: var(--t-accent-border);
+}
+
+html[data-tema]:not([data-tema='poe2']) .ov tr.mod-fila:has(.ov-chk-oculta:checked) .mod-pill {
+  background: var(--ov-pill-bg);
+  border-color: var(--ov-pill-border);
+  box-shadow: none;
+}
+
+html[data-tema]:not([data-tema='poe2']) .ov .campo-lim input.min,
+html[data-tema]:not([data-tema='poe2']) .desp-btn,
+html[data-tema]:not([data-tema='poe2']) .desp-menu,
+html[data-tema]:not([data-tema='poe2']) .ov-ninja-bar,
+html[data-tema]:not([data-tema='poe2']) .ov-mejora-vista .mejora-col,
+html[data-tema]:not([data-tema='poe2']) .mapa-cifra,
+html[data-tema]:not([data-tema='poe2']) .ajustes-mapas {
+  background: var(--ov-sunken);
+  border-color: var(--omp-line-mid);
+  color: var(--texto);
+}
+
+html[data-tema]:not([data-tema='poe2']) .desp-btn:hover,
+html[data-tema]:not([data-tema='poe2']) .desp-btn.abierto {
+  background: var(--bg-control-hover);
+  border-color: var(--t-accent-border);
+  color: var(--text-strong);
+}
+
+html[data-tema]:not([data-tema='poe2']) .desp-op {
+  color: var(--texto);
+}
+
+html[data-tema]:not([data-tema='poe2']) .desp-op:hover,
+html[data-tema]:not([data-tema='poe2']) .desp-op.activo {
+  background: var(--t-accent-soft);
+  color: var(--text-strong);
+}
+
+html[data-tema]:not([data-tema='poe2']) .acciones button[data-accion='buscar'],
+html[data-tema]:not([data-tema='poe2']) .acciones button[data-accion='a-trade'],
+html[data-tema]:not([data-tema='poe2']) .ov-craft-cta {
+  background: linear-gradient(180deg, var(--t-btn-top) 0%, var(--t-btn-bot) 100%);
+  border-color: var(--t-accent-border);
+  color: var(--t-btn-text);
+}
+
+html[data-tema]:not([data-tema='poe2']) .acciones button[data-accion='buscar']:hover,
+html[data-tema]:not([data-tema='poe2']) .acciones button[data-accion='a-trade']:hover,
+html[data-tema]:not([data-tema='poe2']) .ov-craft-cta:hover {
+  background: linear-gradient(180deg, var(--t-btn-top-h) 0%, var(--t-btn-bot-h) 100%);
+  border-color: var(--t-accent);
+  color: var(--t-btn-text);
+}
+
+html[data-tema]:not([data-tema='poe2']) .modo-precio label:has(input:checked) {
+  color: var(--text-strong);
+}
+
+html[data-tema]:not([data-tema='poe2']) .modo-precio label:has(input:checked) .modo-rombo {
+  border-color: var(--t-accent);
+}
+
+html[data-tema]:not([data-tema='poe2']) .modo-precio label:has(input:checked) .modo-rombo::after {
+  background: var(--t-accent);
+}
+
+html[data-tema]:not([data-tema='poe2']) .tabla-ofertas thead th {
+  background: var(--ov-bar-bg);
+  color: var(--tenue);
+  border-bottom-color: var(--omp-line-mid);
+}
+
+html[data-tema]:not([data-tema='poe2']) .foot {
+  background: var(--ov-bar-bg);
+  border-top-color: var(--omp-line-mid);
+  color: var(--tenue);
+}
+
+html[data-tema]:not([data-tema='poe2']) .foot button {
+  color: var(--tenue);
+}
+
+html[data-tema]:not([data-tema='poe2']) .foot button:hover {
+  background: var(--t-accent-soft);
+  border-color: var(--t-accent-border);
+  color: var(--text-strong);
+}
+
+html[data-tema]:not([data-tema='poe2']) .foot button.on {
+  background: var(--t-accent-soft);
+  border-color: var(--t-accent);
+  color: var(--text-strong);
+}
+
+html[data-tema]:not([data-tema='poe2']) .tip-item {
+  background: var(--bg-panel);
+  border-color: var(--omp-line-mid);
+  outline: none;
+  border-radius: var(--t-radius);
+  color: var(--texto);
+}
+
+/* Contraste específico en MODO CLARO dentro del overlay */
+html[data-modo-tema='claro'] .ov .mod {
+  color: var(--mod-color);
+}
+
+html[data-modo-tema='claro'] .ov .mod.implicit,
+html[data-modo-tema='claro'] .ov .mod.rune,
+html[data-modo-tema='claro'] .ov .mod.enchant {
+  color: #4D5ED4;
+  opacity: 0.92;
+}
+
+html[data-modo-tema='claro'] .ov tr.mod-fila:not(:has(.ov-chk-oculta:checked)) .mod.derivado,
+html[data-modo-tema='claro'] .ov tr.mod-fila:not(:has(.ov-chk-oculta:checked)) .mod.propiedad {
+  color: var(--tenue);
+}
+
+html[data-modo-tema='claro'] .ov .precio b,
+html[data-modo-tema='claro'] .ov .precio-mini b,
+html[data-modo-tema='claro'] .ov .oferta-precio,
+html[data-modo-tema='claro'] .ov .mejora-hueco,
+html[data-modo-tema='claro'] .ov .mapa-cifra-val,
+html[data-modo-tema='claro'] .ov .tip-nombre {
+  color: var(--text-strong);
+}
+
+html[data-modo-tema='claro'] .ov .oferta-precio.div-divine { color: #9A6700; }
+html[data-modo-tema='claro'] .ov .oferta-precio.div-exalted { color: #8A5D14; }
+html[data-modo-tema='claro'] .ov .oferta-precio.div-chaos { color: #5B5175; }
+html[data-modo-tema='claro'] .ov .oferta-precio.div-mirror { color: #0E7490; }
+
+html[data-modo-tema='claro'] .ov .col-vendedor,
+html[data-modo-tema='claro'] .ov .mejora-etq,
+html[data-modo-tema='claro'] .ov .mapa-mod {
+  color: var(--texto);
+}
+
+html[data-modo-tema='claro'] .ov .mod-codigo.prefix { color: #B83A32; }
+html[data-modo-tema='claro'] .ov .mod-codigo.suffix { color: #2D5CA8; }
+html[data-modo-tema='claro'] .ov .mod-codigo.t1 { color: #9A6700; text-shadow: none; }
+
+html[data-modo-tema='claro'] .ov .cmp-delta.sube,
+html[data-modo-tema='claro'] .ov .mejora-linea.mejor .mejora-val,
+html[data-modo-tema='claro'] .ov .tendencia.sube,
+html[data-modo-tema='claro'] .ov .ov-ninja-tend.sube {
+  color: var(--good);
+}
+
+html[data-modo-tema='claro'] .ov .cmp-delta.baja,
+html[data-modo-tema='claro'] .ov .mejora-linea.peor .mejora-val,
+html[data-modo-tema='claro'] .ov .tendencia.baja,
+html[data-modo-tema='claro'] .ov .ov-ninja-tend.baja {
+  color: var(--bad);
+}
+
+html[data-modo-tema='claro'] .ov button.plegar {
+  color: var(--tenue);
+}
+
+html[data-modo-tema='claro'] .ov button.plegar:hover {
+  color: var(--text-strong);
+}
+
+html[data-modo-tema='claro'] .ov .sin-equipado {
+  background: var(--t-accent-soft);
+  border-color: var(--t-accent-border);
+  color: var(--texto);
+}
+
+html[data-modo-tema='claro'] .ov .sin-equipado b {
+  color: var(--text-strong);
+}
+
+html[data-modo-tema='claro'] .ov .barra-seleccion {
+  background: var(--t-accent-soft);
+  border-color: var(--t-accent-border);
+}
+
+html[data-modo-tema='claro'] .ov .barra-seleccion b {
+  color: var(--text-strong);
+}
+
+/* Mantener colores claros en la cabecera oscura de PoE2 del overlay también en modo claro */
+html[data-modo-tema='claro'].arte-item .top.arte-rare h1,
+html[data-modo-tema='claro'].arte-item .top.arte-rare .base { color: #FFFF77; }
+html[data-modo-tema='claro'].arte-item .top.arte-unique h1,
+html[data-modo-tema='claro'].arte-item .top.arte-unique .base { color: #E08743; }
+html[data-modo-tema='claro'].arte-item .top.arte-magic h1,
+html[data-modo-tema='claro'].arte-item .top.arte-magic .base { color: #9DA4FF; }
+html[data-modo-tema='claro'].arte-item .top.arte-white:not(.currency):not(.gem) h1,
+html[data-modo-tema='claro'].arte-item .top.arte-white:not(.currency):not(.gem) .base { color: #E2E2E2; }
+html[data-modo-tema='claro'].arte-item .top.arte-gem h1,
+html[data-modo-tema='claro'].arte-item .top.arte-gem .base { color: #2AD4CB; }

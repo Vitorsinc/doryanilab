@@ -7,6 +7,7 @@
 import {
   afijosDistintos,
   esEsenciaDeRaro,
+  maxAfijosPorLado,
   type EsenciaPob,
   type EstadoCrafteo,
   type ModPob,
@@ -22,11 +23,17 @@ export interface ObjetivoPlan {
   tierMin: number;
 }
 
+/** Mod que el item final no debe llevar (se quita si sale). */
+export interface EvitarPlan {
+  grupo: string;
+  tipo: TipoAfijoPob;
+}
+
 export interface EstadoPlan {
   rareza: 'Normal' | 'Magic' | 'Rare';
   /** Objetivos conseguidos, un bit por objetivo. */
   mascara: number;
-  /** Objetivos que no pueden salir porque el item tiene su grupo en un tier peor (cuenta como sobrante). */
+  /** Un bit por objetivo cuyo grupo ya está ocupado por un tier peor y, después, uno por mod a evitar presente (cuentan como sobrante). */
   bloqueados: number;
   prefijosSobrantes: number;
   sufijosSobrantes: number;
@@ -70,16 +77,18 @@ export interface ResultadoPlan {
 export type FalloPlan = { error: string };
 
 export const MAX_OBJETIVOS = 6;
+export const MAX_EVITAR = 3;
 /** Con más objetivos, seguir los bloqueos de cada uno multiplica los estados y el cálculo tarda medio minuto. */
 const MAX_CON_BLOQUEOS = 4;
 export const NOTA_PLAN =
   'Estimación: GGG no publica los pesos de los mods; se asume el mismo peso por mod. Los mods exclusivos de Abyss no se cuentan en los huesos.';
 
 /** Hueso de Abyss que admite la clase del item (copia en inglés del juego). */
-export function huesoDeClase(clase: string): 'Jawbone' | 'Rib' | 'Collarbone' | undefined {
+export function huesoDeClase(clase: string): 'Jawbone' | 'Rib' | 'Collarbone' | 'Cranium' | undefined {
+  if (clase === 'Jewels') return 'Cranium';
   if (/^(Rings|Amulets|Belts)$/.test(clase)) return 'Collarbone';
   if (/^(Body Armours|Helmets|Gloves|Boots|Shields|Bucklers|Foci)$/.test(clase)) return 'Rib';
-  if (/^(Bows|Crossbows|Wands|Staves|Quarterstaves|Sceptres|One Hand Maces|Two Hand Maces|Spears|Flails|Quivers|Talismans|One Hand Swords|Two Hand Swords|One Hand Axes|Two Hand Axes|Daggers|Claws)$/.test(clase)) return 'Jawbone';
+  if (/^(Bows|Crossbows|Wands|Staves|Quarterstaves|Sceptres|One Hand Maces|Two Hand Maces|Spears|Flails|Quivers|Talismans|Traps|One Hand Swords|Two Hand Swords|One Hand Axes|Two Hand Axes|Daggers|Claws)$/.test(clase)) return 'Jawbone';
   return undefined;
 }
 
@@ -95,10 +104,12 @@ interface Pesos {
   suf: number;
   gPref: number;
   gSuf: number;
+  /** Peso total del grupo de cada mod a evitar. */
+  ev: number[];
 }
 
-function calcularPesos(pool: ModPob[], objetivos: ObjetivoPlan[], aceptados: Set<string>[], ilvl: number, minimo: number): Pesos {
-  const p: Pesos = { w: objetivos.map(() => 0), grupo: objetivos.map(() => 0), pref: 0, suf: 0, gPref: 0, gSuf: 0 };
+function calcularPesos(pool: ModPob[], objetivos: ObjetivoPlan[], aceptados: Set<string>[], ilvl: number, minimo: number, evitar: EvitarPlan[]): Pesos {
+  const p: Pesos = { w: objetivos.map(() => 0), grupo: objetivos.map(() => 0), pref: 0, suf: 0, gPref: 0, gSuf: 0, ev: evitar.map(() => 0) };
   const gp = new Set<string>();
   const gs = new Set<string>();
   for (const m of pool) {
@@ -107,6 +118,11 @@ function calcularPesos(pool: ModPob[], objetivos: ObjetivoPlan[], aceptados: Set
     if (i >= 0) {
       p.grupo[i] += m.peso;
       if (aceptados[i].has(m.id)) p.w[i] += m.peso;
+      continue;
+    }
+    const j = evitar.findIndex((o) => o.grupo === m.grupo && o.tipo === m.tipo);
+    if (j >= 0) {
+      p.ev[j] += m.peso;
     } else if (m.tipo === 'Prefix') {
       p.pref += m.peso;
       gp.add(m.grupo);
@@ -148,9 +164,15 @@ interface Fijos { mascara: number; pref: number; suf: number; bloqueo: number }
 
 class Modelo {
   readonly k: number;
+  /** Objetivos más mods a evitar: bits de `b`. */
+  readonly total: number;
   readonly lleno: number;
   readonly mascPref: number;
   readonly mascSuf: number;
+  /** Lo mismo con los mods a evitar (bits k en adelante), para `b`. */
+  readonly mascPrefB: number;
+  readonly mascSufB: number;
+  readonly mascEv: number;
   acciones: Accion[] = [];
   opciones = new Map<number, Opcion[]>();
 
@@ -158,38 +180,52 @@ class Modelo {
     readonly objetivos: ObjetivoPlan[],
     /** Mods fracturados (no se pueden quitar): objetivos ya fijados y sobrantes fijos por lado. */
     readonly fijos: Fijos,
+    readonly evitar: EvitarPlan[] = [],
+    /** Prefijos (y sufijos) que admite el item de raro: 3, o 2 en joyas. */
+    readonly maxRaro = 3,
   ) {
     this.k = objetivos.length;
+    this.total = this.k + evitar.length;
     this.lleno = (1 << this.k) - 1;
     this.mascPref = objetivos.reduce((a, o, i) => (o.tipo === 'Prefix' ? a | (1 << i) : a), 0);
     this.mascSuf = this.lleno & ~this.mascPref;
+    const todos = (1 << this.total) - 1;
+    this.mascPrefB = evitar.reduce((a, o, j) => (o.tipo === 'Prefix' ? a | (1 << (this.k + j)) : a), this.mascPref);
+    this.mascSufB = todos & ~this.mascPrefB;
+    this.mascEv = todos & ~this.lleno;
+  }
+
+  /** Conseguidos todos los objetivos y ninguno de los mods a evitar presente. */
+  terminado(s: number): boolean {
+    const [, m, , , , b] = this.leer(s);
+    return m === this.lleno && !(b & this.mascEv);
   }
 
   id(r: number, m: number, jp: number, js: number, d: number, b: number): number {
-    const n = this.lleno + 1;
-    return (((((r * n + m) * n + b) * 4 + jp) * 4 + js) << 1) | d;
+    const nm = this.lleno + 1, nb = 1 << this.total;
+    return (((((r * nm + m) * nb + b) * 4 + jp) * 4 + js) << 1) | d;
   }
 
   leer(s: number): [number, number, number, number, number, number] {
-    const n = this.lleno + 1;
+    const nm = this.lleno + 1, nb = 1 << this.total;
     const d = s & 1;
     let x = s >> 1;
     const js = x % 4; x = (x - js) / 4;
     const jp = x % 4; x = (x - jp) / 4;
-    const b = x % n; x = (x - b) / n;
-    const m = x % n;
-    return [(x - m) / n, m, jp, js, d, b];
+    const b = x % nb; x = (x - b) / nb;
+    const m = x % nm;
+    return [(x - m) / nm, m, jp, js, d, b];
   }
 
   /** Añade un mod al azar. Solo del lado indicado si hay omen; `tres` = elegir entre tres opciones. */
   anadir(s: number, pesos: Pesos, lado?: Lado, tres = false): Dist | undefined {
     const [r, m, jp, js, d, b] = this.leer(s);
-    const max = r === R ? 3 : r === M ? 1 : 0;
+    const max = r === R ? this.maxRaro : r === M ? 1 : 0;
     const hayP = bits(m & this.mascPref) + jp < max && lado !== 'Suffix';
     const hayS = bits(m & this.mascSuf) + js < max && lado !== 'Prefix';
     if (!hayP && !hayS) return undefined;
     // Cada sobrante ajeno ocupa un grupo: se descuenta el peso medio de un grupo de su lado.
-    const ajenosP = jp - bits(b & this.mascPref), ajenosS = js - bits(b & this.mascSuf);
+    const ajenosP = jp - bits(b & this.mascPrefB), ajenosS = js - bits(b & this.mascSufB);
     const restoP = hayP ? Math.max(0, pesos.pref * (1 - (pesos.gPref ? ajenosP / pesos.gPref : 0))) : 0;
     const restoS = hayS ? Math.max(0, pesos.suf * (1 - (pesos.gSuf ? ajenosS / pesos.gSuf : 0))) : 0;
     const libres: Array<{ i: number; w: number; malo: number; pref: boolean }> = [];
@@ -200,6 +236,15 @@ class Modelo {
       if (pref ? !hayP : !hayS) continue;
       if (pref) totalP += pesos.grupo[i]; else totalS += pesos.grupo[i];
       libres.push({ i, w: pesos.w[i], malo: pesos.grupo[i] - pesos.w[i], pref });
+    }
+    // Un mod a evitar puede salir como cualquier otro: ocupa un hueco y hay que quitarlo.
+    for (let j = 0; j < this.evitar.length; j++) {
+      const bit = 1 << (this.k + j);
+      if (b & bit) continue;
+      const pref = (this.mascPrefB & bit) !== 0;
+      if (pref ? !hayP : !hayS) continue;
+      if (pref) totalP += pesos.ev[j]; else totalS += pesos.ev[j];
+      libres.push({ i: this.k + j, w: 0, malo: pesos.ev[j], pref });
     }
     const total = totalP + totalS;
     if (total <= 0) return undefined;
@@ -222,9 +267,9 @@ class Modelo {
         sumar(dist, this.id(r, m | (1 << l.i), jp, js, d, b), pLado * p);
       }
       // Un objetivo que sale en un tier peor bloquea su grupo. Con tres opciones se elige otro mod antes que ese.
-      if (!tres && this.k <= MAX_CON_BLOQUEOS) {
+      if (!tres) {
         for (const l of suyos) {
-          if (l.malo <= 0) continue;
+          if (l.malo <= 0 || (l.i < this.k && this.k > MAX_CON_BLOQUEOS)) continue;
           resto -= l.malo / tl;
           sumar(dist, sobrante(b | (1 << l.i)), (pLado * l.malo) / tl);
         }
@@ -249,8 +294,8 @@ class Modelo {
       if (lado && (lado === 'Prefix') !== pref) continue;
       let n = pref ? jp - this.fijos.pref : js - this.fijos.suf;
       const menos = (b2: number) => (pref ? this.id(r, m, jp - 1, js, d, b2) : this.id(r, m, jp, js - 1, d, b2));
-      const suLado = b & (pref ? this.mascPref : this.mascSuf) & ~this.fijos.bloqueo;
-      for (let i = 0; i < this.k && n > 0; i++) {
+      const suLado = b & (pref ? this.mascPrefB : this.mascSufB) & ~this.fijos.bloqueo;
+      for (let i = 0; i < this.total && n > 0; i++) {
         if (!(suLado & (1 << i))) continue;
         quitables.push([menos(b & ~(1 << i)), 1]);
         n--;
@@ -285,8 +330,7 @@ class Modelo {
     let lista = this.opciones.get(s);
     if (lista) return lista;
     lista = [];
-    const [, m] = this.leer(s);
-    if (m !== this.lleno) {
+    if (!this.terminado(s)) {
       this.acciones.forEach((accion, a) => {
         const dist = accion.aplicar(s);
         if (!dist) return;
@@ -347,7 +391,7 @@ interface Grafo {
 function grafo(mod: Modelo, estados: number[]): Grafo {
   const pos = new Map(estados.map((s, i) => [s, i]));
   const conseguidos = estados.map((s) => mod.leer(s)[1]);
-  const hecho = Uint8Array.from(conseguidos, (m) => (m === mod.lleno ? 1 : 0));
+  const hecho = Uint8Array.from(estados, (s) => (mod.terminado(s) ? 1 : 0));
   const opDe = new Int32Array(estados.length + 1);
   const coste: number[] = [], sale: number[] = [], resDe: number[] = [0], resP: number[] = [], resI: number[] = [];
   estados.forEach((s, i) => {
@@ -373,6 +417,8 @@ function grafo(mod: Modelo, estados: number[]): Grafo {
  */
 function resolver(g: Grafo, reinicio: number, sinReinicio: number, v: Float64Array, pol: Int32Array): void {
   const fijo = g.pos.get(sinReinicio) ?? -1;
+  // Los estados terminados valen 0 desde el principio: si no, la primera vuelta no ve ningún cambio y se para.
+  for (let i = 0; i < v.length; i++) if (g.hecho[i]) v[i] = 0;
   for (let vuelta = 0; vuelta < 3000; vuelta++) {
     let cambio = 0;
     for (let k = 0; k < g.orden.length; k++) {
@@ -469,6 +515,7 @@ interface Contexto {
   ilvl: number;
   objetivos: ObjetivoPlan[];
   aceptados: Set<string>[];
+  evitar: EvitarPlan[];
   /** Precio de una moneda en la divisa primaria, o undefined si no se conoce. */
   precio: (nombre: string) => number | undefined;
 }
@@ -478,7 +525,7 @@ function crearAcciones(mod: Modelo, ctx: Contexto): string[] {
   const cachePesos = new Map<number, Pesos>();
   const pesos = (minimo: number) => {
     let p = cachePesos.get(minimo);
-    if (!p) cachePesos.set(minimo, (p = calcularPesos(ctx.mods.pool, ctx.objetivos, ctx.aceptados, ctx.ilvl, minimo)));
+    if (!p) cachePesos.set(minimo, (p = calcularPesos(ctx.mods.pool, ctx.objetivos, ctx.aceptados, ctx.ilvl, minimo, ctx.evitar)));
     return p;
   };
   const poner = (nombre: string, monedas: string[], aplicar: Accion['aplicar']) => {
@@ -508,12 +555,12 @@ function crearAcciones(mod: Modelo, ctx: Contexto): string[] {
     return d;
   }));
 
-  // Con omen, la alquimia llena un lado (3) y el cuarto mod va al otro.
+  // Con omen, la alquimia llena un lado y el resto de los 4 mods va al otro.
   for (const [o, lado] of LADOS) {
     const otro: Lado = lado === 'Prefix' ? 'Suffix' : 'Prefix';
     poner(`Orb of Alchemy + Omen of ${o} Alchemy`, ['Orb of Alchemy', `Omen of ${o} Alchemy`], si(N, (s) => {
       let d: Dist | undefined = new Map([[mod.conRareza(s, R), 1]]);
-      for (const l of [lado, lado, lado, otro]) d = mod.luego(d, (e) => mod.anadir(e, pesos(0), l));
+      for (let i = 0; i < 4; i++) d = mod.luego(d, (e) => mod.anadir(e, pesos(0), i < mod.maxRaro ? lado : otro));
       return d;
     }));
   }
@@ -553,7 +600,7 @@ function crearAcciones(mod: Modelo, ctx: Contexto): string[] {
       const [r, m, jp, js, d, b] = mod.leer(s);
       if ((m | b) & (1 << i)) return undefined;
       const ocupados = obj.tipo === 'Prefix' ? bits(m & mod.mascPref) + jp : bits(m & mod.mascSuf) + js;
-      return ocupados < 3 ? new Map([[mod.id(r, m | (1 << i), jp, js, d, b), 1]]) : undefined;
+      return ocupados < mod.maxRaro ? new Map([[mod.id(r, m | (1 << i), jp, js, d, b), 1]]) : undefined;
     };
     const deMagico = barata(validas.filter((e) => !esEsenciaDeRaro(e.nombre)));
     if (deMagico) poner(deMagico.nombre, [deMagico.nombre], si(M, (s) => garantizar(mod.conRareza(s, R))));
@@ -577,13 +624,14 @@ function crearAcciones(mod: Modelo, ctx: Contexto): string[] {
   // Huesos de Abyss: añaden un mod a elegir entre tres, una sola vez por item. Con el item lleno, antes quitan uno.
   const hueso = huesoDeClase(ctx.clase);
   if (hueso) {
-    const tipos: Array<[string, number]> = [...(ctx.ilvl <= 64 ? [['Gnawed', 0] as [string, number]] : []), ['Preserved', 0], ['Ancient', 40]];
+    // Para joyas solo existe Preserved Cranium.
+    const tipos: Array<[string, number]> = hueso === 'Cranium' ? [['Preserved', 0]] : [...(ctx.ilvl <= 64 ? [['Gnawed', 0] as [string, number]] : []), ['Preserved', 0], ['Ancient', 40]];
     for (const [t, min] of tipos) {
       const nombre = `${t} ${hueso}`;
       const profanar = (s: number, lado?: Lado, repetir = false): Dist | undefined => {
         const [r, m, jp, js, d] = mod.leer(s);
         if (d) return undefined;
-        const lleno = bits(m) + jp + js >= 6;
+        const lleno = bits(m) + jp + js >= 2 * mod.maxRaro;
         const marcar = (e: number) => { const [, m2, jp2, js2, , b2] = mod.leer(e); return mod.id(r, m2, jp2, js2, 1, b2); };
         const base: Dist | undefined = lleno ? mod.quitar(s, lado) : new Map([[s, 1]]);
         if (!base) return undefined;
@@ -633,12 +681,12 @@ export function monedasDelPlan(mods: RespuestaModsPob, clase: string): string[] 
     .flatMap((o) => [o, `Greater ${o}`, `Perfect ${o}`]);
   const omens = ['Sinistral', 'Dextral'].flatMap((l) => ['Alchemy', 'Coronation', 'Exaltation', 'Annulment', 'Erasure', 'Crystallisation', 'Necromancy'].map((x) => `Omen of ${l} ${x}`));
   const hueso = huesoDeClase(clase);
-  const huesos = hueso ? ['Gnawed', 'Preserved', 'Ancient'].map((t) => `${t} ${hueso}`) : [];
+  const huesos = hueso === 'Cranium' ? ['Preserved Cranium'] : hueso ? ['Gnawed', 'Preserved', 'Ancient'].map((t) => `${t} ${hueso}`) : [];
   return [...orbes, 'Orb of Alchemy', 'Orb of Annulment', 'Omen of Greater Exaltation', 'Omen of Greater Annulment', 'Omen of Abyssal Echoes', ...omens, ...huesos, ...new Set(mods.esencias.map((e) => e.nombre))];
 }
 
 /** Estado del item respecto a los objetivos, con lo que lleva fracturado aparte. */
-export function estadoDeItem(c: EstadoCrafteo, objetivos: ObjetivoPlan[]): { estado: EstadoPlan; fijos: Fijos } {
+export function estadoDeItem(c: EstadoCrafteo, objetivos: ObjetivoPlan[], evitar: EvitarPlan[] = []): { estado: EstadoPlan; fijos: Fijos } {
   const estado: EstadoPlan = {
     rareza: c.item.rareza === 'Rare' ? 'Rare' : c.item.rareza === 'Magic' ? 'Magic' : 'Normal',
     mascara: 0, bloqueados: 0, prefijosSobrantes: 0, sufijosSobrantes: 0, profanado: false,
@@ -665,6 +713,11 @@ export function estadoDeItem(c: EstadoCrafteo, objetivos: ObjetivoPlan[]): { est
       estado.bloqueados |= 1 << g;
       if (fijo) fijos.bloqueo |= 1 << g;
     }
+    const v = evitar.findIndex((o) => e.modPob?.grupo === o.grupo && e.modPob.tipo === o.tipo);
+    if (v >= 0) {
+      estado.bloqueados |= 1 << (objetivos.length + v);
+      if (fijo) fijos.bloqueo |= 1 << (objetivos.length + v);
+    }
     if (e.afijo === 'prefix') {
       estado.prefijosSobrantes++;
       if (fijo) fijos.pref++;
@@ -680,7 +733,7 @@ export function estadoDeItem(c: EstadoCrafteo, objetivos: ObjetivoPlan[]): { est
       estado.prefijosSobrantes++; if (fijo) fijos.pref++;
     } else { estado.sufijosSobrantes++; if (fijo) fijos.suf++; }
   }
-  const tope = estado.rareza === 'Rare' ? 3 : 1;
+  const tope = Math.max(1, maxAfijosPorLado(estado.rareza, c.item.clase));
   estado.prefijosSobrantes = Math.min(estado.prefijosSobrantes, Math.max(0, tope - del('Prefix')));
   estado.sufijosSobrantes = Math.min(estado.sufijosSobrantes, Math.max(0, tope - del('Suffix')));
   return { estado, fijos };
@@ -690,6 +743,7 @@ export function estadoDeItem(c: EstadoCrafteo, objetivos: ObjetivoPlan[]): { est
 export interface PeticionPlan {
   crafteo: EstadoCrafteo;
   objetivos: ObjetivoPlan[];
+  evitar?: EvitarPlan[];
   precios: Record<string, number>;
   precioBase: number;
 }
@@ -699,6 +753,8 @@ export interface OpcionesPlan {
   /** Precio de otra base igual, en la divisa primaria. */
   precioBase: number;
   simulaciones?: number;
+  /** Mods que el item final no debe llevar. */
+  evitar?: EvitarPlan[];
 }
 
 export function planificar(c: EstadoCrafteo, objetivos: ObjetivoPlan[], op: OpcionesPlan): ResultadoPlan | FalloPlan {
@@ -706,8 +762,15 @@ export function planificar(c: EstadoCrafteo, objetivos: ObjetivoPlan[], op: Opci
   if (objetivos.length === 0) return { error: 'Añade al menos un mod objetivo.' };
   if (objetivos.length > MAX_OBJETIVOS) return { error: `Máximo ${MAX_OBJETIVOS} mods objetivo.` };
   if (new Set(objetivos.map((o) => `${o.tipo}:${o.grupo}`)).size < objetivos.length) return { error: 'Hay un mod objetivo repetido.' };
-  if (objetivos.filter((o) => o.tipo === 'Prefix').length > 3 || objetivos.filter((o) => o.tipo === 'Suffix').length > 3) {
-    return { error: 'Un item raro admite como máximo 3 prefijos y 3 sufijos.' };
+  const maxRaro = maxAfijosPorLado('Rare', c.item.clase);
+  if (objetivos.filter((o) => o.tipo === 'Prefix').length > maxRaro || objetivos.filter((o) => o.tipo === 'Suffix').length > maxRaro) {
+    return { error: `${maxRaro === 2 ? 'Una joya rara' : 'Un item raro'} admite como máximo ${maxRaro} prefijos y ${maxRaro} sufijos.` };
+  }
+  const evitar = op.evitar ?? [];
+  if (evitar.length > MAX_EVITAR) return { error: `Máximo ${MAX_EVITAR} mods a evitar.` };
+  if (objetivos.length + evitar.length > MAX_OBJETIVOS) return { error: `Entre objetivos y mods a evitar, máximo ${MAX_OBJETIVOS}.` };
+  if (evitar.some((x, j) => objetivos.some((o) => o.grupo === x.grupo && o.tipo === x.tipo) || evitar.findIndex((y) => y.grupo === x.grupo && y.tipo === x.tipo) !== j)) {
+    return { error: 'Un mod no puede ser a la vez objetivo y a evitar, ni estar repetido.' };
   }
   const ilvl = c.item.nivelItem ?? c.modsPob.nivelItem;
   const aceptados: Set<string>[] = [];
@@ -716,20 +779,20 @@ export function planificar(c: EstadoCrafteo, objetivos: ObjetivoPlan[], op: Opci
     if (!tiers.length) return { error: 'Alguno de los mods no puede salir en esta base con su nivel de item.' };
     aceptados.push(new Set(tiers.slice(0, Math.max(1, o.tierMin)).map((m) => m.id)));
   }
-  const ctx: Contexto = { mods: c.modsPob, clase: c.item.clase, ilvl, objetivos, aceptados, precio: op.precio };
-  const { estado, fijos } = estadoDeItem(c, objetivos);
+  const ctx: Contexto = { mods: c.modsPob, clase: c.item.clase, ilvl, objetivos, aceptados, evitar, precio: op.precio };
+  const { estado, fijos } = estadoDeItem(c, objetivos, evitar);
 
   // Desde una base nueva (sin mods fracturados).
-  const nuevo = new Modelo(objetivos, { mascara: 0, pref: 0, suf: 0, bloqueo: 0 });
+  const nuevo = new Modelo(objetivos, { mascara: 0, pref: 0, suf: 0, bloqueo: 0 }, evitar, maxRaro);
   const sinPrecio = crearAcciones(nuevo, ctx);
   const base = nuevo.id(N, 0, 0, 0, 0, 0);
   const desdeBase = costeDesdeBase(nuevo, base, op.precioBase);
 
   // Desde el item tal como está: tirarlo cuesta otra base más todo el crafteo desde cero.
-  const actual = new Modelo(objetivos, fijos);
+  const actual = new Modelo(objetivos, fijos, evitar, maxRaro);
   crearAcciones(actual, ctx);
   const inicio = actual.id(estado.rareza === 'Rare' ? R : estado.rareza === 'Magic' ? M : N, estado.mascara, estado.prefijosSobrantes, estado.sufijosSobrantes, estado.profanado ? 1 : 0, estado.bloqueados);
-  const completo = estado.mascara === actual.lleno;
+  const completo = actual.terminado(inicio);
   const g = grafo(actual, actual.alcanzables(inicio));
   if (!desdeBase && !g.hecho.includes(1)) {
     return { error: sinPrecio.length > 20 ? 'Faltan los precios de poe.ninja: espera a que carguen y prueba otra vez.' : 'No hay ninguna ruta que consiga todos esos mods.' };
@@ -752,7 +815,7 @@ export function planificar(c: EstadoCrafteo, objetivos: ObjetivoPlan[], op: Opci
   while (totales.length < n && presupuesto > 0) {
     let m = actual, s = inicio, pol: Politica = { g, pol: polActual }, coste = 0, reinicios = 0;
     const gasto: string[][] = [];
-    for (; presupuesto > 0 && m.leer(s)[1] !== m.lleno; presupuesto--) {
+    for (; presupuesto > 0 && !m.terminado(s); presupuesto--) {
       const o = opcion(pol, s);
       // Sin mods fracturados, el mismo estado es el mismo paso en el item actual y en una base nueva.
       const clave = `${sinFijos || m === nuevo ? '' : 'a'}|${s}|${o}`;
@@ -774,7 +837,7 @@ export function planificar(c: EstadoCrafteo, objetivos: ObjetivoPlan[], op: Opci
       while (j < opc.p.length - 1 && (x -= opc.p[j]) >= 0) j++;
       s = opc.s[j];
     }
-    if (m.leer(s)[1] !== m.lleno) break; // presupuesto agotado a medias: ese crafteo no cuenta
+    if (!m.terminado(s)) break; // presupuesto agotado a medias: ese crafteo no cuenta
     totales.push(coste);
     for (const monedas of gasto) for (const mon of monedas) consumo.set(mon, (consumo.get(mon) ?? 0) + 1);
     bases += reinicios;
@@ -790,7 +853,8 @@ export function planificar(c: EstadoCrafteo, objetivos: ObjetivoPlan[], op: Opci
     const opc = m.opcionesDe(s)[o];
     const a = m.acciones[opc.a];
     let prob = 0;
-    opc.s.forEach((x, j) => { if (bits(m.leer(x)[1]) > bits(mascara)) prob += opc.p[j]; });
+    const quedan = bits(b & m.mascEv);
+    opc.s.forEach((x, j) => { const [, mx, , , , bx] = m.leer(x); if (bits(mx) > bits(mascara) || bits(bx & m.mascEv) < quedan) prob += opc.p[j]; });
     return { estado: e, usos, accion: a.nombre, monedas: a.monedas, coste: a.coste, probObjetivo: prob, reinicio: false };
   };
   // Se juntan los estados que se leen igual (solo cambia qué grupo está bloqueado) y se muestran los más usados.
@@ -865,6 +929,8 @@ export interface PlanGuardado {
   base: string;
   clase: string;
   objetivos: ObjetivoPlan[];
+  /** Mods que el item final no debe llevar. */
+  evitar?: EvitarPlan[];
   /** Precio de otra base, en exaltados. */
   precioBaseEx: number;
 }
@@ -876,7 +942,8 @@ export function leerPlan(storage: Pick<Storage, 'getItem'> = localStorage): Plan
     const p = JSON.parse(storage.getItem(CLAVE_PLAN) ?? 'null') as PlanGuardado | null;
     if (!p || typeof p.base !== 'string' || !Array.isArray(p.objetivos)) return null;
     const objetivos = p.objetivos.filter((o) => o && typeof o.grupo === 'string' && (o.tipo === 'Prefix' || o.tipo === 'Suffix') && o.tierMin >= 1).slice(0, MAX_OBJETIVOS);
-    return { base: p.base, clase: String(p.clase ?? ''), objetivos, precioBaseEx: Number.isFinite(p.precioBaseEx) && p.precioBaseEx >= 0 ? p.precioBaseEx : 1 };
+    const evitar = (Array.isArray(p.evitar) ? p.evitar : []).filter((o) => o && typeof o.grupo === 'string' && (o.tipo === 'Prefix' || o.tipo === 'Suffix')).slice(0, MAX_EVITAR);
+    return { base: p.base, clase: String(p.clase ?? ''), objetivos, ...(evitar.length ? { evitar } : {}), precioBaseEx: Number.isFinite(p.precioBaseEx) && p.precioBaseEx >= 0 ? p.precioBaseEx : 1 };
   } catch {
     return null;
   }

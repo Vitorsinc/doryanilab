@@ -1,7 +1,7 @@
 // Lógica pura del emulador de crafteo de Path of Exile 2 (sin DOM ni dependencias de Tauri).
 // Permite aplicar orbes y omens uno a uno sobre un item virtual con resultados aleatorios
 // proporcionales al peso de cada mod del pool y deshacer pasos anteriores.
-import type { ModPob, TipoAfijoPob } from './crafteo';
+import { maxAfijosPorLado, type ModPob, type TipoAfijoPob } from './crafteo';
 
 export type RarezaEmulador = 'Normal' | 'Magic' | 'Rare';
 export type ModEmulado = ModPob & { tipo: TipoAfijoPob };
@@ -24,6 +24,8 @@ export interface SnapshotEmulador {
 
 export interface EstadoEmulador extends SnapshotEmulador {
   historial: SnapshotEmulador[];
+  /** Tipo de la base en PoB2: las joyas raras admiten menos mods. */
+  tipo?: string;
 }
 
 export type ResultadoAplicar = EstadoEmulador | { error: string };
@@ -153,13 +155,6 @@ export function esErrorEmulador(r: ResultadoAplicar): r is { error: string } {
   return 'error' in r;
 }
 
-/** Máximo de prefijos (y de sufijos) permitidos según la rareza. */
-export function maxPorLado(rareza: RarezaEmulador): number {
-  if (rareza === 'Rare') return 3;
-  if (rareza === 'Magic') return 1;
-  return 0;
-}
-
 /** Devuelve los omens compatibles con una moneda dada. */
 export function omensParaMoneda(moneda: string): InfoOmenEmulador[] {
   const info = MAPA_MONEDAS.get(moneda);
@@ -177,13 +172,14 @@ export function esOmenCompatible(moneda: string, omen?: string): boolean {
 }
 
 /** Crea el estado inicial de un item normal vacío al nivel indicado. */
-export function estadoInicial(nivelItem: number): EstadoEmulador {
+export function estadoInicial(nivelItem: number, tipo?: string): EstadoEmulador {
   return {
     rareza: 'Normal',
     nivelItem,
     mods: [],
     gasto: {},
     historial: [],
+    tipo,
   };
 }
 
@@ -197,6 +193,7 @@ export function deshacer(estado: EstadoEmulador): EstadoEmulador {
     mods: anterior.mods.slice(),
     gasto: { ...anterior.gasto },
     historial: estado.historial.slice(0, -1),
+    tipo: estado.tipo,
   };
 }
 
@@ -251,12 +248,12 @@ function contarLados(mods: readonly ModEmulado[]): { prefijos: number; sufijos: 
 function candidatosParaAnadir(
   mods: readonly ModEmulado[],
   rareza: RarezaEmulador,
-  nivelItem: number,
+  { nivelItem, tipo }: Pick<EstadoEmulador, 'nivelItem' | 'tipo'>,
   pool: readonly ModPob[],
   nivelMinimo: number,
   lado?: TipoAfijoPob,
 ): ModEmulado[] {
-  const max = maxPorLado(rareza);
+  const max = maxAfijosPorLado(rareza, tipo);
   if (max === 0) return [];
   const { prefijos, sufijos } = contarLados(mods);
   const hayPref = prefijos < max && lado !== 'Suffix';
@@ -329,11 +326,11 @@ function removiblesDeChaos(
 function errorSinCandidatos(
   mods: readonly ModEmulado[],
   rareza: RarezaEmulador,
-  nivelItem: number,
+  { nivelItem, tipo }: Pick<EstadoEmulador, 'nivelItem' | 'tipo'>,
   nivelMinimo: number,
   lado?: TipoAfijoPob,
 ): string {
-  const max = maxPorLado(rareza);
+  const max = maxAfijosPorLado(rareza, tipo);
   const { prefijos, sufijos } = contarLados(mods);
   if (lado === 'Prefix' && prefijos >= max) return 'No quedan huecos de prefijo libres';
   if (lado === 'Suffix' && sufijos >= max) return 'No quedan huecos de sufijo libres';
@@ -370,6 +367,7 @@ function construirEstadoNuevo(
     mods,
     gasto,
     historial: [...estado.historial, snapshot],
+    tipo: estado.tipo,
   };
 }
 
@@ -403,9 +401,9 @@ export function aplicar(
     if (estado.rareza !== 'Normal') {
       return { error: `${moneda} solo se puede usar en items normales` };
     }
-    const cands = candidatosParaAnadir([], 'Magic', estado.nivelItem, pool, nivelMinimo);
+    const cands = candidatosParaAnadir([], 'Magic', estado, pool, nivelMinimo);
     if (cands.length === 0) {
-      return { error: errorSinCandidatos([], 'Magic', estado.nivelItem, nivelMinimo) };
+      return { error: errorSinCandidatos([], 'Magic', estado, nivelMinimo) };
     }
     const nuevo = elegirPonderado(cands, azar);
     return construirEstadoNuevo(estado, 'Magic', [nuevo], moneda, omenLimpio);
@@ -415,9 +413,9 @@ export function aplicar(
     if (estado.rareza !== 'Magic') {
       return { error: `${moneda} solo se puede usar en items mágicos` };
     }
-    const cands = candidatosParaAnadir(estado.mods, 'Magic', estado.nivelItem, pool, nivelMinimo);
+    const cands = candidatosParaAnadir(estado.mods, 'Magic', estado, pool, nivelMinimo);
     if (cands.length === 0) {
-      return { error: errorSinCandidatos(estado.mods, 'Magic', estado.nivelItem, nivelMinimo) };
+      return { error: errorSinCandidatos(estado.mods, 'Magic', estado, nivelMinimo) };
     }
     const nuevo = elegirPonderado(cands, azar);
     return construirEstadoNuevo(estado, 'Magic', [...estado.mods, nuevo], moneda, omenLimpio);
@@ -428,9 +426,9 @@ export function aplicar(
       return { error: `${moneda} solo se puede usar en items mágicos` };
     }
     const lado = infoOmen?.lado;
-    const cands = candidatosParaAnadir(estado.mods, 'Rare', estado.nivelItem, pool, nivelMinimo, lado);
+    const cands = candidatosParaAnadir(estado.mods, 'Rare', estado, pool, nivelMinimo, lado);
     if (cands.length === 0) {
-      return { error: errorSinCandidatos(estado.mods, 'Rare', estado.nivelItem, nivelMinimo, lado) };
+      return { error: errorSinCandidatos(estado.mods, 'Rare', estado, nivelMinimo, lado) };
     }
     const nuevo = elegirPonderado(cands, azar);
     return construirEstadoNuevo(estado, 'Rare', [...estado.mods, nuevo], moneda, omenLimpio);
@@ -441,16 +439,16 @@ export function aplicar(
       return { error: `${moneda} solo se puede usar en items raros` };
     }
     if (infoOmen?.efecto === 'greater') {
-      if (estado.mods.length > 4) {
+      if (estado.mods.length > 2 * maxAfijosPorLado('Rare', estado.tipo) - 2) {
         return { error: 'Se necesitan al menos 2 huecos libres para Omen of Greater Exaltation' };
       }
-      const cands1 = candidatosParaAnadir(estado.mods, 'Rare', estado.nivelItem, pool, nivelMinimo);
+      const cands1 = candidatosParaAnadir(estado.mods, 'Rare', estado, pool, nivelMinimo);
       if (cands1.length === 0) {
-        return { error: errorSinCandidatos(estado.mods, 'Rare', estado.nivelItem, nivelMinimo) };
+        return { error: errorSinCandidatos(estado.mods, 'Rare', estado, nivelMinimo) };
       }
       const mod1 = elegirPonderado(cands1, azar);
       const tras1 = [...estado.mods, mod1];
-      const cands2 = candidatosParaAnadir(tras1, 'Rare', estado.nivelItem, pool, nivelMinimo);
+      const cands2 = candidatosParaAnadir(tras1, 'Rare', estado, pool, nivelMinimo);
       if (cands2.length === 0) {
         return { error: 'No hay suficientes mods disponibles para añadir 2 con Omen of Greater Exaltation' };
       }
@@ -459,9 +457,9 @@ export function aplicar(
     }
 
     const lado = infoOmen?.lado;
-    const cands = candidatosParaAnadir(estado.mods, 'Rare', estado.nivelItem, pool, nivelMinimo, lado);
+    const cands = candidatosParaAnadir(estado.mods, 'Rare', estado, pool, nivelMinimo, lado);
     if (cands.length === 0) {
-      return { error: errorSinCandidatos(estado.mods, 'Rare', estado.nivelItem, nivelMinimo, lado) };
+      return { error: errorSinCandidatos(estado.mods, 'Rare', estado, nivelMinimo, lado) };
     }
     const nuevo = elegirPonderado(cands, azar);
     return construirEstadoNuevo(estado, 'Rare', [...estado.mods, nuevo], moneda, omenLimpio);
@@ -477,9 +475,9 @@ export function aplicar(
     }
     const quitado = removibles.length === 1 ? removibles[0] : elegirUniforme(removibles, azar);
     const restantes = quitarMod(estado.mods, quitado);
-    const cands = candidatosParaAnadir(restantes, 'Rare', estado.nivelItem, pool, nivelMinimo);
+    const cands = candidatosParaAnadir(restantes, 'Rare', estado, pool, nivelMinimo);
     if (cands.length === 0) {
-      return { error: errorSinCandidatos(restantes, 'Rare', estado.nivelItem, nivelMinimo) };
+      return { error: errorSinCandidatos(restantes, 'Rare', estado, nivelMinimo) };
     }
     const nuevo = elegirPonderado(cands, azar);
     return construirEstadoNuevo(estado, 'Rare', [...restantes, nuevo], moneda, omenLimpio);
@@ -491,7 +489,7 @@ export function aplicar(
     }
     const modsNuevos: ModEmulado[] = [];
     for (let i = 0; i < 4; i++) {
-      const cands = candidatosParaAnadir(modsNuevos, 'Rare', estado.nivelItem, pool, 0);
+      const cands = candidatosParaAnadir(modsNuevos, 'Rare', estado, pool, 0);
       if (cands.length === 0) break;
       modsNuevos.push(elegirPonderado(cands, azar));
     }
@@ -554,35 +552,35 @@ export function puedeAplicar(
   if (familia === 'transmutation') {
     return (
       estado.rareza === 'Normal' &&
-      candidatosParaAnadir([], 'Magic', estado.nivelItem, pool, nivelMinimo).length > 0
+      candidatosParaAnadir([], 'Magic', estado, pool, nivelMinimo).length > 0
     );
   }
   if (familia === 'augmentation') {
     return (
       estado.rareza === 'Magic' &&
-      candidatosParaAnadir(estado.mods, 'Magic', estado.nivelItem, pool, nivelMinimo).length > 0
+      candidatosParaAnadir(estado.mods, 'Magic', estado, pool, nivelMinimo).length > 0
     );
   }
   if (familia === 'regal') {
     return (
       estado.rareza === 'Magic' &&
-      candidatosParaAnadir(estado.mods, 'Rare', estado.nivelItem, pool, nivelMinimo, infoOmen?.lado).length > 0
+      candidatosParaAnadir(estado.mods, 'Rare', estado, pool, nivelMinimo, infoOmen?.lado).length > 0
     );
   }
   if (familia === 'exalted') {
     if (estado.rareza !== 'Rare') return false;
     if (infoOmen?.efecto === 'greater') {
-      if (estado.mods.length > 4) return false;
-      const cands1 = candidatosParaAnadir(estado.mods, 'Rare', estado.nivelItem, pool, nivelMinimo);
+      if (estado.mods.length > 2 * maxAfijosPorLado('Rare', estado.tipo) - 2) return false;
+      const cands1 = candidatosParaAnadir(estado.mods, 'Rare', estado, pool, nivelMinimo);
       for (const m1 of cands1) {
-        if (candidatosParaAnadir([...estado.mods, m1], 'Rare', estado.nivelItem, pool, nivelMinimo).length > 0) {
+        if (candidatosParaAnadir([...estado.mods, m1], 'Rare', estado, pool, nivelMinimo).length > 0) {
           return true;
         }
       }
       return false;
     }
     return (
-      candidatosParaAnadir(estado.mods, 'Rare', estado.nivelItem, pool, nivelMinimo, infoOmen?.lado).length > 0
+      candidatosParaAnadir(estado.mods, 'Rare', estado, pool, nivelMinimo, infoOmen?.lado).length > 0
     );
   }
   if (familia === 'chaos') {
@@ -591,13 +589,13 @@ export function puedeAplicar(
     if (error || removibles.length === 0) return false;
     return removibles.some(
       (rem) =>
-        candidatosParaAnadir(quitarMod(estado.mods, rem), 'Rare', estado.nivelItem, pool, nivelMinimo).length > 0,
+        candidatosParaAnadir(quitarMod(estado.mods, rem), 'Rare', estado, pool, nivelMinimo).length > 0,
     );
   }
   if (familia === 'alchemy') {
     return (
       (estado.rareza === 'Normal' || estado.rareza === 'Magic') &&
-      candidatosParaAnadir([], 'Rare', estado.nivelItem, pool, 0).length > 0
+      candidatosParaAnadir([], 'Rare', estado, pool, 0).length > 0
     );
   }
 

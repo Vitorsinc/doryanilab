@@ -3,7 +3,7 @@ import { parsearItem } from './item';
 import { Ninja, paginaNinja, slugLiga } from './ninja';
 import { resumirOfertas, valorar } from './precio';
 import type { Peticion } from './red';
-import { haceCuanto, parsearLimite, rangoInvalido, textosMods, Trade, valorFiltro } from './trade';
+import { haceCuanto, parsearLimite, puedeElegirBase, rangoInvalido, textosMods, Trade, valorFiltro } from './trade';
 import { ANILLO_RARO, CARCAJ_AVANZADO, EXALTED, UNICO } from './test/ejemplos';
 
 // Respuestas con la forma documentada en https://poe.ninja/docs/api (lines + core).
@@ -109,6 +109,14 @@ describe('Trade', () => {
       ['explicit.stat_adds', 4, true],
       ['explicit.stat_mana', undefined, true],
     ]);
+    // Con tolerancia 0 (por defecto) el mínimo es el valor exacto del objeto.
+    expect(t.filtros(item, 0).map((x) => [x.statId, x.min])).toEqual([
+      ['implicit.stat_cold', 20],
+      ['explicit.stat_life', 52],
+      ['explicit.stat_fire', 15],
+      ['explicit.stat_adds', 5],
+      ['explicit.stat_mana', undefined],
+    ]);
     const c = t.consulta(item, f, { estado: 'online', mismaBase: false }) as { query: Record<string, any> };
     expect(c.query.stats[0].filters).toHaveLength(4);
     expect(c.query.filters.type_filters.filters).toEqual({ rarity: { option: 'nonunique' }, category: { option: 'accessory.ring' } });
@@ -154,6 +162,106 @@ describe('Trade', () => {
     const mod = { texto: '+40 to maximum Energy Shield', tipo: 'explicit' as const, valores: [40] };
     expect(t.emparejar(mod, 'Helmets')?.stat.id).toBe('explicit.stat_es_local');
     expect(t.emparejar(mod, 'Rings')?.stat.id).toBe('explicit.stat_es');
+  });
+
+  it('buscar por la base del item: type en vez de categoría, y solo donde se puede elegir', () => {
+    const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
+    const item = parsearItem(ANILLO_RARO)!;
+    const q = (mismaBase: boolean) => (t.consulta(item, [], { estado: 'online', mismaBase }) as { query: Record<string, any> }).query;
+    expect(q(true).type).toBe('Sapphire Ring');
+    expect(q(true).filters.type_filters.filters.category).toBeUndefined();
+    expect(q(false).type).toBeUndefined();
+    expect(q(false).filters.type_filters.filters.category).toEqual({ option: 'accessory.ring' });
+    expect(puedeElegirBase(item)).toBe(true);
+    expect(puedeElegirBase({ ...item, rareza: 'Unique' })).toBe(false); // siempre va por nombre y base
+    expect(puedeElegirBase({ ...item, base: '' })).toBe(false); // mágicos
+    expect(puedeElegirBase({ ...item, clase: 'Waystones' })).toBe(false); // sin categoría: ya va por base
+  });
+
+  it('frascos, charms y mapas mágicos no se buscan en todo el trade', () => {
+    const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
+    const q = (clase: string, nombre: string, base = '') => (t.consulta(
+      { ...parsearItem(ANILLO_RARO)!, rareza: 'Magic', clase, nombre, base }, [], { estado: 'online', mismaBase: false },
+    ) as { query: Record<string, any> }).query;
+    const categoria = (x: Record<string, any>) => x.filters.type_filters.filters.category?.option;
+    expect(categoria(q('Life Flasks', 'Seething Ultimate Life Flask of Craving'))).toBe('flask.life');
+    expect(categoria(q('Charms', "Surgeon's Ruby Charm"))).toBe('flask.charm');
+    expect(q('Life Flasks', 'x', 'Ultimate Life Flask')).toMatchObject({ type: 'Ultimate Life Flask' });
+    const mapa = q('Waystones', 'Chilling Waystone (Tier 5) of Fire');
+    expect(mapa.type).toBe('Waystone (Tier 5)');
+    expect(categoria(mapa)).toBeUndefined();
+  });
+
+  it('mods con varios ids en el trade: busca cualquiera de ellos', () => {
+    // Ids reales (2026-12-21). El crítico está repetido sin "(Local)": con solo el primero, las armas daban 0 ofertas.
+    // La velocidad de ataque de los guantes es la global aunque sean una pieza de armadura.
+    const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
+    t.indexarStats({ result: [{ id: 'explicit', entries: [
+      { id: 'explicit.stat_587431675', text: '#% increased Critical Hit Chance', type: 'explicit' },
+      { id: 'explicit.stat_2375316951', text: '#% increased Critical Hit Chance', type: 'explicit' },
+      { id: 'explicit.stat_210067635', text: '#% increased Attack Speed (Local)', type: 'explicit' },
+      { id: 'explicit.stat_681332047', text: '#% increased Attack Speed', type: 'explicit' },
+      { id: 'explicit.stat_vida', text: '# to maximum Life', type: 'explicit' },
+    ] }] });
+    const stats = (clase: string, texto: string, v: number) => {
+      const item = { ...parsearItem(ANILLO_RARO)!, clase, mods: [
+        { texto, tipo: 'explicit' as const, valores: [v] },
+        { texto: '+50 to maximum Life', tipo: 'explicit' as const, valores: [50] },
+      ] };
+      const c = t.consulta(item, t.filtros(item, 0.1), { estado: 'online', mismaBase: false }) as { query: Record<string, any> };
+      return c.query.stats;
+    };
+    const uno = (min: number, ...ids: string[]) => ({
+      type: 'count', value: { min: 1 }, filters: ids.map((id) => ({ id: `explicit.stat_${id}`, value: { min }, disabled: false })),
+    });
+    const vida = { type: 'and', filters: [{ id: 'explicit.stat_vida', value: { min: 45 }, disabled: false }] };
+    expect(stats('Two Hand Swords', '26% increased Critical Hit Chance', 26)).toEqual([vida, uno(23, '587431675', '2375316951')]);
+    expect(stats('Gloves', '10% increased Attack Speed', 10)).toEqual([vida, uno(9, '210067635', '681332047')]);
+  });
+
+  it('consulta web: todos los mods, los marcados activados y el resto desactivados', async () => {
+    const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
+    t.indexarStats({ result: [{ id: 'explicit', entries: [
+      { id: 'explicit.stat_587431675', text: '#% increased Critical Hit Chance', type: 'explicit' },
+      { id: 'explicit.stat_2375316951', text: '#% increased Critical Hit Chance', type: 'explicit' },
+      { id: 'explicit.stat_vida', text: '# to maximum Life', type: 'explicit' },
+      { id: 'explicit.stat_mana', text: '# to maximum Mana', type: 'explicit' },
+    ] }] });
+    const item = { ...parsearItem(ANILLO_RARO)!, clase: 'Two Hand Swords', mods: [
+      { texto: '26% increased Critical Hit Chance', tipo: 'explicit' as const, valores: [26] },
+      { texto: '+50 to maximum Life', tipo: 'explicit' as const, valores: [50] },
+      { texto: '+30 to maximum Mana', tipo: 'explicit' as const, valores: [30] },
+    ] };
+    const op = { estado: 'online', mismaBase: false };
+    const q = (f: ReturnType<Trade['filtros']>, web?: boolean) =>
+      (t.consulta(item, f, { ...op, web }) as { query: Record<string, any> }).query.stats;
+    const f = t.filtros(item, 0);
+    f[1].activo = true; f[2].activo = false; f[0].activo = false;
+    // Sin web (o web false) la consulta no cambia: solo los marcados.
+    expect(q(f, false)).toEqual(q(f));
+    expect(q(f)).toEqual([{ type: 'and', filters: [{ id: 'explicit.stat_vida', value: { min: 50 }, disabled: false }] }]);
+    // Con web: todos; el de varios ids desmarcado va como filtro simple desactivado, no en un count.
+    expect(q(f, true)).toEqual([{ type: 'and', filters: [
+      { id: 'explicit.stat_587431675', value: { min: 26 }, disabled: true },
+      { id: 'explicit.stat_vida', value: { min: 50 }, disabled: false },
+      { id: 'explicit.stat_mana', value: { min: 30 }, disabled: true },
+    ] }]);
+    // Marcado: sigue en count.
+    f[0].activo = true;
+    expect(q(f, true)[1]).toEqual({
+      type: 'count', value: { min: 1 },
+      filters: ['587431675', '2375316951'].map((id) => ({ id: `explicit.stat_${id}`, value: { min: 26 }, disabled: false })),
+    });
+  });
+
+  it('buscar devuelve el enlace de la consulta web cuando se pasa', async () => {
+    const http: Peticion = async (m) => (m === 'POST'
+      ? { estado: 200, cuerpo: { id: 'abc', result: [], total: 0 }, cache: false }
+      : { estado: 200, cuerpo: {}, cache: false });
+    const t = new Trade(http, 'Mi Liga');
+    const web = { query: { stats: [{ type: 'and', filters: [{ id: 'x', disabled: true }] }] } };
+    expect((await t.buscar({}, 10, web)).enlace).toBe(t.enlaceWeb(web));
+    expect((await t.buscar({})).enlace).toContain('/Mi%20Liga/abc');
   });
 
   it('carcaj (copia avanzada): el implícito va como implicit.* y desmarcado, no como explicit.*', () => {

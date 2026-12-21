@@ -6,9 +6,9 @@ import type { Item, Mod } from './item';
 import anillo from './test/pob-mods-anillo.json';
 
 const mod = (id: string, tipo: 'Prefix' | 'Suffix', grupo: string, nivel = 1, linea = `+(1-5) to ${id}`): ModPob => ({ id, tipo, grupo, afijo: id, nivel, peso: 1, lineas: [linea], tags: [] });
-const item = (rareza: Item['rareza'], mods: Mod[] = [], clase = 'Jewels'): Item => ({ idioma: 'en', clase, rareza, nombre: 'X', base: 'Base', nivelItem: 80, corrupto: false, sinIdentificar: false, mods, texto: '' });
+const item = (rareza: Item['rareza'], mods: Mod[] = [], clase = 'Charms'): Item => ({ idioma: 'en', clase, rareza, nombre: 'X', base: 'Base', nivelItem: 80, corrupto: false, sinIdentificar: false, mods, texto: '' });
 const estado = (it: Item, pool: ModPob[], esencias: RespuestaModsPob['esencias'] = []): EstadoCrafteo =>
-  analizarCrafteo(it, { base: 'Base', tipo: 'Jewel', rareza: it.rareza, nivelItem: 80, tags: [], pool, esencias });
+  analizarCrafteo(it, { base: 'Base', tipo: 'Charm', rareza: it.rareza, nivelItem: 80, tags: [], pool, esencias });
 const ok = (r: ReturnType<typeof planificar>): ResultadoPlan => { if ('error' in r) throw new Error(r.error); return r; };
 const solo = (precios: Record<string, number>) => (n: string) => precios[n];
 
@@ -162,7 +162,8 @@ describe('planificador', () => {
     expect(huesoDeClase('Rings')).toBe('Collarbone');
     expect(huesoDeClase('Gloves')).toBe('Rib');
     expect(huesoDeClase('Quivers')).toBe('Jawbone');
-    expect(huesoDeClase('Jewels')).toBeUndefined();
+    expect(huesoDeClase('Jewels')).toBe('Cranium');
+    expect(huesoDeClase('Charms')).toBeUndefined();
   });
 });
 
@@ -189,5 +190,40 @@ describe('omens nuevos', () => {
       precio: solo({ 'Preserved Collarbone': 50, 'Omen of Abyssal Echoes': 0.1, 'Exalted Orb': 40 }), precioBase: 2, simulaciones: 2000,
     }));
     expect(r.pasos.some((p) => p.accion === 'Preserved Collarbone + Omen of Abyssal Echoes')).toBe(true);
+  });
+});
+
+describe('mods a evitar', () => {
+  const EVITA_A = [{ grupo: 'A', tipo: 'Prefix' as const }];
+  const Csuf: ObjetivoPlan = { grupo: 'C', tipo: 'Suffix', tierMin: 1 };
+
+  it('coincide con la cuenta a mano: el mod a evitar cierra caminos', () => {
+    // Objetivo C (sufijo), evitar A (prefijo). Éxito: C a la primera (1/4) o B y luego C con Augmentation (1/4 · 1/2) = 3/8.
+    // Por base: 1 + 0,1 · 1/4 (solo se aumenta tras B) = 1,025. Coste = (1,025 + 5/8 · 2) / (3/8) = 6,0667.
+    const precios = { 'Orb of Transmutation': 1, 'Orb of Augmentation': 0.1 };
+    const r = ok(planificar(estado(item('Normal'), POOL), [Csuf], { precio: solo(precios), precioBase: 2, evitar: EVITA_A }));
+    expect(r.costeMedio).toBeCloseTo(6.0667, 3);
+    const sin = ok(planificar(estado(item('Normal'), POOL), [Csuf], { precio: solo(precios), precioBase: 2 }));
+    expect(sin.costeMedio).toBeLessThan(r.costeMedio);
+  });
+
+  it('un item que ya lo lleva no está terminado y propone quitarlo', () => {
+    const it = item('Rare', [{ texto: '+3 to C', tipo: 'explicit', valores: [3] }, { texto: '+3 to A', tipo: 'explicit', valores: [3] }]);
+    const { estado: e } = estadoDeItem(estado(it, POOL), [Csuf], EVITA_A);
+    expect(e.mascara).toBe(1);
+    expect(e.bloqueados).toBe(2);
+    const r = ok(planificar(estado(it, POOL), [Csuf], { precio: solo({ 'Orb of Annulment': 1, 'Omen of Sinistral Annulment': 0.5 }), precioBase: 1000, evitar: EVITA_A }));
+    expect(r.completo).toBe(false);
+    expect(r.siguiente?.accion).toBe('Orb of Annulment + Omen of Sinistral Annulment');
+    const limpio = item('Rare', [{ texto: '+3 to C', tipo: 'explicit', valores: [3] }]);
+    expect(ok(planificar(estado(limpio, POOL), [Csuf], { precio: solo({ 'Orb of Annulment': 1 }), precioBase: 1, evitar: EVITA_A })).completo).toBe(true);
+  });
+
+  it('rechaza mods repetidos, que sean a la vez objetivo y demasiados', () => {
+    const p = (evitar: Array<{ grupo: string; tipo: 'Prefix' | 'Suffix' }>, objetivos = [Csuf]) =>
+      planificar(estado(item('Normal'), POOL), objetivos, { precio: solo({ 'Orb of Transmutation': 1 }), precioBase: 1, evitar });
+    expect(p([{ grupo: 'C', tipo: 'Suffix' }])).toHaveProperty('error');
+    expect(p([...EVITA_A, ...EVITA_A])).toHaveProperty('error');
+    expect(p([1, 2, 3, 4].map((n) => ({ grupo: `X${n}`, tipo: 'Prefix' as const })))).toHaveProperty('error');
   });
 });

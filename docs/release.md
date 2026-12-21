@@ -6,6 +6,30 @@ Versión de prueba de On my Path: overlay de precios para Path of Exile 2 (Windo
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/on-my-path/blob/main/docs/instalacion.md).
 
+Novedades de la 0.5.0:
+- Expedición: con el libro «Runeshape Combinations» abierto, pulsa F8 (o tu atajo de captura) y el valor de cada premio aparece escrito junto a su línea, encima del juego. En Ajustes puedes activar «Leer el libro de runas automáticamente» (desactivado por defecto: mira la zona del libro cada segundo mientras juegas, sin enviar nada al juego). Funciona con cualquier resolución. Es nueva: los valores de los únicos son una estimación (mediana de poe.ninja por categoría).
+- Planificador de crafteo: puedes marcar hasta 3 «mods a evitar» y el plan los tiene en cuenta; compartir un plan con un código («Compartir» en el planificador). Arreglado un fallo que daba «No hay ninguna ruta razonable» con objetos que ya llevan un mod a evitar.
+- Price check: el ajuste «Margen de los mods» vuelve a aplicarse y ahora vale 0 % por defecto (el mínimo de cada mod es el valor exacto del objeto; si tenías el −10 % de antes, se cambia una vez a 0 %).
+- «Abrir en el trade» abre la web con todos los mods del objeto: los marcados activados y el resto desactivados.
+- Temas visuales para el overlay y la ventana principal, y los mods aumentados por calidad muestran su valor real.
+
+Novedades de la 0.4.1:
+- Traps: se reconocen como arma, se comparan con la que llevas puesta, se buscan en su categoría del trade y salen en Craft (datos de PoB2 0.27).
+- Joyas en Craft: Ruby, Emerald, Sapphire, Diamond y las Time-Lost, con tiers, emulador y planificador y su límite de 2 prefijos y 2 sufijos. El price check también puntúa sus mods y marca los mejores.
+- Iconos para frascos, charms, joyas, reliquias, fragmentos y wombgifts.
+- Sin PoB2, la comparación con lo equipado marca también lo que sube y baja en las propiedades (DPS, crítico, defensas, nivel de la habilidad) y en los implícitos.
+- Arreglado: con un mod repetido (p. ej. cast speed implícito y explícito) cada línea se compara con la suya, no con la suma.
+- Arreglado: los frascos, charms, reliquias y mapas mágicos se buscan en su categoría (o en su tier), no en todo el trade.
+- Arreglado: el price check daba 0 ofertas con algunos mods, como el crítico en armas o la velocidad de ataque en guantes. El trade repite esos textos con identificadores distintos y ahora se buscan todos.
+- Arreglado: los mods aumentados por la calidad (anillos y amuletos con catalizadores) salen y se buscan con su valor real, el que ves en el juego.
+- Price Check: pulsa «Base» para buscar solo la misma base que tu item (p. ej. Breach Ring) en vez de cualquiera de su clase.
+- El trade busca «Compra inmediata» por defecto, que suele tener más ofertas. Si usabas «En persona», se cambia una vez al actualizar; puedes volver a elegirlo cuando quieras.
+- El historial guarda si cada item era mejora, mixto, igual o peor, con filtros, y al pulsar uno se abre su detalle.
+- Price Check más compacto en la ventana principal, con las ofertas a la derecha.
+- Mismos nombres en el overlay y en la app: Price Check, Upgrade y Craft.
+- Los precios pequeños salen en Exalted, y hay iconos para waystones y tablets.
+- Los ajustes del trade del overlay también están en la app.
+
 Novedades de la 0.4.0:
 - Diseño nuevo del overlay y de la ventana principal: pestañas Trade, Upgrade y Mapa en el overlay, menú lateral plegable, paleta de comandos con Ctrl+K y conversor rápido Divine ↔ Exalted.
 - El overlay busca en el trade solo al analizar un item (los mapas siguen a mano).

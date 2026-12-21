@@ -15,9 +15,10 @@ export interface BasePob {
 const CLASES: Record<string, string> = {
   Amulet: 'Amulets', Belt: 'Belts', 'Body Armour': 'Body Armours', Boots: 'Boots', Bow: 'Bows', Claw: 'Claws',
   Crossbow: 'Crossbows', Dagger: 'Daggers', Flail: 'Flails', Focus: 'Foci', Gloves: 'Gloves', Helmet: 'Helmets',
+  Jewel: 'Jewels',
   'One Hand Axe': 'One Hand Axes', 'One Hand Mace': 'One Hand Maces', 'One Hand Sword': 'One Hand Swords',
   Quiver: 'Quivers', Ring: 'Rings', Sceptre: 'Sceptres', Shield: 'Shields', Spear: 'Spears', Staff: 'Staves',
-  Talisman: 'Talismans', 'Two Hand Axe': 'Two Hand Axes', 'Two Hand Mace': 'Two Hand Maces',
+  Talisman: 'Talismans', Trap: 'Traps', 'Two Hand Axe': 'Two Hand Axes', 'Two Hand Mace': 'Two Hand Maces',
   'Two Hand Sword': 'Two Hand Swords', Wand: 'Wands',
 };
 

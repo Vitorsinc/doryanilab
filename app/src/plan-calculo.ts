@@ -19,7 +19,7 @@ export function peticionPlan(crafteo: EstadoCrafteo, plan: PlanGuardado, ninja: 
   }
   // El precio de la base se guarda en exaltados: la divisa primaria cambia según la liga.
   const precioBase = ninja.divisas.aPrimaria(plan.precioBaseEx, 'exalted') ?? plan.precioBaseEx / 300;
-  return { crafteo, objetivos: plan.objetivos, precios, precioBase };
+  return { crafteo, objetivos: plan.objetivos, evitar: plan.evitar, precios, precioBase };
 }
 
 /** Calculadora de un solo plan a la vez: pedir otro cancela el anterior, cuya promesa no llega a resolverse. */
@@ -28,7 +28,7 @@ export function crearCalculadora(): (p: PeticionPlan) => Promise<ResultadoPlan |
   return (p) => {
     hilo?.terminate();
     if (typeof Worker === 'undefined') {
-      return Promise.resolve(planificar(p.crafteo, p.objetivos, { precio: (n) => p.precios[n], precioBase: p.precioBase }));
+      return Promise.resolve(planificar(p.crafteo, p.objetivos, { precio: (n) => p.precios[n], precioBase: p.precioBase, evitar: p.evitar }));
     }
     const nuevo = (hilo = new Worker(new URL('./plan.worker.ts', import.meta.url), { type: 'module' }));
     return new Promise((resolver) => {

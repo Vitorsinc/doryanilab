@@ -1,14 +1,13 @@
 // Vista interactiva del emulador de crafteo para la ventana principal.
 // Pinta el item virtual, los botones de orbes, el selector de omen, Deshacer/Reiniciar y el gasto acumulado.
 import './emulador-vista.css';
-import type { RespuestaModsPob } from '../crafteo';
+import { maxAfijosPorLado, type RespuestaModsPob } from '../crafteo';
 import {
   aplicar,
   deshacer,
   esErrorEmulador,
   esOmenCompatible,
   estadoInicial,
-  maxPorLado,
   MONEDAS_EMULADOR,
   OMENS_EMULADOR,
   puedeAplicar,
@@ -125,7 +124,7 @@ function renderListaMods(
 function renderItemHtml(modsPob: RespuestaModsPob, estado: EstadoEmulador): string {
   const prefijos = estado.mods.filter((m) => m.tipo === 'Prefix');
   const sufijos = estado.mods.filter((m) => m.tipo === 'Suffix');
-  const max = maxPorLado(estado.rareza);
+  const max = maxAfijosPorLado(estado.rareza, estado.tipo);
   const claseRareza = CLASE_RAREZA[estado.rareza];
 
   return `<div class="emu-item ${claseRareza}">
@@ -389,7 +388,7 @@ export function crearEmulador(
 
     if (accion === 'reiniciar') {
       if (!modsActual) return;
-      estado = estadoInicial(modsActual.nivelItem);
+      estado = estadoInicial(modsActual.nivelItem, modsActual.tipo);
       omenActivo = '';
       error = '';
       pintar();
@@ -425,7 +424,7 @@ export function crearEmulador(
 
       modsActual = mods;
       if (!mismaBaseYNivel) {
-        estado = estadoInicial(mods.nivelItem);
+        estado = estadoInicial(mods.nivelItem, mods.tipo);
         omenActivo = '';
         error = '';
       }

@@ -2,12 +2,12 @@
 // Reutiliza los mismos módulos puros y convenciones del overlay (main.ts) sin modificar main.ts.
 import { teclaAnalizar } from '../atajos';
 import { aplicarModo, type ModoPrecio } from '../amplio';
-import { faltanEnOfertaHtml, marcasContraItem, marcasEquipado, perdidosHtml, type ReferenciaEquipado } from '../mejora';
+import { faltanEnOfertaHtml, marcaPropiedad, marcasContraItem, marcasEquipado, perdidosHtml, type ReferenciaEquipado } from '../mejora';
 import { modsCoincidentes } from '../comparar';
 import { tituloTierEstimado, type EstadoCrafteo } from '../crafteo';
 import { filtroDeLinea, filtrosPropiedades } from '../filtros-propiedades';
 import { iconosCargados, urlIconoSegura } from '../iconos';
-import { type Item, valorMod } from '../item';
+import { contarImplicitos, type Item, type Mod, valorMod } from '../item';
 import { limitesHtml } from '../limites';
 import { abreviar, type Divisas, precioEn, redondear } from '../ninja';
 import { resumirOfertas } from '../precio';
@@ -20,6 +20,7 @@ import {
   type Filtro,
   haceCuanto,
   type Oferta,
+  puedeElegirBase,
   type ResultadoTrade,
   type Trade,
 } from '../trade';
@@ -99,11 +100,11 @@ export const MODOS_PRECIO: Array<[ModoPrecio, string, string]> = [
 
 export const AJUSTES_TRADE_DEFECTO: AjustesTrade = {
   ligaTrade: '',
-  estado: 'online',
+  estado: 'securable',
   divisa: '',
   tiempo: '',
   modoPrecio: 'rapido',
-  tolerancia: 0.1,
+  tolerancia: 0,
   mismaBase: false,
 };
 
@@ -253,7 +254,7 @@ export function precioOfertaHtml(o: Oferta, divisas?: Divisas): string {
   return `<span class="oferta-precio ${claseDivisa(o.divisa)}" title="${esc(`${redondear(o.cantidad)} × ${nombre}`)}">${cuerpo}</span>`;
 }
 
-function filaFiltroHtml(f: Filtro, i: number, crafteo?: EstadoCrafteo, equipado?: ReferenciaEquipado, modsItem?: string[], contenido?: string): string {
+function filaFiltroHtml(f: Filtro, i: number, crafteo?: EstadoCrafteo, equipado?: ReferenciaEquipado, modsItem: Mod[] = [], contenido?: string): string {
   const emp =
     !f.derivado && !f.propiedad && crafteo
       ? crafteo.emparejados.find((e) => e.mod === f.mod || e.mod.texto === f.mod.texto)
@@ -279,7 +280,7 @@ function filaFiltroHtml(f: Filtro, i: number, crafteo?: EstadoCrafteo, equipado?
     filtrable && (f.min !== undefined || f.max !== undefined || valorMod(f.mod) !== undefined)
       ? limitesHtml(f, i, 'data-trade-')
       : '';
-  const cmp = f.propiedad || f.derivado ? { antes: '', despues: '' } : marcasEquipado(f.mod.texto, equipado, modsItem);
+  const cmp = f.propiedad || f.derivado ? { antes: '', despues: '' } : marcasEquipado(f.mod.texto, equipado, modsItem.map((m) => m.texto), modsItem.indexOf(f.mod), contarImplicitos(modsItem));
   return `<tr>
     <td>
       <label class="trade-fila">
@@ -336,13 +337,20 @@ export interface OpcionesRenderFiltrosTrade {
   filtrosEnItem?: boolean;
 }
 
+/** Base del item como un filtro más: marcada, solo ofertas de esa base; sin marcar, cualquiera de su clase. */
+function filaBaseHtml(item: Item, mismaBase: boolean): string {
+  if (!puedeElegirBase(item)) return '';
+  const ayuda = `Marcada: solo ofertas de ${item.base}. Sin marcar: cualquier base de ${item.clase}`;
+  return `<table class="trade-filtros-tabla propiedades"><tr><td><label class="trade-fila" title="${esc(ayuda)}"><input type="checkbox" data-trade-misma-base ${mismaBase ? 'checked' : ''}><span class="trade-fila-texto"><span class="item-prop-line"><span class="prop-label">Base: </span><span class="prop-val">${esc(item.base)}</span></span></span></label></td><td class="trade-col-lim"></td></tr></table>`;
+}
+
 /** Propiedades del item (sockets, DPS, defensas, niveles…) como filtros: cada línea con su casilla y su mín/máx. */
-function propiedadesFiltrablesHtml(item: Item, filtros: Filtro[]): string {
+function propiedadesFiltrablesHtml(item: Item, filtros: Filtro[], equipado?: ReferenciaEquipado): string {
   const filas = formatearPropiedades(leerPropiedades(item.texto), item.texto, { incluirRareza: false })
     .filter((l) => l.tipo !== 'separador')
     .map((l) => {
       const extra = l.extra ? ` <span class="prop-extra">(${esc(l.extra)})</span>` : '';
-      const texto = `<span class="item-prop-line"><span class="prop-label">${esc(l.etiqueta)}: </span><span class="prop-val num${l.tipo === 'mod' ? ' is-mod' : ''}">${esc(l.valor)}</span>${extra}</span>`;
+      const texto = `<span class="item-prop-line"><span class="prop-label">${esc(l.etiqueta)}: </span><span class="prop-val num${l.tipo === 'mod' ? ' is-mod' : ''}">${esc(l.valor)}</span>${extra}${marcaPropiedad(l, equipado)}</span>`;
       const i = filtroDeLinea(l.etiqueta, filtros);
       return i >= 0
         ? filaFiltroHtml(filtros[i], i, undefined, undefined, undefined, texto)
@@ -356,10 +364,11 @@ function propiedadesFiltrablesHtml(item: Item, filtros: Filtro[]): string {
 export function renderFiltrosItemTrade(opts: OpcionesRenderFiltrosTrade): string {
   const { item, filtros, cargandoStats, verDerivados, crafteo, equipado } = opts;
   if (!item) return '';
+  const base = filaBaseHtml(item, Boolean(opts.ajustes?.mismaBase));
   if (cargandoStats) {
-    return propiedadesFiltrablesHtml(item, []) + '<div class="empty-item-box"><span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>Cargando estadísticas del trade…</span></span></div>';
+    return base + propiedadesFiltrablesHtml(item, [], equipado) + '<div class="empty-item-box"><span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>Cargando estadísticas del trade…</span></span></div>';
   }
-  const propias = filtros.map((f, i) => (f.derivado || f.propiedad ? '' : filaFiltroHtml(f, i, crafteo, equipado, item.mods.map((m) => m.texto)))).join('');
+  const propias = filtros.map((f, i) => (f.derivado || f.propiedad ? '' : filaFiltroHtml(f, i, crafteo, equipado, item.mods))).join('');
   const derivados = filtros.map((f, i) => (f.derivado ? filaFiltroHtml(f, i) : '')).join('');
   const nDerivados = filtros.filter((f) => f.derivado).length;
   const nDerivActivos = filtros.filter((f) => f.derivado && f.activo).length;
@@ -367,9 +376,9 @@ export function renderFiltrosItemTrade(opts: OpcionesRenderFiltrosTrade): string
     ? `<button type="button" class="trade-plegar" data-trade-accion="derivados" aria-expanded="${verDerivados}">${verDerivados ? '▾ Ocultar mods derivados' : `▸ Mostrar ${nDerivados} ${nDerivados === 1 ? 'mod derivado' : 'mods derivados'}`}${nDerivActivos ? ` · ${nDerivActivos} activo${nDerivActivos > 1 ? 's' : ''}` : ''}</button>
        ${verDerivados ? `<table class="trade-filtros-tabla derivados">${derivados}</table>` : ''}`
     : '';
-  return `${propiedadesFiltrablesHtml(item, filtros)}
+  return `${base}${propiedadesFiltrablesHtml(item, filtros, equipado)}
        ${propias ? `<table class="trade-filtros-tabla">${propias}</table>` : '<div class="trade-nota">Sin mods para filtrar: se buscará por tipo de objeto.</div>'}
-       ${perdidosHtml(item.mods.map((m) => m.texto), equipado)}
+       ${perdidosHtml(item.mods.map((m) => m.texto), equipado, contarImplicitos(item.mods))}
        ${item.fracturado ? '<div class="marca-fracturado">Fractured Item</div>' : ''}
        ${plegableDeriv}`;
 }
@@ -391,7 +400,7 @@ export function renderPanelFiltrosTrade(opts: OpcionesRenderFiltrosTrade): strin
   }
 
   const buscando = busqueda === 'buscando';
-  const propias = filtros.map((f, i) => (f.derivado || f.propiedad ? '' : filaFiltroHtml(f, i, crafteo, equipado, item.mods.map((m) => m.texto)))).join('');
+  const propias = filtros.map((f, i) => (f.derivado || f.propiedad ? '' : filaFiltroHtml(f, i, crafteo, equipado, item.mods))).join('');
   const derivados = filtros.map((f, i) => (f.derivado ? filaFiltroHtml(f, i) : '')).join('');
   const filasProp = filtros.map((f, i) => (f.propiedad ? filaFiltroHtml(f, i) : '')).join('');
 
@@ -437,9 +446,9 @@ export function renderPanelFiltrosTrade(opts: OpcionesRenderFiltrosTrade): strin
     ? ''
     : cargandoStats
     ? '<div class="empty-item-box"><span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>Cargando estadísticas del trade…</span></span></div>'
-    : `${plegableProp}
+    : `${filaBaseHtml(item, ajustes.mismaBase)}${plegableProp}
        ${propias ? `<table class="trade-filtros-tabla">${propias}</table>` : '<div class="trade-nota">Sin mods para filtrar: se buscará por tipo de objeto.</div>'}
-       ${perdidosHtml(item.mods.map((m) => m.texto), equipado)}
+       ${perdidosHtml(item.mods.map((m) => m.texto), equipado, contarImplicitos(item.mods))}
        ${item.fracturado ? '<div class="marca-fracturado">Fractured Item</div>' : ''}
        ${plegableDeriv}`;
 
@@ -499,20 +508,20 @@ function barraSeleccionHtml(
   </div>`;
 }
 
-function modsOfertaHtml(o: Oferta, buscados: string[], misMods: string[]): string {
+function modsOfertaHtml(o: Oferta, buscados: string[], misMods: string[], nMios: number): string {
   const mods = o.mods ?? [];
   if (!mods.length) return '<span class="c-muted">—</span>';
   const n = o.nImplicitos ?? 0;
   const coinc = modsCoincidentes(mods, buscados);
   const aciertos = coinc.filter(Boolean).length;
   // Diferencias con el item del price check, como en la ficha del ojo del overlay.
-  const marcas = marcasContraItem(mods, misMods);
+  const marcas = marcasContraItem(mods, misMods, n, nMios);
   const linea = (m: string, idx: number) =>
     `<div class="trade-oferta-mod${idx < n ? ' is-implicit' : ''}${coinc[idx] ? ' is-match' : ''}">${esc(m)}${marcas[idx]}</div>`;
   const implicitos = mods.slice(0, n).map((m, idx) => linea(m, idx)).join('');
   const explicitos = mods.slice(n).map((m, idx) => linea(m, idx + n)).join('');
   const titulo = buscados.length ? ` title="${esc(`${aciertos} de ${buscados.length} mods buscados`)}"` : '';
-  return `<div class="trade-oferta-mods"${titulo}>${implicitos}${implicitos && explicitos ? '<div class="trade-oferta-mods-sep"></div>' : ''}${explicitos}${faltanEnOfertaHtml(mods, misMods)}</div>`;
+  return `<div class="trade-oferta-mods"${titulo}>${implicitos}${implicitos && explicitos ? '<div class="trade-oferta-mods-sep"></div>' : ''}${explicitos}${faltanEnOfertaHtml(mods, misMods, undefined, n, nMios)}</div>`;
 }
 
 /** Renderiza el panel de resultados y ofertas del trade oficial en la vista Precio. */
@@ -617,7 +626,7 @@ export function renderPanelResultadosTrade(opts: OpcionesRenderResultadosTrade):
             </div>
           </div>
         </td>
-        <td class="trade-col-mods">${modsOfertaHtml(o, buscados, misMods)}</td>
+        <td class="trade-col-mods">${modsOfertaHtml(o, buscados, misMods, contarImplicitos(item.mods))}</td>
         <td class="ta-r num c-muted trade-col-hace">${esc(haceCuanto(o.hace))}</td>
         <td class="trade-col-vendedor" title="${esc(o.vendedor ?? '')}">
           <span class="punto ${estado}" title="${esc(estadoTitulo)}"></span>

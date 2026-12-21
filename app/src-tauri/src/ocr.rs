@@ -1,0 +1,262 @@
+//! Lectura de texto de una captura con el OCR que trae Windows (sin descargar nada ni enviar la imagen a ningún sitio).
+//! Solo se usa sobre la foto que el usuario acaba de pedir con su atajo: no toca el juego.
+
+use serde::Serialize;
+
+/// Una línea de texto y su caja, en píxeles de la captura completa.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Linea {
+    pub texto: String,
+    pub x: i32,
+    pub y: i32,
+    pub ancho: i32,
+    pub alto: i32,
+}
+
+/// Zona de la captura donde sale el libro de runas de Expedición, en fracciones del ancho y del alto
+/// (x0, y0, x1, y1). El interfaz del juego escala con el ALTO de la ventana y se ancla a la izquierda, así que el
+/// borde derecho se mide en alto (0,62 × alto: a 2560×1440 son 893 px y el libro termina en 780) y no en ancho:
+/// en un monitor panorámico una fracción del ancho cogería media pantalla.
+pub fn zona_libro(ancho: usize, alto: usize) -> (f32, f32, f32, f32) {
+    let x1 = if ancho == 0 { 1.0 } else { (0.62 * alto as f32 / ancho as f32).min(1.0) };
+    (0.0, 0.07, x1, 0.75)
+}
+
+/// Por debajo de este alto de recorte el texto es tan pequeño que el OCR falla más: se amplía antes de leer.
+const ALTO_MINIMO_OCR: usize = 700;
+
+/// Amplía una imagen RGB con interpolación bilinear (factor entero).
+pub fn ampliar(rgb: &[u8], ancho: usize, alto: usize, factor: usize) -> Vec<u8> {
+    let (nw, nh) = (ancho * factor, alto * factor);
+    let mut salida = Vec::with_capacity(nw * nh * 3);
+    for y in 0..nh {
+        let fy = ((y as f32 + 0.5) / factor as f32 - 0.5).clamp(0.0, (alto - 1) as f32);
+        let (y0, ty) = (fy as usize, fy.fract());
+        let y1 = (y0 + 1).min(alto - 1);
+        for x in 0..nw {
+            let fx = ((x as f32 + 0.5) / factor as f32 - 0.5).clamp(0.0, (ancho - 1) as f32);
+            let (x0, tx) = (fx as usize, fx.fract());
+            let x1 = (x0 + 1).min(ancho - 1);
+            for c in 0..3 {
+                let p = |xx: usize, yy: usize| rgb[(yy * ancho + xx) * 3 + c] as f32;
+                let arriba = p(x0, y0) * (1.0 - tx) + p(x1, y0) * tx;
+                let abajo = p(x0, y1) * (1.0 - tx) + p(x1, y1) * tx;
+                salida.push((arriba * (1.0 - ty) + abajo * ty).round() as u8);
+            }
+        }
+    }
+    salida
+}
+
+/// Recorta una zona (en fracciones) de una imagen RGB y devuelve (rgb, x, y, ancho, alto) con el origen del recorte.
+pub fn recortar(rgb: &[u8], ancho: usize, alto: usize, zona: (f32, f32, f32, f32)) -> Option<(Vec<u8>, usize, usize, usize, usize)> {
+    if ancho == 0 || alto == 0 || rgb.len() != ancho * alto * 3 {
+        return None;
+    }
+    let x0 = (zona.0.clamp(0.0, 1.0) * ancho as f32) as usize;
+    let y0 = (zona.1.clamp(0.0, 1.0) * alto as f32) as usize;
+    let x1 = ((zona.2.clamp(0.0, 1.0) * ancho as f32) as usize).min(ancho);
+    let y1 = ((zona.3.clamp(0.0, 1.0) * alto as f32) as usize).min(alto);
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+    let (w, h) = (x1 - x0, y1 - y0);
+    let mut salida = Vec::with_capacity(w * h * 3);
+    for fila in y0..y1 {
+        let ini = (fila * ancho + x0) * 3;
+        salida.extend_from_slice(&rgb[ini..ini + w * 3]);
+    }
+    Some((salida, x0, y0, w, h))
+}
+
+/// Lee el texto de una zona de la captura. Las cajas devueltas son de la captura completa.
+#[cfg(windows)]
+pub fn leer(rgb: &[u8], ancho: usize, alto: usize, zona: (f32, f32, f32, f32)) -> Result<Vec<Linea>, String> {
+    let (recorte, ox, oy, w, h) = recortar(rgb, ancho, alto, zona).ok_or("Zona de lectura no válida")?;
+    let mut lineas = leer_recorte(&recorte, w, h)?;
+    for l in &mut lineas {
+        l.x += ox as i32;
+        l.y += oy as i32;
+    }
+    Ok(lineas)
+}
+
+/// Lee una imagen ya recortada; las cajas son de esa imagen. Las pequeñas (1080p o menos) se amplían antes de leer
+/// y las cajas se devuelven a su escala.
+#[cfg(windows)]
+pub fn leer_recorte(rgb: &[u8], w: usize, h: usize) -> Result<Vec<Linea>, String> {
+    let factor = if h < ALTO_MINIMO_OCR { 2 } else { 1 };
+    let mut lineas = if factor > 1 { reconocer(&ampliar(rgb, w, h, factor), w * factor, h * factor)? } else { reconocer(rgb, w, h)? };
+    let f = factor as i32;
+    for l in &mut lineas {
+        l.x /= f;
+        l.y /= f;
+        l.ancho /= f;
+        l.alto /= f;
+    }
+    Ok(lineas)
+}
+
+#[cfg(not(windows))]
+pub fn leer_recorte(_rgb: &[u8], _w: usize, _h: usize) -> Result<Vec<Linea>, String> {
+    Err("La lectura de texto solo existe en Windows".into())
+}
+
+#[cfg(not(windows))]
+pub fn leer(_rgb: &[u8], _ancho: usize, _alto: usize, _zona: (f32, f32, f32, f32)) -> Result<Vec<Linea>, String> {
+    Err("La lectura de texto solo existe en Windows".into())
+}
+
+#[cfg(windows)]
+fn reconocer(rgb: &[u8], ancho: usize, alto: usize) -> Result<Vec<Linea>, String> {
+    use windows::core::HSTRING;
+    use windows::Globalization::Language;
+    use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
+    use windows::Media::Ocr::OcrEngine;
+    use windows::Storage::Streams::DataWriter;
+    use windows::Win32::System::WinRT::{RoInitialize, RO_INIT_MULTITHREADED};
+
+    let e = |x: windows::core::Error| x.to_string();
+    // Si el hilo ya estaba inicializado de otra forma, el error no importa: WinRT sigue funcionando.
+    unsafe {
+        let _ = RoInitialize(RO_INIT_MULTITHREADED);
+    }
+    if ancho as u32 > OcrEngine::MaxImageDimension().map_err(e)? || alto as u32 > OcrEngine::MaxImageDimension().map_err(e)? {
+        return Err("La imagen es demasiado grande para el OCR".into());
+    }
+    // Inglés si está instalado (el juego va en inglés); si no, el idioma del usuario.
+    let motor = Language::CreateLanguage(&HSTRING::from("en-US"))
+        .ok()
+        .and_then(|l| OcrEngine::TryCreateFromLanguage(&l).ok())
+        .or_else(|| OcrEngine::TryCreateFromUserProfileLanguages().ok())
+        .ok_or("Windows no tiene ningún idioma de OCR instalado")?;
+
+    let mut bgra = Vec::with_capacity(ancho * alto * 4);
+    for p in rgb.chunks_exact(3) {
+        bgra.extend_from_slice(&[p[2], p[1], p[0], 255]);
+    }
+    let escritor = DataWriter::new().map_err(e)?;
+    escritor.WriteBytes(&bgra).map_err(e)?;
+    let buffer = escritor.DetachBuffer().map_err(e)?;
+    let imagen = SoftwareBitmap::CreateCopyFromBuffer(&buffer, BitmapPixelFormat::Bgra8, ancho as i32, alto as i32).map_err(e)?;
+
+    let resultado = motor.RecognizeAsync(&imagen).map_err(e)?.join().map_err(e)?;
+    let mut salida = Vec::new();
+    for linea in resultado.Lines().map_err(e)? {
+        let texto = linea.Text().map_err(e)?.to_string();
+        let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, 0f32, 0f32);
+        for palabra in linea.Words().map_err(e)? {
+            let r = palabra.BoundingRect().map_err(e)?;
+            x0 = x0.min(r.X);
+            y0 = y0.min(r.Y);
+            x1 = x1.max(r.X + r.Width);
+            y1 = y1.max(r.Y + r.Height);
+        }
+        if texto.trim().is_empty() || x1 <= x0 {
+            continue;
+        }
+        salida.push(Linea { texto, x: x0 as i32, y: y0 as i32, ancho: (x1 - x0) as i32, alto: (y1 - y0) as i32 });
+    }
+    Ok(salida)
+}
+
+/// ¿Es el libro «Runeshape Combinations» de Expedición? Se reconoce por el título (el OCR lo lee a veces torcido:
+/// «ZuweshapeCombiwat10W6») o, si no, por varias líneas de premios («Unique Boots», «2x Orb of Chance»…).
+pub fn es_libro_de_runas(lineas: &[Linea]) -> bool {
+    let min = |l: &Linea| l.texto.to_lowercase();
+    let titulo = lineas.iter().any(|l| {
+        let t = min(l);
+        t.contains("shape") && (t.contains("comb") || t.contains("ombi"))
+    });
+    let premios = lineas.iter().filter(|l| {
+        let t = min(l);
+        t.contains("unique") || t.contains("orb of")
+    });
+    titulo || premios.count() >= 3
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn l(texto: &str) -> Linea {
+        Linea { texto: texto.into(), x: 0, y: 0, ancho: 10, alto: 10 }
+    }
+
+    #[test]
+    fn reconoce_el_libro_por_el_titulo_aunque_el_ocr_lo_lea_mal() {
+        assert!(es_libro_de_runas(&[l("ZuweshapeCombiwat10W6"), l("Life")]));
+        assert!(es_libro_de_runas(&[l("Runeshape Combinations")]));
+    }
+
+    #[test]
+    fn reconoce_el_libro_por_los_premios_y_no_confunde_otras_pantallas() {
+        assert!(es_libro_de_runas(&[l("2x Orb of Chance"), l("Unique Boots"), l("Unique Gloves")]));
+        assert!(!es_libro_de_runas(&[l("Life"), l("Unique Boots"), l("Stash")]));
+    }
+
+    #[test]
+    fn recorta_la_zona_pedida() {
+        // Imagen de 4×2 píxeles: cada píxel lleva su índice en los tres canales.
+        let rgb: Vec<u8> = (0..8u8).flat_map(|i| [i, i, i]).collect();
+        let (r, x, y, w, h) = recortar(&rgb, 4, 2, (0.5, 0.5, 1.0, 1.0)).unwrap();
+        assert_eq!((x, y, w, h), (2, 1, 2, 1));
+        assert_eq!(r, vec![6, 6, 6, 7, 7, 7]);
+    }
+
+    #[test]
+    fn la_zona_del_libro_escala_con_el_alto_y_no_con_el_ancho() {
+        let z16_9 = zona_libro(2560, 1440);
+        let z21_9 = zona_libro(3440, 1440);
+        // El borde derecho es el mismo en píxeles en las dos pantallas (0,62 × 1440 ≈ 893).
+        assert!((z16_9.2 * 2560.0 - z21_9.2 * 3440.0).abs() < 1.0);
+        assert!((z16_9.2 * 2560.0 - 892.8).abs() < 1.0);
+        assert_eq!(zona_libro(0, 0).2, 1.0);
+    }
+
+    #[test]
+    fn ampliar_conserva_los_colores_y_duplica_el_tamano() {
+        let rgb = vec![10, 20, 30, 10, 20, 30, 10, 20, 30, 10, 20, 30];
+        let a = ampliar(&rgb, 2, 2, 2);
+        assert_eq!(a.len(), 4 * 4 * 3);
+        assert!(a.chunks_exact(3).all(|p| p == [10, 20, 30]));
+    }
+
+    #[test]
+    fn rechaza_zonas_vacias_o_tamano_incorrecto() {
+        let rgb = vec![0u8; 4 * 2 * 3];
+        assert!(recortar(&rgb, 4, 2, (0.5, 0.5, 0.5, 1.0)).is_none());
+        assert!(recortar(&rgb, 5, 2, (0.0, 0.0, 1.0, 1.0)).is_none());
+    }
+
+    /// Prueba a mano con una captura real: OMP_PRUEBA_OCR=ruta.png cargo test ocr_real -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    #[cfg(windows)]
+    fn ocr_real() {
+        let ruta = std::env::var("OMP_PRUEBA_OCR").expect("falta OMP_PRUEBA_OCR");
+        let mut lector = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(ruta).unwrap())).read_info().unwrap();
+        let mut buf = vec![0; lector.output_buffer_size().unwrap()];
+        let info = lector.next_frame(&mut buf).unwrap();
+        let canales = info.color_type.samples();
+        let rgb: Vec<u8> = buf[..info.buffer_size()].chunks_exact(canales).flat_map(|p| [p[0], p[1], p[2]]).collect();
+        let (mut ancho, mut alto, mut rgb) = (info.width as usize, info.height as usize, rgb);
+        // OMP_ALTO=1080 reduce la captura (vecino más cercano) para probar otras resoluciones.
+        if let Some(nuevo) = std::env::var("OMP_ALTO").ok().and_then(|v| v.parse::<usize>().ok()) {
+            let nw = ancho * nuevo / alto;
+            let mut r = Vec::with_capacity(nw * nuevo * 3);
+            for y in 0..nuevo {
+                for x in 0..nw {
+                    let i = ((y * alto / nuevo) * ancho + x * ancho / nw) * 3;
+                    r.extend_from_slice(&rgb[i..i + 3]);
+                }
+            }
+            (ancho, alto, rgb) = (nw, nuevo, r);
+        }
+        let lineas = leer(&rgb, ancho, alto, zona_libro(ancho, alto)).unwrap();
+        for l in &lineas {
+            println!("{:>5} {:>5} {:>4}x{:<3} {}", l.y, l.x, l.ancho, l.alto, l.texto);
+        }
+        assert!(!lineas.is_empty());
+    }
+}

@@ -5,16 +5,20 @@ import {
   formatearProbabilidad,
   formatearRangosDeModPob,
   gruposDisponibles,
+  maxAfijosPorLado,
   type EstadoCrafteo,
   type GrupoCrafteo,
   type TipoAfijoPob,
 } from '../crafteo';
 import { coincidePlan, imagenesMonedas, textoSiguiente, type IconoMoneda } from '../plan-calculo';
+import { codificarPlan, decodificarPlan } from '../plan-compartir';
 import {
+  MAX_EVITAR,
   MAX_OBJETIVOS,
   NOTA_PLAN,
   textoEstado,
   tiersObjetivo,
+  type EvitarPlan,
   type FalloPlan,
   type ObjetivoPlan,
   type PasoPlan,
@@ -47,7 +51,10 @@ interface AccionesPlan {
   abrirEnlace: (url: string) => void;
 }
 
-const MAX_POR_LADO = 3;
+/** Prefijos (y sufijos) que admite la base de raro, y mods en total. */
+const maxPorLado = (c: EstadoCrafteo): number => maxAfijosPorLado('Rare', c.item.clase);
+const maxMods = (c: EstadoCrafteo): number => Math.min(MAX_OBJETIVOS, 2 * maxPorLado(c));
+let compartirAbierto = false;
 
 const esc = (s: unknown): string =>
   String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -113,7 +120,7 @@ function opcionesTierHtml(crafteo: EstadoCrafteo, valorGrupo: string): string {
     .join('');
 }
 
-function etiquetaObjetivo(crafteo: EstadoCrafteo, o: ObjetivoPlan): string {
+function etiquetaObjetivo(crafteo: EstadoCrafteo, o: Pick<ObjetivoPlan, 'grupo' | 'tipo'>): string {
   const tiers = tiersObjetivo(crafteo.modsPob.pool, o, ilvlDe(crafteo));
   if (tiers.length > 0) return tiers[0].lineas.join(' / ');
   const cualquiera = crafteo.modsPob.pool.find((m) => m.grupo === o.grupo && m.tipo === o.tipo);
@@ -152,21 +159,55 @@ function pasoHtml(paso: PasoPlan, indice: number, totalObjetivos: number, format
   `;
 }
 
+function renderCompartirHtml(plan: PlanGuardado | null): string {
+  const codigo = plan ? codificarPlan(plan) : '';
+  const desactivado = codigo ? '' : ' disabled';
+  return `
+    <div class="plan-compartir" data-plan-zona="compartir"${compartirAbierto ? '' : ' hidden'}>
+      <div class="plan-compartir-bloque">
+        <span class="plan-compartir-etiq">Código del plan actual</span>
+        <div class="plan-compartir-fila">
+          <input type="text" readonly data-plan-campo="codigo" value="${esc(codigo)}" placeholder="Sin plan guardado" aria-label="Código del plan actual">
+          <button type="button" data-plan="copiar"${desactivado}>Copiar</button>
+        </div>
+      </div>
+      <div class="plan-compartir-bloque">
+        <span class="plan-compartir-etiq">Importar plan</span>
+        <div class="plan-compartir-fila">
+          <input type="text" data-plan-campo="importar" placeholder="Pega un código OMP1:…" autocomplete="off" spellcheck="false" aria-label="Código del plan a importar">
+          <button type="button" data-plan="importar">Importar</button>
+        </div>
+        <div class="plan-compartir-error" data-plan-campo="error-importar" role="alert" hidden></div>
+      </div>
+    </div>
+  `;
+}
+
 function renderPanelIzquierdo(
   d: DatosPlan,
   objetivos: ObjetivoPlan[],
+  evitar: EvitarPlan[],
   planDeOtraBase: boolean,
   precioBaseEx: number,
 ): string {
-  const elegidos = new Set(objetivos.map((o) => claveGrupo(o.tipo, o.grupo)));
+  const elegidos = new Set([
+    ...objetivos.map((o) => claveGrupo(o.tipo, o.grupo)),
+    ...evitar.map((e) => claveGrupo(e.tipo, e.grupo)),
+  ]);
   const disponibles = gruposDisponibles(d.crafteo, { incluirPresentes: true }).filter(
     (g) => !elegidos.has(claveGrupo(g.tipo, g.grupo)),
   );
-  const nPref = objetivos.filter((o) => o.tipo === 'Prefix').length;
-  const nSuf = objetivos.filter((o) => o.tipo === 'Suffix').length;
-  const lleno = objetivos.length >= MAX_OBJETIVOS;
-  const prefDesactivado = lleno || nPref >= MAX_POR_LADO;
-  const sufDesactivado = lleno || nSuf >= MAX_POR_LADO;
+  const totalMods = objetivos.length + evitar.length;
+  const nPref =
+    objetivos.filter((o) => o.tipo === 'Prefix').length +
+    evitar.filter((e) => e.tipo === 'Prefix').length;
+  const nSuf =
+    objetivos.filter((o) => o.tipo === 'Suffix').length +
+    evitar.filter((e) => e.tipo === 'Suffix').length;
+  const porLado = maxPorLado(d.crafteo);
+  const lleno = totalMods >= maxMods(d.crafteo);
+  const prefDesactivado = lleno || nPref >= porLado;
+  const sufDesactivado = lleno || nSuf >= porLado;
 
   const prefijos = disponibles.filter((g) => g.tipo === 'Prefix');
   const sufijos = disponibles.filter((g) => g.tipo === 'Suffix');
@@ -198,6 +239,9 @@ function renderPanelIzquierdo(
 
   const tiersHtml = claveInicial ? opcionesTierHtml(d.crafteo, claveInicial) : '';
   const puedeAnadir = Boolean(grupoInicial && tiersHtml);
+  const sinObjetivos = objetivos.length === 0;
+  const puedeEvitar = !sinObjetivos && evitar.length < MAX_EVITAR && !lleno && Boolean(grupoInicial);
+  const planGuardado = d.plan && d.plan.objetivos.length > 0 ? d.plan : null;
   const hayAlgoQueBorrar = objetivos.length > 0 || planDeOtraBase;
 
   const avisoBaseHtml = planDeOtraBase && d.plan
@@ -224,6 +268,40 @@ function renderPanelIzquierdo(
         .join('')}</ul>`
     : '';
 
+  const listaEvitarHtml = evitar.length
+    ? `<ul class="plan-evitar-lista">${evitar
+        .map((e, i) => {
+          const ladoTxt = e.tipo === 'Prefix' ? 'Prefijo' : 'Sufijo';
+          const claseTipo = e.tipo === 'Prefix' ? 'prefix' : 'suffix';
+          return `
+            <li class="plan-evitar-ficha">
+              <span class="plan-evitar-info">
+                <span class="plan-evitar-lado ${claseTipo}">${ladoTxt}</span>
+                <span class="plan-evitar-txt">${esc(etiquetaObjetivo(d.crafteo, e))}</span>
+              </span>
+              <button type="button" class="plan-quitar" data-plan="quitar-evitar" data-i="${i}" title="Quitar mod a evitar" aria-label="Quitar mod a evitar">✕</button>
+            </li>
+          `;
+        })
+        .join('')}</ul>`
+    : '';
+
+  const bloqueEvitarHtml = `
+    <div class="plan-evitar${sinObjetivos ? ' is-desactivado' : ''}" data-plan-zona="evitar">
+      <div class="plan-evitar-controles">
+        <label class="plan-campo">
+          <span>Mods a evitar</span>
+          <select data-plan="evitar-grupo"${puedeEvitar ? '' : ' disabled'}>
+            ${optgroupsHtml || '<option value="" disabled selected>Sin mods disponibles</option>'}
+          </select>
+        </label>
+        <button type="button" data-plan="evitar-anadir"${puedeEvitar ? '' : ' disabled'}>Evitar</button>
+      </div>
+      ${sinObjetivos ? '<div class="plan-evitar-nota c-muted">Elige antes un objetivo</div>' : ''}
+      ${listaEvitarHtml}
+    </div>
+  `;
+
   let rutaHtml = '';
   const res = d.resultado;
   if (res === 'calculando') {
@@ -231,7 +309,7 @@ function renderPanelIzquierdo(
   } else if (res === null) {
     rutaHtml =
       objetivos.length === 0
-        ? `<div class="plan-estado">Elige hasta ${MAX_OBJETIVOS} mods objetivo (máx. 3 prefijos y 3 sufijos) y su peor tier aceptable para calcular la ruta más económica.</div>`
+        ? `<div class="plan-estado">Elige hasta ${maxMods(d.crafteo)} mods objetivo (máx. ${maxPorLado(d.crafteo)} prefijos y ${maxPorLado(d.crafteo)} sufijos) y su peor tier aceptable para calcular la ruta más económica.</div>`
         : '<div class="plan-estado">Ajusta los objetivos o el precio de la base para calcular la ruta.</div>';
   } else if ('error' in res) {
     rutaHtml = `<div class="plan-estado plan-error" role="alert">${esc(res.error)}</div>`;
@@ -239,11 +317,14 @@ function renderPanelIzquierdo(
     const sigTxt = res.completo || res.siguiente ? textoSiguiente(res) : '';
     const claseSig = res.completo ? ' is-completo' : res.siguiente?.reinicio ? ' is-reinicio' : '';
     const sigHtml = sigTxt ? `<div class="plan-siguiente${claseSig}">${imagenesMonedas(res.siguiente?.monedas ?? [], d.icono)}${esc(sigTxt)}</div>` : '';
+    const resumenEvitarHtml = evitar.length
+      ? `<div class="plan-resumen-evitar">Evitar: ${evitar.map((e) => esc(etiquetaObjetivo(d.crafteo, e))).join(', ')}</div>`
+      : '';
     const nObj = objetivos.length || d.plan?.objetivos.length || 0;
     const pasosHtml = res.pasos.length
       ? `<ol class="step-list">${res.pasos.map((p, i) => pasoHtml(p, i, nObj, d.formatear, d.icono)).join('')}</ol>`
       : '';
-    rutaHtml = `${sigHtml}${pasosHtml}`;
+    rutaHtml = `${sigHtml}${resumenEvitarHtml}${pasosHtml}`;
   }
 
   return `
@@ -251,10 +332,13 @@ function renderPanelIzquierdo(
       <div class="panel-title">
         <span>Planificador de ruta</span>
         <span class="panel-title-right">
-          <span class="plan-cupo">${cupo('Mods', objetivos.length, MAX_OBJETIVOS)}${cupo('Prefijos', nPref, MAX_POR_LADO)}${cupo('Sufijos', nSuf, MAX_POR_LADO)}</span>
+          <span class="plan-cupo">${cupo('Mods', totalMods, maxMods(d.crafteo))}${cupo('Prefijos', nPref, porLado)}${cupo('Sufijos', nSuf, porLado)}${cupo('Evitar', evitar.length, MAX_EVITAR)}</span>
+          <button type="button" class="plan-btn-compartir${compartirAbierto ? ' is-activo' : ''}" data-plan="compartir" aria-expanded="${compartirAbierto ? 'true' : 'false'}">Compartir</button>
           <button type="button" class="plan-btn-borrar" data-plan="borrar"${hayAlgoQueBorrar ? '' : ' disabled'}>Borrar</button>
         </span>
       </div>
+
+      ${renderCompartirHtml(planGuardado)}
 
       ${avisoBaseHtml}
 
@@ -282,6 +366,7 @@ function renderPanelIzquierdo(
       </div>
 
       ${listaObjetivosHtml}
+      ${bloqueEvitarHtml}
       ${rutaHtml}
     </div>
   `;
@@ -456,13 +541,29 @@ export function planHtml(d: DatosPlan): string {
   const planActivo = coincidePlan(d.plan, d.crafteo) ? d.plan : null;
   const planDeOtraBase = !planActivo && !!d.plan && d.plan.objetivos.length > 0;
   const objetivos = planActivo ? planActivo.objetivos : [];
+  const evitar = planActivo?.evitar ?? [];
   const precioBaseEx = planActivo ? planActivo.precioBaseEx : 1;
 
-  return `${renderPanelIzquierdo(d, objetivos, planDeOtraBase, precioBaseEx)}${renderPanelDerecho(d, objetivos)}`;
+  return `${renderPanelIzquierdo(d, objetivos, evitar, planDeOtraBase, precioBaseEx)}${renderPanelDerecho(d, objetivos)}`;
 }
 
 // Registro único de escuchas por contenedor; si se vuelve a llamar, actualiza solo las acciones.
 const conectados = new WeakMap<HTMLElement, AccionesPlan>();
+
+function puedeAnadirMod(
+  crafteo: EstadoCrafteo,
+  objetivos: ObjetivoPlan[],
+  evitar: EvitarPlan[],
+  elegido: { tipo: TipoAfijoPob; grupo: string },
+): boolean {
+  if (objetivos.length + evitar.length >= maxMods(crafteo)) return false;
+  if (objetivos.some((o) => o.tipo === elegido.tipo && o.grupo === elegido.grupo)) return false;
+  if (evitar.some((x) => x.tipo === elegido.tipo && x.grupo === elegido.grupo)) return false;
+  const enLado =
+    objetivos.filter((o) => o.tipo === elegido.tipo).length +
+    evitar.filter((x) => x.tipo === elegido.tipo).length;
+  return enLado < maxPorLado(crafteo);
+}
 
 function leerPrecioBase(input: HTMLInputElement | null, respaldo: number): number {
   if (!input) return respaldo;
@@ -498,6 +599,65 @@ export function conectarPlan(contenedor: HTMLElement, acciones: AccionesPlan): v
       return;
     }
 
+    if (accion === 'compartir') {
+      compartirAbierto = !compartirAbierto;
+      const zona = contenedor.querySelector<HTMLElement>('[data-plan-zona="compartir"]');
+      if (zona) zona.hidden = !compartirAbierto;
+      target.setAttribute('aria-expanded', compartirAbierto ? 'true' : 'false');
+      target.classList.toggle('is-activo', compartirAbierto);
+      if (!compartirAbierto) {
+        const zonaError = contenedor.querySelector<HTMLElement>('[data-plan-campo="error-importar"]');
+        if (zonaError) {
+          zonaError.textContent = '';
+          zonaError.hidden = true;
+        }
+      }
+      return;
+    }
+
+    if (accion === 'copiar') {
+      if ((target as HTMLButtonElement).disabled) return;
+      const campoCodigo = contenedor.querySelector<HTMLInputElement>('input[data-plan-campo="codigo"]');
+      const codigo = campoCodigo?.value ?? '';
+      if (!codigo) return;
+      const boton = target as HTMLButtonElement;
+      const seleccionar = () => {
+        campoCodigo?.focus();
+        campoCodigo?.select();
+      };
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(codigo).then(() => {
+          const previo = boton.textContent || 'Copiar';
+          boton.textContent = 'Copiado';
+          setTimeout(() => {
+            if (boton.isConnected && boton.textContent === 'Copiado') boton.textContent = previo;
+          }, 1500);
+        }, seleccionar);
+      } else {
+        seleccionar();
+      }
+      return;
+    }
+
+    if (accion === 'importar') {
+      const campoImportar = contenedor.querySelector<HTMLInputElement>('input[data-plan-campo="importar"]');
+      const zonaError = contenedor.querySelector<HTMLElement>('[data-plan-campo="error-importar"]');
+      const plan = decodificarPlan(campoImportar?.value ?? '');
+      if (!plan) {
+        if (zonaError) {
+          zonaError.textContent = 'Código no válido';
+          zonaError.hidden = false;
+        }
+        return;
+      }
+      if (zonaError) {
+        zonaError.textContent = '';
+        zonaError.hidden = true;
+      }
+      act.cambiarPlan(plan);
+      return;
+    }
+
     const d = act.datos();
     if (!d) return;
 
@@ -520,6 +680,40 @@ export function conectarPlan(contenedor: HTMLElement, acciones: AccionesPlan): v
       return;
     }
 
+    if (accion === 'quitar-evitar') {
+      const planActivo = coincidePlan(d.plan, d.crafteo) ? d.plan : null;
+      if (!planActivo) return;
+      const actualesEvitar = planActivo.evitar ?? [];
+      const rawI = target.dataset.i;
+      if (rawI === undefined || rawI === '') return;
+      const idx = Number(rawI);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= actualesEvitar.length) return;
+      const restantes = actualesEvitar.filter((_, i) => i !== idx);
+      const siguiente: PlanGuardado = { ...planActivo };
+      if (restantes.length) siguiente.evitar = restantes;
+      else delete siguiente.evitar;
+      act.cambiarPlan(siguiente);
+      return;
+    }
+
+    if (accion === 'evitar-anadir') {
+      if ((target as HTMLButtonElement).disabled) return;
+      const planActivo = coincidePlan(d.plan, d.crafteo) ? d.plan : null;
+      if (!planActivo) return;
+      const selEvitar = contenedor.querySelector<HTMLSelectElement>('select[data-plan="evitar-grupo"]');
+      if (!selEvitar) return;
+      const elegido = parsearClaveGrupo(selEvitar.value);
+      if (!elegido) return;
+
+      const actualesEvitar = planActivo.evitar ?? [];
+      if (actualesEvitar.length >= MAX_EVITAR) return;
+      if (!puedeAnadirMod(d.crafteo, planActivo.objetivos, actualesEvitar, elegido)) return;
+
+      const evitar: EvitarPlan[] = [...actualesEvitar, { grupo: elegido.grupo, tipo: elegido.tipo }];
+      act.cambiarPlan({ ...planActivo, evitar });
+      return;
+    }
+
     if (accion === 'anadir') {
       const selGrupo = contenedor.querySelector<HTMLSelectElement>('select[data-plan="grupo"]');
       const selTier = contenedor.querySelector<HTMLSelectElement>('select[data-plan="tier"]');
@@ -530,9 +724,8 @@ export function conectarPlan(contenedor: HTMLElement, acciones: AccionesPlan): v
 
       const planActivo = coincidePlan(d.plan, d.crafteo) ? d.plan : null;
       const actuales = planActivo ? planActivo.objetivos : [];
-      if (actuales.length >= MAX_OBJETIVOS) return;
-      if (actuales.some((o) => o.tipo === elegido.tipo && o.grupo === elegido.grupo)) return;
-      if (actuales.filter((o) => o.tipo === elegido.tipo).length >= MAX_POR_LADO) return;
+      const actualesEvitar = planActivo?.evitar ?? [];
+      if (!puedeAnadirMod(d.crafteo, actuales, actualesEvitar, elegido)) return;
 
       const tierMin = Math.max(1, parseInt(selTier?.value ?? '1', 10) || 1);
       const precioBaseEx = leerPrecioBase(inputBase, planActivo ? planActivo.precioBaseEx : 1);
@@ -541,6 +734,7 @@ export function conectarPlan(contenedor: HTMLElement, acciones: AccionesPlan): v
         base: d.crafteo.modsPob.base,
         clase: d.crafteo.item.clase,
         objetivos: [...actuales, { grupo: elegido.grupo, tipo: elegido.tipo, tierMin }],
+        ...(actualesEvitar.length ? { evitar: actualesEvitar } : {}),
         precioBaseEx,
       });
     }

@@ -1204,6 +1204,15 @@
             </nav>
 
           <div class="settings-grid">
+            <!-- Sección Tema visual -->
+            <div class="panel settings-full" data-ajustes-panel="overlay">
+              <div class="panel-title">
+                <span>Tema visual</span>
+                <span class="panel-title-right c-muted">Se aplica al instante en la app y en el overlay</span>
+              </div>
+              <div class="tema-grid" id="setting-theme-grid" role="group" aria-label="Tema visual de la aplicación"></div>
+            </div>
+
             <!-- Sección Overlay -->
             <div class="panel" data-ajustes-panel="overlay">
               <div class="panel-title"><span>Overlay junto al juego</span></div>
@@ -1230,6 +1239,14 @@
               <div class="opacity-preview" id="overlay-preview">
                 Vista previa del overlay · <span class="c-rare">Doom Grip</span> · 1,8–2,4 div · Opacidad <span class="num" id="preview-op-text">96 %</span>
               </div>
+
+              <label class="setting-row" for="setting-lectura-libro" style="margin-top: 8px;">
+                <span>
+                  <span>Leer el libro de runas automáticamente</span><br>
+                  <span class="setting-desc" id="setting-lectura-libro-desc">Apagado: pulsa F8 con el libro abierto (una lectura por pulsación). Encendido: la app mira cada segundo la zona del libro mientras juegas y pone los valores sola. Solo lee la pantalla: no envía nada al juego.</span>
+                </span>
+                <input type="checkbox" id="setting-lectura-libro">
+              </label>
             </div>
 
             <!-- Sección Atajos de teclado -->
