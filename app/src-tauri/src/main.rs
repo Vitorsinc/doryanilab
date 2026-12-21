@@ -94,6 +94,8 @@ struct Estado {
     lectura_libro_auto: AtomicBool,
     /// true = el altar de Ritual («FAVOURS») se lee solo, mirando la pantalla cada poco (apagada por defecto).
     lectura_ritual_auto: AtomicBool,
+    /// Motor nativo de reconocimiento de Ritual (índice precompilado, prototipos aprendidos y memoria de celdas).
+    ritual: Mutex<ritual::MotorRitual>,
 }
 
 #[derive(Serialize, Clone)]
@@ -153,8 +155,18 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
                     OrigenEtiquetas::Libro => {
                         mirar_libro(rect).is_some_and(|rgb| ocr::diferencia(&firma, &firma_de(&rgb, rect)) < CAMBIO_LIBRO)
                     }
-                    OrigenEtiquetas::Ritual => mirar_cabecera_ritual(rect)
-                        .is_some_and(|(rgb, w, h)| ocr::diferencia(&firma, &ritual::firma_de_recorte(&rgb, w, h, 16, 6)) < CAMBIO_RITUAL),
+                    OrigenEtiquetas::Ritual => {
+                        let cuad = app.state::<Arc<Estado>>().ritual.lock().unwrap().ultima_cuadricula();
+                        let sobre_rejilla = cuad.as_ref().zip(app.cursor_position().ok()).is_some_and(|((gx, gy, c, _), pos)| {
+                            let rx = pos.x as f32 - rect.0 as f32;
+                            let ry = pos.y as f32 - rect.1 as f32;
+                            rx >= *gx && rx <= *gx + ritual::COLUMNAS as f32 * *c && ry >= *gy && ry <= *gy + ritual::FILAS as f32 * *c
+                        });
+                        sobre_rejilla
+                            || cuad
+                                .and_then(|(gx, gy, celda, _)| mirar_firma_rejilla_ritual(rect, ritual::Cuadricula { x0: gx, y0: gy, celda }))
+                                .is_some_and(|actual| !ritual::cambio_rejilla_ritual(&firma, &actual))
+                    }
                 };
             distintas = if igual { 0 } else { distintas + 1 };
             if distintas >= 2 {
@@ -442,9 +454,10 @@ fn capturar(app: &AppHandle) {
                     }
                 }
                 if !reconocido {
-                    if let Some((datos, firma)) = ritual::analizar_captura(&rgb, ancho, alto) {
+                    if let Some((escena, firma)) = ritual::extraer_escena(&rgb, ancho, alto) {
+                        let resultado = app.state::<Arc<Estado>>().ritual.lock().unwrap().procesar_escena(escena);
                         mostrar_etiquetas(&app, rect, firma, OrigenEtiquetas::Ritual);
-                        let _ = app.emit("ritual-leido", datos);
+                        let _ = app.emit("ritual-resuelto", resultado);
                     }
                 }
             }
@@ -574,34 +587,103 @@ const FALLOS_PARA_QUITAR: u8 = 2;
 /// Diferencia de brillo medio en la columna de runas a partir de la cual el libro es otro. En capturas reales, el mismo
 /// libro difiere menos de 1 y dos libros distintos, más de 4,5.
 const CAMBIO_LIBRO: f32 = 2.0;
-/// Diferencia de brillo medio en la cabecera de Ritual («FAVOURS» + «TRIBUTE») para detectar cierre o reroll.
-const CAMBIO_RITUAL: f32 = 3.0;
+/// Intervalo rápido de comprobación de hover sobre el altar de Ritual cuando ya está abierto.
+const INTERVALO_HOVER_RITUAL: Duration = Duration::from_millis(250);
 
 /// Lectura automática del libro de runas y del altar de Ritual (opción del usuario, apagada por defecto). Solo mira
 /// la pantalla mientras el juego es la ventana activa; no envía teclas ni lee la memoria del juego.
 fn vigilar_libro(app: AppHandle) {
     // Etiquetas puestas: origen, firma leída y generación de la capa en ese momento.
     let mut puesto: Option<(OrigenEtiquetas, Vec<u8>, u64)> = None;
+    let mut ultima_celda_hover: Option<(usize, usize)> = None;
     let mut fallos = 0u8;
-    let quitar = |app: &AppHandle, puesto: &mut Option<(OrigenEtiquetas, Vec<u8>, u64)>| {
+    let mut cambios_ritual = 0u8;
+    let quitar = |app: &AppHandle, puesto: &mut Option<(OrigenEtiquetas, Vec<u8>, u64)>, hover: &mut Option<(usize, usize)>| {
         if puesto.take().is_some() {
             ocultar_etiquetas(app);
+            app.state::<Arc<Estado>>().ritual.lock().unwrap().limpiar_escena();
         }
+        *hover = None;
     };
     thread::spawn(move || loop {
-        thread::sleep(INTERVALO_LIBRO);
+        // Con el altar de Ritual abierto comprobamos el hover cada 250 ms para resolver «?» al instante.
+        let espera = if matches!(&puesto, Some((OrigenEtiquetas::Ritual, _, _))) {
+            INTERVALO_HOVER_RITUAL
+        } else {
+            INTERVALO_LIBRO
+        };
+        thread::sleep(espera);
         let estado = app.state::<Arc<Estado>>();
         let auto_libro = estado.lectura_libro_auto.load(Ordering::Relaxed);
         let auto_ritual = estado.lectura_ritual_auto.load(Ordering::Relaxed);
         let rect = if auto_libro || auto_ritual { sistema::rect_juego_activo() } else { None };
         let Some(rect) = rect else {
-            quitar(&app, &mut puesto);
+            quitar(&app, &mut puesto, &mut ultima_celda_hover);
             fallos = 0;
             continue;
         };
+        // Si el panel del overlay está abierto, no escaneamos encima (taparía celdas y generaría falsos positivos).
+        if estado.panel.lock().unwrap().visible {
+            continue;
+        }
         let visibles = GENERACION_ETIQUETAS.load(Ordering::SeqCst);
 
-        // 1. Primero el libro de Expedición (si su lectura automática está activa).
+        // 1. Si Ritual ya está abierto, comprobar primero el hover sobre celdas «?» (incluso si el
+        //    tooltip tapa momentáneamente la cabecera) y después si la cabecera sigue abierta.
+        if auto_ritual && matches!(&puesto, Some((OrigenEtiquetas::Ritual, _, _))) {
+            let mut cursor_en_cuadricula = false;
+            let cuad = estado.ritual.lock().unwrap().ultima_cuadricula();
+            if let Some((gx, gy, celda, _)) = cuad {
+                if let Ok(pos) = app.cursor_position() {
+                    let rx = pos.x as f32 - rect.0 as f32;
+                    let ry = pos.y as f32 - rect.1 as f32;
+                    let col = ((rx - gx) / celda).floor() as isize;
+                    let fila = ((ry - gy) / celda).floor() as isize;
+                    if col >= 0 && fila >= 0 && (col as usize) < ritual::COLUMNAS && (fila as usize) < ritual::FILAS {
+                        cursor_en_cuadricula = true;
+                        let (c, f_idx) = (col as usize, fila as usize);
+                        let necesita = estado.ritual.lock().unwrap().celda_necesita_hover(c, f_idx);
+                        if necesita && ultima_celda_hover != Some((c, f_idx)) {
+                            if let Some(lineas) = leer_tooltip_en(rect, pos.x as i32, pos.y as i32) {
+                                let cambio = estado.ritual.lock().unwrap().resolver_y_aprender(c, f_idx, &lineas);
+                                if let Some((resultado, protos)) = cambio {
+                                    ultima_celda_hover = Some((c, f_idx));
+                                    if let Some(p) = protos {
+                                        ritual::guardar_prototipos_disco(&app, &p);
+                                    }
+                                    let _ = app.emit("ritual-resuelto", resultado);
+                                }
+                            }
+                        }
+                    } else {
+                        ultima_celda_hover = None;
+                    }
+                }
+            }
+
+            let firma_actual = if let Some((gx, gy, celda, _)) = cuad {
+                mirar_firma_rejilla_ritual(rect, ritual::Cuadricula { x0: gx, y0: gy, celda })
+            } else {
+                None
+            };
+            if let Some(actual) = firma_actual {
+                if matches!(&puesto, Some((OrigenEtiquetas::Ritual, f, g)) if *g == visibles && !ritual::cambio_rejilla_ritual(f, &actual)) {
+                    fallos = 0;
+                    cambios_ritual = 0;
+                    continue;
+                }
+            }
+            // Si el cursor está sobre la cuadrícula (un tooltip puede tapar celdas) o es un único
+            // fotograma distinto, no ocultamos ni reescaneamos todavía.
+            cambios_ritual = cambios_ritual.saturating_add(1);
+            if (cursor_en_cuadricula || cambios_ritual < 2)
+                && matches!(&puesto, Some((OrigenEtiquetas::Ritual, _, g)) if *g == visibles)
+            {
+                continue;
+            }
+        }
+
+        // 2. Libro de Expedición (si su lectura automática está activa).
         if auto_libro {
             if let Some(l) = leer_libro(rect) {
                 if ocr::es_libro_de_runas(&l.lineas, false) {
@@ -613,7 +695,7 @@ fn vigilar_libro(app: AppHandle) {
                             continue;
                         }
                         Some(_) => {
-                            quitar(&app, &mut puesto);
+                            quitar(&app, &mut puesto, &mut ultima_celda_hover);
                             thread::sleep(Duration::from_millis(150));
                             match leer_libro(rect) {
                                 Some(l) if ocr::es_libro_de_runas(&l.lineas, false) => l,
@@ -630,27 +712,25 @@ fn vigilar_libro(app: AppHandle) {
             }
         }
 
-        // 2. Si no es Expedición, comprobar la franja superior del altar de Ritual («FAVOURS» + «TRIBUTE»).
+        // 3. Nuevo altar de Ritual (o cambio de Tribute/reroll).
         if auto_ritual {
             if let Some((rgb_cab, w_cab, h_cab)) = mirar_cabecera_ritual(rect) {
-                let firma_cab = ritual::firma_de_recorte(&rgb_cab, w_cab, h_cab, 16, 6);
-                if matches!(&puesto, Some((OrigenEtiquetas::Ritual, f, g)) if *g == visibles && ocr::diferencia(f, &firma_cab) < CAMBIO_RITUAL) {
-                    fallos = 0;
-                    continue;
-                }
                 if let Ok(lineas_cab) = ocr::leer_recorte(&rgb_cab, w_cab, h_cab) {
                     if ritual::es_ventana_ritual(&lineas_cab).is_some() {
                         fallos = 0;
                         if puesto.is_some() {
-                            quitar(&app, &mut puesto);
+                            quitar(&app, &mut puesto, &mut ultima_celda_hover);
                             thread::sleep(Duration::from_millis(150));
                         }
                         let (ancho, alto) = (rect.2.max(0) as usize, rect.3.max(0) as usize);
                         if let Some(rgb) = sistema::capturar(rect.0, rect.1, rect.2, rect.3) {
-                            if let Some((datos, firma)) = ritual::analizar_captura(&rgb, ancho, alto) {
+                            if let Some((escena, firma)) = ritual::extraer_escena(&rgb, ancho, alto) {
+                                let resultado = estado.ritual.lock().unwrap().procesar_escena(escena);
+                                ultima_celda_hover = None;
+                                cambios_ritual = 0;
                                 mostrar_etiquetas(&app, rect, firma.clone(), OrigenEtiquetas::Ritual);
                                 puesto = Some((OrigenEtiquetas::Ritual, firma, GENERACION_ETIQUETAS.load(Ordering::SeqCst)));
-                                let _ = app.emit("ritual-leido", datos);
+                                let _ = app.emit("ritual-resuelto", resultado);
                                 continue;
                             }
                         }
@@ -661,9 +741,60 @@ fn vigilar_libro(app: AppHandle) {
 
         fallos = fallos.saturating_add(1);
         if fallos >= FALLOS_PARA_QUITAR {
-            quitar(&app, &mut puesto);
+            quitar(&app, &mut puesto, &mut ultima_celda_hover);
         }
     });
+}
+
+/// Lee con OCR el tooltip que PoE2 muestra alrededor del cursor `(mx, my)` dentro del juego.
+fn leer_tooltip_en(rect: (i32, i32, i32, i32), mx: i32, my: i32) -> Option<Vec<String>> {
+    let alto = rect.3.max(1) as f32;
+    let x0 = (mx - (0.26 * alto) as i32).max(rect.0);
+    let y0 = (my - (0.36 * alto) as i32).max(rect.1);
+    let x1 = (mx + (0.42 * alto) as i32).min(rect.0 + rect.2);
+    let y1 = (my + (0.36 * alto) as i32).min(rect.1 + rect.3);
+    let (w, h) = (x1 - x0, y1 - y0);
+    if w < 64 || h < 32 {
+        return None;
+    }
+    let rgb = sistema::capturar(x0, y0, w, h)?;
+    let lineas = ocr::leer_tooltip(&rgb, w as usize, h as usize).ok()?;
+    let textos: Vec<String> = lineas.into_iter().map(|l| l.texto).filter(|t| !t.trim().is_empty()).collect();
+    if textos.is_empty() { None } else { Some(textos) }
+}
+
+/// Carga el catálogo de firmas de Ritual en el motor nativo de Rust (una sola vez por sesión/liga)
+/// y, si había una captura esperando al índice, la procesa de inmediato.
+#[tauri::command]
+fn ritual_cargar_indice(app: AppHandle, entradas: Vec<ritual::EntradaIndice>) -> Result<Option<ritual::ResultadoRitual>, String> {
+    let protos = ritual::leer_prototipos_disco(&app);
+    let estado = app.state::<Arc<Estado>>();
+    let mut motor = estado.ritual.lock().unwrap();
+    motor.cargar_indice(entradas, protos);
+    Ok(motor.reprocesar_ultima())
+}
+
+/// Enseña al motor de Ritual el nombre exacto de la celda bajo el cursor (p. ej. al pulsar Ctrl+C sobre un ítem).
+#[tauri::command]
+fn ritual_aprender(app: AppHandle, nombre: String) -> Result<(), String> {
+    let Some(rect) = sistema::rect_juego_activo() else { return Ok(()) };
+    let Ok(pos) = app.cursor_position() else { return Ok(()) };
+    let estado = app.state::<Arc<Estado>>();
+    let mut motor = estado.ritual.lock().unwrap();
+    let Some((gx, gy, celda, _)) = motor.ultima_cuadricula() else { return Ok(()) };
+    let col = ((pos.x as f32 - rect.0 as f32 - gx) / celda).floor() as isize;
+    let fila = ((pos.y as f32 - rect.1 as f32 - gy) / celda).floor() as isize;
+    if col < 0 || fila < 0 || col as usize >= ritual::COLUMNAS || fila as usize >= ritual::FILAS {
+        return Ok(());
+    }
+    if let Some((resultado, protos)) = motor.resolver_y_aprender(col as usize, fila as usize, &[nombre]) {
+        drop(motor);
+        if let Some(p) = protos {
+            ritual::guardar_prototipos_disco(&app, &p);
+        }
+        let _ = app.emit("ritual-resuelto", resultado);
+    }
+    Ok(())
 }
 
 fn mirar_cabecera_ritual(rect: (i32, i32, i32, i32)) -> Option<(Vec<u8>, usize, usize)> {
@@ -677,6 +808,23 @@ fn mirar_cabecera_ritual(rect: (i32, i32, i32, i32)) -> Option<(Vec<u8>, usize, 
     }
     let rgb = sistema::capturar(rect.0 + x, rect.1 + y, w, h)?;
     Some((rgb, w as usize, h as usize))
+}
+
+fn mirar_firma_rejilla_ritual(rect: (i32, i32, i32, i32), q: ritual::Cuadricula) -> Option<Vec<u8>> {
+    let x = q.x0.floor().max(0.0) as i32;
+    let y = q.y0.floor().max(0.0) as i32;
+    let w = ((ritual::COLUMNAS as f32 * q.celda).ceil() as i32).min(rect.2 - x);
+    let h = ((ritual::FILAS as f32 * q.celda).ceil() as i32).min(rect.3 - y);
+    if w <= 0 || h <= 0 {
+        return None;
+    }
+    let rgb = sistema::capturar(rect.0 + x, rect.1 + y, w, h)?;
+    let q_local = ritual::Cuadricula {
+        x0: q.x0 - x as f32,
+        y0: q.y0 - y as f32,
+        celda: q.celda,
+    };
+    Some(ritual::firma_rejilla_ritual(&rgb, w as usize, h as usize, q_local))
 }
 
 struct LecturaLibro {
@@ -1078,6 +1226,7 @@ fn main() {
         captura: Mutex::new((None, None)),
         lectura_libro_auto: AtomicBool::new(false),
         lectura_ritual_auto: AtomicBool::new(false),
+        ritual: Mutex::new(ritual::MotorRitual::default()),
     });
 
     tauri::Builder::default()
@@ -1238,6 +1387,8 @@ fn main() {
             ritual::ritual_icono,
             ritual::ritual_leer_cache,
             ritual::ritual_guardar_cache,
+            ritual_cargar_indice,
+            ritual_aprender,
             arranque::arranque_activo,
             arranque::configurar_arranque,
             ajustar_ancho,

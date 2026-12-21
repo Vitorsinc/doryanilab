@@ -6,6 +6,12 @@ Versión de prueba de On my Path: overlay de precios para Path of Exile 2 (Windo
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/on-my-path/blob/main/docs/instalacion.md).
 
+Novedades de la 0.5.2:
+- Ritual (Beta): con el altar «FAVOURS» abierto, pulsa F8 o activa «Leer Ritual automáticamente» en Ajustes (desactivado por defecto) para ver el valor estimado de Omens, divisas y únicos sobre la cuadrícula, destacando el más valioso. Incluye motor nativo rápido, ajuste de cuadrícula para 1080p/1440p/4K y super-ultrawide, resolución al pasar el ratón sobre un «?» con aprendizaje local y actualización automática tras hacer reroll, comprar o aplazar.
+- Rediseño del panel de Inicio: banda superior única con las métricas de sesión, último item y actividad a la izquierda, favoritos/alertas, mercado a 7 días con pestañas (Subidas, Bajadas y Divisas) y patrimonio en stash a la derecha, adaptado a los 6 temas visuales.
+- Overlay: la base del objeto se filtra haciendo clic en el título, y la cabecera añade chips clicables de rareza, tipo de item, iLvl y nivel requerido. Corregidos el recorte del borde inferior y el doble borde en temas distintos de PoE2.
+- Ajustes y PoB2: casillas independientes para lectura automática de Expedición y Ritual (Beta), selector desplegable de tema visual junto a la fuente y comparación de propiedades e implícitos de lo equipado también con PoB2.
+
 Novedades de la 0.5.1:
 - Expedición: las etiquetas desaparecen al cerrar el libro, cambiar de libro o pasar a otra ventana (antes, con F8, se quedaban 30 segundos). Mientras haya etiquetas, la app mira la zona del libro unas 5 veces por segundo para saberlo, sin guardar ni enviar nada.
 - Arreglado: los libros con solo gemas («Skill», «Support») o «Verisium Pile» no mostraban nada.

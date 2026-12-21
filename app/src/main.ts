@@ -79,14 +79,12 @@ import {
 import { abreviar, type Liga, Ninja, monedaPreferida, precioEn, type PrecioNinja, redondear } from './ninja';
 import { cajasAlineadas, leerFilas, marcarMejor, valorarFilas, type CapturaTexto } from './runeshape';
 import {
+  RES_CELDA_DEFECTO,
+  codificarBase64,
   construirCatalogoRitual,
   deserializarCacheFirmas,
   extraerFirmaDesdeDataUrl,
-  identificarCuadricula,
-  marcarMejorRitual,
   serializarCacheFirmas,
-  type CandidatoConFirma,
-  type CapturaRitual,
   type FirmaIcono,
 } from './ritual';
 import type { EtiquetaRune, PayloadEtiquetas } from './etiquetas-pos';
@@ -499,7 +497,54 @@ async function procesarRuneshape(captura: CapturaTexto) {
   }
 }
 
+interface ItemRitualRust {
+  col: number;
+  fila: number;
+  cw: number;
+  ch: number;
+  nombre: string;
+  tipo: string;
+  valor_unitario: number;
+  cantidad: number;
+  valor_total: number;
+  incierto: boolean;
+  puntuacion: number;
+  x: number;
+  y: number;
+  ancho: number;
+  alto: number;
+}
+
+interface ResultadoRitualRust {
+  ancho: number;
+  alto: number;
+  indice_listo: boolean;
+  items: ItemRitualRust[];
+}
+
 let firmasRitual: Map<string, FirmaIcono> | null = null;
+let cargaIndiceRitual: Promise<ResultadoRitualRust | null> | null = null;
+
+function emitirEtiquetasRitual(res: ResultadoRitualRust) {
+  if (!ninja) return;
+  let maximo = 0;
+  for (const it of res.items) {
+    if (!it.incierto && it.valor_total > maximo) maximo = it.valor_total;
+  }
+  const tol = maximo * 1e-6;
+  const moneda = monedaPreferida(ajustes.divisa);
+  const etiquetas: EtiquetaRune[] = res.items.map((it) => ({
+    x: it.x,
+    y: it.y,
+    ancho: it.ancho,
+    alto: it.alto,
+    texto: it.incierto ? '?' : precioEn(ninja!.divisas, it.valor_total, moneda).texto,
+    estado: it.incierto ? 'desconocido' : 'ok',
+    mejor: !it.incierto && maximo > 0 && maximo - it.valor_total <= tol,
+    modo: 'celda',
+  }));
+  emitirEtiquetas({ ancho: res.ancho, alto: res.alto, etiquetas });
+}
 
 async function asegurarFirmasRitual(catalogo: ReturnType<typeof construirCatalogoRitual>, resCelda: number): Promise<Map<string, FirmaIcono>> {
   if (!firmasRitual) {
@@ -510,7 +555,10 @@ async function asegurarFirmasRitual(catalogo: ReturnType<typeof construirCatalog
       firmasRitual = new Map();
     }
   }
-  const faltantes = catalogo.filter((c) => !firmasRitual!.has(c.icono));
+  const faltantes = catalogo.filter((c) => {
+    const f = firmasRitual!.get(c.icono);
+    return !f || f.w !== f.cw * resCelda || f.h !== f.ch * resCelda;
+  });
   if (!faltantes.length) return firmasRitual;
 
   // Deduplica por URL (varios ítems pueden compartir icono) y descarga en lotes moderados.
@@ -540,56 +588,66 @@ async function asegurarFirmasRitual(catalogo: ReturnType<typeof construirCatalog
   return firmasRitual;
 }
 
-async function procesarRitual(captura: CapturaRitual) {
+/** Carga una sola vez el catálogo + firmas en el motor nativo de Rust (y devuelve el resultado si había escena pendiente). */
+function prepararIndiceRitual(): Promise<ResultadoRitualRust | null> {
+  cargaIndiceRitual ??= (async () => {
+    try {
+      await prepararLigas();
+      await Promise.all([ninja!.cargarExchange(), ninja!.cargarUnicos()]);
+      const catalogo = construirCatalogoRitual(ninja!);
+      const firmas = await asegurarFirmasRitual(catalogo, RES_CELDA_DEFECTO);
+      const entradas = [];
+      for (const c of catalogo) {
+        const f = firmas.get(c.icono);
+        if (!f) continue;
+        entradas.push({
+          nombre: c.nombre,
+          tipo: c.tipo,
+          valor: c.valor,
+          icono: c.icono,
+          cw: f.cw,
+          ch: f.ch,
+          rgba_b64: codificarBase64(f.rgba),
+        });
+      }
+      return await invoke<ResultadoRitualRust | null>('ritual_cargar_indice', { entradas });
+    } catch {
+      cargaIndiceRitual = null;
+      return null;
+    }
+  })();
+  return cargaIndiceRitual;
+}
+
+async function procesarRitualResuelto(res: ResultadoRitualRust) {
   const mio = ++seqRuneshape;
-  emitirEtiquetas({
-    ancho: captura.ancho,
-    alto: captura.alto,
-    etiquetas: [
-      {
-        x: Math.round(captura.grid_x),
-        y: Math.round(captura.grid_y),
-        ancho: Math.round(captura.columnas * captura.celda),
-        alto: Math.round(captura.celda),
-        texto: 'Analizando Ritual…',
-        estado: 'cargando',
-        mejor: false,
-        modo: 'celda',
-      },
-    ],
-  });
-  try {
+  if (!res.indice_listo) {
+    emitirEtiquetas({
+      ancho: res.ancho,
+      alto: res.alto,
+      etiquetas: [
+        {
+          x: Math.round(res.ancho * 0.16),
+          y: Math.round(res.alto * 0.25),
+          ancho: Math.round(res.alto * 0.58),
+          alto: Math.round(res.alto * 0.05),
+          texto: 'Preparando Ritual…',
+          estado: 'cargando',
+          mejor: false,
+          modo: 'celda',
+        },
+      ],
+    });
+    const resuelto = await prepararIndiceRitual();
+    if (mio !== seqRuneshape || !resuelto) return;
+    emitirEtiquetasRitual(resuelto);
+    return;
+  }
+  if (!ninja) {
     await prepararLigas();
     if (mio !== seqRuneshape) return;
-    await Promise.all([ninja!.cargarExchange(), ninja!.cargarUnicos()]);
-    if (mio !== seqRuneshape) return;
-    const catalogo = construirCatalogoRitual(ninja!);
-    const firmas = await asegurarFirmasRitual(catalogo, captura.res_celda);
-    if (mio !== seqRuneshape) return;
-
-    const conFirma: CandidatoConFirma[] = [];
-    for (const c of catalogo) {
-      const firma = firmas.get(c.icono);
-      if (firma) conFirma.push({ ...c, firma });
-    }
-    const items = identificarCuadricula(captura, conFirma);
-    const mejorIdx = marcarMejorRitual(items);
-    const moneda = monedaPreferida(ajustes.divisa);
-    const etiquetas: EtiquetaRune[] = items.map((it, i) => ({
-      x: it.x,
-      y: it.y,
-      ancho: it.ancho,
-      alto: it.alto,
-      texto: precioEn(ninja!.divisas, it.valorTotal, moneda).texto,
-      estado: 'ok',
-      mejor: i === mejorIdx,
-      modo: 'celda',
-    }));
-    emitirEtiquetas({ ancho: captura.ancho, alto: captura.alto, etiquetas });
-  } catch {
-    if (mio !== seqRuneshape) return;
-    emitirEtiquetas({ ancho: captura.ancho, alto: captura.alto, etiquetas: [] });
   }
+  emitirEtiquetasRitual(res);
 }
 
 // Búsqueda del item al analizarlo: espera un momento por si se copian varios seguidos (solo se busca el último) y, si se
@@ -1309,7 +1367,7 @@ function seccionAjustes(): string {
       ${check('tomarFoco', 'El panel toma el foco (si los clics no funcionan)')}
       ${check('lecturaLibroAutomatica', 'Leer Expedición automáticamente')}
       <div class="nota mejora-nota" style="text-align:left">Sin marcar: pulsa ${esc(teclaCaptura)} con el libro abierto. Solo lee la pantalla.</div>
-      ${check('lecturaRitualAutomatica', 'Leer Ritual automáticamente')}
+      ${check('lecturaRitualAutomatica', 'Leer Ritual automáticamente (Beta)')}
       <div class="nota mejora-nota" style="text-align:left">Sin marcar: pulsa ${esc(teclaCaptura)} con el altar abierto. Solo lee la pantalla.</div>
       <div class="nota">Arrastra por la cabecera para mover el panel; se recuerda por monitor</div>
       <div class="acciones">
@@ -1731,7 +1789,7 @@ app.addEventListener('change', (e) => {
   if (!k) return;
   const valor = el.type === 'checkbox' ? el.checked : ['opacidad', 'tolerancia'].includes(k) ? Number(el.value) : el.value;
   (ajustes as unknown as Record<string, unknown>)[k] = valor;
-  if (k === 'ligaNinja' || k === 'ligaTrade') { ninja = undefined; trade = undefined; void prepararLigas(); }
+  if (k === 'ligaNinja' || k === 'ligaTrade') { ninja = undefined; trade = undefined; cargaIndiceRitual = null; void prepararLigas(); }
   if (k === 'divisa') divisaItem = null;
   if (k === 'mismaBase') baseItem = null;
   if (k === 'lecturaLibroAutomatica' && esTauri) {
@@ -1739,6 +1797,7 @@ app.addEventListener('change', (e) => {
   }
   if (k === 'lecturaRitualAutomatica' && esTauri) {
     void invoke('configurar_lectura_ritual', { automatica: ajustes.lecturaRitualAutomatica }).catch(() => {});
+    if (ajustes.lecturaRitualAutomatica) void prepararIndiceRitual();
   }
   if (k === 'buildPob') {
     if (item && esEquipableParaPob(item)) void calcularMejora(item);
@@ -1809,6 +1868,10 @@ async function arrancar() {
     // El núcleo arranca siempre con las lecturas automáticas apagadas: se aplican los valores guardados.
     void invoke('configurar_lectura_libro', { automatica: ajustes.lecturaLibroAutomatica }).catch(() => {});
     void invoke('configurar_lectura_ritual', { automatica: ajustes.lecturaRitualAutomatica }).catch(() => {});
+    // Precalienta el motor nativo de Ritual en segundo plano si la lectura automática está activada.
+    if (ajustes.lecturaRitualAutomatica) {
+      setTimeout(() => { void prepararIndiceRitual(); }, 2500);
+    }
     // Precalienta PoB2 (~3 s la primera vez) para que el primer item no espere.
     if (ajustes.buildPob) void invoke('pob_build', { build: ajustes.buildPob }).catch(() => {});
     window.addEventListener('storage', (ev) => {
@@ -1859,12 +1922,13 @@ async function arrancar() {
     await listen<{ texto: string; origen: string; puesto?: 'izq' | 'der' | null }>('item-copiado', (e) => {
       void procesar(e.payload.texto);
       guardarSiPuesta(item, e.payload.puesto);
+      if (item?.nombre) void invoke('ritual_aprender', { nombre: item.nombre }).catch(() => {});
     });
     await listen<CapturaTexto>('runeshape-leido', (e) => {
       void procesarRuneshape(e.payload);
     });
-    await listen<CapturaRitual>('ritual-leido', (e) => {
-      void procesarRitual(e.payload);
+    await listen<ResultadoRitualRust>('ritual-resuelto', (e) => {
+      void procesarRitualResuelto(e.payload);
     });
     await listen<{ version: string }>('actualizacion-disponible', (e) => {
       // Se repite cada media hora: si ya se avisó de esa versión o se está descargando, no se repinta nada.

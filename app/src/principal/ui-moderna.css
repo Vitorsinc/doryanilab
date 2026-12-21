@@ -866,3 +866,200 @@ input[type="number"] {
     border-bottom-color: var(--omp-gold-accent);
   }
 }
+
+/* =========================================================================
+   9. NUEVO PANEL DE INICIO (Banda KPI única + 2 columnas niveladas + Mercado)
+   Basado en referencias Screenrove (Cloudinary + Sentry + Upstash + StackBlitz).
+   ========================================================================= */
+.home-kpi-band {
+  margin-bottom: 12px;
+  padding: 12px 16px;
+}
+
+.home-kpi-band-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.home-kpi-strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.15fr) repeat(5, minmax(0, 1fr));
+  border-top: 1px solid var(--omp-line-soft);
+  padding-top: 10px;
+  gap: 0;
+}
+
+.home-kpi-strip #home-map-kpis {
+  display: contents;
+}
+
+.home-kpi-strip .home-kpi-cell {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 2px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 3px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.home-kpi-strip > .home-kpi-cell:first-child {
+  padding-left: 0;
+}
+
+.home-kpi-strip #home-map-kpis > .home-kpi-cell:last-child {
+  padding-right: 0;
+}
+
+.home-kpi-strip .home-kpi-cell + .home-kpi-cell,
+.home-kpi-strip #home-map-kpis > .home-kpi-cell {
+  border-left: 1px solid var(--omp-line-soft);
+}
+
+.home-kpi-strip .kpi-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-kpi-strip .kpi-label > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-kpi-val-pair {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.home-kpi-sub {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.home-kpi-strip .home-kpi-val {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text-strong);
+  white-space: nowrap;
+}
+
+/* Rejilla principal de Inicio: 2 columnas asimétricas niveladas al pie */
+.home-main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+}
+
+.home-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.home-col > .home-card:last-child {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.home-activity-card .session-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 8px;
+}
+
+.home-activity-card .legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+/* Pestañas segmentadas de Mercado · 7 días (Subidas / Bajadas / Divisas) */
+.home-market-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--omp-sunken);
+  border: 1px solid var(--omp-line-soft);
+  border-radius: 4px;
+}
+
+.home-market-tab {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-body);
+  font-variant: normal;
+  letter-spacing: 0;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.home-market-tab:hover {
+  background: transparent;
+  color: var(--text-main);
+}
+
+.home-market-tab.is-active {
+  background: rgba(181, 144, 86, 0.2);
+  color: var(--text-strong);
+}
+
+.home-market-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.home-wealth-chart-wrap {
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+@media (max-width: 1240px) {
+  .home-kpi-strip {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    row-gap: 10px;
+  }
+  .home-kpi-strip .home-kpi-cell:nth-child(4n + 1) {
+    border-left: 0;
+    padding-left: 0;
+  }
+}
+
+@media (max-width: 980px) {
+  .home-main-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .home-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
