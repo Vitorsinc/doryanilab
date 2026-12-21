@@ -10,8 +10,7 @@ let ultimoPayload: PayloadEtiquetas | null = null;
 
 function textoVisible(e: EtiquetaRune): string {
   if (e.estado === 'cargando') return '…';
-  if (e.estado === 'desconocido') return '?';
-  return e.texto;
+  return e.texto || '?';
 }
 
 function limpiar(): void {

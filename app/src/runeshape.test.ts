@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Ninja } from './ninja';
 import type { Peticion } from './red';
 import {
+  cajasAlineadas,
   corregirTextoOcr,
   leerFilas,
   marcarMejor,
@@ -93,6 +94,34 @@ describe('runeshape — lectura y corrección de OCR', () => {
       nombre: 'Exalted Orb',
       cantidad: 2,
     });
+  });
+
+  it('lee un libro solo con gemas y Verisium (captura real con trozos sueltos y restos del borde)', () => {
+    const l = (y: number, x: number, ancho: number, alto: number, texto: string) => ({ texto, x, y, ancho, alto });
+    const filas = leerFilas({ ancho: 2560, alto: 1440, lineas: [
+      l(161, 276, 224, 29, 'QuEhape Combiwat10W6'), l(213, 567, 192, 25, 'Verisium Pile B:'),
+      l(282, 411, 303, 24, 'Support: Concussive Runes'), l(344, 451, 44, 20, 'Sklll'), l(344, 478, 236, 20, '• : Conductive Runes'),
+      l(407, 544, 169, 25, 'Skill: Repulsion'), l(470, 468, 247, 20, 'Skill: Frostflame Nova'), l(533, 398, 51, 20, 'Sklll:'),
+      l(533, 425, 331, 27, '• Fragments Of The Past C'), l(596, 493, 220, 20, 'Skill: Eternal March'), l(659, 476, 239, 26, 'Skill: Detonate Living'),
+      l(1034, 218, 100, 16, 'on a druid?'), l(194, 801, 91, 20, 'Attack, Tr'),
+    ] });
+    expect(filas.map((f) => f.premio)).toEqual([
+      'Verisium Pile', 'Concussive Runes', 'Conductive Runes', 'Repulsion', 'Frostflame Nova', 'Fragments Of The Past', 'Eternal March', 'Detonate Living',
+    ].map((nombre) => ({ tipo: 'otro', nombre })));
+    for (const f of filas) expect(Math.abs(f.x + f.ancho - 715)).toBeLessThan(25);
+  });
+
+  it('las etiquetas salen en columna y del mismo tamaño aunque el OCR mida distinto cada línea', () => {
+    const cajas = cajasAlineadas(leerFilas(CAPTURA_REAL));
+    expect(new Set(cajas.map((c) => c.x + c.ancho)).size).toBe(1);
+    expect(new Set(cajas.map((c) => c.alto)).size).toBe(1);
+    expect(cajasAlineadas([])).toEqual([]);
+  });
+
+  it('con el título a la vista, unos premios que no conoce salen como desconocidos en vez de desaparecer', () => {
+    const lineas = ['Runeshape Combinations', 'Algo Nuevo', 'Otra Cosa', 'Tercer Premio'].map((texto, i) => ({ texto, x: i ? 500 : 276, y: 160 + 60 * i, ancho: 200, alto: 24 }));
+    expect(leerFilas({ ancho: 2560, alto: 1440, lineas }).map((f) => f.premio.tipo)).toEqual(['desconocido', 'desconocido', 'desconocido']);
+    expect(leerFilas({ ancho: 2560, alto: 1440, lineas: lineas.slice(1) })).toEqual([]);
   });
 
   it('conserva una fila desconocida alineada dentro del libro', () => {

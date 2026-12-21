@@ -77,7 +77,7 @@ import {
   marcasContraItem,
 } from './mejora';
 import { abreviar, type Liga, Ninja, monedaPreferida, precioEn, type PrecioNinja, redondear } from './ninja';
-import { leerFilas, marcarMejor, valorarFilas, type CapturaTexto } from './runeshape';
+import { cajasAlineadas, leerFilas, marcarMejor, valorarFilas, type CapturaTexto } from './runeshape';
 import type { EtiquetaRune, PayloadEtiquetas } from './etiquetas-pos';
 import { iniciarLimites, limitesHtml } from './limites';
 import { resumirOfertas, type Valoracion, valorar } from './precio';
@@ -426,11 +426,9 @@ function emitirEtiquetas(payload: PayloadEtiquetas) {
 async function procesarRuneshape(captura: CapturaTexto) {
   const mio = ++seqRuneshape;
   const filas = leerFilas(captura);
-  const cargando: EtiquetaRune[] = filas.map((f) => ({
-    x: f.x,
-    y: f.y,
-    ancho: f.ancho,
-    alto: f.alto,
+  const cajas = cajasAlineadas(filas);
+  const cargando: EtiquetaRune[] = filas.map((_, i) => ({
+    ...cajas[i],
     texto: '…',
     estado: 'cargando',
     mejor: false,
@@ -440,7 +438,7 @@ async function procesarRuneshape(captura: CapturaTexto) {
   try {
     await prepararLigas();
     if (mio !== seqRuneshape) return;
-    const necesitaExchange = filas.some((f) => f.premio.tipo === 'moneda');
+    const necesitaExchange = filas.some((f) => f.premio.tipo === 'moneda' || f.premio.tipo === 'otro');
     const necesitaUnicos = filas.some((f) => f.premio.tipo === 'unico');
     await Promise.all([
       necesitaExchange ? ninja!.cargarExchange() : ninja!.cargarDivisas(),
@@ -455,21 +453,16 @@ async function procesarRuneshape(captura: CapturaTexto) {
       const v = valores[i];
       if (v === null) {
         return {
-          x: f.x,
-          y: f.y,
-          ancho: f.ancho,
-          alto: f.alto,
-          texto: '?',
+          ...cajas[i],
+          // «?» = no se ha entendido la fila; si se ha leído bien pero poe.ninja no da su precio, se dice.
+          texto: f.premio.tipo === 'desconocido' ? '?' : 'sin precio',
           estado: 'desconocido',
           mejor: false,
         };
       }
       const corto = precioEn(ninja!.divisas, v.valor, moneda).texto;
       return {
-        x: f.x,
-        y: f.y,
-        ancho: f.ancho,
-        alto: f.alto,
+        ...cajas[i],
         texto: f.premio.tipo === 'unico' ? `≈ ${corto}` : corto,
         estado: 'ok',
         mejor: i === mejorIdx,
@@ -478,11 +471,8 @@ async function procesarRuneshape(captura: CapturaTexto) {
     emitirEtiquetas({ ancho: captura.ancho, alto: captura.alto, etiquetas });
   } catch {
     if (mio !== seqRuneshape) return;
-    const desconocidas: EtiquetaRune[] = filas.map((f) => ({
-      x: f.x,
-      y: f.y,
-      ancho: f.ancho,
-      alto: f.alto,
+    const desconocidas: EtiquetaRune[] = filas.map((_, i) => ({
+      ...cajas[i],
       texto: '?',
       estado: 'desconocido',
       mejor: false,
