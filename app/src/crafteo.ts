@@ -1,7 +1,7 @@
 // Lógica pura de Fase 3 «Tiers y crafteo»: emparejamiento de mods con el pool de PoB2,
 // huecos de prefijos/sufijos, probabilidades estimadas y coste esperado con poe.ninja.
 // Sin dependencias de Tauri.
-import type { Item, Mod } from './item';
+import { subirValor, type Item, type Mod } from './item';
 import { esEquipableParaPob } from './mejora';
 import type { Ninja } from './ninja';
 
@@ -340,7 +340,8 @@ export function emparejarMods(item: Item, pool: ModPob[]): ModEmparejado[] {
       modPob,
       ...(tier !== undefined ? { tier, tierEstimado } : {}),
       ...(totalTiers !== undefined ? { totalTiers } : {}),
-      rangos,
+      // Con el valor ya subido por la calidad, el rango que se enseña al lado también.
+      rangos: mod.aumento ? rangos.map((r) => ({ ...r, min: subirValor(r.min, mod.aumento!), max: subirValor(r.max, mod.aumento!) })) : rangos,
       ...(afijo ? { afijo } : {}),
       ...(hibridoId !== undefined ? { hibridoId } : {}),
     };
@@ -379,7 +380,7 @@ export function emparejarMods(item: Item, pool: ModPob[]): ModEmparejado[] {
         const encajes: Array<{ idx: number; coinc: CoincidenciaLinea }> = [];
         for (let i = 0; i < explicitos.length; i++) {
           if (usados.has(i)) continue;
-          const coinc = evaluarLinea(explicitos[i].texto, pat);
+          const coinc = evaluarLinea(explicitos[i].textoBase ?? explicitos[i].texto, pat);
           if (coinc) encajes.push({ idx: i, coinc });
         }
         if (encajes.length === 0) {
@@ -471,7 +472,7 @@ export function emparejarMods(item: Item, pool: ModPob[]): ModEmparejado[] {
     const candidatos: CandidatoUnico[] = [];
     for (const mp of simples) {
       const pat = obtenerPatrones(mp)[0];
-      const coinc = evaluarLinea(mod.texto, pat);
+      const coinc = evaluarLinea(mod.textoBase ?? mod.texto, pat);
       if (!coinc) continue;
       const afijoMp = aAfijoItem(mp.tipo);
       const afijoCoincide = mod.afijo === undefined || afijoMp === mod.afijo;

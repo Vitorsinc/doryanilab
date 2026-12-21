@@ -120,6 +120,14 @@ const CATEGORIAS: Record<string, string> = {
 };
 const CLASES_LOCALES = /Armours|Helmets|Gloves|Boots|Shields|Bucklers|Foci|Bows|Crossbows|Wands|Staves|Sceptres|Maces|Spears|Flails|Swords|Axes|Daggers|Claws|Talismans/;
 
+/**
+ * Si tiene sentido elegir entre «esta base» y «cualquiera de su clase». Los únicos y lo que no tiene categoría en el
+ * trade se buscan siempre por su base; los mágicos no dicen cuál es la suya.
+ */
+export function puedeElegirBase(item: Pick<Item, 'base' | 'clase' | 'rareza'>): boolean {
+  return Boolean(item.base) && item.rareza !== 'Unique' && item.clase in CATEGORIAS;
+}
+
 /** Número escrito por el usuario (admite coma decimal y negativos). Vacío o no numérico = undefined. */
 export function parsearLimite(texto: string): number | undefined {
   const t = texto.trim().replace(',', '.');
@@ -207,13 +215,17 @@ export class Trade {
     return undefined;
   }
 
-  /** Filtros por defecto: todos los mods explícitos emparejados, con mínimo = valor × (1 − tolerancia). */
+  /**
+   * Filtros por defecto: todos los mods explícitos emparejados, con mínimo = valor exacto del objeto (sin tolerancia).
+   * `tolerancia` se mantiene en la firma por compatibilidad, pero ya no baja el mínimo.
+   */
   filtros(item: Item, tolerancia: number): Filtro[] {
+    void tolerancia;
     return item.mods.map((mod) => {
       const m = this.emparejar(mod, item.clase);
       const v = valorMod(mod);
       // Con un mod invertido ("reduced" buscado como "increased") no se pone mínimo.
-      const min = m && m.signo === 1 && v !== undefined ? Math.floor(v * (1 - tolerancia)) : undefined;
+      const min = m && m.signo === 1 && v !== undefined ? v : undefined;
       return {
         mod,
         statId: m?.stat.id,

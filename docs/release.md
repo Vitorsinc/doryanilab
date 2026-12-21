@@ -8,6 +8,8 @@ Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.c
 
 Novedades de la 0.4.1:
 - Arreglado: el price check daba 0 ofertas con algunos mods, como el crítico en armas o la velocidad de ataque en guantes. El trade repite esos textos con identificadores distintos y ahora se buscan todos.
+- Arreglado: los mods aumentados por la calidad (anillos y amuletos con catalizadores) salen y se buscan con su valor real, el que ves en el juego.
+- Price Check: pulsa «Base» para buscar solo la misma base que tu item (p. ej. Breach Ring) en vez de cualquiera de su clase.
 - El trade busca «Compra inmediata» por defecto, que suele tener más ofertas. Si usabas «En persona», se cambia una vez al actualizar; puedes volver a elegirlo cuando quieras.
 - El historial guarda si cada item era mejora, mixto, igual o peor, con filtros, y al pulsar uno se abre su detalle.
 - Price Check más compacto en la ventana principal, con las ofertas a la derecha.

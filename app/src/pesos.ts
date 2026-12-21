@@ -90,7 +90,8 @@ export function marcarPorPeso(filtros: Filtro[], item: Pick<Item, 'clase' | 'rar
   const candidatos = filtros.filter((f) => f.statId && !f.derivado && !f.propiedad && TIPOS.has(f.mod.tipo));
   for (const f of candidatos) {
     const mejor = mejores.get(plantilla(f.mod.texto));
-    const valor = valorMod(f.mod);
+    // Sin el aumento por calidad: se puntúa la tirada, y los mejores valores de la base tampoco lo llevan.
+    const valor = valorMod(f.mod.textoBase ? { ...f.mod, valores: (f.mod.textoBase.match(/\d+(?:\.\d+)?/g) ?? []).map(Number) } : f.mod);
     const calidad = mejor && valor !== undefined ? Math.min(1, Math.abs(valor) / mejor) : CALIDAD_DESCONOCIDA;
     // Exponente < 1: una tirada media vale más de la mitad que una perfecta.
     f.puntuacion = Math.round(pesoMod(f.mod.texto, item.clase) * calidad ** 0.7 * 10) / 10;

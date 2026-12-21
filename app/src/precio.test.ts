@@ -3,7 +3,7 @@ import { parsearItem } from './item';
 import { Ninja, paginaNinja, slugLiga } from './ninja';
 import { resumirOfertas, valorar } from './precio';
 import type { Peticion } from './red';
-import { haceCuanto, parsearLimite, rangoInvalido, textosMods, Trade, valorFiltro } from './trade';
+import { haceCuanto, parsearLimite, puedeElegirBase, rangoInvalido, textosMods, Trade, valorFiltro } from './trade';
 import { ANILLO_RARO, CARCAJ_AVANZADO, EXALTED, UNICO } from './test/ejemplos';
 
 // Respuestas con la forma documentada en https://poe.ninja/docs/api (lines + core).
@@ -103,10 +103,10 @@ describe('Trade', () => {
     const item = parsearItem(ANILLO_RARO)!;
     const f = t.filtros(item, 0.1);
     expect(f.map((x) => [x.statId, x.min, x.activo])).toEqual([
-      ['implicit.stat_cold', 18, false],
-      ['explicit.stat_life', 46, true],
-      ['explicit.stat_fire', 13, true],
-      ['explicit.stat_adds', 4, true],
+      ['implicit.stat_cold', 20, false],
+      ['explicit.stat_life', 52, true],
+      ['explicit.stat_fire', 15, true],
+      ['explicit.stat_adds', 5, true],
       ['explicit.stat_mana', undefined, true],
     ]);
     const c = t.consulta(item, f, { estado: 'online', mismaBase: false }) as { query: Record<string, any> };
@@ -142,9 +142,9 @@ describe('Trade', () => {
     f[1].max = 60; f[2].min = undefined;
     const c = t.consulta(item, f, { estado: 'online', mismaBase: false }) as { query: Record<string, any> };
     const por = Object.fromEntries(c.query.stats[0].filters.map((x: any) => [x.id, x.value]));
-    expect(por['explicit.stat_life']).toEqual({ min: 46, max: 60 });
+    expect(por['explicit.stat_life']).toEqual({ min: 52, max: 60 });
     expect(por['explicit.stat_fire']).toBeUndefined();
-    expect(por['explicit.stat_adds']).toEqual({ min: 4 });
+    expect(por['explicit.stat_adds']).toEqual({ min: 5 });
     expect(t.enlaceWeb(c)).toContain(encodeURIComponent('"max":60'));
   });
 
@@ -154,6 +154,20 @@ describe('Trade', () => {
     const mod = { texto: '+40 to maximum Energy Shield', tipo: 'explicit' as const, valores: [40] };
     expect(t.emparejar(mod, 'Helmets')?.stat.id).toBe('explicit.stat_es_local');
     expect(t.emparejar(mod, 'Rings')?.stat.id).toBe('explicit.stat_es');
+  });
+
+  it('buscar por la base del item: type en vez de categoría, y solo donde se puede elegir', () => {
+    const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
+    const item = parsearItem(ANILLO_RARO)!;
+    const q = (mismaBase: boolean) => (t.consulta(item, [], { estado: 'online', mismaBase }) as { query: Record<string, any> }).query;
+    expect(q(true).type).toBe('Sapphire Ring');
+    expect(q(true).filters.type_filters.filters.category).toBeUndefined();
+    expect(q(false).type).toBeUndefined();
+    expect(q(false).filters.type_filters.filters.category).toEqual({ option: 'accessory.ring' });
+    expect(puedeElegirBase(item)).toBe(true);
+    expect(puedeElegirBase({ ...item, rareza: 'Unique' })).toBe(false); // siempre va por nombre y base
+    expect(puedeElegirBase({ ...item, base: '' })).toBe(false); // mágicos
+    expect(puedeElegirBase({ ...item, clase: 'Waystones' })).toBe(false); // sin categoría: ya va por base
   });
 
   it('mods con varios ids en el trade: busca cualquiera de ellos', () => {
@@ -178,9 +192,9 @@ describe('Trade', () => {
     const uno = (min: number, ...ids: string[]) => ({
       type: 'count', value: { min: 1 }, filters: ids.map((id) => ({ id: `explicit.stat_${id}`, value: { min }, disabled: false })),
     });
-    const vida = { type: 'and', filters: [{ id: 'explicit.stat_vida', value: { min: 45 }, disabled: false }] };
-    expect(stats('Two Hand Swords', '26% increased Critical Hit Chance', 26)).toEqual([vida, uno(23, '587431675', '2375316951')]);
-    expect(stats('Gloves', '10% increased Attack Speed', 10)).toEqual([vida, uno(9, '210067635', '681332047')]);
+    const vida = { type: 'and', filters: [{ id: 'explicit.stat_vida', value: { min: 50 }, disabled: false }] };
+    expect(stats('Two Hand Swords', '26% increased Critical Hit Chance', 26)).toEqual([vida, uno(26, '587431675', '2375316951')]);
+    expect(stats('Gloves', '10% increased Attack Speed', 10)).toEqual([vida, uno(10, '210067635', '681332047')]);
   });
 
   it('carcaj (copia avanzada): el implícito va como implicit.* y desmarcado, no como explicit.*', () => {

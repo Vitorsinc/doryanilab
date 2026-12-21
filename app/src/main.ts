@@ -24,6 +24,7 @@ import {
   type TabOverlay,
 } from './overlay-ui';
 import { FUENTES, guardarFuente, iniciarFuente, leerFuente, esFuente } from './fuentes';
+import { esTema, guardarTema, iniciarTema, leerTema, TEMAS } from './temas';
 import { invoke } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
 import { emit, listen } from '@tauri-apps/api/event';
@@ -75,6 +76,7 @@ import {
   marcasContraItem,
 } from './mejora';
 import { abreviar, type Liga, Ninja, monedaPreferida, precioEn, type PrecioNinja, redondear } from './ninja';
+import { leerFilas, marcarMejor, valorarFilas, type CapturaTexto, type FilaRuneshape, type ValorFila } from './runeshape';
 import { iniciarLimites, limitesHtml } from './limites';
 import { resumirOfertas, type Valoracion, valorar } from './precio';
 import { formatearPropiedades, leerPropiedades } from './propiedades';
@@ -83,7 +85,7 @@ import { ayudaFiltro, marcarPorPeso, poolParaPesos } from './pesos';
 import { filtroDeLinea, filtrosPropiedades } from './filtros-propiedades';
 import { peticion, type Peticion } from './red';
 import { resumirSeleccion, textoSeleccion } from './seleccion';
-import { BusquedasRecientes, type Filtro, haceCuanto, type LigaTrade, type Oferta, parsearLimite, rangoInvalido, type ResultadoTrade, Trade } from './trade';
+import { BusquedasRecientes, type Filtro, haceCuanto, type LigaTrade, type Oferta, parsearLimite, rangoInvalido, puedeElegirBase, type ResultadoTrade, Trade } from './trade';
 
 interface Ajustes {
   ligaNinja: string;
@@ -187,8 +189,9 @@ let busqueda: ResultadoTrade | 'buscando' | { error: string } | null = null;
 let seleccion = new Set<number>(); // filas marcadas de la lista de ofertas
 let seleccionCopiada = false;
 let whisperCopiado: number | null = null;
+let baseItem: boolean | null = null; // buscar solo con la misma base, cambiado para este item; lo de siempre, en Ajustes
 let divisaItem: string | null = null; // divisa cambiada solo para este item; la de siempre se elige en Ajustes
-let vista: 'item' | 'ajustes' = 'item';
+let vista: 'item' | 'ajustes' | 'runeshape' = 'item';
 let tabOverlay: TabOverlay = 'trade';
 let tabAjustes: TabAjustesOverlay = 'general';
 // Actualización: versión nueva disponible, progreso de la descarga o mensaje del último intento.
@@ -208,10 +211,19 @@ let seqCrafteo = 0; // descarta respuestas de pob_mods de items anteriores
 let verCrafteo = false; // sección plegable «▸ Crafteo» (cerrada por defecto)
 let craftGrupo = '';
 let craftTierMin = 1;
+interface EstadoRuneshape {
+  filas: FilaRuneshape[];
+  valores: Array<ValorFila | null>;
+  cargando: boolean;
+  error?: string;
+}
+let runeshape: EstadoRuneshape | null = null;
+let seqRuneshape = 0; // descarta respuestas de capturas anteriores de Expedición
 
 const app = document.getElementById('app')!;
 aplicarArteRarezas();
-// Fuente elegida en Ajustes (compartida con la ventana principal); si se cambia allí, se repinta aquí.
+// Tema y fuente elegidos en Ajustes (compartidos con la ventana principal); si se cambian allí, se repinta aquí.
+iniciarTema(() => pintar());
 iniciarFuente(() => pintar());
 let version = '0.2.0';
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -350,11 +362,14 @@ async function cargarCrafteo(actual: Item | null) {
 async function procesar(texto: string) {
   textoCrudo = texto;
   item = parsearItem(texto);
+  runeshape = null;
+  seqRuneshape++;
   vista = 'item';
   tabOverlay = tabInicialOverlay(Boolean(item && esMapa(item)));
   busqueda = null;
   seqBusqueda++;
   divisaItem = null;
+  baseItem = null;
   seleccion = new Set();
   whisperCopiado = null;
   menuAbierto = null;
@@ -404,6 +419,36 @@ async function procesar(texto: string) {
   pintar();
 }
 
+async function procesarRuneshape(captura: CapturaTexto) {
+  const mio = ++seqRuneshape;
+  const filas = leerFilas(captura);
+  vista = 'runeshape';
+  menuAbierto = null;
+  ocultarTooltip();
+  runeshape = { filas, valores: filas.map(() => null), cargando: filas.length > 0 };
+  pintar();
+  if (!filas.length) return;
+  try {
+    await prepararLigas();
+    if (mio !== seqRuneshape || vista !== 'runeshape') return;
+    const necesitaExchange = filas.some((f) => f.premio.tipo === 'moneda');
+    const necesitaUnicos = filas.some((f) => f.premio.tipo === 'unico');
+    await Promise.all([
+      necesitaExchange ? ninja!.cargarExchange() : ninja!.cargarDivisas(),
+      necesitaUnicos ? ninja!.cargarUnicos() : Promise.resolve(),
+      cargarIconos(http),
+    ]);
+    if (mio !== seqRuneshape || vista !== 'runeshape') return;
+    const valores = await valorarFilas(filas, ninja!);
+    if (mio !== seqRuneshape || vista !== 'runeshape') return;
+    runeshape = { filas, valores, cargando: false };
+  } catch (e) {
+    if (mio !== seqRuneshape || vista !== 'runeshape') return;
+    runeshape = { filas, valores: filas.map(() => null), cargando: false, error: String(e) };
+  }
+  pintar();
+}
+
 // Búsqueda del item al analizarlo: espera un momento por si se copian varios seguidos (solo se busca el último) y, si se
 // repite el mismo item con los mismos filtros, reutiliza el resultado en vez de gastar otra petición del cupo de GGG.
 const ESPERA_BUSQUEDA = 300;
@@ -425,7 +470,7 @@ async function buscarEnTrade(automatica = false) {
     await Promise.all([ninja.cargarDivisas(), cargarIconos(http)]);
     if (automatica) await new Promise((r) => setTimeout(r, ESPERA_BUSQUEDA));
     if (mio !== seqBusqueda) return;
-    const consulta = t.consulta(actual, filtros, { ...ajustes, divisa: divisaItem ?? ajustes.divisa });
+    const consulta = t.consulta(actual, filtros, { ...ajustes, divisa: divisaItem ?? ajustes.divisa, mismaBase: baseItem ?? ajustes.mismaBase });
     const clave = `${t.liga}|${JSON.stringify(consulta)}`;
     const guardado = automatica ? recientes.leer(clave) : undefined;
     resultado = guardado ?? await t.buscar(consulta);
@@ -599,10 +644,19 @@ function lineasDePropiedades() {
 }
 
 /** Bloque de propiedades y DPS del item copiado. */
+/** Base del item como un filtro más: marcada, solo ofertas de esa base; sin marcar, cualquiera de su clase. */
+function filaBase(): string {
+  const conTrade = valoracion !== 'cargando' && 'tipo' in valoracion && valoracion.tipo === 'trade';
+  if (!item || !conTrade || !puedeElegirBase(item)) return '';
+  const ayuda = `Marcada: solo ofertas de ${item.base}. Sin marcar: cualquier base de ${item.clase}`;
+  return `<tr class="mod-fila"><td class="col-tier"></td><td class="col-mod"><label class="fila" title="${esc(ayuda)}"><input type="checkbox" class="ov-chk-oculta" data-misma-base ${baseItem ?? ajustes.mismaBase ? 'checked' : ''}><span class="mod-pill"><span class="prop-etq">Base: </span><span class="prop-val">${esc(item.base)}</span></span></label></td><td class="col-lim"></td></tr>`;
+}
+
 function propiedadesHtml(): string {
   if (!item) return '';
   const lineas = lineasDePropiedades();
-  if (!lineas.length) return '';
+  const base = filaBase();
+  if (!lineas.length && !base) return '';
   // Cada línea es su propio filtro, como los mods: clic para marcarla y mín/máx a la derecha.
   const filas = lineas
     .filter((l) => l.tipo !== 'separador')
@@ -615,7 +669,7 @@ function propiedadesHtml(): string {
         : `<tr class="mod-fila no-filtrable"><td class="col-tier"></td><td class="col-mod"><span class="mod-pill">${texto}</span></td><td class="col-lim"></td></tr>`;
     })
     .join('');
-  return `<div class="sec props"><table>${filas}</table></div><div class="sep" aria-hidden="true"></div>`;
+  return `<div class="sec props"><table>${base}${filas}</table></div><div class="sep" aria-hidden="true"></div>`;
 }
 
 /** Vista de la pestaña «Upgrade» dentro del cuerpo del overlay. */
@@ -1037,6 +1091,8 @@ function seccionAjustes(): string {
     bloque = `<div class="ajustes-bloque">
       <label>Build de PoB2<select data-ajuste="buildPob">${opcionesPob}</select></label>
       ${notaPob}
+      <label>Tema<select data-tema-sel>
+        ${TEMAS.map((t) => `<option value="${t.id}" ${leerTema() === t.id ? 'selected' : ''}>${t.nombre} (${t.modo === 'claro' ? 'Claro' : 'Oscuro'})</option>`).join('')}</select></label>
       <label>Fuente<select data-fuente-sel>
         ${FUENTES.map((f) => `<option value="${f.id}" ${leerFuente() === f.id ? 'selected' : ''}>${f.nombre}</option>`).join('')}</select></label>
       <label>Opacidad del fondo <input type="range" min="0.4" max="1" step="0.02" value="${ajustes.opacidad}" data-ajuste="opacidad"></label>
@@ -1144,18 +1200,61 @@ function pintar() {
   }
 }
 
+function seccionRuneshape(): string {
+  const sub = ninja?.liga || ajustes.ligaNinja || 'poe.ninja';
+  const estado = runeshape;
+  let contenido = '';
+  if (!estado || !estado.filas.length) {
+    contenido = '<div class="nota">No se detectaron filas de premios en la captura.</div>';
+  } else {
+    const mejorIdx = estado.cargando ? -1 : marcarMejor(estado.valores);
+    const filasHtml = estado.filas.map((fila, i) => {
+      const v = estado.valores[i];
+      const esMejor = i === mejorIdx;
+      let valorHtml = '';
+      let titulo = '';
+      if (estado.cargando) {
+        valorHtml = '<span class="rune-desconocido">…</span>';
+      } else if (v === null || !ninja) {
+        valorHtml = '<span class="rune-desconocido" title="Sin precio disponible">?</span>';
+      } else {
+        const eq = precioEn(ninja.divisas, v.valor, monedaPreferida(ajustes.divisa)).equivale;
+        titulo = [v.detalle, eq ? `≈ ${eq}` : ''].filter(Boolean).join(' · ');
+        const aprox = fila.premio.tipo === 'unico'
+          ? '<span class="rune-aprox" title="Estimación con mediana de únicos">≈</span>'
+          : '';
+        valorHtml = `${aprox}${precioNinjaHtml(v.valor)}`;
+      }
+      return `<div class="rune-fila${esMejor ? ' rune-mejor' : ''}"${titulo ? ` title="${esc(titulo)}"` : ''}>
+        <span class="rune-texto">${esc(fila.texto)}</span>
+        <span class="rune-valor">${valorHtml}</span>
+      </div>`;
+    }).join('');
+    const avisoCarga = estado.cargando ? '<div class="cargando rune-estado">Cargando precios…</div>' : '';
+    const avisoError = estado.error ? `<div class="error rune-estado">${esc(estado.error)}</div>` : '';
+    contenido = `${avisoCarga}${avisoError}<div class="rune-lista">${filasHtml}</div>`;
+  }
+  return `<div class="top rune-top" data-tauri-drag-region><h1>Expedición · Runeshape</h1><div class="sub">${esc(sub)}</div></div>
+    <div class="sec rune-sec">
+      ${contenido}
+      <div class="rune-aviso">Estimación con poe.ninja: mediana de los únicos de esa categoría; no se sabe con qué probabilidad sale cada uno.</div>
+    </div>`;
+}
+
 function pintarPanel() {
   ocultarTooltip();
   // Sin item copiado (p. ej. tras recargar la página con el panel abierto) no se enseña el panel vacío.
-  if (vista !== 'ajustes' && !item && !textoCrudo) { void invoke('ocultar').catch(() => {}); }
+  if (vista !== 'ajustes' && vista !== 'runeshape' && !item && !textoCrudo) { void invoke('ocultar').catch(() => {}); }
   // La cabecera y las pestañas van fuera de la zona con scroll: así el fondo llega a los bordes y las pestañas quedan fijas.
   const disponibles = tabsActivasOverlay();
   const activa = resolverTabOverlay(tabOverlay, disponibles);
   tabOverlay = activa;
-  const cab = vista === 'ajustes' ? '' : `<div class="ov-cab">${cabecera()}${barraTabsOverlay(disponibles, activa)}</div>`;
+  const cab = vista === 'ajustes' || vista === 'runeshape' ? '' : `<div class="ov-cab">${cabecera()}${barraTabsOverlay(disponibles, activa)}</div>`;
   let cuerpo = '';
   if (vista === 'ajustes') {
     cuerpo = seccionAjustes();
+  } else if (vista === 'runeshape') {
+    cuerpo = seccionRuneshape();
   } else if (activa === 'mapa') {
     cuerpo = seccionMapa();
   } else if (activa === 'mejora') {
@@ -1325,10 +1424,10 @@ app.addEventListener('click', (e) => {
       }
       return pintar();
     case 'ajustes':
-      vista = vista === 'ajustes' ? 'item' : 'ajustes';
+      vista = vista === 'ajustes' ? (runeshape ? 'runeshape' : 'item') : 'ajustes';
       void Promise.all([prepararLigas(), cargarEstadoPob()]).then(pintar);
       return pintar();
-    case 'volver': vista = 'item'; return pintar();
+    case 'volver': vista = runeshape ? 'runeshape' : 'item'; return pintar();
     case 'actualizar': return void instalarActualizacion();
     case 'buscar-actualizacion': return void comprobarActualizacion();
     case 'actualizar-pob': if (esTauri && !actualizandoPob) void actualizarPob(); return;
@@ -1392,6 +1491,10 @@ iniciarLimites(app, esTauri ? (activo) => invoke('usar_teclado', { activo }) : u
 
 app.addEventListener('change', (e) => {
   const el = e.target as HTMLInputElement;
+  if (el.hasAttribute('data-tema-sel')) {
+    if (esTema(el.value)) guardarTema(el.value);
+    return;
+  }
   if (el.hasAttribute('data-fuente-sel')) {
     if (esFuente(el.value)) guardarFuente(el.value);
     return;
@@ -1422,6 +1525,7 @@ app.addEventListener('change', (e) => {
     aplicarModo(filtros, ajustes.modoPrecio);
     return pintar();
   }
+  if (el.hasAttribute('data-misma-base')) baseItem = el.checked;
   if (el.dataset.filtro) filtros[Number(el.dataset.filtro)].activo = el.checked;
   if (el.dataset.min) {
     const f = filtros[Number(el.dataset.min)];
@@ -1444,6 +1548,7 @@ app.addEventListener('change', (e) => {
   (ajustes as unknown as Record<string, unknown>)[k] = valor;
   if (k === 'ligaNinja' || k === 'ligaTrade') { ninja = undefined; trade = undefined; void prepararLigas(); }
   if (k === 'divisa') divisaItem = null;
+  if (k === 'mismaBase') baseItem = null;
   if (k === 'buildPob') {
     if (item && esEquipableParaPob(item)) void calcularMejora(item);
     else {
@@ -1507,7 +1612,7 @@ async function arrancar() {
       if (ev.payload !== 'overlay') void cargarEstadoPob().then(recalcularConPob);
     });
     // Iconos de divisa para el desplegable (también se usan en los precios): una sola petición, en caché 6 h.
-    void cargarIconos(http).then(() => { if (item) pintar(); });
+    void cargarIconos(http).then(() => { if (item || runeshape) pintar(); });
     // Atajos globales guardados (Esc por defecto): el núcleo arranca con Esc y aquí se aplican los del usuario.
     void enviarAtajos(invoke, leerAtajos(ajustes as unknown as Record<string, unknown>)).catch(() => {});
     // Precalienta PoB2 (~3 s la primera vez) para que el primer item no espere.
@@ -1558,6 +1663,9 @@ async function arrancar() {
     await listen<{ texto: string; origen: string; puesto?: 'izq' | 'der' | null }>('item-copiado', (e) => {
       void procesar(e.payload.texto);
       guardarSiPuesta(item, e.payload.puesto);
+    });
+    await listen<CapturaTexto>('runeshape-leido', (e) => {
+      void procesarRuneshape(e.payload);
     });
     await listen<{ version: string }>('actualizacion-disponible', (e) => {
       // Se repite cada media hora: si ya se avisó de esa versión o se está descargando, no se repinta nada.

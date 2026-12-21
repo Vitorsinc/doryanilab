@@ -533,6 +533,7 @@ describe('búsqueda en el trade desde la ventana principal (trade-vista)', () =>
     });
 
     expect(htmlFiltros).toContain('Mostrar ');
+    expect(htmlFiltros).toMatch(/data-trade-misma-base >[\s\S]*Sapphire Ring/);
     expect(htmlFiltros).toContain('mods derivados');
     expect(htmlFiltros).toContain('data-trade-menu="divisa"');
     expect(htmlFiltros).toContain('data-trade-menu="estado"');

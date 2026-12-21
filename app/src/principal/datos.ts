@@ -222,6 +222,7 @@ export interface ControladorPrincipal {
   actualizarAjusteTrade: (parcial: Partial<AjustesTradeEditable>) => void;
   fijarDivisaPorDefecto: (divisa: string) => void;
   alternarFiltroTrade: (indice: number, activo: boolean) => void;
+  elegirBaseTrade: (misma: boolean) => void;
   actualizarMinFiltroTrade: (indice: number, valorTexto: string) => Filtro | undefined;
   actualizarMaxFiltroTrade: (indice: number, valorTexto: string) => Filtro | undefined;
   buscarEnTrade: () => Promise<void>;
@@ -799,6 +800,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
 
   let ajustesTrade: AjustesTrade = leerAjustesTrade();
   let divisaItem: string | null = null; // divisa cambiada solo para el item actual; la de siempre se elige en Ajustes
+  let baseItem: boolean | null = null; // «misma base» cambiado solo para el item actual
   let trade: Trade | undefined;
   let filtrosTrade: Filtro[] = [];
   let cargandoStatsTrade = false;
@@ -858,7 +860,9 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     const mio = ++seqTrade;
     seqBusquedaTrade++;
     divisaItem = null;
-    ajustesTrade = { ...ajustesTrade, divisa: leerAjustesTrade().divisa };
+    baseItem = null;
+    const { divisa, mismaBase } = leerAjustesTrade();
+    ajustesTrade = { ...ajustesTrade, divisa, mismaBase };
     filtrosTrade = [];
     busquedaTrade = null;
     cargandoStatsTrade = true;
@@ -894,11 +898,19 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     ajustesTrade = {
       ...leido,
       divisa: divisaItem ?? leido.divisa,
+      mismaBase: baseItem ?? leido.mismaBase,
       ligaTrade: leido.ligaTrade || ajustesTrade.ligaTrade,
     };
     if (parcial.modoPrecio && ajustesTrade.modoPrecio !== modoAnterior) {
       aplicarModo(filtrosTrade, ajustesTrade.modoPrecio);
     }
+    notificarTrade();
+  }
+
+  /** Buscar solo con la base del item actual, sin cambiar lo elegido en Ajustes. */
+  function elegirBaseTrade(misma: boolean): void {
+    baseItem = misma;
+    ajustesTrade = { ...ajustesTrade, mismaBase: misma };
     notificarTrade();
   }
 
@@ -1627,6 +1639,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     const nuevosTrade: AjustesTrade = {
       ...leidoTrade,
       divisa: divisaItem ?? leidoTrade.divisa,
+      mismaBase: baseItem ?? leidoTrade.mismaBase,
       ligaTrade: leidoTrade.ligaTrade || ligaTrade || ajustesTrade.ligaTrade,
     };
     const cambioLigaT = nuevosTrade.ligaTrade !== ajustesTrade.ligaTrade;
@@ -1701,6 +1714,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     actualizarAjusteTrade,
     fijarDivisaPorDefecto,
     alternarFiltroTrade,
+    elegirBaseTrade,
     actualizarMinFiltroTrade,
     actualizarMaxFiltroTrade,
     buscarEnTrade,

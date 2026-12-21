@@ -9,6 +9,7 @@
 mod actualizar;
 mod arranque;
 mod captura;
+mod ocr;
 mod pob;
 mod registro;
 mod red;
@@ -234,8 +235,16 @@ fn lado_equipo(cursor: (f64, f64), (x, y, w, h): (i32, i32, i32, i32)) -> Option
 }
 
 fn mostrar(app: &AppHandle, texto: String, origen: &'static str) {
+    let Some(cursor) = mostrar_panel(app) else { return };
+    // Solo al copiar con Ctrl+C dentro del juego: desde la bandeja o un atajo el ratón puede estar en cualquier sitio.
+    let puesto = (origen == "ctrl+c").then(sistema::rect_juego_activo).flatten().and_then(|r| lado_equipo(cursor, r));
+    let _ = app.emit("item-copiado", ItemCopiado { texto, origen, puesto });
+}
+
+/// Abre el panel del overlay junto al cursor y devuelve dónde ha quedado el cursor.
+fn mostrar_panel(app: &AppHandle) -> Option<(f64, f64)> {
     let estado = app.state::<Arc<Estado>>();
-    let Some(v) = ventana(app) else { return };
+    let v = ventana(app)?;
     let cursor = app.cursor_position().map(|p| (p.x, p.y)).unwrap_or_default();
     {
         let mut p = estado.panel.lock().unwrap();
@@ -253,9 +262,7 @@ fn mostrar(app: &AppHandle, texto: String, origen: &'static str) {
         let _ = v.show();
     }
     registrar_escape(app, true);
-    // Solo al copiar con Ctrl+C dentro del juego: desde la bandeja o un atajo el ratón puede estar en cualquier sitio.
-    let puesto = (origen == "ctrl+c").then(sistema::rect_juego_activo).flatten().and_then(|r| lado_equipo(cursor, r));
-    let _ = app.emit("item-copiado", ItemCopiado { texto, origen, puesto });
+    Some(cursor)
 }
 
 /// El atajo de cerrar (Esc por defecto) cierra el panel aunque no tenga el foco. Solo se registra mientras
@@ -314,6 +321,14 @@ fn sincronizar_captura(app: &AppHandle) {
     }
 }
 
+/// Texto leído de la última captura (zona del libro de runas), con el tamaño de la foto para situarlo.
+#[derive(serde::Serialize, Clone)]
+struct CapturaTexto {
+    ancho: usize,
+    alto: usize,
+    lineas: Vec<ocr::Linea>,
+}
+
 /// Una pulsación = una captura de la ventana del juego, con el overlay oculto para que no salga en la foto.
 fn capturar(app: &AppHandle) {
     let Some(rect) = sistema::rect_juego_activo() else { return };
@@ -331,10 +346,19 @@ fn capturar(app: &AppHandle) {
     thread::spawn(move || {
         // Un par de fotogramas para que Windows deje de dibujar el panel.
         thread::sleep(Duration::from_millis(150));
-        match captura::guardar(&app, rect) {
-            Ok(ruta) => {
+        match captura::guardar_con_pixeles(&app, rect) {
+            Ok((ruta, rgb)) => {
                 sistema::pitido();
                 let _ = app.emit("captura-guardada", ruta.to_string_lossy().into_owned());
+                // La misma foto sirve para leer el libro de runas de Expedición: sin segunda captura.
+                let (ancho, alto) = (rect.2 as usize, rect.3 as usize);
+                if let Ok(lineas) = ocr::leer(&rgb, ancho, alto, ocr::zona_libro(ancho, alto)) {
+                    if ocr::es_libro_de_runas(&lineas) {
+                        // Abre el panel y le pasa lo leído; la interfaz calcula el valor de cada línea.
+                        let _ = mostrar_panel(&app);
+                        let _ = app.emit("runeshape-leido", CapturaTexto { ancho, alto, lineas });
+                    }
+                }
             }
             Err(e) => {
                 let _ = app.emit("captura-error", e);

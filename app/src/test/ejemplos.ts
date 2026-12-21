@@ -267,3 +267,32 @@ Breaches in Map have 18% increased Pack Size
 15% increased Rarity of Items found in Map
 --------
 Can be used in a Completed Tower on your Atlas to influence surrounding Maps. Tablets are consumed once placed into a Tower.`;
+
+// Copia avanzada real (2026-12-21): los mods de ataque salen con la tirada base y el aumento por calidad en la cabecera.
+// En el juego se ven como «Adds 5 to 98 Lightning damage» y «Adds 33 to 51 Cold damage».
+export const ANILLO_CALIDAD = `Item Class: Rings
+Rarity: Rare
+Soul Hold
+Breach Ring
+--------
+Quality (Attack Modifiers): +40% (augmented)
+--------
+Requires: Level 60
+--------
+Item Level: 79
+--------
+{ Implicit Modifier }
++20% to Maximum Quality
+--------
+{ Prefix Modifier "Electrocuting" (Tier: 1) — Damage, Elemental, Lightning, Attack — 40% Increased }
+Adds 4(1-4) to 70(60-71) Lightning damage to Attacks
+{ Prefix Modifier "Entombing" (Tier: 1) — Damage, Elemental, Cold, Attack — 40% Increased }
+Adds 24(21-24) to 37(32-37) Cold damage to Attacks
+{ Prefix Modifier "Coursing" (Tier: 3) — Damage, Elemental, Lightning }
+28(23-28)% increased Lightning Damage
+{ Suffix Modifier "of the Falcon" (Tier: 5) — Attribute }
++19(17-20) to Dexterity
+{ Suffix Modifier "of the Rainbow" (Tier: 1) — Elemental, Fire, Cold, Lightning, Resistance }
++16(15-16)% to all Elemental Resistances
+{ Desecrated Suffix Modifier "of the Lightning" (Tier: 2) — Elemental, Lightning, Resistance }
++38(36-40)% to Lightning Resistance`;

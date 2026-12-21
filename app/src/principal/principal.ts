@@ -3,6 +3,7 @@ import './principal.css';
 import './ui-moderna.css';
 import { iniciarUiModerna } from './ui-moderna';
 import { FUENTES, guardarFuente, iniciarFuente, leerFuente, esFuente } from '../fuentes';
+import { esTema, guardarTema, iniciarTema, leerTema, renderSelectorTemas } from '../temas';
 import { invoke } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
 import { version as versionPaquete } from '../../package.json';
@@ -67,6 +68,22 @@ import { precioMoneda } from '../crafteo';
 import { crearPlanPrincipal } from './plan-principal';
 
 (function () {
+  // Tema visual (compartido con el overlay).
+  const gridTemas = document.getElementById("setting-theme-grid");
+  const pintarTemas = (activo) => {
+    if (gridTemas) gridTemas.innerHTML = renderSelectorTemas(activo);
+  };
+  iniciarTema((id) => pintarTemas(id));
+  pintarTemas(leerTema());
+  gridTemas?.addEventListener("click", (e) => {
+    const btn = e.target instanceof Element ? e.target.closest("[data-tema-id]") : null;
+    const id = btn?.getAttribute("data-tema-id");
+    if (esTema(id)) {
+      guardarTema(id);
+      pintarTemas(id);
+    }
+  });
+
   // Fuente de la interfaz (compartida con el overlay).
   iniciarFuente((id) => {
     const sel = document.getElementById("setting-font");
@@ -5005,6 +5022,10 @@ import { crearPlanPrincipal } from './plan-principal';
       if (!(el instanceof HTMLInputElement)) return;
       if (el.dataset.tradeModo === "rapido" || el.dataset.tradeModo === "amplio") {
         controladorReal?.actualizarAjusteTrade({ modoPrecio: el.dataset.tradeModo });
+        return;
+      }
+      if (el.dataset.tradeMismaBase !== undefined) {
+        controladorReal?.elegirBaseTrade(el.checked);
         return;
       }
       if (el.dataset.tradeFiltro !== undefined) {

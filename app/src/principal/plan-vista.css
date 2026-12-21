@@ -19,9 +19,83 @@
   gap: 10px;
 }
 
-.plan-btn-borrar {
+.plan-btn-borrar,
+.plan-btn-compartir {
   padding: 3px 9px;
   font-size: var(--fs-sm);
+}
+
+.plan-btn-compartir.is-activo {
+  border-color: var(--border-bronze-hover);
+  background: var(--bg-control-active);
+  color: var(--text-strong);
+}
+
+/* Zona desplegable para compartir e importar el plan por código */
+.plan-compartir {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--bg-control);
+  border: 1px solid var(--border-bronze);
+  border-radius: var(--radius);
+}
+
+.plan-compartir[hidden] {
+  display: none;
+}
+
+.plan-compartir-bloque {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.plan-compartir-etiq {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.plan-compartir-fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.plan-compartir-fila input[type="text"] {
+  min-width: 0;
+  width: 100%;
+  padding: 5px 8px;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-main);
+  background: var(--bg-base);
+  border: 1px solid var(--border-bronze);
+  outline: 1px solid var(--border-outer);
+  border-radius: var(--radius);
+  transition: border-color var(--t-fast);
+}
+
+.plan-compartir-fila input[type="text"]:hover,
+.plan-compartir-fila input[type="text"]:focus {
+  border-color: var(--border-bronze-hover);
+}
+
+.plan-compartir-fila button {
+  padding: 4px 10px;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.plan-compartir-error {
+  font-size: var(--fs-sm);
+  color: var(--bad);
+}
+
+.plan-compartir-error[hidden] {
+  display: none;
 }
 
 .plan-aviso-base {
@@ -162,6 +236,94 @@
 .plan-quitar:hover {
   color: var(--bad);
   border-color: var(--bad);
+}
+
+/* Bloque de mods a evitar */
+.plan-evitar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(110, 85, 50, 0.25);
+}
+
+.plan-evitar.is-desactivado {
+  opacity: 0.72;
+}
+
+.plan-evitar-controles {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.plan-evitar-nota {
+  font-size: var(--fs-sm);
+  font-style: italic;
+}
+
+.plan-evitar-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.plan-evitar-ficha {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 5px 4px 8px;
+  background: #140E09;
+  border: 1px solid rgba(181, 82, 74, 0.45);
+  border-radius: var(--radius);
+  font-size: var(--fs-sm);
+}
+
+.plan-evitar-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.plan-evitar-lado {
+  padding: 1px 5px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-subtle);
+  background: #1B140D;
+  font-size: 0.85em;
+  flex-shrink: 0;
+}
+
+.plan-evitar-lado.prefix {
+  color: #C96F67;
+  border-color: rgba(201, 111, 103, 0.4);
+}
+
+.plan-evitar-lado.suffix {
+  color: #7DA7E0;
+  border-color: rgba(125, 167, 224, 0.4);
+}
+
+.plan-evitar-txt {
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-resumen-evitar {
+  padding: 6px 10px;
+  background: rgba(181, 82, 74, 0.07);
+  border: 1px solid rgba(181, 82, 74, 0.35);
+  border-radius: var(--radius);
+  font-size: var(--fs-sm);
+  color: var(--text-main);
 }
 
 /* Siguiente paso destacado y pasos de la ruta */
@@ -400,7 +562,8 @@
 }
 
 @media (max-width: 720px) {
-  .plan-controles {
+  .plan-controles,
+  .plan-evitar-controles {
     grid-template-columns: minmax(0, 1fr);
   }
 }

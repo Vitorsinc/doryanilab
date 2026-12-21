@@ -131,14 +131,15 @@ function contadores(item: Item): Derivado[] {
 
 /**
  * Filtros del trade para los mods derivados. Desmarcados por defecto: no cambian la búsqueda salvo que el
- * usuario los active. Mínimo de las sumas = valor × (1 − tolerancia), como los mods normales; los
- * contadores usan el valor exacto; los informativos no llevan id ni límites.
+ * usuario los active. Mínimo de las sumas = valor exacto del objeto, como los mods normales (sin tolerancia);
+ * los contadores usan el valor exacto; los informativos no llevan id ni límites.
  */
 export function filtrosDerivados(item: Item, tolerancia: number): Filtro[] {
+  void tolerancia;
   return calcularDerivados(item).map((d) => {
     const min = d.clase === 'info' ? undefined
       : d.clase === 'contador' ? d.valor
-      : d.valor > 0 ? Math.floor(d.valor * (1 - tolerancia)) : undefined;
+      : d.valor > 0 ? d.valor : undefined;
     const mod: Mod = { texto: d.texto, tipo: 'explicit', valores: [d.valor] };
     return {
       mod,

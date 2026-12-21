@@ -17,15 +17,15 @@ pub fn carpeta(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-/// Captura el rectángulo (x, y, ancho, alto) de la pantalla y lo guarda en la carpeta de capturas.
-pub fn guardar(app: &AppHandle, (x, y, ancho, alto): (i32, i32, i32, i32)) -> Result<PathBuf, String> {
+/// Captura el rectángulo (x, y, ancho, alto), lo guarda como PNG y devuelve también los píxeles RGB (para leerlos sin volver a capturar).
+pub fn guardar_con_pixeles(app: &AppHandle, (x, y, ancho, alto): (i32, i32, i32, i32)) -> Result<(PathBuf, Vec<u8>), String> {
     let rgb = crate::sistema::capturar(x, y, ancho, alto).ok_or("No se pudo capturar la pantalla")?;
     let dir = carpeta(app)?;
     let ahora = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e| e.to_string())?.as_millis();
     let ruta = dir.join(format!("captura-{ahora}.png"));
     escribir_png(&ruta, &rgb, ancho as u32, alto as u32)?;
     podar(&dir);
-    Ok(ruta)
+    Ok((ruta, rgb))
 }
 
 fn escribir_png(ruta: &Path, rgb: &[u8], ancho: u32, alto: u32) -> Result<(), String> {

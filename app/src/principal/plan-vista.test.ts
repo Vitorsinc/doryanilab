@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { analizarCrafteo, type EstadoCrafteo, type ModPob, type RespuestaModsPob } from '../crafteo';
 import type { Item } from '../item';
-import { MAX_OBJETIVOS, NOTA_PLAN, type PlanGuardado, type ResultadoPlan } from '../planificador';
-import { planHtml, type Compra, type DatosPlan } from './plan-vista';
+import { MAX_EVITAR, MAX_OBJETIVOS, NOTA_PLAN, type PlanGuardado, type ResultadoPlan } from '../planificador';
+import { codificarPlan, decodificarPlan } from '../plan-compartir';
+import { conectarPlan, planHtml, type Compra, type DatosPlan } from './plan-vista';
 
 function mod(
   id: string,
@@ -445,5 +446,314 @@ describe('planHtml: comprarlo hecho y escapado HTML', () => {
     expect(htmlRes).not.toContain('Orb <x>');
     expect(htmlRes).toContain('&#60;Omen&#62; &#38; &#34;Orb&#34;');
     expect(htmlRes).toContain('https://x.test/?a=1&#38;b=&#34;2&#34;');
+  });
+});
+
+describe('planHtml: compartir e importar plan', () => {
+  it('incluye el botón Compartir, deja el código vacío y desactiva Copiar sin plan guardado', () => {
+    const html = planHtml(datosBase({ plan: null }));
+
+    expect(html).toContain('data-plan="compartir"');
+    expect(html).toContain('>Compartir</button>');
+    expect(html).toContain('data-plan-zona="compartir" hidden');
+    expect(html).toContain('readonly data-plan-campo="codigo" value=""');
+    expect(html).toContain('data-plan="copiar" disabled');
+    expect(html).toContain('data-plan-campo="importar"');
+    expect(html).toContain('data-plan="importar"');
+
+    const sinObjetivos: PlanGuardado = {
+      base: 'Sapphire Ring',
+      clase: 'Rings',
+      objetivos: [],
+      precioBaseEx: 1,
+    };
+    const htmlVacio = planHtml(datosBase({ plan: sinObjetivos }));
+    expect(htmlVacio).toContain('readonly data-plan-campo="codigo" value=""');
+    expect(htmlVacio).toContain('data-plan="copiar" disabled');
+  });
+
+  it('muestra el código codificado del plan actual y habilita Copiar cuando hay plan guardado', () => {
+    const plan: PlanGuardado = {
+      base: 'Sapphire Ring',
+      clase: 'Rings',
+      objetivos: [
+        { grupo: 'IncreasedLife', tipo: 'Prefix', tierMin: 1 },
+        { grupo: 'FireResistance', tipo: 'Suffix', tierMin: 2 },
+      ],
+      precioBaseEx: 5,
+    };
+    const codigo = codificarPlan(plan);
+    const html = planHtml(datosBase({ plan }));
+
+    expect(html).toContain(`readonly data-plan-campo="codigo" value="${codigo}"`);
+    expect(html).toContain('data-plan="copiar">Copiar</button>');
+    expect(html).not.toContain('data-plan="copiar" disabled');
+  });
+
+  it('mantiene el escapado HTML seguro incluso con caracteres especiales en el plan compartido', () => {
+    const planPeligroso: PlanGuardado = {
+      base: 'Ring "><script>alert(1)</script>',
+      clase: 'Rings <img src=x>',
+      objetivos: [{ grupo: 'IncreasedLife', tipo: 'Prefix', tierMin: 1 }],
+      precioBaseEx: 2,
+    };
+    const html = planHtml(datosBase({ plan: planPeligroso }));
+    const match = html.match(/data-plan-campo="codigo" value="([^"]*)"/);
+
+    expect(html).not.toContain('<script>');
+    expect(html).not.toContain('<img src=x>');
+    expect(match?.[1]).toBe(codificarPlan(planPeligroso));
+    expect(decodificarPlan(match?.[1] ?? '')).toEqual(planPeligroso);
+  });
+});
+
+function montarPlan(inicial: DatosPlan, selects: Record<string, string> = {}) {
+  let actual = inicial;
+  const escuchas: Record<string, (e: unknown) => void> = {};
+  const contenedor = {
+    contains: () => true,
+    querySelector: (sel: string) => (sel in selects ? { value: selects[sel] } : null),
+    addEventListener: (tipo: string, fn: (e: unknown) => void) => {
+      escuchas[tipo] = fn;
+    },
+  };
+  const cambiarPlan = vi.fn((plan: PlanGuardado | null) => {
+    actual = { ...actual, plan };
+  });
+  conectarPlan(contenedor as unknown as HTMLElement, {
+    datos: () => actual,
+    cambiarPlan,
+    cambiarUnidad: () => {},
+    comprarHecho: () => {},
+    abrirEnlace: () => {},
+  });
+  const pulsar = (accion: string, extra: Record<string, string> = {}) => {
+    const target = { dataset: { plan: accion, ...extra }, disabled: false };
+    escuchas.click({ target: { closest: () => target }, preventDefault() {} });
+  };
+  return { cambiarPlan, pulsar, planActual: () => actual.plan };
+}
+
+function htmlSelectEvitar(html: string): string {
+  const m = html.match(/<select data-plan="evitar-grupo"[^>]*>([\s\S]*?)<\/select>/);
+  return m?.[1] ?? '';
+}
+
+describe('planHtml y conectarPlan: mods a evitar', () => {
+  it('desactiva el bloque con la nota «Elige antes un objetivo» cuando no hay objetivos', () => {
+    const html = planHtml(datosBase({ plan: null }));
+
+    expect(html).toContain('Mods a evitar');
+    expect(html).toContain('Elige antes un objetivo');
+    expect(html).toContain('<select data-plan="evitar-grupo" disabled>');
+    expect(html).toContain('data-plan="evitar-anadir" disabled');
+    expect(html).toContain('Evitar <strong class="num">0/3</strong>');
+
+    const { cambiarPlan, pulsar } = montarPlan(datosBase({ plan: null }), {
+      'select[data-plan="evitar-grupo"]': 'Prefix:EnergyShield',
+    });
+    pulsar('evitar-anadir');
+    expect(cambiarPlan).not.toHaveBeenCalled();
+  });
+
+  it('no ofrece grupos ya elegidos como objetivo ni evitados y muestra fichas y resumen', () => {
+    const plan: PlanGuardado = {
+      base: 'Sapphire Ring',
+      clase: 'Rings',
+      objetivos: [{ grupo: 'IncreasedLife', tipo: 'Prefix', tierMin: 1 }],
+      evitar: [
+        { grupo: 'EnergyShield', tipo: 'Prefix' },
+        { grupo: 'ColdResistance', tipo: 'Suffix' },
+      ],
+      precioBaseEx: 2,
+    };
+    const html = planHtml(datosBase({ plan, resultado: resultadoEjemplo() }));
+    const opcionesEvitar = htmlSelectEvitar(html);
+
+    expect(html).not.toContain('Elige antes un objetivo');
+    expect(html).toContain('Evitar <strong class="num">2/3</strong>');
+    expect(html).toContain('Mods <strong class="num">3/6</strong>');
+    expect(html).toContain('Prefijos <strong class="num">2/3</strong>');
+    expect(html).toContain('Sufijos <strong class="num">1/3</strong>');
+
+    // Ni el objetivo ni los evitados aparecen en el desplegable de evitar.
+    expect(opcionesEvitar).not.toContain('value="Prefix:IncreasedLife"');
+    expect(opcionesEvitar).not.toContain('value="Prefix:EnergyShield"');
+    expect(opcionesEvitar).not.toContain('value="Suffix:ColdResistance"');
+    expect(opcionesEvitar).toContain('value="Prefix:IncreasedMana"');
+    expect(opcionesEvitar).toContain('value="Suffix:FireResistance"');
+
+    // Fichas con nombre, lado (Prefijo/Sufijo) y botón para quitar.
+    expect(html).toContain('<span class="plan-evitar-lado prefix">Prefijo</span>');
+    expect(html).toContain('<span class="plan-evitar-lado suffix">Sufijo</span>');
+    expect(html).toContain('data-plan="quitar-evitar" data-i="0"');
+    expect(html).toContain('data-plan="quitar-evitar" data-i="1"');
+
+    // Línea de resumen en los pasos del plan.
+    expect(html).toContain(
+      'Evitar: +(80-89) to maximum Energy Shield, +(36-41)% to Cold Resistance',
+    );
+  });
+
+  it('añade y quita mods a evitar pasando evitar a cambiarPlan', () => {
+    const planInicial: PlanGuardado = {
+      base: 'Sapphire Ring',
+      clase: 'Rings',
+      objetivos: [{ grupo: 'IncreasedLife', tipo: 'Prefix', tierMin: 1 }],
+      precioBaseEx: 3,
+    };
+    const { cambiarPlan, pulsar, planActual } = montarPlan(datosBase({ plan: planInicial }), {
+      'select[data-plan="evitar-grupo"]': 'Suffix:CastSpeed',
+    });
+
+    pulsar('evitar-anadir');
+    expect(cambiarPlan).toHaveBeenCalledTimes(1);
+    expect(cambiarPlan).toHaveBeenLastCalledWith({
+      ...planInicial,
+      evitar: [{ grupo: 'CastSpeed', tipo: 'Suffix' }],
+    });
+
+    // Quitar el único mod a evitar elimina la propiedad evitar del plan.
+    pulsar('quitar-evitar', { i: '0' });
+    expect(cambiarPlan).toHaveBeenCalledTimes(2);
+    expect(planActual()?.evitar).toBeUndefined();
+    expect(planActual()?.objetivos).toEqual(planInicial.objetivos);
+  });
+
+  it('respeta los límites de MAX_EVITAR, MAX_OBJETIVOS y 3 por lado (objetivos + evitar)', () => {
+    // 1) Límite MAX_EVITAR (3): desactiva el bloque de evitar pero permite seguir añadiendo objetivos.
+    const planMaxEvitar: PlanGuardado = {
+      base: 'Sapphire Ring',
+      clase: 'Rings',
+      objetivos: [{ grupo: 'IncreasedLife', tipo: 'Prefix', tierMin: 1 }],
+      evitar: [
+        { grupo: 'IncreasedMana', tipo: 'Prefix' },
+        { grupo: 'ColdResistance', tipo: 'Suffix' },
+        { grupo: 'FireResistance', tipo: 'Suffix' },
+      ],
+      precioBaseEx: 1,
+    };
+    expect(planMaxEvitar.evitar).toHaveLength(MAX_EVITAR);
+    const htmlMaxEv = planHtml(datosBase({ plan: planMaxEvitar }));
+    expect(htmlMaxEv).toContain('Evitar <strong class="num">3/3</strong>');
+    expect(htmlMaxEv).toContain('<select data-plan="evitar-grupo" disabled>');
+    expect(htmlMaxEv).toContain('data-plan="evitar-anadir" disabled');
+    expect(htmlMaxEv).not.toContain('data-plan="anadir" disabled');
+
+    const { cambiarPlan: cpMaxEv, pulsar: pulsarMaxEv } = montarPlan(
+      datosBase({ plan: planMaxEvitar }),
+      { 'select[data-plan="evitar-grupo"]': 'Prefix:EnergyShield' },
+    );
+    pulsarMaxEv('evitar-anadir');
+    expect(cpMaxEv).not.toHaveBeenCalled();
+
+    // 2) Límite por lado (3 prefijos entre objetivos y evitar): desactiva Prefijos y bloquea añadir prefijo.
+    const planTresPref: PlanGuardado = {
+      base: 'Sapphire Ring',
+      clase: 'Rings',
+      objetivos: [
+        { grupo: 'IncreasedLife', tipo: 'Prefix', tierMin: 1 },
+        { grupo: 'IncreasedMana', tipo: 'Prefix', tierMin: 1 },
+      ],
+      evitar: [{ grupo: 'PhysicalDamage', tipo: 'Prefix' }],
+      precioBaseEx: 1,
+    };
+    const htmlTresPref = planHtml(datosBase({ plan: planTresPref }));
+    expect(htmlTresPref).toContain('Prefijos <strong class="num">3/3</strong>');
+    expect(htmlSelectEvitar(htmlTresPref)).toContain('<optgroup label="Prefijos" disabled>');
+
+    const { cambiarPlan: cpPref, pulsar: pulsarPref } = montarPlan(
+      datosBase({ plan: planTresPref }),
+      { 'select[data-plan="evitar-grupo"]': 'Prefix:EnergyShield' },
+    );
+    pulsarPref('evitar-anadir');
+    expect(cpPref).not.toHaveBeenCalled();
+
+    // 3) Límite total objetivos + evitar = MAX_OBJETIVOS (6): desactiva ambos controles.
+    const planSeis: PlanGuardado = {
+      base: 'Sapphire Ring',
+      clase: 'Rings',
+      objetivos: [
+        { grupo: 'IncreasedLife', tipo: 'Prefix', tierMin: 1 },
+        { grupo: 'IncreasedMana', tipo: 'Prefix', tierMin: 1 },
+        { grupo: 'ColdResistance', tipo: 'Suffix', tierMin: 1 },
+        { grupo: 'FireResistance', tipo: 'Suffix', tierMin: 1 },
+      ],
+      evitar: [
+        { grupo: 'EnergyShield', tipo: 'Prefix' },
+        { grupo: 'CastSpeed', tipo: 'Suffix' },
+      ],
+      precioBaseEx: 1,
+    };
+    const htmlSeis = planHtml(datosBase({ plan: planSeis }));
+    expect(htmlSeis).toContain('Mods <strong class="num">6/6</strong>');
+    expect(htmlSeis).toContain('data-plan="anadir" disabled');
+    expect(htmlSeis).toContain('data-plan="evitar-anadir" disabled');
+
+    // 4) No permite evitar un grupo ya elegido como objetivo.
+    const { cambiarPlan: cpDup, pulsar: pulsarDup } = montarPlan(
+      datosBase({ plan: planTresPref }),
+      { 'select[data-plan="evitar-grupo"]': 'Prefix:IncreasedLife' },
+    );
+    pulsarDup('evitar-anadir');
+    expect(cpDup).not.toHaveBeenCalled();
+  });
+
+  it('conserva evitar al añadir otro objetivo y lo limpia al borrar o cambiar de base', () => {
+    const planConEvitar: PlanGuardado = {
+      base: 'Sapphire Ring',
+      clase: 'Rings',
+      objetivos: [{ grupo: 'IncreasedLife', tipo: 'Prefix', tierMin: 1 }],
+      evitar: [{ grupo: 'CastSpeed', tipo: 'Suffix' }],
+      precioBaseEx: 2,
+    };
+
+    const { cambiarPlan, pulsar } = montarPlan(datosBase({ plan: planConEvitar }), {
+      'select[data-plan="grupo"]': 'Suffix:FireResistance',
+      'select[data-plan="tier"]': '1',
+      'input[data-plan="base"]': '2',
+    });
+    pulsar('anadir');
+    expect(cambiarPlan).toHaveBeenLastCalledWith({
+      base: 'Sapphire Ring',
+      clase: 'Rings',
+      objetivos: [
+        { grupo: 'IncreasedLife', tipo: 'Prefix', tierMin: 1 },
+        { grupo: 'FireResistance', tipo: 'Suffix', tierMin: 1 },
+      ],
+      evitar: [{ grupo: 'CastSpeed', tipo: 'Suffix' }],
+      precioBaseEx: 2,
+    });
+
+    pulsar('borrar');
+    expect(cambiarPlan).toHaveBeenLastCalledWith(null);
+
+    // Cambio de base: no muestra ni hereda los mods a evitar de otra base.
+    const planOtraBase: PlanGuardado = {
+      base: 'Ruby Ring',
+      clase: 'Rings',
+      objetivos: [{ grupo: 'IncreasedLife', tipo: 'Prefix', tierMin: 1 }],
+      evitar: [{ grupo: 'CastSpeed', tipo: 'Suffix' }],
+      precioBaseEx: 5,
+    };
+    const htmlOtraBase = planHtml(datosBase({ plan: planOtraBase }));
+    expect(htmlOtraBase).not.toContain('data-plan="quitar-evitar"');
+    expect(htmlOtraBase).toContain('Elige antes un objetivo');
+
+    const { cambiarPlan: cpOtra, pulsar: pulsarOtra } = montarPlan(
+      datosBase({ plan: planOtraBase }),
+      {
+        'select[data-plan="grupo"]': 'Suffix:FireResistance',
+        'select[data-plan="tier"]': '1',
+        'input[data-plan="base"]': '1',
+      },
+    );
+    pulsarOtra('anadir');
+    expect(cpOtra).toHaveBeenLastCalledWith({
+      base: 'Sapphire Ring',
+      clase: 'Rings',
+      objetivos: [{ grupo: 'FireResistance', tipo: 'Suffix', tierMin: 1 }],
+      precioBaseEx: 1,
+    });
   });
 });

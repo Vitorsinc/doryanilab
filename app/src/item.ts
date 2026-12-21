@@ -12,6 +12,10 @@ export interface Mod {
   /** Tier, si viene de la copia avanzada (Ctrl+Alt+C). */
   tier?: number;
   afijo?: 'prefix' | 'suffix';
+  /** % que la calidad del item (catalizadores) sube este mod: «— 40% Increased» en la cabecera de la copia avanzada. */
+  aumento?: number;
+  /** Texto con la tirada sin ese aumento, para compararla con los rangos de los tiers. Solo si hay `aumento`. */
+  textoBase?: string;
 }
 
 export interface Item {
@@ -127,6 +131,7 @@ function extraerMods(secciones: string[][], rareza: Rareza): Mod[] {
     // no está identificado). Ahí solo se aceptan líneas con cabecera de copia avanzada o con etiqueta «(rune)», etc.
     const esAmbientacion = rareza === 'Unique' && (avanzada || explicitosVistos || sinIdentificar) && !sec.some((l) => /^\{.*\}$/.test(l));
     let pendiente: Pick<Mod, 'tier' | 'afijo'> = {};
+    let aumento = 0;
     // En la copia avanzada de PoE2 los implícitos NO llevan "(implicit)": solo la cabecera
     // "{ Implicit Modifier }" dice qué son. El tipo de la cabecera vale para todas sus líneas.
     let tipoBloque: Mod['tipo'] | undefined;
@@ -140,6 +145,7 @@ function extraerMods(secciones: string[][], rareza: Rareza): Mod[] {
           tier: tier ? Number(tier) : undefined,
         };
         tipoBloque = tipoDeCabecera(linea);
+        aumento = Number(/—\s*(\d+(?:\.\d+)?)% Increased\s*\}$/i.exec(linea)?.[1] ?? 0);
         continue;
       }
       if (NO_MOD.test(linea) || linea.includes(': ')) continue;
@@ -151,11 +157,23 @@ function extraerMods(secciones: string[][], rareza: Rareza): Mod[] {
       if (mod.tipo === 'explicit' && tipoBloque) mod.tipo = tipoBloque;
       Object.assign(mod, pendiente);
       pendiente = {};
-      mods.push(mod);
+      mods.push(aumento && !/—\s+Unscalable Value$/i.test(linea) ? conAumento(mod, aumento) : mod);
     }
     if (mods.some((m) => m.tipo === 'explicit')) explicitosVistos = true;
   }
   return mods;
+}
+
+/** Valor subido por la calidad como lo muestra el juego: sin redondear hacia arriba (con decimales, a dos cifras). */
+export function subirValor(valor: number, aumento: number): number {
+  const escala = Number.isInteger(valor) ? 1 : 100;
+  return Math.floor((valor * escala * (100 + aumento)) / 100 + 1e-6) / escala;
+}
+
+/** La copia avanzada trae la tirada base; aquí queda el valor real del item, el que muestra el juego y busca el trade. */
+function conAumento(mod: Mod, aumento: number): Mod {
+  const texto = mod.texto.replace(/\d+(?:\.\d+)?/g, (n) => String(subirValor(Number(n), aumento)));
+  return { ...mod, texto, valores: mod.valores.map((v) => subirValor(v, aumento)), aumento, textoBase: mod.texto };
 }
 
 /** Tipo de mod según la cabecera de la copia avanzada ("{ Implicit Modifier — Attack }", "{ Fractured Prefix Modifier ... }"). */

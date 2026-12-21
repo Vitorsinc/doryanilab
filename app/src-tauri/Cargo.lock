@@ -2602,6 +2602,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tauri-plugin-window-state",
  "tokio",
+ "windows",
  "windows-sys 0.59.0",
 ]
 

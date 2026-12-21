@@ -20,6 +20,7 @@ import {
   type Filtro,
   haceCuanto,
   type Oferta,
+  puedeElegirBase,
   type ResultadoTrade,
   type Trade,
 } from '../trade';
@@ -336,6 +337,13 @@ export interface OpcionesRenderFiltrosTrade {
   filtrosEnItem?: boolean;
 }
 
+/** Base del item como un filtro más: marcada, solo ofertas de esa base; sin marcar, cualquiera de su clase. */
+function filaBaseHtml(item: Item, mismaBase: boolean): string {
+  if (!puedeElegirBase(item)) return '';
+  const ayuda = `Marcada: solo ofertas de ${item.base}. Sin marcar: cualquier base de ${item.clase}`;
+  return `<table class="trade-filtros-tabla propiedades"><tr><td><label class="trade-fila" title="${esc(ayuda)}"><input type="checkbox" data-trade-misma-base ${mismaBase ? 'checked' : ''}><span class="trade-fila-texto"><span class="item-prop-line"><span class="prop-label">Base: </span><span class="prop-val">${esc(item.base)}</span></span></span></label></td><td class="trade-col-lim"></td></tr></table>`;
+}
+
 /** Propiedades del item (sockets, DPS, defensas, niveles…) como filtros: cada línea con su casilla y su mín/máx. */
 function propiedadesFiltrablesHtml(item: Item, filtros: Filtro[]): string {
   const filas = formatearPropiedades(leerPropiedades(item.texto), item.texto, { incluirRareza: false })
@@ -356,8 +364,9 @@ function propiedadesFiltrablesHtml(item: Item, filtros: Filtro[]): string {
 export function renderFiltrosItemTrade(opts: OpcionesRenderFiltrosTrade): string {
   const { item, filtros, cargandoStats, verDerivados, crafteo, equipado } = opts;
   if (!item) return '';
+  const base = filaBaseHtml(item, Boolean(opts.ajustes?.mismaBase));
   if (cargandoStats) {
-    return propiedadesFiltrablesHtml(item, []) + '<div class="empty-item-box"><span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>Cargando estadísticas del trade…</span></span></div>';
+    return base + propiedadesFiltrablesHtml(item, []) + '<div class="empty-item-box"><span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>Cargando estadísticas del trade…</span></span></div>';
   }
   const propias = filtros.map((f, i) => (f.derivado || f.propiedad ? '' : filaFiltroHtml(f, i, crafteo, equipado, item.mods.map((m) => m.texto)))).join('');
   const derivados = filtros.map((f, i) => (f.derivado ? filaFiltroHtml(f, i) : '')).join('');
@@ -367,7 +376,7 @@ export function renderFiltrosItemTrade(opts: OpcionesRenderFiltrosTrade): string
     ? `<button type="button" class="trade-plegar" data-trade-accion="derivados" aria-expanded="${verDerivados}">${verDerivados ? '▾ Ocultar mods derivados' : `▸ Mostrar ${nDerivados} ${nDerivados === 1 ? 'mod derivado' : 'mods derivados'}`}${nDerivActivos ? ` · ${nDerivActivos} activo${nDerivActivos > 1 ? 's' : ''}` : ''}</button>
        ${verDerivados ? `<table class="trade-filtros-tabla derivados">${derivados}</table>` : ''}`
     : '';
-  return `${propiedadesFiltrablesHtml(item, filtros)}
+  return `${base}${propiedadesFiltrablesHtml(item, filtros)}
        ${propias ? `<table class="trade-filtros-tabla">${propias}</table>` : '<div class="trade-nota">Sin mods para filtrar: se buscará por tipo de objeto.</div>'}
        ${perdidosHtml(item.mods.map((m) => m.texto), equipado)}
        ${item.fracturado ? '<div class="marca-fracturado">Fractured Item</div>' : ''}
@@ -437,7 +446,7 @@ export function renderPanelFiltrosTrade(opts: OpcionesRenderFiltrosTrade): strin
     ? ''
     : cargandoStats
     ? '<div class="empty-item-box"><span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>Cargando estadísticas del trade…</span></span></div>'
-    : `${plegableProp}
+    : `${filaBaseHtml(item, ajustes.mismaBase)}${plegableProp}
        ${propias ? `<table class="trade-filtros-tabla">${propias}</table>` : '<div class="trade-nota">Sin mods para filtrar: se buscará por tipo de objeto.</div>'}
        ${perdidosHtml(item.mods.map((m) => m.texto), equipado)}
        ${item.fracturado ? '<div class="marca-fracturado">Fractured Item</div>' : ''}
