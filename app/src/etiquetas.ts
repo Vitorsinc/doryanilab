@@ -32,6 +32,7 @@ function pintar(payload: PayloadEtiquetas): void {
     const clases = ['etiqueta'];
     if (e.estado !== 'ok') clases.push(e.estado);
     if (e.mejor) clases.push('mejor');
+    if (pos.centrado) clases.push('celda');
     div.className = clases.join(' ');
     div.textContent = texto;
     div.style.left = `${pos.left}px`;

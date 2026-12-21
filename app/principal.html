@@ -1204,15 +1204,6 @@
             </nav>
 
           <div class="settings-grid">
-            <!-- Sección Tema visual -->
-            <div class="panel settings-full" data-ajustes-panel="overlay">
-              <div class="panel-title">
-                <span>Tema visual</span>
-                <span class="panel-title-right c-muted">Se aplica al instante en la app y en el overlay</span>
-              </div>
-              <div class="tema-grid" id="setting-theme-grid" role="group" aria-label="Tema visual de la aplicación"></div>
-            </div>
-
             <!-- Sección Overlay -->
             <div class="panel" data-ajustes-panel="overlay">
               <div class="panel-title"><span>Overlay junto al juego</span></div>
@@ -1236,16 +1227,32 @@
                 <select id="setting-font" aria-label="Fuente de la interfaz"></select>
               </div>
 
+              <div class="setting-row">
+                <div>
+                  <div>Tema visual</div>
+                  <div class="setting-desc">Se aplica a la app y al overlay</div>
+                </div>
+                <select id="setting-theme" aria-label="Tema visual"></select>
+              </div>
+
               <div class="opacity-preview" id="overlay-preview">
                 Vista previa del overlay · <span class="c-rare">Doom Grip</span> · 1,8–2,4 div · Opacidad <span class="num" id="preview-op-text">96 %</span>
               </div>
 
               <label class="setting-row" for="setting-lectura-libro" style="margin-top: 8px;">
                 <span>
-                  <span>Leer el libro de runas automáticamente</span><br>
-                  <span class="setting-desc" id="setting-lectura-libro-desc">Apagado: pulsa F8 con el libro abierto (una lectura por pulsación). Encendido: la app mira cada segundo la zona del libro mientras juegas y pone los valores sola. Solo lee la pantalla: no envía nada al juego.</span>
+                  <span>Leer Expedición automáticamente</span><br>
+                  <span class="setting-desc" id="setting-lectura-libro-desc">Sin marcar: pulsa F8 con el libro abierto. Solo lee la pantalla.</span>
                 </span>
                 <input type="checkbox" id="setting-lectura-libro">
+              </label>
+
+              <label class="setting-row" for="setting-lectura-ritual" style="margin-top: 8px;">
+                <span>
+                  <span>Leer Ritual automáticamente</span><br>
+                  <span class="setting-desc" id="setting-lectura-ritual-desc">Sin marcar: pulsa F8 con el altar abierto. Solo lee la pantalla.</span>
+                </span>
+                <input type="checkbox" id="setting-lectura-ritual">
               </label>
             </div>
 
@@ -1319,14 +1326,6 @@
                   <div class="setting-desc">Cuánto por debajo de tus valores empieza la búsqueda. Vale desde el siguiente item</div>
                 </div>
                 <select id="setting-tolerancia" aria-label="Margen de los mods"></select>
-              </div>
-
-              <div class="setting-row">
-                <div>
-                  <div>Buscar raros con la misma base</div>
-                  <div class="setting-desc">Solo ofertas de la misma base que tu item. Vale desde el siguiente item</div>
-                </div>
-                <input type="checkbox" id="setting-misma-base" aria-label="Buscar raros con la misma base">
               </div>
 
               <div class="setting-row">

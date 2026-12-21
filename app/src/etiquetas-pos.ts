@@ -2,6 +2,7 @@
 // Lógica pura sin DOM ni Tauri: convierte cajas de píxeles físicos (captura) a píxeles CSS.
 
 export type EstadoEtiqueta = 'cargando' | 'ok' | 'desconocido';
+export type ModoEtiqueta = 'linea' | 'celda';
 
 export interface EtiquetaRune {
   x: number;
@@ -11,6 +12,8 @@ export interface EtiquetaRune {
   texto: string;
   estado: EstadoEtiqueta;
   mejor: boolean;
+  /** 'linea' (por defecto, Expedición: a la derecha del texto) o 'celda' (Ritual: centrada abajo del objeto). */
+  modo?: ModoEtiqueta;
 }
 
 export interface PayloadEtiquetas {
@@ -24,6 +27,7 @@ export interface PosicionEtiqueta {
   top: number;
   fontSize: number;
   alturaMinima: number;
+  centrado?: boolean;
 }
 
 const FACTOR_FUENTE = 0.85;
@@ -33,8 +37,8 @@ const EXTRA_ALTURA = 6; // relleno vertical y bordes de la pastilla
 
 /**
  * Calcula dónde dibujar una etiqueta en píxeles CSS respecto a la ventana transparente que cubre el juego.
- * Por defecto la coloca a la derecha del texto de la línea con un hueco proporcional a su alto y centrada
- * verticalmente; si se saliera por el borde derecho de la ventana, la desplaza a la izquierda de la línea.
+ * En modo 'linea' (Expedición) la coloca a la derecha del texto con un hueco proporcional a su alto y centrada
+ * verticalmente; en modo 'celda' (Ritual) la centra en la parte inferior del rectángulo del objeto.
  */
 export function posicionarEtiqueta(
   e: EtiquetaRune,
@@ -46,6 +50,16 @@ export function posicionarEtiqueta(
   const y = e.y / escala;
   const ancho = e.ancho / escala;
   const alto = Math.max(0, e.alto / escala);
+
+  if (e.modo === 'celda') {
+    const lado = Math.min(ancho, alto);
+    const fontSize = Math.max(FUENTE_MINIMA, Math.min(14, lado * 0.24));
+    const alturaMinima = fontSize + 4;
+    const cx = x + ancho / 2;
+    const left = anchoVentanaCss > 0 ? Math.max(4, Math.min(anchoVentanaCss - 4, cx)) : Math.max(0, cx);
+    const top = Math.max(0, y + alto - alturaMinima - 2);
+    return { left, top, fontSize, alturaMinima, centrado: true };
+  }
 
   const fontSize = Math.max(FUENTE_MINIMA, alto * FACTOR_FUENTE);
   const alturaMinima = Math.max(alto, fontSize + EXTRA_ALTURA);

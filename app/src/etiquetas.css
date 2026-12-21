@@ -60,3 +60,8 @@ body {
   color: #9e988c;
   font-weight: 500;
 }
+
+.etiqueta.celda {
+  transform: translateX(-50%);
+  padding: 1px 0.35em;
+}

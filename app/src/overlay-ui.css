@@ -24,6 +24,90 @@
   padding-bottom: 5px;
 }
 
+/* Base clicable directamente en el título del item para filtrar por la misma base */
+.ov .top .cab-base-btn,
+.ov .top .cab-base-btn:hover,
+.ov .top .cab-base-btn:focus-visible {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  background-image: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: inherit !important;
+  font: inherit;
+  line-height: 1.2;
+  letter-spacing: inherit;
+  text-shadow: inherit;
+  padding: 1px 8px;
+  margin: 0;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color 110ms ease, border-color 110ms ease, box-shadow 110ms ease;
+}
+
+.ov .top .cab-base-btn:hover {
+  background: rgba(0, 0, 0, 0.35);
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+.ov .top .cab-base-btn.is-active,
+.ov .top .cab-base-btn.is-active:hover {
+  background: rgba(0, 0, 0, 0.52);
+  border-color: var(--t-accent, #79d47c);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 0 10px rgba(121, 212, 124, 0.35);
+}
+
+/* Chips clicables en la línea de subtítulo (tipo de item, iLvl, Requiere nivel) */
+.ov .top .sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.ov .top .cab-sub-sep {
+  opacity: 0.45;
+  padding: 0 1px;
+}
+
+.ov .top .cab-sub-btn,
+.ov .top .cab-sub-btn:hover,
+.ov .top .cab-sub-btn:focus-visible {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  background: transparent;
+  background-image: none;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  color: inherit !important;
+  font: inherit;
+  line-height: 1.25;
+  padding: 0 5px;
+  margin: 0;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color 110ms ease, border-color 110ms ease;
+}
+
+.ov .top .cab-sub-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.ov .top .cab-sub-btn.is-active,
+.ov .top .cab-sub-btn.is-active:hover {
+  background: rgba(124, 140, 255, 0.14);
+  border-color: var(--t-accent, #c9a04a);
+  color: var(--texto, #ede2cc) !important;
+}
+
 /* Barra de pestañas contextuales bajo la cabecera del overlay */
 .ov-tabs {
   display: flex;
