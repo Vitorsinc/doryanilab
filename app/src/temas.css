@@ -444,7 +444,8 @@ html[data-tema]:not([data-tema='poe2']) .status-rate-btn:hover {
 }
 
 html[data-tema]:not([data-tema='poe2']) .omp-subtab.is-active,
-html[data-tema]:not([data-tema='poe2']) .settings-subtab.is-active {
+html[data-tema]:not([data-tema='poe2']) .settings-subtab.is-active,
+html[data-tema]:not([data-tema='poe2']) .home-market-tab.is-active {
   background: var(--t-accent-soft);
   border-color: var(--t-accent-border);
   color: var(--text-strong);

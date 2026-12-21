@@ -6,10 +6,10 @@ On my Path es una herramienta de escritorio para Path of Exile 2 (Windows 10/11,
 - Claude coordina y revisa; tú escribes código. Vitor es el dueño del proyecto y hace de enlace entre los dos.
 - **Antes de editar**, lee `.colab/tablero.md`. Si Claude tiene en "En curso" archivos que vas a tocar, no los toques: deja una nota en "Para Claude" y avisa a Vitor.
 - **Al empezar**, apunta en "En curso" qué haces y qué archivos tocas. **Al terminar**, quita esa línea y añade en "Hecho, pendiente de revisar" qué cambiaste y cómo probarlo.
-- Si una tarea es para Claude (revisión, git, decisión de arquitectura, algo delicado), déjala en "Para Claude".
+- Si una tarea es para Claude (revisión, decisión de arquitectura, algo delicado), déjala en "Para Claude".
 
 ## Reglas del proyecto
-- **No hagas commits, ni cambies de rama, ni hagas push, stash o reset.** Git lo gestiona Claude cuando Vitor lo pide.
+- **Git y publicación:** puedes hacer commits, gestionar ramas, push, PRs y publicar releases **cuando Vitor te lo pida explícitamente** (nunca hagas push, merge, reset o borrado de ramas sin su confirmación). Coordínate igualmente con Claude en `.colab/tablero.md`.
 - No borres archivos sin que Vitor lo pida.
 - Reglas de GGG que el código debe cumplir siempre: una sola lectura del portapapeles o de la pantalla por cada acción manual del jugador; nunca enviar teclas ni clics al juego; no leer su memoria ni modificar sus archivos; respetar `X-Rate-Limit-*` y `Retry-After`; User-Agent identificable; aviso de no afiliación con GGG.
 - Cambios acotados: toca solo los archivos necesarios. Después de cambiar lógica, añade o actualiza tests en `app/src/*.test.ts`.

@@ -209,229 +209,232 @@
 
           </div>
 
-          <div class="home-grid">
-            <!-- Tarjeta destacada: item copiado (Price Check + Upgrade + Craft) -->
-            <article class="panel home-card home-card-featured" id="home-last-item" aria-label="Item copiado">
-              <!-- Rellenado dinámicamente por JS -->
-            </article>
-
-            <!-- Sesión de hoy (Client.txt + Patrimonio; en el navegador queda el ejemplo) -->
-            <article class="panel home-card" aria-label="Sesión de hoy" id="home-session-card">
-              <div>
-                <div class="panel-title">
-                  <span id="home-session-title">Sesión de hoy</span>
-                  <span class="tag tag-est" id="home-session-demo-tag">Datos de ejemplo</span>
-                </div>
-                <div class="session-top">
-                  <div>
-                    <div class="c-muted" style="font-size: var(--fs-sm);" id="home-session-label">Duración total</div>
-                    <div class="big-metric num" style="color: var(--text-strong);" id="home-session-duration">2 h 25 min</div>
-                  </div>
+          <!-- Banda única unificada de métricas de sesión (patrón Cloudinary) -->
+          <section class="panel home-kpi-band" aria-label="Sesión de hoy" id="home-session-card">
+            <div class="home-kpi-band-head">
+              <div class="panel-title" style="margin: 0;">
+                <span id="home-session-title">Sesión de hoy</span>
+                <span class="panel-title-right">
                   <span class="tag tag-good num" id="home-session-maps-share">74 % en mapas</span>
+                  <span class="tag tag-est" id="home-session-demo-tag">Datos de ejemplo</span>
+                  <span class="tag tag-est" id="home-maps-demo-tag">Datos de ejemplo</span>
+                </span>
+              </div>
+              <button type="button" class="btn-link" data-jump="mapas" data-mapas-ir="sesion">Ver todos los mapas ›</button>
+            </div>
+
+            <div class="home-kpi-strip">
+              <div class="home-kpi-cell home-kpi-cell-wide">
+                <div class="kpi-label">
+                  <span id="home-session-label">Duración total</span>
+                </div>
+                <div class="home-kpi-val num" id="home-session-duration">2 h 25 min</div>
+              </div>
+              <div class="home-kpi-cell home-kpi-cell-wide">
+                <div class="kpi-label">
+                  <span>Beneficio sesión</span>
+                </div>
+                <div class="home-kpi-val-pair">
+                  <span class="home-kpi-val c-rare num" id="home-session-profit" data-currency-text="+11,6 div">+11,6 div</span>
+                  <span class="home-kpi-sub c-good num" id="home-session-rate" data-currency-text="4,8 div/h">4,8 div/h</span>
                 </div>
               </div>
-
-              <div>
-                <div class="session-bar" role="img" id="home-session-bar" aria-label="Distribución de tiempo: 74% en mapas, 20% en escondite, 6% en ciudad">
-                  <span class="seg-maps" style="width: 74%;" title="Mapas: 1 h 48 min (74%)"></span>
-                  <span class="seg-hideout" style="width: 20%;" title="Escondite: 29 min (20%)"></span>
-                  <span class="seg-town" style="width: 6%;" title="Ciudad: 8 min (6%)"></span>
+              <div class="home-map-kpis" id="home-map-kpis">
+                <div class="home-kpi-cell">
+                  <div class="kpi-label">Completados</div>
+                  <div class="home-kpi-val num">14</div>
                 </div>
-                <div class="session-legend" style="margin-top: 8px;" id="home-session-legend">
-                  <div class="legend-item">
-                    <div class="legend-head"><span class="legend-swatch seg-maps"></span><span>Mapas</span></div>
-                    <div class="num" style="color: var(--text-strong); font-weight: 600;">1 h 48 min</div>
-                    <div class="c-muted num">74 %</div>
-                  </div>
-                  <div class="legend-item">
-                    <div class="legend-head"><span class="legend-swatch seg-hideout"></span><span>Escondite</span></div>
-                    <div class="num" style="color: var(--text-strong); font-weight: 600;">29 min</div>
-                    <div class="c-muted num">20 %</div>
-                  </div>
-                  <div class="legend-item">
-                    <div class="legend-head"><span class="legend-swatch seg-town"></span><span>Ciudad</span></div>
-                    <div class="num" style="color: var(--text-strong); font-weight: 600;">8 min</div>
-                    <div class="c-muted num">6 %</div>
-                  </div>
+                <div class="home-kpi-cell">
+                  <div class="kpi-label">Mapas / hora</div>
+                  <div class="home-kpi-val num">5,8</div>
+                </div>
+                <div class="home-kpi-cell">
+                  <div class="kpi-label">Tiempo medio</div>
+                  <div class="home-kpi-val num">4m 32s</div>
+                </div>
+                <div class="home-kpi-cell">
+                  <div class="kpi-label">Muertes</div>
+                  <div class="home-kpi-val num c-bad">2</div>
+                </div>
+                <div class="home-kpi-cell">
+                  <div class="kpi-label">Benef. medio</div>
+                  <div class="home-kpi-val num c-good" data-currency-text="+0,83 div">+0,83 div</div>
                 </div>
               </div>
+            </div>
+          </section>
 
-              <div class="session-profit-row">
-                <div class="session-profit-box">
-                  <div class="c-muted" style="font-size: var(--fs-sm);">Beneficio sesión</div>
-                  <div class="c-rare num" style="font-family: var(--font-display); font-size: var(--fs-md); font-weight: 700;" id="home-session-profit" data-currency-text="+11,6 div">+11,6 div</div>
-                </div>
-                <div class="session-profit-box">
-                  <div class="c-muted" style="font-size: var(--fs-sm);">Ritmo actual</div>
-                  <div class="c-good num" style="font-family: var(--font-display); font-size: var(--fs-md); font-weight: 700;" id="home-session-rate" data-currency-text="4,8 div/h">4,8 div/h</div>
-                </div>
-              </div>
-              <div class="c-muted" style="font-size: var(--fs-xs, 11px); margin-top: 6px;" id="home-session-note" hidden></div>
-            </article>
+          <!-- Rejilla principal en 2 columnas asimétricas niveladas por abajo -->
+          <div class="home-main-grid">
+            <!-- Columna izquierda: Item protagonista + Actividad de la sesión -->
+            <div class="home-col">
+              <!-- Tarjeta destacada: item copiado (Price Check + Upgrade + Craft) -->
+              <article class="panel home-card home-card-featured" id="home-last-item" aria-label="Item copiado">
+                <!-- Rellenado dinámicamente por JS -->
+              </article>
 
-            <!-- Patrimonio -->
-            <article class="panel home-card" id="home-wealth-card" aria-label="Patrimonio en stash">
-              <div>
-                <div class="panel-title">
-                  <span>Patrimonio</span>
-                  <span class="panel-title-right">
-                    <span class="tag tag-est" id="home-wealth-demo-tag">Datos de ejemplo</span>
-                    <button type="button" class="btn-link" data-jump="stash">Ver patrimonio</button>
-                  </span>
-                </div>
-                <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
-                  <div class="big-metric num" id="home-wealth-total" data-currency-text="184,5 div">184,5 div</div>
-                  <span class="tag tag-good num" id="home-wealth-delta" data-currency-text="+14,2 div (+8,3%)">+14,2 div (+8,3%)</span>
-                </div>
-                <div class="c-muted" id="home-wealth-sub" style="font-size: var(--fs-sm); margin-top: 2px;">Variación desde ayer · 6 pestañas valoradas</div>
-              </div>
-
-              <div id="home-wealth-chart-box">
-                <svg class="home-mini-chart" id="home-stash-chart" viewBox="0 0 320 104" role="img" aria-label="Evolución del patrimonio los últimos 7 días">
-                  <defs>
-                    <linearGradient id="homeWealthFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stop-color="#C8A86B" stop-opacity="0.24"/>
-                      <stop offset="100%" stop-color="#C8A86B" stop-opacity="0.01"/>
-                    </linearGradient>
-                  </defs>
-                  <line x1="12" y1="80" x2="308" y2="80" stroke="rgba(110,85,50,0.45)" stroke-width="1"/>
-                  <path id="home-chart-area" fill="url(#homeWealthFill)"/>
-                  <polyline id="home-chart-line" fill="none" stroke="#C8A86B" stroke-width="2"/>
-                  <g id="home-chart-points"></g>
-                  <g id="home-chart-labels" fill="#8C7A5B" font-size="12" text-anchor="middle"></g>
-                </svg>
-                <div class="c-muted num" id="home-chart-readout" style="font-size: var(--fs-sm); text-align: right;">Últimos 7 días: 92,1 → 184,5 div</div>
-              </div>
-            </article>
-
-            <!-- Mapas (2 columnas en escritorio) -->
-            <article class="panel home-card home-span-2" aria-label="Resumen de mapas">
-              <div>
-                <div class="panel-title">
-                  <span>Mapas de la sesión</span>
-                  <span class="panel-title-right">
-                    <span class="tag tag-est" id="home-maps-demo-tag">Datos de ejemplo</span>
-                    <button type="button" class="btn-link" data-jump="mapas" data-mapas-ir="sesion">Ver todos</button>
-                  </span>
-                </div>
-
-                <div class="home-map-kpis" id="home-map-kpis">
-                  <div class="home-kpi-cell">
-                    <div class="kpi-label">Completados</div>
-                    <div class="home-kpi-val num">14</div>
+              <!-- Actividad de la sesión (barra de reparto + últimos mapas) -->
+              <article class="panel home-card home-activity-card" aria-label="Resumen de mapas y actividad">
+                <div>
+                  <div class="panel-title">
+                    <span>Actividad de la sesión</span>
+                    <span class="panel-title-right">
+                      <button type="button" class="btn-link" data-jump="mapas" data-mapas-ir="sesion">Ver todos ›</button>
+                    </span>
                   </div>
-                  <div class="home-kpi-cell">
-                    <div class="kpi-label">Mapas / hora</div>
-                    <div class="home-kpi-val num">5,8</div>
-                  </div>
-                  <div class="home-kpi-cell">
-                    <div class="kpi-label">Tiempo medio</div>
-                    <div class="home-kpi-val num">4m 32s</div>
-                  </div>
-                  <div class="home-kpi-cell">
-                    <div class="kpi-label">Muertes</div>
-                    <div class="home-kpi-val num c-bad">2</div>
-                  </div>
-                  <div class="home-kpi-cell">
-                    <div class="kpi-label">Benef. medio</div>
-                    <div class="home-kpi-val num c-good" data-currency-text="+0,83 div">+0,83 div</div>
-                  </div>
-                </div>
-              </div>
 
-              <div class="table-wrap">
-                <table class="poe-table">
-                  <thead>
-                    <tr>
-                      <th id="home-maps-th-name">Últimos 3 mapas</th>
-                      <th id="home-maps-th-tier">Tier</th>
-                      <th id="home-maps-th-tablet">Tablet</th>
-                      <th class="ta-r">Tiempo</th>
-                      <th class="ta-c">Muertes</th>
-                      <th class="ta-r">Beneficio neto</th>
-                    </tr>
-                  </thead>
-                  <tbody id="home-maps-body">
+                  <div class="session-bar" role="img" id="home-session-bar" aria-label="Distribución de tiempo: 74% en mapas, 20% en escondite, 6% en ciudad">
+                    <span class="seg-maps" style="width: 74%;" title="Mapas: 1 h 48 min (74%)"></span>
+                    <span class="seg-hideout" style="width: 20%;" title="Escondite: 29 min (20%)"></span>
+                    <span class="seg-town" style="width: 6%;" title="Ciudad: 8 min (6%)"></span>
+                  </div>
+                  <div class="session-legend" id="home-session-legend">
+                    <div class="legend-item">
+                      <div class="legend-head"><span class="legend-swatch seg-maps"></span><span>Mapas</span></div>
+                      <div class="num" style="color: var(--text-strong); font-weight: 600;">1 h 48 min</div>
+                      <div class="c-muted num">74 %</div>
+                    </div>
+                    <div class="legend-item">
+                      <div class="legend-head"><span class="legend-swatch seg-hideout"></span><span>Escondite</span></div>
+                      <div class="num" style="color: var(--text-strong); font-weight: 600;">29 min</div>
+                      <div class="c-muted num">20 %</div>
+                    </div>
+                    <div class="legend-item">
+                      <div class="legend-head"><span class="legend-swatch seg-town"></span><span>Ciudad</span></div>
+                      <div class="num" style="color: var(--text-strong); font-weight: 600;">8 min</div>
+                      <div class="c-muted num">6 %</div>
+                    </div>
+                  </div>
+                  <div class="c-muted" style="font-size: var(--fs-xs, 11.5px); margin-top: 6px;" id="home-session-note" hidden></div>
+                </div>
+
+                <div class="table-wrap" style="margin-top: 8px;">
+                  <table class="poe-table">
+                    <thead>
+                      <tr>
+                        <th id="home-maps-th-name">Últimos 3 mapas</th>
+                        <th id="home-maps-th-tier">Tier</th>
+                        <th id="home-maps-th-tablet">Tablet</th>
+                        <th class="ta-r">Tiempo</th>
+                        <th class="ta-c">Muertes</th>
+                        <th class="ta-r">Beneficio neto</th>
+                      </tr>
+                    </thead>
+                    <tbody id="home-maps-body">
+                      <!-- Rellenado por JS -->
+                    </tbody>
+                  </table>
+                </div>
+              </article>
+            </div>
+
+            <!-- Columna derecha: Favoritos + Mercado con pestañas + Patrimonio -->
+            <div class="home-col">
+              <!-- Favoritos / alertas de precio (arriba sin scroll) -->
+              <article class="panel home-card" aria-label="Favoritos y alertas de precio">
+                <div>
+                  <div class="panel-title">
+                    <span>Favoritos y alertas</span>
+                    <span class="panel-title-right">
+                      <span class="tag tag-est" id="fav-demo-tag">Datos de ejemplo</span>
+                      <button type="button" id="btn-add-fav">+ Añadir</button>
+                    </span>
+                  </div>
+                  <div class="home-list" id="home-fav-list">
                     <!-- Rellenado por JS -->
-                  </tbody>
-                </table>
-              </div>
-            </article>
+                  </div>
+                  <form class="fav-add-form" id="fav-add-form" aria-label="Añadir favorito">
+                    <input type="text" id="fav-item-select" list="fav-sugerencias" placeholder="Currency o único (ej. Orb of Annulment)" aria-label="Item a vigilar" autocomplete="off">
+                    <datalist id="fav-sugerencias">
+                      <option value="Omen of Dextral Erasure"></option>
+                      <option value="Orb of Annulment"></option>
+                      <option value="Mirror of Kalandra"></option>
+                    </datalist>
+                    <input type="text" id="fav-target-input" value="0,60 div" placeholder="Ej. 0,6 div o 25 ex" aria-label="Precio objetivo">
+                    <button type="submit" class="btn-primary">Guardar</button>
+                  </form>
+                </div>
+                <div class="c-muted" style="font-size: var(--fs-sm);" id="fav-pie">Se comprueba con los precios de poe.ninja</div>
+              </article>
 
-            <!-- Divisas -->
-            <article class="panel home-card" aria-label="Tasas de divisas">
-              <div>
-                <div class="panel-title">
-                  <span>Divisas</span>
-                  <span class="c-muted" id="home-rates-status" style="font-family: var(--font-body); font-variant: normal; font-size: var(--fs-sm);">poe.ninja · ejemplo</span>
-                </div>
-                <div class="home-list" id="home-rates-list">
-                  <!-- Rellenado por JS -->
-                </div>
-              </div>
-              <div class="c-muted" style="font-size: var(--fs-sm);">Liga <span data-bind-league>Conquerors of Wraeclast</span> · tasas usadas en Precio y Patrimonio</div>
-            </article>
+              <!-- Mercado · 7 días (Subidas / Bajadas / Divisas en una sola tarjeta con pestañas) -->
+              <article class="panel home-card home-market-card" aria-label="Mercado y divisas">
+                <div>
+                  <div class="panel-title">
+                    <span>Mercado · 7 días</span>
+                    <div class="home-market-tabs" id="home-market-tabs" role="tablist" aria-label="Secciones de mercado">
+                      <button type="button" class="home-market-tab is-active" role="tab" aria-selected="true" data-home-market="up">Subidas</button>
+                      <button type="button" class="home-market-tab" role="tab" aria-selected="false" data-home-market="down">Bajadas</button>
+                      <button type="button" class="home-market-tab" role="tab" aria-selected="false" data-home-market="rates">Divisas</button>
+                    </div>
+                  </div>
 
-            <!-- Mayores subidas -->
-            <article class="panel home-card" aria-label="Mayores subidas de la semana">
-              <div>
-                <div class="panel-title">
-                  <span>Mayores subidas</span>
-                  <span class="panel-title-right">
-                    <span class="tag tag-est" id="movers-up-demo-tag">Datos de ejemplo</span>
-                    <span class="tag tag-good">7 días</span>
-                  </span>
-                </div>
-                <div class="home-list" id="home-movers-up">
-                  <!-- Rellenado por JS -->
-                </div>
-              </div>
-              <div class="c-muted" style="font-size: var(--fs-sm);" id="movers-up-source" data-movers-source>Datos de ejemplo (referencia poe.ninja · 7 días)</div>
-            </article>
+                  <div data-home-market-panel="up">
+                    <div class="home-market-meta">
+                      <span class="tag tag-est" id="movers-up-demo-tag">Datos de ejemplo</span>
+                      <span class="c-muted" style="font-size: 12px;" id="movers-up-source" data-movers-source>Referencia poe.ninja · 7 días</span>
+                    </div>
+                    <div class="home-list" id="home-movers-up">
+                      <!-- Rellenado por JS -->
+                    </div>
+                  </div>
 
-            <!-- Mayores bajadas -->
-            <article class="panel home-card" aria-label="Mayores bajadas de la semana">
-              <div>
-                <div class="panel-title">
-                  <span>Mayores bajadas</span>
-                  <span class="panel-title-right">
-                    <span class="tag tag-est" id="movers-down-demo-tag">Datos de ejemplo</span>
-                    <span class="tag tag-bad">7 días</span>
-                  </span>
-                </div>
-                <div class="home-list" id="home-movers-down">
-                  <!-- Rellenado por JS -->
-                </div>
-              </div>
-              <div class="c-muted" style="font-size: var(--fs-sm);" id="movers-down-source" data-movers-source>Datos de ejemplo (referencia poe.ninja · 7 días)</div>
-            </article>
+                  <div data-home-market-panel="down" class="is-subtab-hidden">
+                    <div class="home-market-meta">
+                      <span class="tag tag-est" id="movers-down-demo-tag">Datos de ejemplo</span>
+                      <span class="c-muted" style="font-size: 12px;" id="movers-down-source" data-movers-source>Referencia poe.ninja · 7 días</span>
+                    </div>
+                    <div class="home-list" id="home-movers-down">
+                      <!-- Rellenado por JS -->
+                    </div>
+                  </div>
 
-            <!-- Favoritos / alertas de precio -->
-            <article class="panel home-card" aria-label="Favoritos y alertas de precio">
-              <div>
-                <div class="panel-title">
-                  <span>Favoritos y alertas</span>
-                  <span class="panel-title-right">
-                    <span class="tag tag-est" id="fav-demo-tag">Datos de ejemplo</span>
-                    <button type="button" id="btn-add-fav">+ Añadir favorito</button>
-                  </span>
+                  <div data-home-market-panel="rates" class="is-subtab-hidden">
+                    <div class="home-market-meta">
+                      <span class="c-muted" id="home-rates-status" style="font-size: 12px;">poe.ninja · ejemplo</span>
+                    </div>
+                    <div class="home-list" id="home-rates-list">
+                      <!-- Rellenado por JS -->
+                    </div>
+                  </div>
                 </div>
-                <div class="home-list" id="home-fav-list">
-                  <!-- Rellenado por JS -->
+              </article>
+
+              <!-- Patrimonio (único sitio en Inicio, nivelado al pie con Actividad) -->
+              <article class="panel home-card" id="home-wealth-card" aria-label="Patrimonio en stash">
+                <div>
+                  <div class="panel-title">
+                    <span>Patrimonio en stash</span>
+                    <span class="panel-title-right">
+                      <span class="tag tag-est" id="home-wealth-demo-tag">Datos de ejemplo</span>
+                      <button type="button" class="btn-link" data-jump="stash">Ver stash ›</button>
+                    </span>
+                  </div>
+                  <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                    <div class="big-metric num" id="home-wealth-total" data-currency-text="184,5 div">184,5 div</div>
+                    <span class="tag tag-good num" id="home-wealth-delta" data-currency-text="+14,2 div (+8,3%)">+14,2 div (+8,3%)</span>
+                  </div>
+                  <div class="c-muted" id="home-wealth-sub" style="font-size: var(--fs-sm); margin-top: 2px;">Variación desde ayer · 6 pestañas valoradas</div>
                 </div>
-                <form class="fav-add-form" id="fav-add-form" aria-label="Añadir favorito">
-                  <input type="text" id="fav-item-select" list="fav-sugerencias" placeholder="Currency o único (ej. Orb of Annulment)" aria-label="Item a vigilar" autocomplete="off">
-                  <datalist id="fav-sugerencias">
-                    <option value="Omen of Dextral Erasure"></option>
-                    <option value="Orb of Annulment"></option>
-                    <option value="Mirror of Kalandra"></option>
-                  </datalist>
-                  <input type="text" id="fav-target-input" value="0,60 div" placeholder="Ej. 0,6 div o 25 ex" aria-label="Precio objetivo">
-                  <button type="submit" class="btn-primary">Guardar</button>
-                </form>
-              </div>
-              <div class="c-muted" style="font-size: var(--fs-sm);" id="fav-pie">Se comprueba con los precios de poe.ninja</div>
-            </article>
+
+                <div id="home-wealth-chart-box" class="home-wealth-chart-wrap">
+                  <svg class="home-mini-chart" id="home-stash-chart" viewBox="0 0 320 104" role="img" aria-label="Evolución del patrimonio los últimos 7 días">
+                    <defs>
+                      <linearGradient id="homeWealthFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#C8A86B" stop-opacity="0.24"/>
+                        <stop offset="100%" stop-color="#C8A86B" stop-opacity="0.01"/>
+                      </linearGradient>
+                    </defs>
+                    <line x1="12" y1="80" x2="308" y2="80" stroke="rgba(110,85,50,0.45)" stroke-width="1"/>
+                    <path id="home-chart-area" fill="url(#homeWealthFill)"/>
+                    <polyline id="home-chart-line" fill="none" stroke="#C8A86B" stroke-width="2"/>
+                    <g id="home-chart-points"></g>
+                    <g id="home-chart-labels" fill="#8C7A5B" font-size="12" text-anchor="middle"></g>
+                  </svg>
+                  <div class="c-muted num" id="home-chart-readout" style="font-size: var(--fs-sm); text-align: right;">Últimos 7 días: 92,1 → 184,5 div</div>
+                </div>
+              </article>
+            </div>
           </div>
         </section>
 
@@ -1249,7 +1252,7 @@
 
               <label class="setting-row" for="setting-lectura-ritual" style="margin-top: 8px;">
                 <span>
-                  <span>Leer Ritual automáticamente</span><br>
+                  <span>Leer Ritual automáticamente <span class="tag tag-est">Beta</span></span><br>
                   <span class="setting-desc" id="setting-lectura-ritual-desc">Sin marcar: pulsa F8 con el altar abierto. Solo lee la pantalla.</span>
                 </span>
                 <input type="checkbox" id="setting-lectura-ritual">

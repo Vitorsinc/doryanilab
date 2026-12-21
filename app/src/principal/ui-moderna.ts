@@ -565,6 +565,13 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     // Badge Historial (nº de entradas)
     const filasHist = document.querySelectorAll('#history-table-body tr[data-item-id], #history-table-body tr[data-real-idx]').length;
     ponerBadge('nav-badge-historial', filasHist > 0 ? String(filasHist) : '');
+
+    // En la banda KPI de Inicio, oculta el guion duplicado de ritmo (div/h) cuando no hay beneficio medido
+    const rateEl = document.getElementById('home-session-rate');
+    if (rateEl) {
+      const t = (rateEl.textContent ?? '').trim();
+      rateEl.hidden = !t || t === '—' || t === '-';
+    }
   };
 
   let timerSync: number | null = null;
@@ -589,6 +596,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
       'mapas-check-verdict',
       'history-table-body',
       'price-rate-summary',
+      'home-session-rate',
     ];
     for (const id of nodosObservados) {
       const el = document.getElementById(id);
@@ -603,6 +611,27 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
       }
     }
   }
+
+  // -------------------------------------------------------------------------
+  // 2b. Pestañas de Mercado · 7 días en Inicio (Subidas / Bajadas / Divisas)
+  // -------------------------------------------------------------------------
+  const activarSubtabMercadoInicio = (tabId: string) => {
+    const botones = document.querySelectorAll<HTMLButtonElement>('#home-market-tabs [data-home-market]');
+    const paneles = document.querySelectorAll<HTMLElement>('[data-home-market-panel]');
+    if (!botones.length || !paneles.length) return;
+    botones.forEach((b) => {
+      const activo = b.dataset.homeMarket === tabId;
+      b.classList.toggle('is-active', activo);
+      b.setAttribute('aria-selected', activo ? 'true' : 'false');
+    });
+    paneles.forEach((p) => {
+      p.classList.toggle('is-subtab-hidden', p.dataset.homeMarketPanel !== tabId);
+    });
+  };
+  document.getElementById('home-market-tabs')?.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-home-market]');
+    if (btn?.dataset.homeMarket) activarSubtabMercadoInicio(btn.dataset.homeMarket);
+  });
 
   sincronizarDesdeDom();
 

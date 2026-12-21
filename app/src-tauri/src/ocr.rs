@@ -81,6 +81,50 @@ pub fn leer(rgb: &[u8], ancho: usize, alto: usize, zona: (f32, f32, f32, f32)) -
     Ok(lineas)
 }
 
+/// Convierte texto claro sobre fondo oscuro (tooltips de PoE2) a texto negro de alto contraste sobre fondo blanco,
+/// formato con el que Windows.Media.Ocr lee con mucha mayor precisión la fuente Fontin.
+pub fn invertir_alto_contraste(rgb: &[u8]) -> Vec<u8> {
+    let mut salida = Vec::with_capacity(rgb.len());
+    for p in rgb.chunks_exact(3) {
+        // Usar el canal más brillante conserva igual de nítido el texto naranja (único), dorado (currency) o blanco.
+        let brillo = p[0].max(p[1]).max(p[2]) as f32;
+        let estirado = ((brillo - 65.0) / 145.0).clamp(0.0, 1.0);
+        let inv = ((1.0 - estirado) * 255.0).round() as u8;
+        salida.extend_from_slice(&[inv, inv, inv]);
+    }
+    salida
+}
+
+/// Lee un recorte pequeño de tooltip de PoE2 combinando lectura directa (mejor en cabeceras con
+/// fondo de color, como Omens y únicos) e inversión a alto contraste ×2 (mejor en texto fino).
+#[cfg(windows)]
+pub fn leer_tooltip(rgb: &[u8], w: usize, h: usize) -> Result<Vec<Linea>, String> {
+    let mut lineas = leer_recorte(rgb, w, h).unwrap_or_default();
+    let pre = invertir_alto_contraste(rgb);
+    let factor = if h < 700 { 2 } else { 1 };
+    let extra = if factor > 1 {
+        reconocer(&ampliar(&pre, w, h, factor), w * factor, h * factor)
+    } else {
+        reconocer(&pre, w, h)
+    };
+    if let Ok(mut inv) = extra {
+        let f = factor as i32;
+        for l in &mut inv {
+            l.x /= f;
+            l.y /= f;
+            l.ancho /= f;
+            l.alto /= f;
+        }
+        lineas.append(&mut inv);
+    }
+    Ok(lineas)
+}
+
+#[cfg(not(windows))]
+pub fn leer_tooltip(_rgb: &[u8], _w: usize, _h: usize) -> Result<Vec<Linea>, String> {
+    Err("La lectura de texto solo existe en Windows".into())
+}
+
 /// Lee una imagen ya recortada; las cajas son de esa imagen. Las pequeñas (1080p o menos) se amplían antes de leer
 /// y las cajas se devuelven a su escala.
 #[cfg(windows)]
