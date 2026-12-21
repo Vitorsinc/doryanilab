@@ -157,8 +157,15 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
                     }
                     OrigenEtiquetas::Ritual => {
                         let cuad = app.state::<Arc<Estado>>().ritual.lock().unwrap().ultima_cuadricula();
-                        cuad.and_then(|(gx, gy, celda, _)| mirar_barra_tribute(rect, ritual::Cuadricula { x0: gx, y0: gy, celda }))
-                            .is_some_and(|(rgb, w, h)| ocr::diferencia(&firma, &ritual::firma_de_recorte(&rgb, w, h, 24, 4)) < CAMBIO_RITUAL)
+                        let sobre_rejilla = cuad.as_ref().zip(app.cursor_position().ok()).is_some_and(|((gx, gy, c, _), pos)| {
+                            let rx = pos.x as f32 - rect.0 as f32;
+                            let ry = pos.y as f32 - rect.1 as f32;
+                            rx >= *gx && rx <= *gx + ritual::COLUMNAS as f32 * *c && ry >= *gy && ry <= *gy + ritual::FILAS as f32 * *c
+                        });
+                        sobre_rejilla
+                            || cuad
+                                .and_then(|(gx, gy, celda, _)| mirar_firma_rejilla_ritual(rect, ritual::Cuadricula { x0: gx, y0: gy, celda }))
+                                .is_some_and(|actual| !ritual::cambio_rejilla_ritual(&firma, &actual))
                     }
                 };
             distintas = if igual { 0 } else { distintas + 1 };
@@ -580,9 +587,6 @@ const FALLOS_PARA_QUITAR: u8 = 2;
 /// Diferencia de brillo medio en la columna de runas a partir de la cual el libro es otro. En capturas reales, el mismo
 /// libro difiere menos de 1 y dos libros distintos, más de 4,5.
 const CAMBIO_LIBRO: f32 = 2.0;
-/// Diferencia de brillo medio en la barra opaca «Reroll + TRIBUTE» para detectar reroll, compra o cierre.
-const CAMBIO_RITUAL: f32 = 1.8;
-
 /// Intervalo rápido de comprobación de hover sobre el altar de Ritual cuando ya está abierto.
 const INTERVALO_HOVER_RITUAL: Duration = Duration::from_millis(250);
 
@@ -658,19 +662,18 @@ fn vigilar_libro(app: AppHandle) {
             }
 
             let firma_actual = if let Some((gx, gy, celda, _)) = cuad {
-                mirar_barra_tribute(rect, ritual::Cuadricula { x0: gx, y0: gy, celda })
-                    .map(|(rgb_b, w_b, h_b)| ritual::firma_de_recorte(&rgb_b, w_b, h_b, 24, 4))
+                mirar_firma_rejilla_ritual(rect, ritual::Cuadricula { x0: gx, y0: gy, celda })
             } else {
                 None
             };
-            if let Some(firma_cab) = firma_actual {
-                if matches!(&puesto, Some((OrigenEtiquetas::Ritual, f, g)) if *g == visibles && ocr::diferencia(f, &firma_cab) < CAMBIO_RITUAL) {
+            if let Some(actual) = firma_actual {
+                if matches!(&puesto, Some((OrigenEtiquetas::Ritual, f, g)) if *g == visibles && !ritual::cambio_rejilla_ritual(f, &actual)) {
                     fallos = 0;
                     cambios_ritual = 0;
                     continue;
                 }
             }
-            // Si el cursor está sobre la cuadrícula (un tooltip puede tapar la barra) o es un único
+            // Si el cursor está sobre la cuadrícula (un tooltip puede tapar celdas) o es un único
             // fotograma distinto, no ocultamos ni reescaneamos todavía.
             cambios_ritual = cambios_ritual.saturating_add(1);
             if (cursor_en_cuadricula || cambios_ritual < 2)
@@ -807,17 +810,21 @@ fn mirar_cabecera_ritual(rect: (i32, i32, i32, i32)) -> Option<(Vec<u8>, usize, 
     Some((rgb, w as usize, h as usize))
 }
 
-fn mirar_barra_tribute(rect: (i32, i32, i32, i32), q: ritual::Cuadricula) -> Option<(Vec<u8>, usize, usize)> {
-    let (ancho, alto) = (rect.2.max(0) as usize, rect.3.max(0) as usize);
-    let (x0, y0, x1, y1) = ritual::zona_barra_tribute(ancho, alto, q);
-    let px = |f: f32, total: usize| ((f * total as f32) as usize).min(total) as i32;
-    let (x, y) = (px(x0, ancho), px(y0, alto));
-    let (w, h) = (px(x1, ancho) - x, px(y1, alto) - y);
+fn mirar_firma_rejilla_ritual(rect: (i32, i32, i32, i32), q: ritual::Cuadricula) -> Option<Vec<u8>> {
+    let x = q.x0.floor().max(0.0) as i32;
+    let y = q.y0.floor().max(0.0) as i32;
+    let w = ((ritual::COLUMNAS as f32 * q.celda).ceil() as i32).min(rect.2 - x);
+    let h = ((ritual::FILAS as f32 * q.celda).ceil() as i32).min(rect.3 - y);
     if w <= 0 || h <= 0 {
         return None;
     }
     let rgb = sistema::capturar(rect.0 + x, rect.1 + y, w, h)?;
-    Some((rgb, w as usize, h as usize))
+    let q_local = ritual::Cuadricula {
+        x0: q.x0 - x as f32,
+        y0: q.y0 - y as f32,
+        celda: q.celda,
+    };
+    Some(ritual::firma_rejilla_ritual(&rgb, w as usize, h as usize, q_local))
 }
 
 struct LecturaLibro {

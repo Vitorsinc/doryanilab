@@ -1121,10 +1121,17 @@ fn parece_favours(texto: &str) -> bool {
 }
 
 fn parece_tribute(texto: &str) -> bool {
-    let t = texto.to_ascii_lowercase();
-    if t.contains("tribute") {
+    let solo_todo: String = texto
+        .chars()
+        .filter(|c| c.is_ascii_alphabetic())
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    if solo_todo.contains("tribute")
+        || (solo_todo.len() >= 5 && solo_todo.len() <= 9 && distancia(&solo_todo, "tribute") <= 2)
+    {
         return true;
     }
+    let t = texto.to_ascii_lowercase();
     t.split_whitespace().any(|w| {
         let solo: String = w.chars().filter(|c| c.is_ascii_alphabetic()).collect();
         solo.len() >= 5 && solo.len() <= 9 && distancia(&solo, "tribute") <= 2
@@ -1354,47 +1361,54 @@ fn parsear_pila(texto: &str) -> Option<u32> {
     (1..=999).contains(&n).then_some(n)
 }
 
-/// Zona opaca de la barra «Reroll + N TRIBUTE» justo encima de la cuadrícula (en fracciones de la captura).
-/// Al ser opaca (sin fondo translúcido del mapa ni etiquetas encima), su firma apenas varía (< 0,5)
-/// mientras no cambia nada, pero cambia de inmediato al hacer reroll, comprar, aplazar o cerrar el altar.
-pub fn zona_barra_tribute(ancho: usize, alto: usize, q: Cuadricula) -> (f32, f32, f32, f32) {
-    if ancho == 0 || alto == 0 || q.celda <= 0.0 {
-        return zona_cabecera(ancho, alto);
-    }
-    let w = ancho as f32;
-    let h = alto as f32;
-    let x0 = ((q.x0 + 0.5 * q.celda) / w).clamp(0.0, 1.0);
-    let x1 = ((q.x0 + 9.5 * q.celda) / w).clamp(x0, 1.0);
-    let y0 = ((q.y0 - 1.05 * q.celda) / h).clamp(0.0, 1.0);
-    let y1 = ((q.y0 - 0.15 * q.celda) / h).clamp(y0, 1.0);
-    (x0, y0, x1, y1)
-}
-
-pub fn firma_barra_tribute(rgb: &[u8], ancho: usize, alto: usize, q: Cuadricula) -> Vec<u8> {
-    let zona = zona_barra_tribute(ancho, alto, q);
-    let Some((rec, _, _, w, h)) = ocr::recortar(rgb, ancho, alto, zona) else {
-        return Vec::new();
-    };
-    firma_de_recorte(&rec, w, h, 24, 4)
-}
-
-pub fn firma_de_recorte(rgb: &[u8], w: usize, h: usize, cols: usize, rows: usize) -> Vec<u8> {
-    if rgb.len() != w * h * 3 || w < cols || h < rows {
+/// Firma de la mitad superior de las 12×10 celdas (120 bytes, uno por celda).
+/// Las etiquetas de precio se dibujan en el borde inferior de cada objeto, así que la zona superior
+/// (`18 %..52 %` vertical) nunca queda tapada por ellas ni por partículas del fondo: en reposo varía
+/// < 1, pero al hacer reroll, comprar o cerrar el altar cambian varias celdas de golpe.
+pub fn firma_rejilla_ritual(rgb: &[u8], ancho: usize, alto: usize, q: Cuadricula) -> Vec<u8> {
+    if rgb.len() != ancho * alto * 3 || q.celda < 8.0 {
         return Vec::new();
     }
-    let mut firma = Vec::with_capacity(cols * rows);
-    for f in 0..rows {
-        let (fy0, fy1) = (h * f / rows, h * (f + 1) / rows);
-        for c in 0..cols {
-            let (cx0, cx1) = (w * c / cols, w * (c + 1) / cols);
-            let mut suma = 0u32;
-            for y in fy0..fy1 {
-                suma += rgb[(y * w + cx0) * 3..(y * w + cx1) * 3].iter().map(|&v| v as u32).sum::<u32>();
+    let mut firma = Vec::with_capacity(COLUMNAS * FILAS);
+    for fila in 0..FILAS {
+        let y0 = ((q.y0 + (fila as f32 + 0.18) * q.celda).round() as isize).clamp(0, alto as isize) as usize;
+        let y1 = ((q.y0 + (fila as f32 + 0.52) * q.celda).round() as isize).clamp(0, alto as isize) as usize;
+        for col in 0..COLUMNAS {
+            let x0 = ((q.x0 + (col as f32 + 0.18) * q.celda).round() as isize).clamp(0, ancho as isize) as usize;
+            let x1 = ((q.x0 + (col as f32 + 0.82) * q.celda).round() as isize).clamp(0, ancho as isize) as usize;
+            if x1 <= x0 || y1 <= y0 {
+                firma.push(0);
+                continue;
             }
-            firma.push((suma / ((fy1 - fy0) * (cx1 - cx0) * 3) as u32) as u8);
+            let (mut suma, mut n) = (0u32, 0u32);
+            for y in (y0..y1).step_by(2) {
+                for x in (x0..x1).step_by(2) {
+                    let i = (y * ancho + x) * 3;
+                    suma += rgb[i] as u32 + rgb[i + 1] as u32 + rgb[i + 2] as u32;
+                    n += 3;
+                }
+            }
+            firma.push(if n > 0 { (suma / n) as u8 } else { 0 });
         }
     }
     firma
+}
+
+/// true si la cuadrícula de Ritual ha cambiado de contenido (reroll, compra, aplazado o cierre).
+pub fn cambio_rejilla_ritual(a: &[u8], b: &[u8]) -> bool {
+    if a.is_empty() || a.len() != b.len() {
+        return true;
+    }
+    let mut distintas = 0usize;
+    let mut suma = 0u32;
+    for (&x, &y) in a.iter().zip(b) {
+        let d = x.abs_diff(y);
+        suma += d as u32;
+        if d >= 10 {
+            distintas += 1;
+        }
+    }
+    distintas >= 2 || (suma as f32 / a.len() as f32) >= 2.5
 }
 
 /// Captura y prepara la escena de Ritual (cuadrícula, ocupadas, pilas, recorte 24×24/celda y firma).
@@ -1408,7 +1422,7 @@ pub fn extraer_escena(rgb: &[u8], ancho: usize, alto: usize) -> Option<(EscenaRi
     }
     let pilas = leer_pilas_ocr(rgb, ancho, alto, q, &ocupadas);
     let mini_rgb = remuestrear_cuadricula(rgb, ancho, alto, q);
-    let firma = firma_barra_tribute(rgb, ancho, alto, q);
+    let firma = firma_rejilla_ritual(rgb, ancho, alto, q);
     Some((
         EscenaRitual { ancho, alto, cuadricula: q, ocupadas, pilas, mini_rgb, items: Vec::new() },
         firma,
@@ -1633,6 +1647,8 @@ mod tests {
     fn tolera_pequenos_fallos_ocr_en_favours_y_tribute() {
         let lineas = vec![l("FAVORS", 520, 140, 200, 34), l("1200 TR1BUTE", 530, 210, 190, 28)];
         assert!(es_ventana_ritual(&lineas).is_some());
+        let con_espacio = vec![l("FAVOURS", 768, 191, 127, 25), l("TRI BUTE", 842, 291, 118, 25)];
+        assert!(es_ventana_ritual(&con_espacio).is_some());
     }
 
     #[test]
@@ -1767,6 +1783,8 @@ mod tests {
                 .collect(),
             otro => panic!("color_type no soportado: {otro:?}"),
         };
+        let lineas_cab = ocr::leer(&rgb, w, h, zona_cabecera(w, h)).unwrap_or_default();
+        println!("OCR cabecera ({w}x{h}, zona {:?}): {:?}", zona_cabecera(w, h), lineas_cab);
         let (escena, firma) = extraer_escena(&rgb, w, h).expect("no se reconoció Ritual");
         println!(
             "Cuadrícula: x={:.1}, y={:.1}, celda={:.2}, firma={} bytes",
