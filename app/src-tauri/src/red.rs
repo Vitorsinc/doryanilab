@@ -198,7 +198,12 @@ fn permitida(url: &str) -> bool {
 
 /// Peticiones que pueden llevar el POESESSID, si además lo pide quien llama: buscar y ver el detalle de lo encontrado.
 fn lleva_sesion(url: &str) -> bool {
-    permitida(url) && matches!(grupo_trade(url), Some("search" | "fetch"))
+    // Con la dirección resuelta y su dominio: la cookie no puede salir de pathofexile.com.
+    permitida(url)
+        && reqwest::Url::parse(url).is_ok_and(|u| {
+            u.host_str() == Some("www.pathofexile.com")
+                && ["/api/trade2/search/", "/api/trade2/fetch/"].iter().any(|r| u.path().starts_with(r))
+        })
 }
 
 /// Sin sesión válida, el trade rechaza las búsquedas ponderadas y propone iniciar sesión.
