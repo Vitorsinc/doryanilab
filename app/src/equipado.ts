@@ -12,6 +12,7 @@ import {
   type ResumenHuecoMejora,
   type VeredictoMejora,
 } from './mejora';
+import { MARCA_CODIGO } from './pob-codigo';
 import { formatearPropiedades, leerPropiedades, type Propiedades } from './propiedades';
 
 export const CLAVE_EQUIPADO = 'onmypath.equipado';
@@ -61,6 +62,12 @@ export function guardarPieza(hueco: string, texto: string | null): void {
   window.dispatchEvent(new Event(EVENTO));
 }
 
+/** Sustituye todo el equipo guardado (al pegar un código de PoB2) y avisa igual que `guardarPieza`. */
+export function guardarEquipado(equipado: Equipado): void {
+  localStorage.setItem(CLAVE_EQUIPADO, JSON.stringify(equipado));
+  window.dispatchEvent(new Event(EVENTO));
+}
+
 /**
  * Hueco de una pieza copiada desde los huecos de equipo del inventario, según el lado en que estaba el ratón.
  * En charms no se puede saber cuál de los tres es: se deja a mano.
@@ -102,9 +109,13 @@ const PROPIEDADES: ReadonlyArray<{ id: string; etiqueta: string; valor: (p: Prop
   { id: 'espiritu', etiqueta: tx('Espíritu'), valor: (p) => p.espiritu },
 ];
 
-function lineasPropiedades(nuevo: Propiedades, actual: Propiedades): LineaMejora[] {
+/** Propiedades que un código de PoB2 no trae: en esas piezas no se comparan. */
+const SIN_DATO_EN_CODIGO = new Set(['dps', 'dpsFisico', 'dpsElemental', 'critico', 'aps', 'bloqueo']);
+
+function lineasPropiedades(nuevo: Propiedades, actual: Propiedades, deCodigo: boolean): LineaMejora[] {
   const lineas: LineaMejora[] = [];
   for (const def of PROPIEDADES) {
+    if (deCodigo && SIN_DATO_EN_CODIGO.has(def.id)) continue;
     const antes = def.valor(actual) ?? 0;
     const despues = def.valor(nuevo) ?? 0;
     const delta = despues - antes;
@@ -135,7 +146,7 @@ export function compararBasica(item: Item, equipado: Equipado): ResumenHuecoMejo
     const suben = modsPieza.length ? marcas.filter((m) => m.includes('"cmp-delta sube"')).length : mods.filter((m) => /\d/.test(m)).length;
     const bajan = marcas.filter((m) => m.includes('"cmp-delta baja"')).length
       + modsPerdidos(mods, { mods: modsPieza, nImplicitos: nPieza }, n).length;
-    const lineas = lineasPropiedades(leerPropiedades(item.texto), leerPropiedades(texto));
+    const lineas = lineasPropiedades(leerPropiedades(item.texto), leerPropiedades(texto), texto.endsWith(MARCA_CODIGO));
     const mejor = suben > 0 || lineas.some((l) => l.delta > 0);
     const peor = bajan > 0 || lineas.some((l) => l.delta < 0);
     const veredicto: VeredictoMejora = mejor && peor ? 'mixto' : mejor ? 'mejora' : peor ? 'empeora' : 'igual';

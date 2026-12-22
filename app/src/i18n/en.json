@@ -1649,5 +1649,21 @@
   "Archivos del juego": "Game files",
   "Solo se leen, nunca se modifican. Sirven para ajustar la app a tu juego.": "Read only, never changed. Used to fit the app to your game.",
   "Si cambias la configuración del juego o un filtro, vuelve a buscar.": "If you change the game settings or a filter, search again.",
-  "Volver a buscar": "Search again"
+  "Volver a buscar": "Search again",
+  "Pegar código de build": "Paste a build code",
+  "En poe.ninja, abre tu personaje y copia «Import Code for Path of Building». También vale cualquier código de PoB2. Si repites el nombre, se actualiza esa build.": "On poe.ninja, open your character and copy “Import Code for Path of Building”. Any PoB2 code works too. Reusing a name updates that build.",
+  "Nombre (opcional)": "Name (optional)",
+  "Nombre de la build pegada": "Name of the pasted build",
+  "Pegar código": "Paste code",
+  "Usar como mi equipo": "Use as my gear",
+  "Esta build la pegaste tú como código y está guardada solo en la app.": "You pasted this build as a code, and it's saved only in the app.",
+  "Borrar build": "Delete build",
+  "Solo funciona en la app instalada.": "This only works in the installed app.",
+  "Se usa automáticamente en «Upgrade». Pegada el {0}; para actualizarla, pega otra vez el código con el mismo nombre.": "Used automatically in “Upgrade”. Pasted on {0}; to update it, paste the code again with the same name.",
+  "«{0}» guardada y elegida. «Upgrade» ya compara con ella.": "“{0}” saved and selected. “Upgrade” now compares against it.",
+  "«{0}» guardada. Sin PoB2 instalado puedes comparar con las piezas que lleva puestas; el DPS del personaje necesita PoB2.": "“{0}” saved. Without PoB2 installed you can compare against the gear it wears; character DPS needs PoB2.",
+  "Esa build no lleva ninguna pieza equipada que la app reconozca.": "That build has no equipped gear the app recognizes.",
+  "Equipo guardado: {0} piezas. Sin reconocer: {1}.": "Gear saved: {0} pieces. Not recognized: {1}.",
+  "Equipo guardado: {0} piezas.": "Gear saved: {0} pieces.",
+  "Build borrada: {0}": "Build deleted: {0}"
 }

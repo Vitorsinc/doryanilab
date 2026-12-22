@@ -20,7 +20,7 @@ use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
 use serde_json::{json, Value};
-
+use tauri::AppHandle;
 
 pub const ARG_TRABAJADOR: &str = "--pob-trabajador";
 const PREFIJO: &str = "@@OMP ";
@@ -192,6 +192,8 @@ pub struct BuildPob {
     nombre: String,
     ruta: String,
     modificada: u64,
+    /// Pegada en la app como código (pob_codigo.rs), no guardada desde PoB2.
+    pegada: bool,
 }
 
 fn segundos(ruta: &Path) -> u64 {
@@ -202,24 +204,24 @@ fn segundos(ruta: &Path) -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-fn listar(dir: &Path, prefijo: &str, profundidad: u8, v: &mut Vec<BuildPob>) {
+fn listar(dir: &Path, prefijo: &str, profundidad: u8, pegada: bool, v: &mut Vec<BuildPob>) {
     let Ok(entradas) = std::fs::read_dir(dir) else { return };
     for e in entradas.flatten() {
         let ruta = e.path();
         let nombre = e.file_name().to_string_lossy().into_owned();
         if ruta.is_dir() && profundidad > 0 {
-            listar(&ruta, &format!("{prefijo}{nombre}/"), profundidad - 1, v);
+            listar(&ruta, &format!("{prefijo}{nombre}/"), profundidad - 1, pegada, v);
         } else if ruta.extension().is_some_and(|x| x.eq_ignore_ascii_case("xml")) {
             let nombre = format!("{prefijo}{}", nombre.trim_end_matches(".xml"));
-            v.push(BuildPob { nombre, modificada: segundos(&ruta), ruta: ruta.to_string_lossy().into_owned() });
+            v.push(BuildPob { nombre, modificada: segundos(&ruta), ruta: ruta.to_string_lossy().into_owned(), pegada });
         }
     }
 }
 
-/// Solo se aceptan builds `.xml` dentro de las carpetas de builds de PoB2.
-fn ruta_valida(ruta: &str) -> Result<PathBuf, String> {
+/// Solo se aceptan builds `.xml` dentro de las carpetas de builds de PoB2 o de la de builds pegadas.
+fn ruta_valida(app: &AppHandle, ruta: &str) -> Result<PathBuf, String> {
     let p = std::fs::canonicalize(ruta).map_err(|_| tr!("La build ya no existe", "The build no longer exists"))?;
-    let dentro = carpetas_builds().iter().filter_map(|d| std::fs::canonicalize(d).ok()).any(|d| p.starts_with(d));
+    let dentro = carpetas_builds().into_iter().chain(crate::pob_codigo::carpeta(app)).filter_map(|d| std::fs::canonicalize(d).ok()).any(|d| p.starts_with(d));
     if dentro && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("xml")) {
         Ok(p)
     } else {
@@ -252,10 +254,13 @@ fn version_pob2() -> Option<String> {
 }
 
 #[tauri::command]
-pub fn pob_estado() -> EstadoPob {
+pub fn pob_estado(app: AppHandle) -> EstadoPob {
     let mut builds = Vec::new();
     for d in carpetas_builds() {
-        listar(&d, "", 2, &mut builds);
+        listar(&d, "", 2, false, &mut builds);
+    }
+    if let Some(d) = crate::pob_codigo::carpeta(&app) {
+        listar(&d, "", 0, true, &mut builds);
     }
     builds.sort_by(|a, b| b.modificada.cmp(&a.modificada));
     EstadoPob { instalado: carpeta_pob2().is_some(), version: version_pob2(), builds }
@@ -263,8 +268,8 @@ pub fn pob_estado() -> EstadoPob {
 
 /// Carga la build (si no lo estaba) y devuelve su nombre, clase y nivel. Sirve también para precalentar PoB2.
 #[tauri::command]
-pub async fn pob_build(pob: tauri::State<'_, Pob>, build: String) -> Result<Value, String> {
-    let ruta = ruta_valida(&build)?;
+pub async fn pob_build(app: AppHandle, pob: tauri::State<'_, Pob>, build: String) -> Result<Value, String> {
+    let ruta = ruta_valida(&app, &build)?;
     let peticion = json!({ "cmd": "build", "build": ruta.to_string_lossy(), "mtime": segundos(&ruta) });
     en_segundo_plano(pob.inner().clone(), peticion).await
 }
@@ -284,8 +289,8 @@ pub async fn pob_reiniciar(pob: tauri::State<'_, Pob>) -> Result<(), String> {
 
 /// Stats de la build antes y después de equipar el item en cada hueco donde cabe.
 #[tauri::command]
-pub async fn pob_delta(pob: tauri::State<'_, Pob>, build: String, texto: String) -> Result<Value, String> {
-    let ruta = ruta_valida(&build)?;
+pub async fn pob_delta(app: AppHandle, pob: tauri::State<'_, Pob>, build: String, texto: String) -> Result<Value, String> {
+    let ruta = ruta_valida(&app, &build)?;
     let peticion = json!({ "cmd": "delta", "build": ruta.to_string_lossy(), "mtime": segundos(&ruta), "texto": texto });
     en_segundo_plano(pob.inner().clone(), peticion).await
 }

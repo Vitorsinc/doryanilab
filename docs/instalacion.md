@@ -58,6 +58,7 @@ Para publicar una versión nueva: sube el número de versión en `app/package.js
 - El panel se queda abierto hasta que lo cierres con Esc o ✕, o copies otro item. Con el botón ⚲ puedes hacer que se oculte solo al apartar el ratón.
 - **Rueda** sobre un campo mín/máx sube o baja el número (con **Mayús**, de diez en diez).
 - **PoB2:** al guardar la build en Path of Building 2, la app la relee en unos 2 minutos (o al analizar el siguiente item). Para hacerlo al momento: **Ajustes > Path of Building 2 > Actualizar datos**.
+- **Personaje de poe.ninja o cualquier código de PoB2:** en poe.ninja, abre tu personaje y copia «Import Code for Path of Building»; luego, **Ajustes > Path of Building 2 > Pegar código**. La build queda guardada en la app y elegida. Para actualizarla, pega el código nuevo con el mismo nombre. La app no consulta poe.ninja: solo lee el código que has copiado. Sin PoB2 instalado, **Usar como mi equipo** guarda las piezas para la comparación básica.
 - **Ctrl+rueda** sobre el panel cambia la opacidad del fondo; también en ⚙ Ajustes.
 - El idioma de la app (español o inglés) se elige en Ajustes, tanto en el panel como en la ventana principal. El juego tiene que seguir en inglés.
 - En ⚙ Ajustes se elige la liga. Por defecto se usa la liga actual que indica poe.ninja.

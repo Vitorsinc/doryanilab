@@ -1330,6 +1330,25 @@
                   <option value="Monk Invoker (archivo builds/Invoker.xml)">builds/Invoker.xml (Monk Invoker)</option>
                 </select>
               </div>
+
+              <div class="setting-row">
+                <div>
+                  <div>Pegar código de build</div>
+                  <div class="setting-desc">En poe.ninja, abre tu personaje y copia «Import Code for Path of Building». También vale cualquier código de PoB2. Si repites el nombre, se actualiza esa build.</div>
+                </div>
+                <div class="pegar-codigo">
+                  <input type="text" id="pob-codigo-nombre" maxlength="60" placeholder="Nombre (opcional)" aria-label="Nombre de la build pegada">
+                  <button type="button" id="btn-pegar-codigo">Pegar código</button>
+                </div>
+              </div>
+              <div class="setting-row" id="pob-codigo-resultado" role="status" hidden>
+                <div class="setting-desc" id="pob-codigo-texto"></div>
+                <button type="button" id="btn-codigo-equipo" hidden>Usar como mi equipo</button>
+              </div>
+              <div class="setting-row" id="pob-pegada-fila" hidden>
+                <div class="setting-desc">Esta build la pegaste tú como código y está guardada solo en la app.</div>
+                <button type="button" id="btn-borrar-pegada">Borrar build</button>
+              </div>
             </div>
 
             <!-- Sección Datos -->

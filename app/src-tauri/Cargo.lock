@@ -2589,6 +2589,8 @@ dependencies = [
 name = "on-my-path"
 version = "0.5.2"
 dependencies = [
+ "base64 0.22.1",
+ "flate2",
  "libloading 0.8.9",
  "png",
  "reqwest 0.12.28",

@@ -35,7 +35,8 @@ import {
   PATRONES_MAPA_DEFECTO,
   patronesEvitables,
 } from '../mapas';
-import { botonesEquipar, etiquetaBasica, guardarPieza, leerEquipado, modsComparadosHtml, nombrePieza } from '../equipado';
+import { equipoDeBuild } from '../pob-codigo';
+import { botonesEquipar, etiquetaBasica, guardarEquipado, guardarPieza, leerEquipado, modsComparadosHtml, nombrePieza } from '../equipado';
 import { traducirHueco, etiquetaVeredicto, formatearValorLinea, marcaPropiedad, marcasEquipado, mejorHueco, perdidosHtml, referenciaEquipado } from '../mejora';
 import { abreviar, precioEn, redondear } from '../ninja';
 import { evaluarFavorito, guardarFavoritos, leerFavoritos, parsearObjetivo } from '../favoritos';
@@ -2870,9 +2871,14 @@ traducirPagina();
       select.innerHTML = opts.join("");
       select.value = realBuildPob || "";
     }
+    const actual = builds.find((b) => b.ruta === realBuildPob);
+    const filaPegada = document.getElementById("pob-pegada-fila");
+    if (filaPegada) filaPegada.hidden = !actual?.pegada;
     const desc = document.getElementById("setting-pob-build-desc");
-    if (desc) {
-      const guardada = builds.find((b) => b.ruta === realBuildPob)?.modificada;
+    if (desc && actual?.pegada) {
+      desc.textContent = tx`Se usa automáticamente en «Upgrade». Pegada el ${new Date(actual.modificada * 1000).toLocaleString(LOCAL, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}; para actualizarla, pega otra vez el código con el mismo nombre.`;
+    } else if (desc) {
+      const guardada = actual?.modificada;
       const cuando = guardada
         ? ` ${tx`Guardada en PoB2 el ${new Date(guardada * 1000).toLocaleString(LOCAL, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.`}`
         : "";
@@ -5105,6 +5111,61 @@ traducirPagina();
     const detectada = palabras.find((p) => claseDeAscendencia(p)) || "Deadeye";
     aplicarFondoClase(detectada);
     showToast(tx("Build activa de PoB2 actualizada."));
+  });
+
+  // Código de PoB2 (poe.ninja o cualquier otro): se lee el portapapeles una vez, al pulsar.
+  let xmlPegado = "";
+  document.getElementById("btn-pegar-codigo")?.addEventListener("click", (e) => {
+    const boton = e.currentTarget;
+    const campo = document.getElementById("pob-codigo-nombre");
+    const fila = document.getElementById("pob-codigo-resultado");
+    const texto = document.getElementById("pob-codigo-texto");
+    const equipar = document.getElementById("btn-codigo-equipo");
+    if (!esTauri || !controladorReal) {
+      showToast(tx("Solo funciona en la app instalada."));
+      return;
+    }
+    boton.disabled = true;
+    equipar.hidden = true;
+    controladorReal.pegarCodigoPob(campo.value).then((build) => {
+      const conPob = Boolean(realEstadoPob?.instalado);
+      xmlPegado = build.xml;
+      campo.value = "";
+      texto.textContent = conPob
+        ? tx`«${build.nombre}» guardada y elegida. «Upgrade» ya compara con ella.`
+        : tx`«${build.nombre}» guardada. Sin PoB2 instalado puedes comparar con las piezas que lleva puestas; el DPS del personaje necesita PoB2.`;
+      equipar.hidden = conPob;
+    }).catch((err) => { texto.textContent = String(err); }).finally(() => {
+      fila.hidden = false;
+      boton.disabled = false;
+    });
+  });
+
+  document.getElementById("btn-codigo-equipo")?.addEventListener("click", (e) => {
+    const boton = e.currentTarget;
+    const texto = document.getElementById("pob-codigo-texto");
+    equipoDeBuild(xmlPegado).then(({ equipado, omitidas }) => {
+      const n = Object.keys(equipado).length;
+      if (!n) {
+        texto.textContent = tx("Esa build no lleva ninguna pieza equipada que la app reconozca.");
+        return;
+      }
+      guardarEquipado(equipado);
+      renderEquipoGuardado();
+      boton.hidden = true;
+      texto.textContent = omitidas.length
+        ? tx`Equipo guardado: ${n} piezas. Sin reconocer: ${omitidas.map(traducirHueco).join(", ")}.`
+        : tx`Equipo guardado: ${n} piezas.`;
+    }).catch((err) => { texto.textContent = String(err); });
+  });
+
+  document.getElementById("btn-borrar-pegada")?.addEventListener("click", () => {
+    if (!esTauri || !realBuildPob) return;
+    const nombre = nombreBuildDesdeRuta(realBuildPob, realEstadoPob?.builds);
+    controladorReal?.borrarBuildPegada(realBuildPob).then(() => {
+      document.getElementById("pob-codigo-resultado").hidden = true;
+      showToast(tx`Build borrada: ${nombre}`);
+    }).catch((err) => showToast(String(err)));
   });
 
   document.getElementById("btn-rescan-pob").addEventListener("click", () => {

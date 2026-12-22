@@ -30,6 +30,8 @@ export interface BuildPob {
   nombre: string;
   ruta: string;
   modificada: number;
+  /** Pegada en la app como código, no guardada desde PoB2. */
+  pegada?: boolean;
 }
 
 export interface EstadoPob {
