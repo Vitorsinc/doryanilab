@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { modsDeBase } from './bases';
-import { baseEnPantalla, esqueleto, etiquetasDelPozo, familiasDelPozo, rangosDe, reconocerOpciones, valoresLeidos } from './pozo';
+import { baseEnPantalla, esqueleto, etiquetasDelPozo, familiasDelPozo, lineasDeOpciones, rangosDe, reconocerOpciones, valoresLeidos } from './pozo';
 
 const linea = (texto: string, y: number) => ({ texto, x: 100, y, ancho: 300, alto: 20 });
 const anillo = async () => familiasDelPozo((await modsDeBase({ base: 'Gold Ring', nivelItem: 100, rareza: 'Rare' }))!);
@@ -47,11 +47,26 @@ describe('Well of Souls', () => {
     expect(reconocerOpciones([linea('+50 to maximum Life', 100), linea('Quest Log', 160)], await anillo())).toEqual([]);
   });
 
-  it('usa la base que se ve; si hay duda, la del último item copiado', () => {
-    const bases = ['Gold Ring', 'Ruby Ring', 'Gold Amulet'];
-    expect(baseEnPantalla([linea('Gold Ring', 1)], bases, 'Gold Amulet')).toBe('Gold Ring');
-    expect(baseEnPantalla([linea('Gold Ring', 1), linea('Ruby Ring', 2)], bases, 'Ruby Ring')).toBe('Ruby Ring');
-    expect(baseEnPantalla([linea('nada', 1)], bases, 'Gold Amulet')).toBe('Gold Amulet');
-    expect(baseEnPantalla([linea('nada', 1)], bases)).toBeUndefined();
+  // Captura de Vitor (728×410) con la descripción del item al lado: sus mods no son opciones.
+  const captura = ([
+    ['THE WELL OF SOULS', 205, 112, 67, 10], ['RUNE BRANCH', 335, 77, 55, 8], ['GEMINI BOW', 338, 86, 50, 8],
+    ['152% INCREASED PHYSICAL DAMAGE', 304, 170, 117, 8], ['ADDS 18 TO 59 PHYSICAL DAMAGE', 308, 179, 109, 8], ['17% INCREASED ATTACK SPEED', 316, 196, 94, 8],
+    ['24% INCREASED PHYSICAL DAMAGE', 178, 228, 110, 8], ['+43 TO ACCURACY RATING', 192, 237, 82, 8],
+    ['ADDS 2 TO 41 LIGHTNING DAMAGE', 178, 264, 110, 8], ['ADDS 23 TO 37 COLD DAMAGE', 186, 296, 94, 8], ['CONFIRM', 217, 323, 32, 7],
+  ] as Array<[string, number, number, number, number]>).map(([texto, x, y, ancho, alto]) => ({ texto, x, y, ancho, alto }));
+
+  it('en una captura real etiqueta solo las tres opciones, con su tier', async () => {
+    const base = baseEnPantalla(captura, ['Gemini Bow', 'Gold Ring', 'Gemini Bow'])!;
+    expect(base).toBe('Gemini Bow');
+    const familias = familiasDelPozo((await modsDeBase({ base, nivelItem: 100, rareza: 'Rare' }))!);
+    for (const lineas of [captura, captura.slice(1)]) { // también si no se lee el título
+      const opciones = reconocerOpciones(lineasDeOpciones(lineas, 728, 410), familias, true);
+      expect(etiquetasDelPozo(opciones).map((e) => [e.texto, e.y])).toEqual([['T7/8', 228], ['T7/10', 264], ['T5/10', 296]]);
+    }
+  });
+
+  it('sin ver la base no se fía de la de otro item', async () => {
+    expect(reconocerOpciones(lineasDeOpciones(captura, 728, 410), await anillo(), true)).toEqual([]);
+    expect(baseEnPantalla([linea('Gold Ring', 1), linea('Ruby Ring', 2)], ['Gold Ring', 'Ruby Ring'])).toBeUndefined();
   });
 });

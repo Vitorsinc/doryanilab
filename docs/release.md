@@ -17,7 +17,7 @@ Novedades de la 0.5.3:
 - Craft: instilling de amuletos y recetas de Runeforging, con su coste.
 - Craft: guarda varios crafteos con nombre.
 - Price Check: compra al por mayor en el trade.
-- Well of Souls (Beta): F8 muestra el tier de cada opción.
+- Well of Souls (Beta): tier de cada opción, con F8 o en automático.
 - Chat: F5 para ir a tu escondite y atajos para otros comandos, en Ajustes > Chat y comercio.
 - Tarjetas (Beta) para gestionar las compras y ventas por whisper.
 

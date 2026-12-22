@@ -4953,6 +4953,7 @@ traducirPagina();
     pintarDivisaDefecto();
     pintarLecturaLibro();
     pintarLecturaRitual();
+    pintarLecturaPozo();
     pintarLecturaStash();
   });
 
@@ -5007,6 +5008,7 @@ traducirPagina();
   document.getElementById("ajustes-subnav")?.addEventListener("click", () => {
     pintarLecturaLibro();
     pintarLecturaRitual();
+    pintarLecturaPozo();
     pintarLecturaStash();
   });
 
@@ -5030,6 +5032,21 @@ traducirPagina();
     a.lecturaRitualAutomatica = automatica;
     localStorage.setItem("ajustes", JSON.stringify(a));
     if (esTauri) void invoke("configurar_lectura_ritual", { automatica }).catch(() => {});
+  });
+
+  // Lectura automática del Well of Souls (compartida con el overlay en localStorage 'ajustes').
+  const chkLecturaPozo = document.getElementById("setting-lectura-pozo");
+  const pintarLecturaPozo = () => {
+    if (chkLecturaPozo) chkLecturaPozo.checked = leerAjustesOverlay().lecturaPozoAutomatica === true;
+  };
+  pintarLecturaPozo();
+  chkLecturaPozo?.addEventListener("change", () => {
+    const automatica = chkLecturaPozo.checked;
+    const raw = leerAjustesOverlay();
+    const a = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    a.lecturaPozoAutomatica = automatica;
+    localStorage.setItem("ajustes", JSON.stringify(a));
+    if (esTauri) void invoke("configurar_lectura_pozo", { automatica }).catch(() => {});
   });
 
   // Lectura automática de las pestañas del stash: la misma casilla en Ajustes y en Patrimonio.

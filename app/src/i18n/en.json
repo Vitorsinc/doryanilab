@@ -1748,5 +1748,10 @@
   "Mods": "Mods",
   "Escribe un nombre.": "Type a name.",
   "Ese nombre está vacío o ya lo tiene otro crafteo.": "That name is empty or already used by another craft.",
-  "¿Borrar? Pulsa otra vez": "Delete? Press again"
+  "¿Borrar? Pulsa otra vez": "Delete? Press again",
+  "Leer Well of Souls automáticamente (Beta)": "Read Well of Souls automatically (Beta)",
+  "Leer Well of Souls automáticamente": "Read Well of Souls automatically",
+  "Tier de cada opción. Sin marcar: pulsa {0} con las opciones a la vista. Solo lee la pantalla.": "Tier of each option. If unchecked: press {0} with the options in view. Only reads the screen.",
+  "Tier de cada opción. Sin marcar: pulsa": "Tier of each option. If unchecked: press",
+  "con las opciones a la vista. Solo lee la pantalla.": "with the options in view. Only reads the screen."
 }

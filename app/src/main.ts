@@ -98,7 +98,7 @@ import {
   type LecturaStash,
   valorarCaptura,
 } from './stash-capturas';
-import { baseEnPantalla, etiquetasDelPozo, familiasDelPozo, reconocerOpciones } from './pozo';
+import { baseEnPantalla, etiquetasDelPozo, familiasDelPozo, lineasDeOpciones, reconocerOpciones } from './pozo';
 import type { EtiquetaRune, PayloadEtiquetas } from './etiquetas-pos';
 import { iniciarLimites, limitesHtml } from './limites';
 import { resumirOfertas, type Valoracion, valorar } from './precio';
@@ -139,6 +139,8 @@ interface Ajustes {
   lecturaLibroAutomatica: boolean;
   /** Lectura automática del altar de Ritual («FAVOURS», apagada por defecto). */
   lecturaRitualAutomatica: boolean;
+  /** Lectura automática del Well of Souls (apagada por defecto). */
+  lecturaPozoAutomatica: boolean;
   /** Lectura automática de las pestañas del stash con huecos fijos (apagada por defecto). */
   lecturaStashAutomatica: boolean;
   /** Lectura del inventario para el loot de cada mapa: apagada, con el atajo de captura o automática. */
@@ -148,7 +150,7 @@ interface Ajustes {
 const POR_DEFECTO: Ajustes = {
   ligaNinja: '', ligaTrade: '', opacidad: 0.94, soloJuego: true, tomarFoco: false, fijado: true,
   tolerancia: 0, estado: 'securable', mismaBase: false, modoPrecio: 'rapido', divisa: '', tiempo: '', buildPob: '',
-  mapasPeligro: idsPeligroPorDefecto(), lecturaLibroAutomatica: false, lecturaRitualAutomatica: false, lecturaStashAutomatica: false,
+  mapasPeligro: idsPeligroPorDefecto(), lecturaLibroAutomatica: false, lecturaRitualAutomatica: false, lecturaPozoAutomatica: false, lecturaStashAutomatica: false,
   lecturaInventario: 'no',
 };
 
@@ -214,6 +216,7 @@ let ajustes: Ajustes = { ...POR_DEFECTO, ...guardados, fijadoMigrado: true, esta
 ajustes.mapasPeligro = normalizarMapasPeligro(ajustes.mapasPeligro);
 ajustes.lecturaLibroAutomatica = guardados.lecturaLibroAutomatica === true;
 ajustes.lecturaRitualAutomatica = guardados.lecturaRitualAutomatica === true;
+ajustes.lecturaPozoAutomatica = guardados.lecturaPozoAutomatica === true;
 ajustes.lecturaStashAutomatica = guardados.lecturaStashAutomatica === true;
 ajustes.lecturaInventario = leerModoLoot(guardados.lecturaInventario);
 let ninja: Ninja | undefined;
@@ -403,6 +406,7 @@ async function cargarCrafteo(actual: Item | null) {
 async function procesar(texto: string) {
   textoCrudo = texto;
   item = parsearItem(texto);
+  basePozo = undefined;
   vista = 'item';
   tabOverlay = tabInicialOverlay(Boolean(item && esMapa(item)));
   busqueda = null;
@@ -522,12 +526,17 @@ async function procesarRuneshape(captura: CapturaTexto) {
   }
 }
 
+/** Base vista en el pozo al pasar el ratón por el item; vale hasta que se copia otro. */
+let basePozo: string | undefined;
+
 /** Well of Souls: tier de cada opción leída, junto a su línea. Si no se reconocen al menos dos, no se enseña nada. */
 async function procesarPozo(captura: CapturaTexto) {
   const mio = ++seqRuneshape;
-  const base = baseEnPantalla(captura.lineas, (await listarBasesIncluidas()).map((b) => b.nombre), item?.base);
+  const vista = baseEnPantalla(captura.lineas, (await listarBasesIncluidas()).map((b) => b.nombre));
+  if (vista) basePozo = vista;
+  const base = basePozo ?? item?.base;
   const mods = base ? await modsDeBase({ base, nivelItem: 100, rareza: 'Rare' }) : undefined;
-  const opciones = mods ? reconocerOpciones(captura.lineas, familiasDelPozo(mods)) : [];
+  const opciones = mods ? reconocerOpciones(lineasDeOpciones(captura.lineas, captura.ancho, captura.alto), familiasDelPozo(mods), !vista) : [];
   if (!opciones.length || mio !== seqRuneshape) return;
   const zonas = opciones.map((o) => [o.x, o.y, o.ancho, o.alto]);
   const puesta = await invoke<boolean>('mostrar_etiquetas_pozo', { ancho: captura.ancho, alto: captura.alto, zonas });
@@ -1458,6 +1467,8 @@ function seccionAjustes(): string {
       <div class="nota mejora-nota" style="text-align:left">${tx`Sin marcar: pulsa ${esc(teclaCaptura)} con el libro abierto. Solo lee la pantalla.`}</div>
       ${check('lecturaRitualAutomatica', tx('Leer Ritual automáticamente (Beta)'))}
       <div class="nota mejora-nota" style="text-align:left">${tx`Sin marcar: pulsa ${esc(teclaCaptura)} con el altar abierto. Solo lee la pantalla.`}</div>
+      ${check('lecturaPozoAutomatica', tx('Leer Well of Souls automáticamente (Beta)'))}
+      <div class="nota mejora-nota" style="text-align:left">${tx`Tier de cada opción. Sin marcar: pulsa ${esc(teclaCaptura)} con las opciones a la vista. Solo lee la pantalla.`}</div>
       ${check('lecturaStashAutomatica', tx('Leer stash automáticamente (Beta)'))}
       <div class="nota mejora-nota" style="text-align:left">${tx`Currency y pestañas especiales. Sin marcar: pulsa ${esc(teclaCaptura)} con la pestaña abierta. Solo lee la pantalla.`}</div>
       <div class="nota">${tx`Arrastra por la cabecera para mover el panel; se recuerda por monitor`}</div>
@@ -1899,6 +1910,9 @@ app.addEventListener('change', (e) => {
     void invoke('configurar_lectura_ritual', { automatica: ajustes.lecturaRitualAutomatica }).catch(() => {});
     if (ajustes.lecturaRitualAutomatica) void prepararIndiceRitual();
   }
+  if (k === 'lecturaPozoAutomatica' && esTauri) {
+    void invoke('configurar_lectura_pozo', { automatica: ajustes.lecturaPozoAutomatica }).catch(() => {});
+  }
   if (k === 'lecturaStashAutomatica' && esTauri) {
     void invoke('configurar_lectura_stash', { automatica: ajustes.lecturaStashAutomatica }).catch(() => {});
   }
@@ -1971,6 +1985,7 @@ async function arrancar() {
     // El núcleo arranca siempre con las lecturas automáticas apagadas: se aplican los valores guardados.
     void invoke('configurar_lectura_libro', { automatica: ajustes.lecturaLibroAutomatica }).catch(() => {});
     void invoke('configurar_lectura_ritual', { automatica: ajustes.lecturaRitualAutomatica }).catch(() => {});
+    void invoke('configurar_lectura_pozo', { automatica: ajustes.lecturaPozoAutomatica }).catch(() => {});
     void invoke('configurar_lectura_stash', { automatica: ajustes.lecturaStashAutomatica }).catch(() => {});
     setTimeout(aplicarModoLoot, 3000);
     // Precalienta el motor nativo de Ritual en segundo plano si la lectura automática está activada.
@@ -2006,6 +2021,7 @@ async function arrancar() {
         if (typeof nuevos.mismaBase === 'boolean') ajustes.mismaBase = nuevos.mismaBase;
         ajustes.lecturaLibroAutomatica = nuevos.lecturaLibroAutomatica === true;
         ajustes.lecturaRitualAutomatica = nuevos.lecturaRitualAutomatica === true;
+        ajustes.lecturaPozoAutomatica = nuevos.lecturaPozoAutomatica === true;
         ajustes.lecturaStashAutomatica = nuevos.lecturaStashAutomatica === true;
         const modoLoot = leerModoLoot(nuevos.lecturaInventario);
         if (modoLoot !== ajustes.lecturaInventario) {

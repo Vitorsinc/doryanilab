@@ -91,8 +91,25 @@ function tierDe(familia: FamiliaMod, valores: number[]): number | undefined {
   return i < 0 ? undefined : i + 1;
 }
 
-/** Los mods reconocidos, de arriba abajo. Los de dos líneas las necesitan una debajo de la otra. */
-export function reconocerOpciones(lineas: readonly LineaOcr[], familias: readonly FamiliaMod[]): OpcionPozo[] {
+/**
+ * Las líneas de la caja de opciones. El panel sale centrado en lo que deja libre el inventario y escala con el alto de la
+ * ventana; medido en una captura de Vitor. Fuera queda la descripción del item, que lleva mods parecidos.
+ */
+export function lineasDeOpciones(lineas: readonly LineaOcr[], ancho: number, alto: number): LineaOcr[] {
+  const titulo = lineas.find((l) => parecido(esqueleto(l.texto), 'the well of souls') >= 0.7);
+  const x = titulo ? titulo.x + titulo.ancho / 2 : (ancho - 0.615 * alto) / 2;
+  const y = titulo ? titulo.y + titulo.alto / 2 : 0.285 * alto;
+  return lineas.filter((l) => {
+    const cy = l.y + l.alto / 2;
+    return Math.abs(l.x + l.ancho / 2 - x) <= 0.27 * alto && cy >= y + 0.22 * alto && cy <= y + 0.5 * alto;
+  });
+}
+
+/**
+ * Los mods reconocidos, de arriba abajo. Los de dos líneas las necesitan una debajo de la otra. Con `todas`, si queda una
+ * línea sin reconocer no se da ninguno: la base no se ha visto y puede ser de otro tipo de item.
+ */
+export function reconocerOpciones(lineas: readonly LineaOcr[], familias: readonly FamiliaMod[], todas = false): OpcionPozo[] {
   const leidas = [...lineas]
     .sort((a, b) => a.y - b.y || a.x - b.x)
     .map((l) => ({ ...l, texto: limpiarOcr(l.texto), forma: esqueleto(limpiarOcr(l.texto)) }))
@@ -107,7 +124,10 @@ export function reconocerOpciones(lineas: readonly LineaOcr[], familias: readonl
       if (media < PARECIDO_MINIMO) continue;
       if (!mejor || media > mejor.parecido || (media === mejor.parecido && n > mejor.familia.lineas.length)) mejor = { familia, parecido: media };
     }
-    if (!mejor) continue;
+    if (!mejor) {
+      if (todas) return [];
+      continue;
+    }
     const partes = leidas.slice(i, i + mejor.familia.lineas.length);
     const x = Math.min(...partes.map((p) => p.x));
     const tier = tierDe(mejor.familia, valoresLeidos(partes.map((p) => p.texto).join('\n')));
@@ -120,12 +140,11 @@ export function reconocerOpciones(lineas: readonly LineaOcr[], familias: readonl
   return opciones.length >= MINIMO_OPCIONES ? opciones : [];
 }
 
-/** La base que se ve en pantalla: la del último item copiado si está, o la única que haya. */
-export function baseEnPantalla(lineas: readonly LineaOcr[], bases: readonly string[], ultima?: string): string | undefined {
-  const norm = (s: string) => s.toLowerCase().replace(/[^a-z]+/g, ' ').trim();
+/** La base que se ve en la descripción del item del pozo, si no hay duda. */
+export function baseEnPantalla(lineas: readonly LineaOcr[], bases: readonly string[]): string | undefined {
+  const norm = (t: string) => t.toLowerCase().replace(/[^a-z]+/g, ' ').trim();
   const leidas = new Set(lineas.map((l) => norm(limpiarOcr(l.texto))));
-  const vistas = bases.filter((b) => leidas.has(norm(b)));
-  if (ultima && (vistas.includes(ultima) || vistas.length !== 1)) return ultima;
+  const vistas = [...new Set(bases)].filter((b) => leidas.has(norm(b)));
   return vistas.length === 1 ? vistas[0] : undefined;
 }
 
