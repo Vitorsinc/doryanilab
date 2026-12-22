@@ -38,6 +38,11 @@ import type { BuildPegada } from '../pob-codigo';
 import { piezasDePob, piezasGuardadas, type CraftPob, type PiezaEquipada } from '../comparar-craft';
 import { alCambiarEquipado, compararBasica, huecosPosibles, leerEquipado } from '../equipado';
 import { type Divisas, monedaPreferida, Ninja, precioEn, redondear } from '../ninja';
+import {
+  buscarMejoras, type HuecoMejora, type OpcionesMejora, precioParaTrade, type RespuestaPesosPob, sinRepetidas,
+} from '../buscar-mejora';
+import type { FaseMejora, ResultadoMejora } from './buscar-mejora-vista';
+import { calcularOfertas, type MejoraOferta, PESOS_PRIORIDAD } from '../ofertas-mejora';
 import { resumirOfertas, type Valoracion, valorar } from '../precio';
 import { formatearPropiedades, leerPropiedades, type LineaPropiedad, type Propiedades } from '../propiedades';
 export { formatearPropiedades, type LineaPropiedad, type OpcionesFormatoPropiedades, type TipoLineaPropiedad } from '../propiedades';
@@ -203,6 +208,13 @@ export interface EstadoTradeReal {
   busqueda: EstadoBusquedaTrade;
   enlaceWeb?: string;
   divisas?: Divisas;
+  /** Lo que PoB2 dice de cada oferta; sin él, no hay build con la que comparar. */
+  ofertasPob?: OfertasPob;
+}
+
+export interface OfertasPob {
+  estado: 'calculando' | 'listo' | { error: string };
+  mejoras: MejoraOferta[] | null;
 }
 
 export interface CallbacksPrincipal {
@@ -268,6 +280,10 @@ export interface ControladorPrincipal {
   actualizarMaxFiltroTrade: (indice: number, valorTexto: string) => Filtro | undefined;
   buscarEnTrade: () => Promise<void>;
   buscarHistorialEnTrade: (indice: number) => Promise<void>;
+  /** Huecos de la build de PoB2 para los que se puede buscar una mejora; null sin PoB2 o sin build. */
+  huecosMejora: () => Promise<HuecoMejora[] | null>;
+  /** Busca en el trade lo que más mejora la build en un hueco. Solo al pulsar el botón. */
+  buscarMejora: (o: OpcionesMejora, alAvanzar: (fase: FaseMejora) => void) => Promise<ResultadoMejora>;
   buscarHecho: (objetivo: Item) => Promise<{ precio?: number; total: number; enlace: string; sinReconocer: number }>;
 }
 
@@ -871,7 +887,34 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       busqueda: busquedaTrade,
       enlaceWeb: calcularEnlaceWebTrade(),
       divisas: ninja?.divisas,
+      ...(ofertasPob && ofertasPob.de === busquedaTrade ? { ofertasPob: { estado: ofertasPob.estado, mejoras: ofertasPob.mejoras } } : {}),
     });
+  }
+
+  let ofertasPob: (OfertasPob & { de: EstadoBusquedaTrade }) | null = null;
+  let seqOfertas = 0;
+
+  const pedirOferta = (build: string, huecos?: string[]) => (texto: string) =>
+    invoke<RespuestaDeltaPob>('pob_delta_trade', { build, texto, ...(huecos ? { huecos } : {}) });
+
+  /** Calcula con PoB2 las ofertas que ya se ven. No hace peticiones al trade. */
+  async function calcularOfertasPob(): Promise<void> {
+    const mio = ++seqOfertas;
+    const [de, build] = [busquedaTrade, buildPob];
+    ofertasPob = null;
+    if (!hayBuildPob() || !itemActual || !esEquipableParaPob(itemActual.item) || !de || typeof de !== 'object' || !('ofertas' in de) || !de.ofertas.length) return;
+    ofertasPob = { de, estado: 'calculando', mejoras: null };
+    notificarTrade();
+    const vigente = () => mio === seqOfertas && busquedaTrade === de && buildPob === build;
+    try {
+      const mejoras = await calcularOfertas(de.ofertas, pedirOferta(build), vigente);
+      if (!mejoras) return;
+      ofertasPob = { de, estado: 'listo', mejoras };
+    } catch (e) {
+      if (!vigente()) return;
+      ofertasPob = { de, estado: { error: String(e) }, mejoras: null };
+    }
+    notificarTrade();
   }
 
   async function asegurarTrade(): Promise<Trade> {
@@ -1003,6 +1046,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       cb.alCambiarHistorial(historial);
     }
     notificarTrade();
+    void calcularOfertasPob();
   }
 
   /** Resultado de una búsqueda del overlay: se aprovecha aquí sin volver a preguntar al trade. */
@@ -1048,6 +1092,30 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       busquedaTrade = { error: String(e) };
       notificarTrade();
     }
+  }
+
+  async function huecosMejora(): Promise<HuecoMejora[] | null> {
+    if (!hayBuildPob()) return null;
+    return (await invoke<{ huecos: HuecoMejora[] }>('pob_huecos', { build: buildPob })).huecos;
+  }
+
+  async function buscarMejora(o: OpcionesMejora, alAvanzar: (fase: FaseMejora) => void): Promise<ResultadoMejora> {
+    const build = buildPob;
+    alAvanzar('pesos');
+    const [pesos, n, t] = await Promise.all([
+      invoke<RespuestaPesosPob>('pob_pesos', { build, hueco: o.hueco, pesos: PESOS_PRIORIDAD[o.prioridad] }),
+      asegurarNinja(),
+      asegurarTrade(),
+    ]);
+    if (!pesos.mods.length) throw new Error(tx('PoB2 no encuentra ningún mod que suba tu build en ese hueco.'));
+    alAvanzar('trade');
+    await Promise.all([n.cargarDivisas(), cargarIconos(peticion), t.cargarStats()]);
+    const res = await buscarMejoras(t, pesos, { estado: ajustesTrade.estado, precio: precioParaTrade(o.precioMaximo, n.divisas) });
+    const ofertas = sinRepetidas(res.ofertas);
+    alAvanzar('ofertas');
+    const mejoras = await calcularOfertas(ofertas, pedirOferta(build, [o.hueco]), () => true);
+    const principales = [...new Set(pesos.mods.map((m) => t.textoStat(m.id)).filter((x): x is string => Boolean(x)))].slice(0, 5).map((x) => x.replace(/#/g, 'X'));
+    return { busqueda: { ...res, ofertas }, mejoras: mejoras ?? [], principales };
   }
 
   /** Cuánto cuesta comprar hecho el objetivo del planificador: una sola búsqueda por pulsación. */
@@ -1374,6 +1442,11 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   async function calcularMejoraActual(): Promise<void> {
     void actualizarEquipadoCraft(); // cambia con lo mismo: la build, PoB2 o el equipo guardado
     const mio = ++seqMejora;
+    if (ofertasPob && !hayBuildPob()) { // se ha quitado la build
+      seqOfertas++;
+      ofertasPob = null;
+      notificarTrade();
+    }
     // Sin PoB2 instalado o sin build elegida: comparación básica con el equipo guardado a mano.
     if (!buildPob || (estadoPobCargado && !estadoPob.instalado)) {
       if (!itemActual) {
@@ -1421,6 +1494,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
         buildNombre: resp.build.nombre || buildNombre,
         huecos: resumirMejora(resp),
       });
+      void calcularOfertasPob(); // si ya hay ofertas: la build o PoB2 pueden haber cambiado
     } catch (e) {
       if (mio !== seqMejora) return;
       notificarMejora({ estado: 'error', item: it, buildNombre, mensaje: String(e) });
@@ -1911,6 +1985,8 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     actualizarMaxFiltroTrade,
     buscarEnTrade,
     buscarHistorialEnTrade,
+    huecosMejora,
+    buscarMejora,
     buscarHecho,
   };
 }
