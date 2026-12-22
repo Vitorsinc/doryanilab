@@ -16,6 +16,7 @@ mod idioma;
 mod inventario;
 mod ocr;
 mod pob;
+mod pob_codigo;
 mod registro;
 mod red;
 mod ritual;
@@ -1747,6 +1748,8 @@ fn main() {
             pob::pob_reiniciar,
             pob::pob_delta,
             pob::pob_mods,
+            pob_codigo::pob_pegar_codigo,
+            pob_codigo::pob_borrar_pegada,
             registro::zona_actual,
             archivos::archivos_locales,
             registro::sesion_actual,
