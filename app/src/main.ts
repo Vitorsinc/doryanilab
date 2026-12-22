@@ -230,6 +230,8 @@ let busqueda: ResultadoTrade | 'buscando' | { error: string } | null = null;
 let seleccion = new Set<number>(); // filas marcadas de la lista de ofertas
 let seleccionCopiada = false;
 let whisperCopiado: number | null = null;
+/** El último whisper se envió al juego (true) o solo se copió. */
+let whisperEnviado = false;
 let baseItem: boolean | null = null; // buscar solo con la misma base, cambiado para este item
 let usarCategoriaItem = true; // filtrar por tipo/categoría del item (p. ej. Gloves); clic en la cabecera para alternar
 let usarRarezaItem = false; // filtrar por rareza exacta (Normal/Magic/Rare); apagado = cualquier no-único
@@ -1396,7 +1398,7 @@ function listaOfertas(ofertas: Oferta[]): string {
     const estadoTitulo = { online: tx('Conectado'), afk: 'AFK', dnd: tx('No molestar'), offline: tx('Desconectado') }[estado];
     // Los mods se ven con el ojo (tarjeta al pasar el ratón); la fila ya no se despliega.
     const whisper = o.whisper
-      ? `<span class="whisper" data-whisper="${i}" title="${whisperCopiado === i ? tx('Whisper copiado') : tx('Copiar whisper')}">${whisperCopiado === i ? '✓' : '✉'}</span>`
+      ? `<span class="whisper" data-whisper="${i}" title="${whisperCopiado !== i ? tx('Enviar whisper al vendedor') : whisperEnviado ? tx('Whisper enviado') : tx('Whisper copiado')}">${whisperCopiado === i ? '✓' : '✉'}</span>`
       : '';
 
     return `<tr class="oferta-fila click ${sel ? 'seleccionada' : ''}" data-oferta="${i}" aria-selected="${sel}">
@@ -1689,12 +1691,17 @@ app.addEventListener('click', (e) => {
   if (whisperIdx !== null && whisperIdx !== undefined) {
     const idx = Number(whisperIdx);
     const w = busqueda && typeof busqueda === 'object' && 'ofertas' in busqueda ? busqueda.ofertas[idx]?.whisper : undefined;
-    if (w && navigator.clipboard) {
-      void navigator.clipboard.writeText(w).then(() => {
+    if (w) {
+      const hecho = (enviado: boolean) => {
         whisperCopiado = idx;
+        whisperEnviado = enviado;
         pintar();
         setTimeout(() => { if (whisperCopiado === idx) { whisperCopiado = null; pintar(); } }, 1500);
-      });
+      };
+      const copiar = () => navigator.clipboard?.writeText(w).then(() => hecho(false));
+      // Con el juego delante, el clic lo envía al vendedor; si no, se copia para pegarlo a mano.
+      if (esTauri && w.startsWith('@')) void invoke('chat_enviar', { linea: w }).then(() => hecho(true), copiar);
+      else void copiar();
     }
     return;
   }

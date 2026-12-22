@@ -11,8 +11,8 @@ import {
   enviarAtajos,
   formatearAtajo,
   leerAtajos,
-  validarAtajos,
 } from '../atajos';
+import { validarConComandos } from '../chat-ajustes';
 
 export type MapaAtajos = Record<AccionAtajo, string>;
 
@@ -110,7 +110,7 @@ export async function aplicarAtajos(
   invocar?: InvocadorAtajos,
   storage: AlmacenamientoAtajos | undefined = storagePorDefecto(),
 ): Promise<ResultadoCambioAtajos> {
-  const errValidacion = validarAtajos(nuevos);
+  const errValidacion = validarConComandos(nuevos, storage);
   if (errValidacion) {
     return { ok: false, error: errValidacion };
   }

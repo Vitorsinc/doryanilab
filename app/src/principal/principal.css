@@ -2573,6 +2573,11 @@ button.kbd.atajo-btn.is-capturing {
   margin-bottom: 6px;
 }
 
+/* Ajustes › Chat y comercio */
+.chat-titulo { margin-top: 18px; }
+.chat-respuestas { width: 100%; resize: vertical; font: inherit; padding: 6px 8px; color: var(--text-strong); background: var(--bg-control); border: 1px solid var(--border-bronze); border-radius: var(--radius); }
+.chat-nuevo input { flex: 1; min-width: 0; }
+
 /* Aviso flotante sutil para acciones */
 .toast {
   position: fixed;
