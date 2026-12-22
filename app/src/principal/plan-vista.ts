@@ -15,6 +15,8 @@ import {
   type TipoAfijoPob,
 } from '../crafteo';
 import { coincidePlan, imagenesMonedas, textoSiguiente, type IconoMoneda } from '../plan-calculo';
+import { materialDelPlan, type Existencias } from '../stash-materiales';
+import { haceCuanto } from '../trade';
 import { codificarPlan, decodificarPlan } from '../plan-compartir';
 import {
   MAX_EVITAR,
@@ -43,6 +45,8 @@ export interface DatosPlan {
   formatear: (valorPrimaria: number) => string;
   compra: Compra;
   icono?: IconoMoneda;
+  /** Lo que hay en las pestañas del stash leídas; undefined si no se ha leído ninguna. */
+  existencias?: Existencias;
   /** Moneda elegida para los precios: id de poe.ninja, o '' para la automática. */
   unidad?: string;
 }
@@ -52,6 +56,7 @@ interface AccionesPlan {
   cambiarPlan: (plan: PlanGuardado | null) => void;
   cambiarUnidad: (unidad: string) => void;
   comprarHecho: () => void;
+  comprarMaterial: (moneda: string, cantidad: number) => void;
   abrirEnlace: (url: string) => void;
 }
 
@@ -372,6 +377,7 @@ function renderPanelIzquierdo(
       ${listaObjetivosHtml}
       ${bloqueEvitarHtml}
       ${rutaHtml}
+      <div class="plan-materiales" data-plan-zona="materiales">${materialesHtml(d)}</div>
     </div>
   `;
 }
@@ -436,6 +442,66 @@ function renderCompraHtml(d: DatosPlan, objetivos: ObjetivoPlan[]): string {
     </div>
     ${detalle}
   `;
+}
+
+/** Una fila por material: cuánto pide el plan, cuánto hay en el stash y el botón para comprar lo que falta. */
+function materialHtml(c: ResultadoPlan['consumo'][number], d: DatosPlan): string {
+  let texto = tx`Necesitas ${c.necesarios}`;
+  let clase = 'c-muted';
+  let falta = c.necesarios;
+  if (d.existencias) {
+    const m = materialDelPlan(c.moneda, c.necesarios, d.existencias);
+    const { tienes } = m;
+    const cifra = `${tienes.aproximada ? '≈ ' : ''}${tienes.cantidad}`;
+    falta = m.falta;
+    clase = !falta ? 'c-good' : m.seguro ? 'c-bad' : 'c-warn';
+    if (falta && !tienes.cantidad && tienes.sinLeer) texto = tx`Necesitas ${c.necesarios} · falta leer la pestaña ${esc(tienes.sinLeer)}`;
+    else if (falta && !tienes.cantidad && tienes.sinHueco) texto = tx`Necesitas ${c.necesarios} · la app no lee dónde se guarda`;
+    else if (!m.seguro) texto = tx`Tienes ${cifra} de ${c.necesarios}, puede que más`;
+    else texto = tx`Tienes ${cifra} de ${c.necesarios}`;
+  }
+  const boton = falta
+    ? `<button type="button" class="btn btn-sm" data-plan="comprar-material" data-moneda="${esc(c.moneda)}" data-cantidad="${falta}" title="${tx`Buscar ofertas en Compra al por mayor`}">${tx`Comprar ${falta}`}</button>`
+    : '';
+  return `<li class="plan-material">
+    <span class="plan-consumo-ico">${imagenesMonedas([c.moneda], d.icono)}</span>
+    <span class="plan-material-nombre">${esc(c.moneda)}</span>
+    <span class="${clase} num">${texto}</span>
+    <span class="plan-material-boton">${boton}</span>
+  </li>`;
+}
+
+/** Materiales del plan frente a lo que hay en las pestañas del stash leídas. */
+export function materialesHtml(d: DatosPlan): string {
+  const r = coincidePlan(d.plan, d.crafteo) && esResultadoOk(d.resultado) ? d.resultado : null;
+  const lista = r?.consumo.filter((c) => c.necesarios > 0) ?? [];
+  if (!r || !lista.length) return '';
+  const notas: string[] = [];
+  let total = '';
+  if (d.existencias) {
+    let coste = 0;
+    let sinSaber = 0;
+    let fecha: string | undefined;
+    for (const c of lista) {
+      const m = materialDelPlan(c.moneda, c.necesarios, d.existencias);
+      if (m.tienes.fecha && (!fecha || m.tienes.fecha < fecha)) fecha = m.tienes.fecha;
+      if (m.seguro) coste += (m.falta * c.coste) / c.usos;
+      else sinSaber++;
+    }
+    const cifra = coste > 0 ? conIcono(d.formatear(coste), d.icono) : sinSaber ? '—' : tx('nada');
+    total = `<span class="plan-material-total">${tx`Te falta por comprar`} <strong class="plan-valor num">${cifra}</strong></span>`;
+    if (sinSaber) notas.push(sinSaber === 1 ? tx('Sin contar 1 material: no es seguro cuánto tienes.') : tx`Sin contar ${sinSaber} materiales: no es seguro cuánto tienes.`);
+    if (fecha) notas.push(tx`Lectura más antigua del stash: ${haceCuanto(fecha)}.`);
+  } else {
+    notas.push(tx('Abre tus pestañas del stash en el juego y pulsa la tecla de captura (F8): aquí verás qué tienes y qué te falta.'));
+  }
+  notas.push(tx('Cada cantidad basta en 3 de cada 4 crafteos.'));
+  const raros = r.consumo.filter((c) => !c.necesarios).map((c) => esc(c.moneda));
+  if (raros.length) notas.push(tx`Casi nunca hacen falta: ${raros.join(', ')}.`);
+  return `
+    <div class="plan-materiales-cab"><span class="plan-subtitulo">${tx`Materiales`}</span>${total}</div>
+    <ul class="plan-consumo-lista">${lista.map((c) => materialHtml(c, d)).join('')}</ul>
+    <div class="plan-material-nota c-muted">${notas.join(' ')}</div>`;
 }
 
 function renderPanelDerecho(d: DatosPlan, objetivos: ObjetivoPlan[]): string {
@@ -594,6 +660,12 @@ export function conectarPlan(contenedor: HTMLElement, acciones: AccionesPlan): v
       e.preventDefault();
       const url = target.dataset.url;
       if (url) act.abrirEnlace(url);
+      return;
+    }
+
+    if (accion === 'comprar-material') {
+      const { moneda, cantidad } = target.dataset;
+      if (moneda) act.comprarMaterial(moneda, Number(cantidad));
       return;
     }
 

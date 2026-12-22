@@ -1792,5 +1792,20 @@
   "PoB2 no ha podido calcularlo: {0}": "PoB2 couldn't calculate it: {0}",
   "Tu personaje, según PoB2": "Your character, per PoB2",
   "Sin cambios en tu build.": "No changes to your build.",
-  "Con tiradas medias y las runas y la calidad de tu pieza, si es del mismo tipo.": "With average rolls, plus your item's runes and quality if it's the same type."
+  "Con tiradas medias y las runas y la calidad de tu pieza, si es del mismo tipo.": "With average rolls, plus your item's runes and quality if it's the same type.",
+  "Buscar ofertas en Compra al por mayor": "Find offers in Bulk buying",
+  "Comprar {0}": "Buy {0}",
+  "Tienes {0} de {1}": "You have {0} of {1}",
+  "Necesitas {0} · falta leer la pestaña {1}": "You need {0} · the {1} tab hasn't been read",
+  "Necesitas {0} · la app no lee dónde se guarda": "You need {0} · the app can't read where it is stored",
+  "Tienes {0} de {1}, puede que más": "You have {0} of {1}, maybe more",
+  "Abre tus pestañas del stash en el juego y pulsa la tecla de captura (F8): aquí verás qué tienes y qué te falta.": "Open your stash tabs in game and press the capture key (F8): you'll see here what you have and what you're missing.",
+  "Sin contar 1 material: no es seguro cuánto tienes.": "Not counting 1 material: it's unclear how many you have.",
+  "Sin contar {0} materiales: no es seguro cuánto tienes.": "Not counting {0} materials: it's unclear how many you have.",
+  "Te falta por comprar": "Still to buy",
+  "Necesitas {0}": "You need {0}",
+  "nada": "nothing",
+  "Lectura más antigua del stash: {0}.": "Oldest stash reading: {0}.",
+  "Cada cantidad basta en 3 de cada 4 crafteos.": "Each amount is enough in 3 out of 4 crafts.",
+  "Casi nunca hacen falta: {0}.": "Rarely needed: {0}."
 }

@@ -5461,6 +5461,12 @@ traducirPagina();
           return controladorReal?.obtenerNinja();
         },
         buscarHecho: (objetivo) => controladorReal.buscarHecho(objetivo),
+        existencias: () => controladorReal?.existenciasStash(),
+        comprarMaterial: (moneda, cantidad) => {
+          switchView("precio");
+          exchange?.comprar(moneda, cantidad);
+          document.getElementById("price-exchange-panel")?.scrollIntoView({ block: "start" });
+        },
         abrirEnlace: (url) => void controladorReal?.abrirUrl(url),
         alCambiar: () => renderRightRailReal(realCurrentItem),
       });
@@ -5752,6 +5758,7 @@ traducirPagina();
         renderCharBannerReal();
         renderHomeWealthReal();
         renderStashReal();
+        planPrincipal?.actualizarStash();
       },
       alCambiarMapa(estado) {
         realMapa = estado;
