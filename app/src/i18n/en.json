@@ -1,6 +1,7 @@
 {
   "). Solo lee la pantalla.": "). Only reads the screen.",
   "{0} (es este item)": "{0} (this is the item)",
+  "{0} ajustes encontrados": "{0} settings found",
   "{0} casillas con equipo u objetos sin precio": "{0} slots with gear or unpriced items",
   "{0} de {1} mapas medidos": "{0} of {1} maps measured",
   "{0} sin sumar: precio o cantidad dudosos": "{0} not counted: uncertain price or quantity",
@@ -1977,5 +1978,10 @@
   "Craft › Copiar un item": "Craft › Copy an item",
   "craftear igual visto trade fases receta": "craft same seen trade stages recipe",
   "con 1 hueco libre o ninguno": "with 1 open slot or none",
-  "si solo falta {0}": "if only {0} is missing"
+  "si solo falta {0}": "if only {0} is missing",
+  "Buscar ajuste": "Search settings",
+  "Buscar ajuste…": "Search settings…",
+  "Limpiar filtro": "Clear filter",
+  "Sin ajustes que coincidan": "No matching settings",
+  "1 ajuste encontrado": "1 setting found"
 }

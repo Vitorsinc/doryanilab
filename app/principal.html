@@ -1255,15 +1255,45 @@
           </div>
 
           <div class="settings-layout">
-            <nav class="settings-subnav" id="ajustes-subnav" role="tablist" aria-label="Categorías de ajustes">
-              <button type="button" class="settings-subtab is-active" role="tab" aria-selected="true" data-ajustes-tab="overlay">Overlay y datos</button>
-              <button type="button" class="settings-subtab" role="tab" aria-selected="false" data-ajustes-tab="lectura">Lectura de pantalla</button>
-              <button type="button" class="settings-subtab" role="tab" aria-selected="false" data-ajustes-tab="atajos">Atajos de teclado</button>
-              <button type="button" class="settings-subtab" role="tab" aria-selected="false" data-ajustes-tab="chat">Chat y comercio</button>
-              <button type="button" class="settings-subtab" role="tab" aria-selected="false" data-ajustes-tab="pob">Path of Building 2</button>
-              <button type="button" class="settings-subtab" role="tab" aria-selected="false" data-ajustes-tab="mapas" hidden>Mods de mapa</button>
-              <button type="button" class="settings-subtab" role="tab" aria-selected="false" data-ajustes-tab="sistema">Inicio y privacidad</button>
-            </nav>
+            <div class="settings-tabs-bar">
+              <nav class="omp-subtabs settings-subnav" id="ajustes-subnav" role="tablist" aria-label="Categorías de ajustes">
+                <button type="button" class="omp-subtab settings-subtab is-active" role="tab" aria-selected="true" data-ajustes-tab="overlay">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 20h8"/></svg>
+                  <span>Overlay y datos</span>
+                </button>
+                <button type="button" class="omp-subtab settings-subtab" role="tab" aria-selected="false" data-ajustes-tab="lectura">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>
+                  <span>Lectura de pantalla</span>
+                </button>
+                <button type="button" class="omp-subtab settings-subtab" role="tab" aria-selected="false" data-ajustes-tab="atajos">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
+                  <span>Atajos de teclado</span>
+                </button>
+                <button type="button" class="omp-subtab settings-subtab" role="tab" aria-selected="false" data-ajustes-tab="chat">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                  <span>Chat y comercio</span>
+                </button>
+                <button type="button" class="omp-subtab settings-subtab" role="tab" aria-selected="false" data-ajustes-tab="pob">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+                  <span>Path of Building 2</span>
+                </button>
+                <button type="button" class="omp-subtab settings-subtab" role="tab" aria-selected="false" data-ajustes-tab="mapas" hidden>Mods de mapa</button>
+                <button type="button" class="omp-subtab settings-subtab" role="tab" aria-selected="false" data-ajustes-tab="sistema">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                  <span>Inicio y privacidad</span>
+                </button>
+              </nav>
+
+              <div class="settings-search">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                <input type="search" id="ajustes-buscar" placeholder="Buscar ajuste…" aria-label="Buscar ajuste" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+
+            <div class="settings-search-banner" id="ajustes-buscar-banner" hidden>
+              <span id="ajustes-buscar-texto"></span>
+              <button type="button" id="ajustes-buscar-limpiar">Limpiar filtro</button>
+            </div>
 
           <div class="settings-grid">
             <!-- Sección Overlay -->
@@ -1493,7 +1523,7 @@
             </div>
 
             <!-- Sección Aplicación: arranque y actualizaciones -->
-            <div class="panel settings-full" data-ajustes-panel="sistema">
+            <div class="panel" data-ajustes-panel="sistema">
               <div class="panel-title"><span>Inicio y actualizaciones</span></div>
               <label class="setting-row" for="setting-arranque">
                 <span>
@@ -1522,37 +1552,39 @@
               </div>
             </div>
 
-            <!-- Sección Archivos del juego: solo lectura, para configurar la app -->
-            <div class="panel settings-full" data-ajustes-panel="sistema">
-              <div class="panel-title"><span>Archivos del juego</span></div>
-              <p class="setting-desc" style="margin: 0 0 6px 0;">
-                Solo se leen, nunca se modifican. Sirven para ajustar la app a tu juego.
-              </p>
-              <div id="ajustes-archivos" role="status">Buscando…</div>
-              <div class="setting-row">
-                <span class="setting-desc">Si cambias la configuración del juego o un filtro, vuelve a buscar.</span>
-                <button type="button" id="btn-ajustes-archivos">Volver a buscar</button>
+            <div class="settings-stack-col" data-ajustes-panel="sistema">
+              <!-- Sección Archivos del juego: solo lectura, para configurar la app -->
+              <div class="panel">
+                <div class="panel-title"><span>Archivos del juego</span></div>
+                <p class="setting-desc" style="margin: 0 0 6px 0;">
+                  Solo se leen, nunca se modifican. Sirven para ajustar la app a tu juego.
+                </p>
+                <div id="ajustes-archivos" role="status">Buscando…</div>
+                <div class="setting-row">
+                  <span class="setting-desc">Si cambias la configuración del juego o un filtro, vuelve a buscar.</span>
+                  <button type="button" id="btn-ajustes-archivos">Volver a buscar</button>
+                </div>
               </div>
-            </div>
 
-            <!-- Sección Privacidad y aviso legal -->
-            <div class="panel settings-full" data-ajustes-panel="sistema">
-              <div class="panel-title"><span>Privacidad y aviso legal</span></div>
-              <p style="margin: 0 0 6px 0; color: var(--text-strong);">
-                Sin cuenta, sin telemetría, todo en local.
-              </p>
-              <p class="setting-desc" style="margin: 0;">
-                Tu historial, capturas de stash, rutas de PoB2 y preferencias se guardan únicamente en tu equipo (<span class="num">%APPDATA%\OnMyPath\</span>). La herramienta solo realiza consultas de lectura bajo demanda al mercado oficial y a poe.ninja respetando estrictamente los límites de peticiones.
-              </p>
+              <!-- Sección Privacidad y aviso legal -->
+              <div class="panel">
+                <div class="panel-title"><span>Privacidad y aviso legal</span></div>
+                <p style="margin: 0 0 6px 0; color: var(--text-strong);">
+                  Sin cuenta, sin telemetría, todo en local.
+                </p>
+                <p class="setting-desc" style="margin: 0;">
+                  Tu historial, capturas de stash, rutas de PoB2 y preferencias se guardan únicamente en tu equipo (<span class="num">%APPDATA%\OnMyPath\</span>). La herramienta solo realiza consultas de lectura bajo demanda al mercado oficial y a poe.ninja respetando estrictamente los límites de peticiones.
+                </p>
 
-              <div class="poe-sep" aria-hidden="true"><span class="poe-sep-diamond"></span></div>
+                <div class="poe-sep" aria-hidden="true"><span class="poe-sep-diamond"></span></div>
 
-              <p style="margin: 0; font-size: var(--fs-sm); color: var(--text-muted);">
-                Este producto no está afiliado ni respaldado por Grinding Gear Games.
-              </p>
-              <p style="margin: 4px 0 0 0; font-size: var(--fs-sm); color: var(--text-muted);">
-                Arte e iconos de Path of Exile 2 © Grinding Gear Games. Los datos salen de Client.txt, Path of Building 2, poe.ninja y el trade oficial.
-              </p>
+                <p style="margin: 0; font-size: var(--fs-sm); color: var(--text-muted);">
+                  Este producto no está afiliado ni respaldado por Grinding Gear Games.
+                </p>
+                <p style="margin: 4px 0 0 0; font-size: var(--fs-sm); color: var(--text-muted);">
+                  Arte e iconos de Path of Exile 2 © Grinding Gear Games. Los datos salen de Client.txt, Path of Building 2, poe.ninja y el trade oficial.
+                </p>
+              </div>
             </div>
           </div>
           </div>

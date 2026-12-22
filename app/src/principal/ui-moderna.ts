@@ -301,7 +301,80 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     );
   };
 
+  const inputBuscarAjustes = document.getElementById('ajustes-buscar') as HTMLInputElement | null;
+  const bannerBuscarAjustes = document.getElementById('ajustes-buscar-banner');
+  const textoBuscarAjustes = document.getElementById('ajustes-buscar-texto');
+  const btnLimpiarBuscarAjustes = document.getElementById('ajustes-buscar-limpiar');
+
+  const limpiarFiltroAjustes = () => {
+    if (inputBuscarAjustes) inputBuscarAjustes.value = '';
+    if (bannerBuscarAjustes) bannerBuscarAjustes.hidden = true;
+    document.querySelectorAll<HTMLElement>('#view-ajustes .is-search-hidden').forEach((el) => {
+      el.classList.remove('is-search-hidden');
+    });
+  };
+
+  const filtrarAjustes = (bruto: string) => {
+    const q = bruto.trim().toLowerCase();
+    if (!q) {
+      limpiarFiltroAjustes();
+      activarSubtabAjustes(tabAjustesActual);
+      return;
+    }
+    let encontrados = 0;
+    const paneles = document.querySelectorAll<HTMLElement>('#view-ajustes [data-ajustes-panel]');
+    paneles.forEach((bloque) => {
+      // No abrir paneles que el motor mantiene ocultos (como mapas)
+      if (bloque.hidden || bloque.dataset.ajustesPanel === 'mapas') {
+        bloque.classList.add('is-subtab-hidden');
+        return;
+      }
+      const cards = bloque.classList.contains('panel')
+        ? [bloque]
+        : Array.from(bloque.querySelectorAll<HTMLElement>(':scope > .panel'));
+      let bloqueCoincide = false;
+      cards.forEach((card) => {
+        const filas = Array.from(card.querySelectorAll<HTMLElement>('.setting-row'));
+        if (!filas.length) {
+          const okCard = (card.textContent ?? '').toLowerCase().includes(q);
+          card.classList.toggle('is-search-hidden', !okCard);
+          if (okCard) {
+            bloqueCoincide = true;
+            encontrados += 1;
+          }
+          return;
+        }
+        let cardCoincide = false;
+        filas.forEach((fila) => {
+          if (fila.hidden) return;
+          const ok = (fila.textContent ?? '').toLowerCase().includes(q);
+          fila.classList.toggle('is-search-hidden', !ok);
+          if (ok) {
+            cardCoincide = true;
+            bloqueCoincide = true;
+            encontrados += 1;
+          }
+        });
+        card.classList.toggle('is-search-hidden', !cardCoincide);
+      });
+      bloque.classList.toggle('is-subtab-hidden', !bloqueCoincide);
+    });
+    document.querySelectorAll<HTMLElement>('#ajustes-subnav [data-ajustes-tab]').forEach((btn) => {
+      btn.classList.remove('is-active');
+      btn.setAttribute('aria-selected', 'false');
+    });
+    if (textoBuscarAjustes) {
+      textoBuscarAjustes.textContent = encontrados === 0
+        ? tx('Sin ajustes que coincidan')
+        : encontrados === 1
+          ? tx('1 ajuste encontrado')
+          : tx`${encontrados} ajustes encontrados`;
+    }
+    if (bannerBuscarAjustes) bannerBuscarAjustes.hidden = false;
+  };
+
   const activarSubtabAjustes = (tab: string) => {
+    limpiarFiltroAjustes();
     tabAjustesActual = tab;
     aplicarGrupoSubtabs(
       '#ajustes-subnav [data-ajustes-tab]',
@@ -311,6 +384,14 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
       tab,
     );
   };
+
+  inputBuscarAjustes?.addEventListener('input', () => {
+    filtrarAjustes(inputBuscarAjustes.value);
+  });
+  btnLimpiarBuscarAjustes?.addEventListener('click', () => {
+    activarSubtabAjustes(tabAjustesActual);
+    inputBuscarAjustes?.focus();
+  });
 
   document.querySelectorAll<HTMLElement>('#craft-subtabs [data-craft-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
