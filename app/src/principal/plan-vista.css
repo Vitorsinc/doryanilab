@@ -481,6 +481,63 @@
   opacity: 0.8;
 }
 
+/* Materiales: lo que pide el plan frente a lo que hay en el stash. */
+.plan-materiales {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.plan-materiales:empty {
+  display: none;
+}
+
+.plan-materiales-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(110, 85, 50, 0.25);
+}
+
+.plan-material-total {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.plan-material-total strong {
+  color: var(--text-strong);
+}
+
+.plan-material {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1.3fr) 112px;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 3px 0;
+}
+
+.plan-material + .plan-material {
+  border-top: 1px solid rgba(110, 85, 50, 0.16);
+}
+
+.plan-material-nombre {
+  color: var(--text-main);
+}
+
+.plan-material-boton {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.plan-material-nota {
+  font-size: var(--fs-sm);
+  line-height: 1.34;
+}
+
 .plan-consumo-precio,
 .plan-valor {
   white-space: nowrap;

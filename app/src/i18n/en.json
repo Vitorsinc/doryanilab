@@ -1825,5 +1825,20 @@
   "Buscar mejora": "Find upgrade",
   "vacío": "empty",
   "La build ha cambiado mientras se buscaba: vuelve a buscar.": "The build changed during the search: search again.",
-  "PoB2 no encuentra ningún mod que suba tu build en ese hueco.": "PoB2 can't find any mod that improves your build in that slot."
+  "PoB2 no encuentra ningún mod que suba tu build en ese hueco.": "PoB2 can't find any mod that improves your build in that slot.",
+  "Buscar ofertas en Compra al por mayor": "Find offers in Bulk buying",
+  "Comprar {0}": "Buy {0}",
+  "Tienes {0} de {1}": "You have {0} of {1}",
+  "Necesitas {0} · falta leer la pestaña {1}": "You need {0} · the {1} tab hasn't been read",
+  "Necesitas {0} · la app no lee dónde se guarda": "You need {0} · the app can't read where it is stored",
+  "Tienes {0} de {1}, puede que más": "You have {0} of {1}, maybe more",
+  "Abre tus pestañas del stash en el juego y pulsa la tecla de captura (F8): aquí verás qué tienes y qué te falta.": "Open your stash tabs in game and press the capture key (F8): you'll see here what you have and what you're missing.",
+  "Sin contar 1 material: no es seguro cuánto tienes.": "Not counting 1 material: it's unclear how many you have.",
+  "Sin contar {0} materiales: no es seguro cuánto tienes.": "Not counting {0} materials: it's unclear how many you have.",
+  "Te falta por comprar": "Still to buy",
+  "Necesitas {0}": "You need {0}",
+  "nada": "nothing",
+  "Lectura más antigua del stash: {0}.": "Oldest stash reading: {0}.",
+  "Cada cantidad basta en 3 de cada 4 crafteos.": "Each amount is enough in 3 out of 4 crafts.",
+  "Casi nunca hacen falta: {0}.": "Rarely needed: {0}."
 }

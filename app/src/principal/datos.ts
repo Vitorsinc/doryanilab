@@ -47,6 +47,7 @@ import { resumirOfertas, type Valoracion, valorar } from '../precio';
 import { formatearPropiedades, leerPropiedades, type LineaPropiedad, type Propiedades } from '../propiedades';
 export { formatearPropiedades, type LineaPropiedad, type OpcionesFormatoPropiedades, type TipoLineaPropiedad } from '../propiedades';
 import { peticion } from '../red';
+import { existenciasDe, type Existencias } from '../stash-materiales';
 import { buscarExchange, entradasExchange, type BusquedaExchange, type EntradaExchange, type ResultadoExchange } from '../trade-exchange';
 import {
   CLAVE_HISTORICO_STASH,
@@ -252,6 +253,8 @@ export interface ControladorPrincipal {
   entradasExchange: () => Promise<EntradaExchange[]>;
   /** Compra al por mayor en la liga elegida: una petición, solo al pulsar el botón. */
   buscarExchange: (b: BusquedaExchange) => Promise<ResultadoExchange>;
+  /** Materiales de las pestañas del stash leídas en la liga actual; undefined si no hay ninguna. */
+  existenciasStash: () => Existencias | undefined;
   seleccionarBuildPob: (ruta: string) => Promise<void>;
   /** Guarda como build el código de PoB2 que haya en el portapapeles y la elige. */
   pegarCodigoPob: (nombre: string) => Promise<BuildPegada>;
@@ -1957,6 +1960,10 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       const [n, t] = await Promise.all([asegurarNinja(), asegurarTrade()]);
       await n.cargarDivisas();
       return buscarExchange(peticion, t.liga, b, n.divisas);
+    },
+    existenciasStash() {
+      const capturas = leerCapturas(ligaTrade || liga);
+      return Object.keys(capturas).length ? existenciasDe(capturas, leerNombres()) : undefined;
     },
     asegurarPreciosCrafteo,
     seleccionarBuildPob,
