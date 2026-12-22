@@ -9,6 +9,11 @@ import {
   formatearValorLinea,
   mejorHueco,
   resumirMejora,
+  conHuecoElegido,
+  etiquetaHueco,
+  huecoMasFavorable,
+  referenciaEquipado,
+  selectorHuecoHtml,
   traducirHueco,
   type RespuestaDeltaPob,
 } from './mejora';
@@ -296,5 +301,53 @@ describe('sets de armas', () => {
     expect(set2).toMatchObject({ hueco: 'Arma 1 (set 2)', veredicto: 'mejora' });
     expect(set2.lineas).toEqual([expect.objectContaining({ clave: 'DPS', etiqueta: 'DPS de Earthquake', antes: 200, despues: 300, porcentaje: 50 })]);
     expect(anillo.lineas).toEqual([expect.objectContaining({ clave: 'Life', antes: 1000 })]);
+  });
+});
+
+describe('hueco con el que se compara', () => {
+  const item = parsearItem(ANILLO_RARO)!; // Gale Band, Sapphire Ring
+  const mods = item.mods.map((m) => m.texto);
+  const flojo = { hueco: 'Ring 2', actual: 'Doom Loop, Sapphire Ring', mods: ['+5 to maximum Life'], mismoTipo: true, despues: { FullDPS: 1000 }, base: { FullDPS: 100 } };
+  const puesto = { hueco: 'Ring 1', actual: 'Gale Band, Sapphire Ring', mods, mismoTipo: true, despues: { FullDPS: 500 }, base: { FullDPS: 500 } };
+  const resp = (...huecos: RespuestaDeltaPob['huecos']): RespuestaDeltaPob => ({ item: 'x', build: {}, base: {}, huecos });
+
+  it('una pieza puesta se compara con su hueco, no con el más flojo', () => {
+    const huecos = resumirMejora(resp(flojo, puesto), item);
+    const h = mejorHueco(huecos)!;
+    expect(h.huecoOriginal).toBe('Ring 1');
+    expect(etiquetaHueco(h)).toBe('Equipado');
+    expect(referenciaEquipado(huecos)?.actual).toBe('Gale Band, Sapphire Ring');
+    expect(huecoMasFavorable(huecos)?.huecoOriginal).toBe('Ring 2');
+  });
+
+  it('reconoce un raro aunque haya cambiado desde que se guardó la build', () => {
+    const huecos = resumirMejora(resp(flojo, { ...puesto, mods: mods.slice(1), base: { FullDPS: 400 } }), item);
+    expect(mejorHueco(huecos)).toMatchObject({ huecoOriginal: 'Ring 1', veredicto: 'mejora' });
+  });
+
+  it('otro único igual con peores tiradas no cuenta como puesto', () => {
+    const unico = { ...item, rareza: 'Unique' as const };
+    const peor = { ...puesto, mods: mods.map((m) => m.replace(/\d+/, '1')) };
+    expect(resumirMejora(resp(peor), unico)[0].propio).toBeUndefined();
+    expect(resumirMejora(resp(puesto), unico)[0].propio).toBe(true);
+  });
+
+  it('si no va puesta, prefiere una pieza de su tipo', () => {
+    const huecos = resumirMejora(resp({ ...flojo, mismoTipo: undefined }, { ...puesto, actual: 'Otro, Sapphire Ring' }), item);
+    expect(mejorHueco(huecos)?.huecoOriginal).toBe('Ring 1');
+  });
+
+  it('el usuario puede elegir otro, y el selector lo marca', () => {
+    const huecos = conHuecoElegido(resumirMejora(resp(flojo, puesto), item), 'Ring 2');
+    expect(mejorHueco(huecos)?.huecoOriginal).toBe('Ring 2');
+    expect(selectorHuecoHtml(huecos)).toMatch(/activo" data-comparar-con="Ring 2"/);
+    expect(mejorHueco(conHuecoElegido(huecos, null))?.huecoOriginal).toBe('Ring 1');
+    expect(selectorHuecoHtml(huecos.slice(1))).toBe('');
+  });
+
+  it('un arma a dos manos se compara con las dos piezas que sustituye', () => {
+    const [h] = resumirMejora(resp({ hueco: 'Weapon 1 Set 3', dosManos: true, actual: 'A, Mace + B, Mace', mods: ['+30 to maximum Life', '+50 to maximum Life'], base: { FullDPS: 200 }, despues: { FullDPS: 100 } }));
+    expect(h).toMatchObject({ hueco: 'Armas 1 y 2 (set 3)', actual: 'A, Mace + B, Mace', veredicto: 'empeora' });
+    expect(referenciaEquipado([h])?.mods).toHaveLength(2);
   });
 });

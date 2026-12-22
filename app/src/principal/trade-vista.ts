@@ -337,6 +337,8 @@ export interface OpcionesRenderFiltrosTrade {
   crafteo?: EstadoCrafteo;
   /** Mods del item equipado (PoB2) para las flechas ▲/▼. */
   equipado?: ReferenciaEquipado;
+  /** Botones para elegir con qué hueco se compara (selectorHuecoHtml). */
+  selectorHueco?: string;
   /** Los mods filtrables se pintan dentro de la tarjeta del item (renderFiltrosItemTrade), como en el overlay. */
   filtrosEnItem?: boolean;
 }
@@ -382,6 +384,7 @@ export function renderFiltrosItemTrade(opts: OpcionesRenderFiltrosTrade): string
     : '';
   return `${base}${propiedadesFiltrablesHtml(item, filtros, equipado)}
        ${propias ? `<table class="trade-filtros-tabla">${propias}</table>` : `<div class="trade-nota">${tx`Sin mods para filtrar: se buscará por tipo de objeto.`}</div>`}
+       ${opts.selectorHueco ?? ''}
        ${perdidosHtml(item.mods.map((m) => m.texto), equipado, contarImplicitos(item.mods))}
        ${item.fracturado ? '<div class="marca-fracturado">Fractured Item</div>' : ''}
        ${plegableDeriv}`;
@@ -452,6 +455,7 @@ export function renderPanelFiltrosTrade(opts: OpcionesRenderFiltrosTrade): strin
     ? `<div class="empty-item-box"><span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>${tx`Cargando estadísticas del trade…`}</span></span></div>`
     : `${filaBaseHtml(item, ajustes.mismaBase)}${plegableProp}
        ${propias ? `<table class="trade-filtros-tabla">${propias}</table>` : `<div class="trade-nota">${tx`Sin mods para filtrar: se buscará por tipo de objeto.`}</div>`}
+       ${opts.selectorHueco ?? ''}
        ${perdidosHtml(item.mods.map((m) => m.texto), equipado, contarImplicitos(item.mods))}
        ${item.fracturado ? '<div class="marca-fracturado">Fractured Item</div>' : ''}
        ${plegableDeriv}`;

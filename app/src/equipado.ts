@@ -192,6 +192,8 @@ export function compararBasica(item: Item, equipado: Equipado): ResumenHuecoMejo
       propsActual: formatearPropiedades(leerPropiedades(texto)),
       lineas,
       veredicto,
+      ...(pieza.clase === item.clase ? { mismoTipo: true } : {}),
+      ...(item.rareza === 'Rare' && pieza.nombre === item.nombre ? { propio: true } : {}),
       basico: { suben, bajan, mismo: pieza.texto === item.texto },
     }];
   });

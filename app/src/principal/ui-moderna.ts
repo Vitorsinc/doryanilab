@@ -263,10 +263,10 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
   let tabMapasActual = 'sesion';
   let tabAjustesActual = 'overlay';
 
-  /** Emulador solo tiene pestaña con un item crafteable; mientras tanto se ve Afijos. El resto no necesita item. */
+  /** Planificador y Emulador solo tienen pestaña con un item crafteable; mientras tanto se ve Afijos. El resto no necesita item. */
   const sincronizarTabsCrafteo = () => {
-    const disponibles: Record<string, boolean> = { afijos: true, planificador: true, guardados: true, instilling: true, forja: true };
-    for (const [tab, idPanel] of [['emulador', 'craft-emulador']]) {
+    const disponibles: Record<string, boolean> = { afijos: true, copiar: true, guardados: true, instilling: true, forja: true };
+    for (const [tab, idPanel] of [['planificador', 'craft-planner-grid'], ['emulador', 'craft-emulador']]) {
       const panel = document.getElementById(idPanel);
       const boton = document.querySelector<HTMLElement>(`#craft-subtabs [data-craft-tab="${tab}"]`);
       disponibles[tab] = Boolean(panel && !panel.hidden);
@@ -430,6 +430,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     { id: 'v-mejora', titulo: tx('Ir a Upgrade (PoB2)'), categoria: tx('Item activo'), palabrasClave: 'pob build dps upgrade', ejecutar: () => opciones.irAVista('mejora') },
     { id: 'v-craft-afijos', titulo: tx('Craft › Afijos y simulación'), categoria: 'Craft', palabrasClave: 'tiers mods currency omen', ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('afijos'); } },
     { id: 'v-craft-plan', titulo: tx('Craft › Planificador de ruta'), categoria: 'Craft', palabrasClave: tx('plan pasos coste base'), ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('planificador'); } },
+    { id: 'v-craft-copiar', titulo: tx('Craft › Copiar un item'), categoria: 'Craft', palabrasClave: tx('craftear igual visto trade fases receta'), ejecutar: () => { opciones.irAVista('crafteo'); document.querySelector<HTMLElement>('#craft-subtabs [data-craft-tab="copiar"]')?.click(); } },
     { id: 'v-craft-emu', titulo: tx('Craft › Emulador'), categoria: 'Craft', palabrasClave: tx('simular tirar orbes'), ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('emulador'); } },
     { id: 'v-mapas-chequeo', titulo: tx('Mapas › Chequeo de Waystones y filtros'), categoria: tx('Mapas'), palabrasClave: tx('waystone tablet peligro evitar'), ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('chequeo'); } },
     { id: 'v-mapas-sesion', titulo: tx('Mapas › Sesión del Atlas'), categoria: tx('Mapas'), palabrasClave: tx('beneficio hora kpis tabla'), ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('sesion'); } },

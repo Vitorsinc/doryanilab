@@ -72,6 +72,10 @@ export interface RespuestaBuildPob {
 export interface HuecoDeltaPob {
   hueco: string;
   actual?: string;
+  /** El item es a dos manos y sustituye a las piezas de las dos: `actual`, `mods` y `propiedades` son de ambas. */
+  dosManos?: boolean;
+  /** La pieza equipada es del mismo tipo que el item (las dos, espadas a dos manos). */
+  mismoTipo?: boolean;
   /** Líneas de mods del item equipado en ese hueco. */
   mods?: string[];
   /** Cuántas de las primeras líneas de `mods` no son explícitas. */
@@ -117,6 +121,12 @@ export interface ResumenHuecoMejora {
   propsActual?: LineaPropiedad[];
   lineas: LineaMejora[];
   veredicto: VeredictoMejora;
+  /** El item es la pieza que la build lleva en este hueco (puede haber cambiado algo desde que se guardó). */
+  propio?: boolean;
+  /** La pieza equipada es del mismo tipo que el item. */
+  mismoTipo?: boolean;
+  /** El usuario ha pedido comparar con este hueco. */
+  elegido?: boolean;
   /** Solo en la comparación básica (sin PoB2): mods que suben y bajan, y si es la propia pieza equipada. */
   basico?: { suben: number; bajan: number; mismo: boolean };
 }
@@ -379,7 +389,7 @@ function resumirHueco(base: Stats, hueco: HuecoDeltaPob): ResumenHuecoMejora {
 
   return {
     huecoOriginal: hueco.hueco,
-    hueco: traducirHueco(hueco.hueco),
+    hueco: hueco.dosManos ? nombreDosManos(hueco.hueco) : traducirHueco(hueco.hueco),
     ...(hueco.actual ? { actual: hueco.actual } : {}),
     ...(hueco.mods?.length ? { modsActual: hueco.mods } : {}),
     ...(hueco.nImplicitos !== undefined ? { nImplicitosActual: hueco.nImplicitos } : {}),
@@ -389,10 +399,39 @@ function resumirHueco(base: Stats, hueco: HuecoDeltaPob): ResumenHuecoMejora {
   };
 }
 
-/** Resume los cambios por cada hueco devuelto por `pob_delta`. */
-export function resumirMejora(resp: RespuestaDeltaPob): ResumenHuecoMejora[] {
+/**
+ * El item es la pieza equipada en ese hueco. En los raros basta el nombre, así se reconoce aunque se le haya cambiado
+ * una runa; en los demás el nombre se repite y tienen que coincidir también los mods.
+ */
+function esLaEquipada(item: Item, hueco: HuecoDeltaPob): boolean {
+  if (!hueco.actual || !item.nombre) return false;
+  if (hueco.actual !== item.nombre && !hueco.actual.startsWith(`${item.nombre}, `)) return false;
+  if (item.rareza === 'Rare') return true;
+  return item.mods.every((m) => {
+    const c = compararConEquipado(m.texto, hueco.mods);
+    return !c || c.estado === 'igual';
+  });
+}
+
+/** Las dos manos de un set, para un arma que las ocupa enteras. */
+function nombreDosManos(hueco: string): string {
+  if (hueco.endsWith(' Swap')) return tx('Armas 1 y 2 (set 2)');
+  return hueco.endsWith(' Set 3') ? tx('Armas 1 y 2 (set 3)') : tx('Armas 1 y 2');
+}
+
+/** Resume los cambios por cada hueco devuelto por `pob_delta`. Con `item`, marca el hueco donde ya va puesto. */
+export function resumirMejora(resp: RespuestaDeltaPob, item?: Item | null): ResumenHuecoMejora[] {
   const base = resp.base ?? {};
-  return (resp.huecos ?? []).map((h) => resumirHueco(h.base ?? base, h));
+  return (resp.huecos ?? []).map((h) => ({
+    ...resumirHueco(h.base ?? base, h),
+    ...(h.mismoTipo ? { mismoTipo: true } : {}),
+    ...(item && esLaEquipada(item, h) ? { propio: true } : {}),
+  }));
+}
+
+/** Marca el hueco con el que el usuario quiere comparar; sin él, o si ya no existe, lo decide la app. */
+export function conHuecoElegido(huecos: readonly ResumenHuecoMejora[], elegido: string | null): ResumenHuecoMejora[] {
+  return huecos.map(({ elegido: _, ...h }) => (h.huecoOriginal === elegido ? { ...h, elegido: true } : h));
 }
 
 const PRIORIDAD_VEREDICTO: Readonly<Record<VeredictoMejora, number>> = {
@@ -402,8 +441,8 @@ const PRIORIDAD_VEREDICTO: Readonly<Record<VeredictoMejora, number>> = {
   empeora: 0,
 };
 
-/** Elige el hueco más favorable (para destacar el veredicto global cuando hay varios, p. ej. dos anillos). */
-export function mejorHueco(huecos: readonly ResumenHuecoMejora[]): ResumenHuecoMejora | undefined {
+/** El hueco donde el item más mejora, sin mirar qué lleva puesto cada uno. */
+export function huecoMasFavorable(huecos: readonly ResumenHuecoMejora[]): ResumenHuecoMejora | undefined {
   if (huecos.length === 0) return undefined;
   return huecos.reduce((mejor, actual) => {
     if (actual.basico && mejor.basico) {
@@ -421,6 +460,35 @@ export function mejorHueco(huecos: readonly ResumenHuecoMejora[]): ResumenHuecoM
     const ehpM = mejor.lineas.find((l) => l.clave === 'TotalEHP')?.porcentaje ?? 0;
     return ehpA > ehpM ? actual : mejor;
   });
+}
+
+/**
+ * Hueco con el que se compara: el elegido por el usuario; si no, aquel donde el item ya va puesto; si no, uno con una
+ * pieza de su tipo. Entre iguales, el más favorable. Sin esto, un arma puesta se compararía con el set más flojo.
+ */
+export function mejorHueco(huecos: readonly ResumenHuecoMejora[]): ResumenHuecoMejora | undefined {
+  const nivel = (h: ResumenHuecoMejora) => (h.elegido ? 3 : h.propio || h.basico?.mismo ? 2 : h.mismoTipo ? 1 : 0);
+  const mejor = Math.max(...huecos.map(nivel));
+  return huecoMasFavorable(huecos.filter((h) => nivel(h) === mejor));
+}
+
+/** Veredicto de un hueco; «Equipado» si el item es la pieza que ya va ahí y no cambia nada. */
+export function etiquetaHueco(h: ResumenHuecoMejora): string {
+  return h.propio && h.veredicto === 'igual' ? tx('Equipado') : etiquetaVeredicto(h.veredicto);
+}
+
+/** Botones para elegir con qué hueco o set se compara, si hay más de uno. */
+export function selectorHuecoHtml(huecos: readonly ResumenHuecoMejora[] | null | undefined): string {
+  if (!huecos || huecos.length < 2) return '';
+  const usado = mejorHueco(huecos);
+  // Con varios sets de armas, el primero también se nombra.
+  const conSets = huecos.some((h) => / (Swap|Set 3)$/.test(h.huecoOriginal));
+  const nombre = (h: ResumenHuecoMejora) => (conSets && /^Weapon \d$/.test(h.huecoOriginal) && !/\(set/.test(h.hueco) ? `${h.hueco} (set 1)` : h.hueco);
+  const botones = huecos.map((h) => {
+    const titulo = h.propio || h.basico?.mismo ? tx`${h.actual ?? ''} (es este item)` : h.actual ?? tx('Vacío');
+    return `<button type="button" class="of-orden-op${h === usado ? ' activo' : ''}" data-comparar-con="${escAttr(h.huecoOriginal)}" aria-pressed="${h === usado}" title="${escAttr(titulo)}">${escAttr(nombre(h))}</button>`;
+  }).join('');
+  return `<div class="of-orden comparar-con"><span class="of-orden-etq">${tx`Comparar con`}</span>${botones}</div>`;
 }
 
 // ---- Comparación mod a mod con el item equipado (estilo Diablo IV: ▲ verde mejor, ▼ roja peor) ----
@@ -485,7 +553,7 @@ export interface ReferenciaEquipado {
   propiedades?: LineaPropiedad[];
 }
 
-/** El mejor hueco de «¿Me mejora?» como referencia de comparación, si tiene mods equipados. */
+/** El hueco de `mejorHueco` como referencia de comparación, si tiene mods equipados. */
 export function referenciaEquipado(mejora: readonly ResumenHuecoMejora[] | null | undefined): ReferenciaEquipado | undefined {
   if (!mejora?.length) return undefined;
   const h = mejorHueco(mejora);

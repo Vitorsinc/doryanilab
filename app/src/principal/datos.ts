@@ -24,6 +24,7 @@ import {
 import {
   esEquipableParaPob,
   resumirMejora,
+  conHuecoElegido,
   type BuildPob,
   cambiosPob,
   REVISAR_POB_MS,
@@ -249,6 +250,8 @@ export interface ControladorPrincipal {
   limpiarPrecio: () => void;
   /** Vacía Upgrade (el item sigue en el resto de vistas). */
   limpiarMejora: () => void;
+  /** Compara el item actual y sus ofertas con ese hueco. */
+  elegirHueco: (hueco: string) => void;
   /** Vacía Crafteo (el item sigue en el resto de vistas). */
   limpiarCrafteo: () => void;
   /** Bases incluidas en la app, para el selector de Crafteo. */
@@ -920,9 +923,12 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     if (!hayBuildPob() || !itemActual || !esEquipableParaPob(itemActual.item) || !de || typeof de !== 'object' || !('ofertas' in de) || !de.ofertas.length) return;
     ofertasPob = { de, estado: 'calculando', mejoras: null };
     notificarTrade();
+    if (mejoraActual?.estado === 'cargando') return; // falta saber con qué hueco se compara: calcularMejoraActual vuelve a llamar
+    // Las ofertas se miden en el mismo hueco que el item: si no, cada una saldría contra el set de armas más flojo.
+    const ref = mejoraActual?.estado === 'listo' ? mejorHueco(mejoraActual.huecos) : undefined;
     const vigente = () => mio === seqOfertas && busquedaTrade === de && buildPob === build;
     try {
-      const mejoras = await calcularOfertas(de.ofertas, pedirOferta(build), vigente);
+      const mejoras = await calcularOfertas(de.ofertas, pedirOferta(build, ref && [ref.huecoOriginal]), vigente);
       if (!mejoras) return;
       ofertasPob = { de, estado: 'listo', mejoras };
     } catch (e) {
@@ -1340,7 +1346,20 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     }
   }
 
+  let mejoraActual: EstadoMejoraReal | null = null;
+  /** Hueco con el que el usuario quiere comparar `de`; con otro item vuelve a decidirlo la app. */
+  let huecoElegido: { de: string; hueco: string } | null = null;
+  const conElegido = (it: Item, huecos: ResumenHuecoMejora[]) => conHuecoElegido(huecos, huecoElegido?.de === it.texto ? huecoElegido.hueco : null);
+
+  function elegirHueco(hueco: string): void {
+    if (mejoraActual?.estado !== 'listo' && mejoraActual?.estado !== 'basica') return;
+    huecoElegido = { de: mejoraActual.item.texto, hueco };
+    notificarMejora({ ...mejoraActual, huecos: conElegido(mejoraActual.item, mejoraActual.huecos) });
+    if (mejoraActual.estado === 'listo') void calcularOfertasPob();
+  }
+
   function notificarMejora(estado: EstadoMejoraReal): void {
+    mejoraActual = estado;
     // El veredicto queda en el historial para su columna y sus filtros.
     if ((estado.estado === 'listo' || estado.estado === 'basica') && estado.huecos.length) {
       const v = mejorHueco(estado.huecos)?.veredicto;
@@ -1389,7 +1408,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     cb.alCambiarEquipadoCraft?.(null);
     let piezas: PiezaEquipada[];
     try {
-      piezas = piezasDePob(resumirMejora(await invoke<RespuestaDeltaPob>('pob_delta', { build: buildPob, texto: it.texto })));
+      piezas = piezasDePob(resumirMejora(await invoke<RespuestaDeltaPob>('pob_delta', { build: buildPob, texto: it.texto }), it));
     } catch {
       piezas = piezasGuardadas(it, leerEquipado());
     }
@@ -1521,7 +1540,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
         return;
       }
       if (huecosPosibles(it).length) {
-        notificarMejora({ estado: 'basica', item: it, huecos: compararBasica(it, leerEquipado()) });
+        notificarMejora({ estado: 'basica', item: it, huecos: conElegido(it, compararBasica(it, leerEquipado())) });
         return;
       }
     }
@@ -1554,12 +1573,13 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
         item: it,
         build: resp.build,
         buildNombre: resp.build.nombre || buildNombre,
-        huecos: resumirMejora(resp),
+        huecos: conElegido(it, resumirMejora(resp, it)),
       });
       void calcularOfertasPob(); // si ya hay ofertas: la build o PoB2 pueden haber cambiado
     } catch (e) {
       if (mio !== seqMejora) return;
       notificarMejora({ estado: 'error', item: it, buildNombre, mensaje: String(e) });
+      void calcularOfertasPob();
     }
   }
 
@@ -2021,6 +2041,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     limpiarItemActual,
     limpiarPrecio,
     limpiarMejora,
+    elegirHueco,
     limpiarCrafteo,
     listarBases: listarBasesIncluidas,
     versionBases: versionDatos,

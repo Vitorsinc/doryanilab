@@ -1,5 +1,6 @@
 /* Lo que PoB2 dice de cada oferta del trade: lo usan el overlay y la ventana principal. */
 .of-orden { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 4px 0 6px; font-size: 12px; }
+.comparar-con { grid-column: 1 / -1; }
 .of-orden-etq { margin-right: 2px; opacity: 0.75; }
 .of-orden-op {
   padding: 1px 7px; font: inherit; color: inherit; background: transparent;

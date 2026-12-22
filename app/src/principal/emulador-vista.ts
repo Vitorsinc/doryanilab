@@ -247,7 +247,7 @@ function renderEquipado(datos: DatosVistaEmulador): string {
   const piezas = datos.equipado;
   if (!piezas) return '';
   const cab = (derecha: string) => `<div class="emu-gasto-cab"><span class="emu-subtitulo">${tx`Frente a lo equipado`}</span>${derecha}</div>`;
-  const pieza = piezas.find((p) => p.hueco === datos.hueco) ?? piezas[0];
+  const pieza = piezas.find((p) => p.hueco === datos.hueco) ?? piezas.find((p) => p.preferida) ?? piezas[0];
   if (!pieza) {
     return `<div class="emu-equipado">${cab('')}
       <div class="emu-gasto-nota">${tx`No sé qué llevas puesto aquí: copia tu pieza en el juego y pulsa «Lo llevo puesto» en Price Check, o elige tu build de PoB2 en Ajustes.`}</div>

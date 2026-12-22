@@ -3,7 +3,7 @@
 // implícitos, runas y encantamientos no salen de craftear.
 import { huecosComparables, nombrePieza, type Equipado } from './equipado';
 import { parsearItem, type Item } from './item';
-import { plantillaMod, traducirHueco, type ResumenHuecoMejora } from './mejora';
+import { mejorHueco, plantillaMod, traducirHueco, type ResumenHuecoMejora } from './mejora';
 
 export interface PiezaEquipada {
   hueco: string;
@@ -11,6 +11,8 @@ export interface PiezaEquipada {
   actual?: string;
   /** Mods explícitos. */
   mods: string[];
+  /** La que se compara de entrada: el item ya va ahí o la pieza es de su tipo (varios sets de armas). */
+  preferida?: boolean;
 }
 
 /** Item del emulador tal como lo recibe PoB2 (`pob_craft`). */
@@ -105,7 +107,9 @@ export function piezasGuardadas(item: Item, equipado: Equipado): PiezaEquipada[]
 
 /** Piezas de la build de PoB2, sacadas de la respuesta de «¿Me mejora?». */
 export function piezasDePob(huecos: readonly ResumenHuecoMejora[]): PiezaEquipada[] {
+  const ref = huecos.some((h) => h.propio || h.mismoTipo) ? mejorHueco(huecos) : undefined;
   return huecos.map((h) => ({
+    ...(h === ref ? { preferida: true } : {}),
     hueco: h.hueco, ...(h.actual ? { actual: h.actual } : {}), mods: (h.modsActual ?? []).slice(h.nImplicitosActual ?? 0),
   }));
 }

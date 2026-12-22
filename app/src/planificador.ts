@@ -57,6 +57,44 @@ export interface PasoPlan {
   reinicio: boolean;
 }
 
+/** Un material dentro de una fase y cuándo toca. */
+export interface AccionFase {
+  accion: string;
+  monedas: string[];
+  /** Veces que se usa en un crafteo completo, de media. */
+  usos: number;
+  /** Coste de una aplicación, en la divisa primaria. */
+  coste: number;
+  /** true si solo se usa sobre la base normal. */
+  normal: boolean;
+  /** Con qué objetivos ya puestos se usa (un bit por objetivo), si no vale para todos los de la fase. */
+  mascaras?: number[];
+  /** Huecos libres con los que se usa: mínimo y máximo. */
+  huecos: [number, number];
+}
+
+/** Un tramo de la ruta: todos los estados con los mismos objetivos conseguidos (y la misma rareza). */
+export interface FasePlan {
+  /** Qué estados abarca (ver `numeroFase`). */
+  claves: number[];
+  rareza: 'Magic' | 'Rare';
+  /** true si lleva un mod fracturado. */
+  fijado: boolean;
+  /** Objetivos que hay que llevar para pasar a la siguiente. */
+  meta: number;
+  /** true si casi siempre se sale de ella fracturando un mod. */
+  fija: boolean;
+  /** Veces que se llega a esta fase en un crafteo completo, y lo que se gasta en ella (en la primera, con las bases). */
+  entradas: number;
+  coste: number;
+  /** De las veces que se sale de la fase: a otra más avanzada, a tirar la base o a una anterior (la más frecuente, por su posición). */
+  exito: number;
+  aBase: number;
+  atras?: { fase: number; prob: number };
+  /** De la más usada a la menos. */
+  acciones: AccionFase[];
+}
+
 export interface ResultadoPlan {
   costeMedio: number;
   /** El rango y las cifras de bases solo existen si la simulación ha podido completar suficientes crafteos. */
@@ -68,6 +106,8 @@ export interface ResultadoPlan {
   /** `necesarios`: unidades que bastan en 3 de cada 4 crafteos; 0 si casi nunca hace falta. */
   consumo: Array<{ moneda: string; usos: number; coste: number; necesarios: number }>;
   pasos: PasoPlan[];
+  /** La ruta agrupada por lo que se lleva conseguido, si se ha pedido. */
+  fases?: FasePlan[];
   /** Acción recomendada para el estado actual del item. */
   siguiente?: PasoPlan;
   /** true si el item ya cumple todos los objetivos. */
@@ -183,10 +223,12 @@ interface Accion {
   nombre: string;
   monedas: string[];
   coste: number;
+  /** Lo que cuesta de verdad: `coste` puede llevar además el esfuerzo de usarla. */
+  real: number;
   aplicar: (s: number) => Dist | undefined;
 }
 
-interface Opcion { a: number; coste: number; s: Int32Array; p: Float64Array; propio: number }
+interface Opcion { a: number; coste: number; real: number; s: Int32Array; p: Float64Array; propio: number }
 
 const N = 0, M = 1, R = 2;
 
@@ -432,7 +474,7 @@ class Modelo {
         if (propio > 1 - 1e-9) return;
         const otros = [...dist].filter(([e]) => e !== s);
         lista!.push({
-          a, coste: accion.coste, propio,
+          a, coste: accion.coste, real: accion.real, propio,
           s: Int32Array.from(otros.map(([e]) => e)),
           p: Float64Array.from(otros.map(([, p]) => p)),
         });
@@ -474,6 +516,8 @@ interface Grafo {
   /** Opciones del estado i: de opDe[i] a opDe[i + 1]. */
   opDe: Int32Array;
   coste: Float64Array;
+  /** El coste sin el esfuerzo. */
+  real: Float64Array;
   /** Probabilidad de salir del estado con esa opción. */
   sale: Float64Array;
   /** Resultados de la opción o: de resDe[o] a resDe[o + 1]. */
@@ -494,10 +538,11 @@ function grafo(mod: Modelo, estados: number[]): Grafo {
   const conseguidos = estados.map((s) => mod.leer(s)[1]);
   const hecho = Uint8Array.from(estados, (s) => (mod.terminado(s) ? 1 : 0));
   const opDe = new Int32Array(estados.length + 1);
-  const coste: number[] = [], sale: number[] = [], resDe: number[] = [0], resP: number[] = [], resI: number[] = [];
+  const coste: number[] = [], real: number[] = [], sale: number[] = [], resDe: number[] = [0], resP: number[] = [], resI: number[] = [];
   estados.forEach((s, i) => {
     for (const o of mod.opcionesDe(s)) {
       coste.push(o.coste);
+      real.push(o.real);
       sale.push(1 - o.propio);
       for (let j = 0; j < o.s.length; j++) { resP.push(o.p[j]); resI.push(pos.get(o.s[j])!); }
       resDe.push(resP.length);
@@ -514,7 +559,7 @@ function grafo(mod: Modelo, estados: number[]): Grafo {
   }
   return {
     estados, pos, hecho, opDe, orden, capas,
-    coste: Float64Array.from(coste), sale: Float64Array.from(sale),
+    coste: Float64Array.from(coste), real: Float64Array.from(real), sale: Float64Array.from(sale),
     resDe: Int32Array.from(resDe), resP: Float64Array.from(resP), resI: Int32Array.from(resI),
   };
 }
@@ -628,6 +673,117 @@ function opcion({ g, pol }: Politica, s: number): number {
   return i === undefined || pol[i] < 0 ? -1 : pol[i] - g.opDe[i];
 }
 
+interface Visita { m: Modelo; s: number; o: number; n: number }
+
+/**
+ * Número de fase por lo conseguido, de la primera a la última. El mágico con dos objetivos es raro y va con el de uno; con
+ * un mod fracturado solo se separa el último objetivo, porque hasta ahí se hace siempre lo mismo.
+ */
+function numeroFase(rareza: number, conseguidos: number, fijado: boolean, total: number): number {
+  if (rareza !== R) return Math.min(conseguidos, 1);
+  return fijado ? 200 + (conseguidos >= total - 1 ? 1 : 0) : 100 + conseguidos;
+}
+
+const hayFijos = (f: Fijos): boolean => claveFijos(f) !== claveFijos(SIN_FIJOS);
+
+/** Del menor al mayor valor, sin los que apenas salen. */
+function rangoHabitual(usos: Map<number, number>): [number, number] {
+  const total = [...usos.values()].reduce((a, x) => a + x, 0);
+  const buenos = [...usos].filter(([, n]) => n >= 0.05 * total).map(([x]) => x);
+  return [Math.min(...buenos), Math.max(...buenos)];
+}
+
+/**
+ * Agrupa los estados por los que pasa la simulación. De cada fase salen sus materiales y, con las probabilidades exactas
+ * de cada paso, cuántas veces se avanza, se vuelve atrás o se tira la base.
+ */
+function agruparFases(mod: Modelo, politica: Politica, visitas: Visita[], crafteos: number, precioBase: number): FasePlan[] {
+  interface Uso { x: Opcion; n: number; normal: number; mascaras: Map<number, number>; huecos: Map<number, number> }
+  interface Grupo { coste: number; mascaras: Map<number, number>; usos: Map<number, Uso>; salidas: Map<number, number> }
+  const BASE = -1, FIN = Infinity;
+  const mas = (m: Map<number, number>, k: number, n: number) => m.set(k, (m.get(k) ?? 0) + n);
+  const numero = (s: number) => { const [r, m] = mod.leer(s); return numeroFase(r, bits(m), hayFijos(mod.fijosDe(s)), mod.k); };
+  // Una fase de raro en la que apenas se gasta se une a la anterior: sola, estorba.
+  const gasto = new Map<number, number>();
+  for (const v of visitas) mas(gasto, v.o < 0 ? 0 : numero(v.s), v.n * (v.o < 0 ? precioBase : mod.opcionesDe(v.s)[v.o].real));
+  const total = [...gasto.values()].reduce((a, x) => a + x, 0);
+  const une = new Map<number, number>();
+  for (const f of [...gasto.keys()].sort((a, b) => a - b)) {
+    const previa = Math.max(...[...une.values()].filter((x) => x >= 100));
+    une.set(f, f > 100 && f < 200 && previa > 0 && gasto.get(f)! < 0.05 * total ? previa : f);
+  }
+  // Y si en la primera de raro ya se intenta fijar un mod sin gastar casi nada, va con la siguiente, que hace lo mismo.
+  const fijan = new Set(visitas.filter((v) => v.o >= 0 && mod.acciones[mod.opcionesDe(v.s)[v.o].a].nombre.startsWith('Fracturing Orb')).map((v) => une.get(numero(v.s))));
+  const [r1, r2] = [...new Set(une.values())].filter((f) => f >= 100 && f < 200).sort((a, b) => a - b);
+  if (r2 && fijan.has(r1) && fijan.has(r2) && gasto.get(r1)! < 0.05 * total) for (const [f, x] of une) if (x === r1) une.set(f, r2);
+  const fase = (s: number) => { const f = numero(s); return une.get(f) ?? f; };
+  const grupos = new Map<number, Grupo>();
+  const grupo = (f: number) => {
+    let g = grupos.get(f);
+    if (!g) grupos.set(f, (g = { coste: 0, mascaras: new Map(), usos: new Map(), salidas: new Map() }));
+    return g;
+  };
+  for (const v of visitas) {
+    if (v.o < 0) { grupo(0).coste += v.n * precioBase; continue; }
+    const f = fase(v.s);
+    const g = grupo(f);
+    const x = mod.opcionesDe(v.s)[v.o];
+    const [r, m, jp, js] = mod.leer(v.s);
+    g.coste += v.n * x.real;
+    mas(g.mascaras, m, v.n);
+    let u = g.usos.get(x.a);
+    if (!u) g.usos.set(x.a, (u = { x, n: 0, normal: 0, mascaras: new Map(), huecos: new Map() }));
+    u.n += v.n;
+    if (r === N) u.normal += v.n;
+    mas(u.mascaras, m, v.n);
+    mas(u.huecos, (r === R ? 2 * mod.maxRaro : 2) - bits(m) - jp - js, v.n);
+    x.s.forEach((e, i) => {
+      const destino = mod.terminado(e) ? FIN : opcion(politica, e) < 0 ? BASE : fase(e);
+      if (destino !== f) mas(g.salidas, destino, v.n * x.p[i]);
+    });
+  }
+  const entradas = (f: number) => {
+    let n = f === 0 ? crafteos : 0;
+    for (const g of grupos.values()) n += (g.salidas.get(f) ?? 0) + (f === 0 ? (g.salidas.get(BASE) ?? 0) : 0);
+    return n / Math.max(1, crafteos);
+  };
+  const orden = [...grupos.keys()].sort((a, b) => a - b);
+  return orden.map((f) => {
+    const g = grupos.get(f)!;
+    const salidas = [...g.salidas];
+    const salen = salidas.reduce((a, [, n]) => a + n, 0) || 1;
+    const atras = new Map<number, number>();
+    for (const [d, n] of salidas) if (d !== BASE && d < f) mas(atras, Math.max(0, orden.filter((o) => o <= d).length - 1), n / salen);
+    const [peor] = [...atras].sort((a, b) => b[1] - a[1]);
+    const habituales = [...g.mascaras].filter(([, n]) => n >= 0.03 * [...g.mascaras.values()].reduce((a, x) => a + x, 0)).map(([m]) => m);
+    return {
+      claves: [...une].filter(([, x]) => x === f).map(([x]) => x),
+      rareza: f >= 100 ? 'Rare' : 'Magic', fijado: f >= 200,
+      meta: f === 200 ? mod.k - 1 : f === 201 ? mod.k : Math.min(mod.k, Math.max(...[...une].filter(([, x]) => x === f).map(([x]) => x % 100)) + 1),
+      fija: f < 200 && salidas.reduce((a, [d, n]) => (d >= 200 && d !== FIN ? a + n : a), 0) > 0.5 * salidas.reduce((a, [d, n]) => (d > f ? a + n : a), 0),
+      entradas: entradas(f), coste: g.coste / Math.max(1, crafteos),
+      exito: salidas.reduce((a, [d, n]) => (d > f ? a + n : a), 0) / salen,
+      aBase: (g.salidas.get(BASE) ?? 0) / salen,
+      ...(peor ? { atras: { fase: peor[0], prob: peor[1] } } : {}),
+      acciones: [...g.usos.values()].sort((a, b) => Number(b.normal > 0.95 * b.n) - Number(a.normal > 0.95 * a.n) || b.n - a.n).map((u) => {
+        const mascaras = [...u.mascaras].filter(([m, n]) => n >= 0.03 * u.n && habituales.includes(m)).map(([m]) => m).sort((a, b) => a - b);
+        const a = mod.acciones[u.x.a];
+        return {
+          accion: a.nombre, monedas: a.monedas, usos: u.n / Math.max(1, crafteos), coste: a.real, normal: u.normal > 0.95 * u.n,
+          ...(mascaras.length && mascaras.length < habituales.length ? { mascaras } : {}), huecos: rangoHabitual(u.huecos),
+        };
+      }),
+    };
+  });
+}
+
+/** La fase en la que está un item, por su posición; -1 si la ruta no pasa por ahí. */
+export function faseDe(fases: readonly FasePlan[], c: EstadoCrafteo, objetivos: ObjetivoPlan[]): number {
+  const { estado, fijos } = estadoDeItem(c, objetivos);
+  const clave = numeroFase(estado.rareza === 'Rare' ? R : M, bits(estado.mascara), hayFijos(fijos), objetivos.length);
+  return fases.findIndex((f) => f.claves.includes(clave));
+}
+
 /** Generador reproducible: el mismo plan da siempre las mismas cifras. */
 function aleatorio(semilla: number) {
   let a = semilla >>> 0;
@@ -650,7 +806,12 @@ interface Contexto {
   evitar: EvitarPlan[];
   /** Precio de una moneda en la divisa primaria, o undefined si no se conoce. */
   precio: (nombre: string) => number | undefined;
+  /** Lo que cuenta de más cada orbe al elegir la ruta. */
+  esfuerzo?: number;
 }
+
+/** Orbes, esencias y huesos que hay que usar a mano; los omens se activan aparte y no cuentan. */
+const manipulaciones = (monedas: readonly string[]): number => monedas.filter((m) => !m.startsWith('Omen of ')).length;
 
 /**
  * Acciones posibles con su precio. Para la ruta basta la esencia más barata de cada objetivo y no valen las que no
@@ -674,7 +835,7 @@ function crearAcciones(mod: Modelo, ctx: Contexto, todas = false): string[] {
         coste = NaN;
       } else coste += c;
     }
-    mod.acciones.push({ nombre, monedas, coste, aplicar });
+    mod.acciones.push({ nombre, monedas, coste: coste + (ctx.esfuerzo ?? 0) * manipulaciones(monedas), real: coste, aplicar });
   };
   const si = (rareza: number, f: (s: number) => Dist | undefined) => (s: number) => (mod.leer(s)[0] === rareza ? f(s) : undefined);
   const LADOS = [['Sinistral', 'Prefix'], ['Dextral', 'Suffix']] as const;
@@ -1075,6 +1236,8 @@ export interface PeticionPlan {
   precios: Record<string, number>;
   precioBase: number;
   simulaciones?: number;
+  esfuerzo?: number;
+  fases?: boolean;
 }
 
 export interface OpcionesPlan {
@@ -1084,6 +1247,10 @@ export interface OpcionesPlan {
   simulaciones?: number;
   /** Mods que el item final no debe llevar. */
   evitar?: EvitarPlan[];
+  /** Lo que cuenta de más cada orbe y cada base al elegir la ruta, para gastar menos. No se suma al coste. */
+  esfuerzo?: number;
+  /** Desde una base normal, agrupa la ruta en fases. */
+  fases?: boolean;
 }
 
 export function planificar(c: EstadoCrafteo, objetivos: ObjetivoPlan[], op: OpcionesPlan): ResultadoPlan | FalloPlan {
@@ -1108,14 +1275,15 @@ export function planificar(c: EstadoCrafteo, objetivos: ObjetivoPlan[], op: Opci
     if (!tiers.length) return { error: tx('Alguno de los mods no puede salir en esta base con su nivel de item.') };
     aceptados.push(new Set(tiers.slice(0, Math.max(1, o.tierMin)).map((m) => m.id)));
   }
-  const ctx: Contexto = { mods: c.modsPob, clase: c.item.clase, ilvl, objetivos, aceptados, evitar, precio: op.precio };
+  const ctx: Contexto = { mods: c.modsPob, clase: c.item.clase, ilvl, objetivos, aceptados, evitar, precio: op.precio, esfuerzo: op.esfuerzo };
+  const costeBase = op.precioBase + (op.esfuerzo ?? 0);
   const { estado, fijos } = estadoDeItem(c, objetivos, evitar);
 
   // Desde una base nueva (sin mods fracturados).
   const nuevo = new Modelo(objetivos, { mascara: 0, pref: 0, suf: 0, bloqueo: 0 }, evitar, maxRaro);
   const sinPrecio = crearAcciones(nuevo, ctx);
   const base = nuevo.id(N, 0, 0, 0, 0, 0);
-  const desdeBase = costeDesdeBase(nuevo, base, op.precioBase);
+  const desdeBase = costeDesdeBase(nuevo, base, costeBase);
 
   // Desde el item tal como está: tirarlo cuesta otra base más todo el crafteo desde cero.
   const sinFijos = !fijos.mascara && !fijos.pref && !fijos.suf;
@@ -1130,19 +1298,31 @@ export function planificar(c: EstadoCrafteo, objetivos: ObjetivoPlan[], op: Opci
   if (!desdeBase && !g.hecho.includes(1)) {
     return { error: sinPrecio.length > 20 ? tx('Faltan los precios de poe.ninja: espera a que carguen y prueba otra vez.') : tx('No hay ninguna ruta que consiga todos esos mods.') };
   }
-  const reinicio = desdeBase ? desdeBase.coste + op.precioBase : SIN_RUTA;
+  const reinicio = desdeBase ? desdeBase.coste + costeBase : SIN_RUTA;
   const v = yaVisto?.v ?? new Float64Array(g.estados.length).fill(desdeBase ? 0 : SIN_RUTA);
   const polActual = new Int32Array(g.estados.length);
   resolver(g, reinicio, desdeBase && inicio !== base ? -1 : inicio, v, polActual);
-  const costeMedio = completo ? 0 : v[g.pos.get(inicio)!];
+  let costeMedio = completo ? 0 : v[g.pos.get(inicio)!];
   if (costeMedio >= SIN_RUTA / 100) return { error: tx('No hay ninguna ruta razonable para conseguir todos esos mods.') };
+  if (op.esfuerzo && !completo) {
+    // La ruta se eligió contando el esfuerzo: su coste es otro.
+    const real = (de: Politica, s: number) => {
+      const c = new Float64Array(de.g.estados.length), q = new Float64Array(de.g.estados.length);
+      evaluar({ ...de.g, coste: de.g.real }, de.pol, c, q);
+      return { c: c[de.g.pos.get(s)!], q: q[de.g.pos.get(s)!] };
+    };
+    const b = desdeBase && real(desdeBase, base);
+    const otra = b ? (b.c + b.q * op.precioBase) / (1 - b.q) + op.precioBase : 0;
+    const i = real({ g, pol: polActual }, inicio);
+    costeMedio = i.c + i.q * otra;
+  }
 
   // Simulación: rango típico, consumo y pasos más usados. El coste medio sale del cálculo exacto, no de aquí.
   const azar = aleatorio(20261219);
   const n = op.simulaciones ?? 2000;
   const totales: number[] = [];
   const consumo = new Map<string, number[]>();
-  const visitas = new Map<string, { m: Modelo; s: number; o: number; n: number }>();
+  const visitas = new Map<string, Visita>();
   let bases = 0, sinReiniciar = 0, presupuesto = MAX_TIRADAS;
   while (totales.length < n && presupuesto > 0) {
     let m = actual, s = inicio, pol: Politica = { g, pol: polActual }, coste = 0, reinicios = 0;
@@ -1161,7 +1341,7 @@ export function planificar(c: EstadoCrafteo, objetivos: ObjetivoPlan[], op: Opci
         continue;
       }
       const opc = m.opcionesDe(s)[o];
-      coste += opc.coste;
+      coste += opc.real;
       gasto.push(m.acciones[opc.a].monedas);
       let x = azar() - opc.propio;
       if (x < 0) continue;
@@ -1193,7 +1373,7 @@ export function planificar(c: EstadoCrafteo, objetivos: ObjetivoPlan[], op: Opci
     let prob = 0;
     const quedan = bits(b & m.mascEv);
     opc.s.forEach((x, j) => { const [, mx, , , , bx] = m.leer(x); if (bits(mx) > bits(mascara) || bits(bx & m.mascEv) < quedan) prob += opc.p[j]; });
-    return { estado: e, usos, accion: a.nombre, monedas: a.monedas, coste: a.coste, probObjetivo: prob, reinicio: false };
+    return { estado: e, usos, accion: a.nombre, monedas: a.monedas, coste: a.real, probObjetivo: prob, reinicio: false };
   };
   // Se juntan los estados que se leen igual (solo cambia qué grupo está bloqueado) y se muestran los más usados.
   const juntos = new Map<string, PasoPlan>();
@@ -1232,6 +1412,7 @@ export function planificar(c: EstadoCrafteo, objetivos: ObjetivoPlan[], op: Opci
     }).sort((a, b) => b.coste - a.coste) : [],
     pasos,
     ...(completo ? {} : { siguiente: describir(actual, inicio, opcion({ g, pol: polActual }, inicio), 1) }),
+    ...(op.fases && desdeBase && inicio === base ? { fases: agruparFases(nuevo, desdeBase, [...visitas.values()], hechos, op.precioBase) } : {}),
     completo,
     aproximado: objetivos.length > MAX_CON_BLOQUEOS,
     sinPrecio,
@@ -1276,8 +1457,6 @@ export interface PlanGuardado {
   evitar?: EvitarPlan[];
   /** Precio de otra base, en exaltados. */
   precioBaseEx: number;
-  /** Item del que se copiaron los objetivos: lo que pedían por él y las líneas que no se pudieron usar. */
-  visto?: { nombre: string; precio?: { cantidad: number; divisa: string }; fuera?: string[] };
 }
 
 export const CLAVE_PLAN = 'onmypath.plan';
@@ -1296,11 +1475,7 @@ export function validarPlan(leido: unknown): PlanGuardado | null {
   if (!p || typeof p.base !== 'string' || !Array.isArray(p.objetivos)) return null;
   const objetivos = p.objetivos.filter((o) => o && typeof o.grupo === 'string' && (o.tipo === 'Prefix' || o.tipo === 'Suffix') && o.tierMin >= 1).slice(0, MAX_OBJETIVOS);
   const evitar = (Array.isArray(p.evitar) ? p.evitar : []).filter((o) => o && typeof o.grupo === 'string' && (o.tipo === 'Prefix' || o.tipo === 'Suffix')).slice(0, MAX_EVITAR);
-  const v = p.visto;
-  const precio = v?.precio && v.precio.cantidad > 0 && typeof v.precio.divisa === 'string' ? { cantidad: v.precio.cantidad, divisa: v.precio.divisa } : undefined;
-  const fuera = (Array.isArray(v?.fuera) ? v.fuera : []).filter((x) => typeof x === 'string');
-  const visto = typeof v?.nombre === 'string' ? { nombre: v.nombre, ...(precio ? { precio } : {}), ...(fuera.length ? { fuera } : {}) } : undefined;
-  return { base: p.base, clase: String(p.clase ?? ''), objetivos, ...(evitar.length ? { evitar } : {}), precioBaseEx: Number.isFinite(p.precioBaseEx) && p.precioBaseEx >= 0 ? p.precioBaseEx : 1, ...(visto ? { visto } : {}) };
+  return { base: p.base, clase: String(p.clase ?? ''), objetivos, ...(evitar.length ? { evitar } : {}), precioBaseEx: Number.isFinite(p.precioBaseEx) && p.precioBaseEx >= 0 ? p.precioBaseEx : 1 };
 }
 
 export function guardarPlan(p: PlanGuardado | null, storage: Pick<Storage, 'setItem' | 'removeItem'> = localStorage): void {
