@@ -1,10 +1,11 @@
 // Búsqueda en el trade oficial de PoE2 (trade2, no documentado). Una búsqueda por pulsación del usuario:
 // la interfaz solo llama a buscar() cuando se pulsa el botón, y el núcleo en Rust aplica los límites de GGG.
+import { tx } from './i18n';
 import type { Item, Mod } from './item';
 import { plantillaMod, valorMod } from './item';
 import type { Peticion } from './red';
 
-const API = 'https://www.pathofexile.com/api/trade2';
+export const API = 'https://www.pathofexile.com/api/trade2';
 export const WEB = 'https://www.pathofexile.com/trade2/search/poe2';
 
 export interface LigaTrade { id: string; text: string; realm?: string }
@@ -79,8 +80,20 @@ export interface Oferta {
   mods?: string[];
   /** Cuántos de los primeros `mods` son implícitos/encantamientos/runas (van antes de los explícitos). */
   nImplicitos?: number;
+  /** Propiedades base resumidas del item (Armour, Evasion, ES, DPS, Quality, Sockets, Spirit, Block). */
+  propiedades?: string[];
   /** Icono del item (URL del CDN de GGG), si el trade lo trae. */
   icono?: string;
+  /** El item en el formato de texto de PoB2, para calcular cuánto mejora la build. */
+  textoPob?: string;
+  /** Nombres de los afijos de cada línea de `mods`, si el trade los da: dicen el tier exacto. */
+  afijos?: Record<string, string[]>;
+  /** Suma ponderada que da el trade en una búsqueda por pesos. */
+  suma?: number;
+  /** Enlace directo para abrir esta oferta concreta en pathofexile.com/trade2. */
+  enlace?: string;
+  /** Al ir a abrirla ya no estaba a la venta a ese precio. */
+  vendida?: boolean;
 }
 
 export interface ResultadoTrade {
@@ -164,7 +177,7 @@ export class Trade {
 
   static async ligas(http: Peticion): Promise<LigaTrade[]> {
     const r = await http('GET', `${API}/data/leagues`);
-    if (r.estado !== 200) throw new Error(`trade2 ligas: HTTP ${r.estado}`);
+    if (r.estado !== 200) throw new Error(tx`trade2 ligas: HTTP ${r.estado}`);
     const lista = ((r.cuerpo as { result?: LigaTrade[] }).result ?? []);
     return lista.filter((l) => !l.realm || l.realm === 'poe2');
   }
@@ -192,6 +205,15 @@ export class Trade {
         this.stats.set(clave, lista);
       }
     }
+  }
+
+  /** Texto de una estadística por su id («explicit.stat_…»), sin la marca de local. */
+  textoStat(id: string): string | undefined {
+    for (const lista of this.stats.values()) {
+      const e = lista.find((s) => s.id === id);
+      if (e) return e.text.replace(/\s*\(Local\)$/i, '');
+    }
+    return undefined;
   }
 
   /** Busca la estadística del trade para un mod. Devuelve también si el valor hay que invertirlo. */
@@ -302,16 +324,31 @@ export class Trade {
     return `${WEB}/${encodeURIComponent(this.liga)}?q=${encodeURIComponent(JSON.stringify(consulta))}`;
   }
 
+  /**
+   * Página del trade para una oferta de la lista. Antes busca si sigue a la venta (una petición, al pulsar): lo barato se vende
+   * en minutos y su página saldría vacía. Si ya no está, o ha cambiado de precio, da `similares`, la búsqueda de donde salió.
+   */
+  async paginaOferta(enlace: string, similares: string): Promise<{ url: string; vendida: boolean }> {
+    try {
+      const consulta: unknown = JSON.parse(new URL(enlace).searchParams.get('q') ?? 'null');
+      if (!consulta) return { url: enlace, vendida: false };
+      const r = await this.http('POST', `${API}/search/poe2/${encodeURIComponent(this.liga)}`, consulta);
+      const { id, result } = (r.cuerpo ?? {}) as { id?: string; result?: string[] };
+      if (r.estado !== 200 || !id || !Array.isArray(result)) return { url: enlace, vendida: false };
+      return result.length ? { url: `${WEB}/${encodeURIComponent(this.liga)}/${id}`, vendida: false } : { url: similares, vendida: true };
+    } catch {
+      return { url: enlace, vendida: false }; // sin red o con el límite de GGG agotado
+    }
+  }
+
   /** `consultaWeb`: si se pasa, el enlace del resultado abre esa consulta en la web en vez de la búsqueda hecha. */
   async buscar(consulta: unknown, cuantas = 10, consultaWeb?: unknown): Promise<ResultadoTrade> {
     const r = await this.http('POST', `${API}/search/poe2/${encodeURIComponent(this.liga)}`, consulta);
-    if (r.estado !== 200) throw new Error(mensajeError('búsqueda', r.estado, r.cuerpo));
+    if (r.estado !== 200) throw new Error(mensajeError(tx('búsqueda'), r.estado, r.cuerpo));
     const { id, result = [], total = 0 } = r.cuerpo as { id: string; result?: string[]; total?: number };
     const enlace = consultaWeb !== undefined ? this.enlaceWeb(consultaWeb) : `${WEB}/${encodeURIComponent(this.liga)}/${id}`;
     if (result.length === 0) return { total, ofertas: [], enlace };
 
-    const f = await this.http('GET', `${API}/fetch/${result.slice(0, cuantas).join(',')}?query=${id}`);
-    if (f.estado !== 200) throw new Error(mensajeError('detalle', f.estado, f.cuerpo));
     type Resultado = {
       listing?: {
         price?: { type?: string; amount: number; currency: string };
@@ -321,6 +358,13 @@ export class Trade {
       };
       item?: {
         name?: string;
+        rarity?: string;
+        mirrored?: boolean;
+        doubleCorrupted?: boolean;
+        sanctified?: boolean;
+        properties?: PropiedadApi[];
+        sockets?: unknown[];
+        pseudoMods?: ModApi[];
         icon?: string;
         typeLine?: string;
         baseType?: string;
@@ -337,8 +381,19 @@ export class Trade {
         craftedMods?: ModApi[];
       };
     };
+    // GGG da como mucho 10 anuncios por petición.
+    const detalles: Resultado[] = [];
+    const ids = result.slice(0, cuantas);
+    for (let i = 0; i < ids.length; i += 10) {
+      const f = await this.http('GET', `${API}/fetch/${ids.slice(i, i + 10).join(',')}?query=${id}`);
+      if (f.estado !== 200) {
+        if (detalles.length) break; // con los primeros ya se puede trabajar
+        throw new Error(mensajeError('detalle', f.estado, f.cuerpo));
+      }
+      detalles.push(...((f.cuerpo as { result?: Resultado[] }).result ?? []));
+    }
     const ofertas: Oferta[] = [];
-    for (const x of ((f.cuerpo as { result?: Resultado[] }).result ?? [])) {
+    for (const x of detalles) {
       const p = x?.listing?.price;
       if (!p) continue;
       const cuenta = x.listing?.account;
@@ -379,11 +434,43 @@ export class Trade {
       if (it?.baseType) oferta.baseItem = it.baseType;
       if (mods.length) oferta.mods = mods;
       if (previos.length) oferta.nImplicitos = previos.length;
+      const propiedades = it ? propiedadesOferta(it) : [];
+      if (propiedades.length) oferta.propiedades = propiedades;
       if (typeof it?.icon === 'string' && it.icon) oferta.icono = it.icon;
+      const textoPob = it && textoParaPob(it);
+      if (textoPob) oferta.textoPob = textoPob;
+      const afijos = nombresAfijos([...(it?.fracturedMods ?? []), ...(it?.explicitMods ?? []), ...(it?.desecratedMods ?? []), ...(it?.craftedMods ?? [])]);
+      if (afijos) oferta.afijos = afijos;
+      const suma = /Sum:\s*(-?[\d.]+)/.exec(textosMods(it?.pseudoMods)[0] ?? '')?.[1];
+      if (suma) oferta.suma = Number(suma);
+      const enlaceDirecto = enlaceOferta(this.liga, oferta);
+      if (enlaceDirecto) oferta.enlace = enlaceDirecto;
       ofertas.push(oferta);
     }
     return { total, ofertas, enlace };
   }
+}
+
+/** Enlace directo en pathofexile.com/trade2 que localiza esta oferta concreta (cuenta + base + iLvl + precio). */
+export function enlaceOferta(
+  liga: string,
+  o: Pick<Oferta, 'vendedor' | 'baseItem' | 'ilvl' | 'cantidad' | 'divisa'>,
+): string | undefined {
+  if (!o.vendedor) return undefined;
+  const query: Record<string, unknown> = {
+    status: { option: 'any' },
+    ...(o.baseItem ? { type: o.baseItem } : {}),
+    filters: {
+      ...(o.ilvl ? { type_filters: { filters: { ilvl: { min: o.ilvl, max: o.ilvl } } } } : {}),
+      trade_filters: {
+        filters: {
+          account: { input: o.vendedor },
+          price: { min: o.cantidad, max: o.cantidad, option: o.divisa },
+        },
+      },
+    },
+  };
+  return `${WEB}/${encodeURIComponent(liga)}?q=${encodeURIComponent(JSON.stringify({ query }))}`;
 }
 
 /** Un mod en la respuesta del trade: texto, u objeto con `description` (formato actual de PoE2) o `text`. */
@@ -411,9 +498,140 @@ export function textosMods(lista?: ModApi[]): string[] {
   return salida;
 }
 
-function mensajeError(paso: string, estado: number, cuerpo: unknown): string {
+/** Nombres de afijo («of the Cloud») de cada línea, o undefined si el trade no los da. */
+export function nombresAfijos(lista: ModApi[]): Record<string, string[]> | undefined {
+  const salida: Record<string, string[]> = {};
+  for (const m of lista) {
+    if (!m || typeof m !== 'object' || !Array.isArray(m.mods)) continue;
+    const nombres = m.mods.map((x: { name?: unknown } | null) => x?.name).filter((n): n is string => typeof n === 'string' && n !== '');
+    if (nombres.length) for (const t of textosMods([m]).flatMap((x) => x.split('\n'))) salida[t] = nombres;
+  }
+  return Object.keys(salida).length ? salida : undefined;
+}
+
+interface PropiedadApi { name?: unknown; values?: unknown }
+
+/** Lo que hace falta de un item del trade para dárselo a PoB2. */
+export interface ItemApiPob {
+  name?: string;
+  rarity?: string;
+  typeLine?: string;
+  baseType?: string;
+  ilvl?: number;
+  identified?: boolean;
+  corrupted?: boolean;
+  doubleCorrupted?: boolean;
+  mirrored?: boolean;
+  sanctified?: boolean;
+  properties?: PropiedadApi[];
+  sockets?: unknown[];
+  enchantMods?: ModApi[];
+  implicitMods?: ModApi[];
+  runeMods?: ModApi[];
+  fracturedMods?: ModApi[];
+  explicitMods?: ModApi[];
+  desecratedMods?: ModApi[];
+  craftedMods?: ModApi[];
+}
+
+/** Propiedad del trade → etiqueta compacta para mostrar en la lista de ofertas. */
+const ETIQUETAS_PROPIEDAD: Record<string, string> = {
+  Armour: 'Armour',
+  'Evasion Rating': 'Evasion',
+  'Energy Shield': 'ES',
+  'Block chance': 'Block',
+  'Chance to Block': 'Block',
+  Spirit: 'Spirit',
+  Quality: 'Q',
+  'Charm Slots': 'Charms',
+  'Critical Hit Chance': 'Crit',
+  'Attacks per Second': 'APS',
+};
+
+const PROPIEDADES_DANIO = new Set([
+  'Physical Damage',
+  'Elemental Damage',
+  'Fire Damage',
+  'Cold Damage',
+  'Lightning Damage',
+  'Chaos Damage',
+]);
+
+/** Extrae propiedades base resumidas de un item del trade (Armour, Evasion, ES, DPS, Crit, APS, Quality, Sockets, Spirit, Block). */
+export function propiedadesOferta(it: Pick<ItemApiPob, 'properties' | 'sockets'>): string[] {
+  const salida: string[] = [];
+  let sumaDanioMedio = 0;
+  let aps = 0;
+
+  for (const p of Array.isArray(it.properties) ? it.properties : []) {
+    if (typeof p?.name !== 'string') continue;
+    const nombre = limpiarMarcado(p.name).replace(/:$/, '').trim();
+    const vals = Array.isArray(p.values)
+      ? p.values
+          .map((v) => (Array.isArray(v) && typeof v[0] === 'string' ? v[0].trim() : ''))
+          .filter(Boolean)
+      : [];
+    if (!vals.length) continue;
+
+    if (PROPIEDADES_DANIO.has(nombre)) {
+      for (const v of vals) {
+        const m = /^(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)/.exec(v);
+        if (m) sumaDanioMedio += (Number(m[1]) + Number(m[2])) / 2;
+      }
+      continue;
+    }
+
+    if (nombre === 'Attacks per Second') {
+      const n = Number.parseFloat(vals[0]);
+      if (Number.isFinite(n) && n > 0) aps = n;
+    }
+
+    const etiqueta = ETIQUETAS_PROPIEDAD[nombre];
+    if (etiqueta) salida.push(`${etiqueta} ${vals[0]}`);
+  }
+
+  if (sumaDanioMedio > 0 && aps > 0) {
+    salida.unshift(`DPS ${Math.round(sumaDanioMedio * aps)}`);
+  }
+  if (Array.isArray(it.sockets) && it.sockets.length > 0) {
+    salida.push(`${it.sockets.length}S`);
+  }
+  return salida;
+}
+
+/** Propiedad del trade → cabecera del texto de PoB2. */
+const PROPIEDADES_POB: Record<string, string> = {
+  Armour: 'Armour', 'Evasion Rating': 'Evasion', 'Energy Shield': 'Energy Shield', Spirit: 'Spirit', Quality: 'Quality',
+  'Charm Slots': 'Charm Slots', Radius: 'Radius', 'Limited to': 'Limited to',
+};
+
+/** Item del trade en el formato de texto de PoB2 (como TradeQueryRequests.lua), o undefined si está sin identificar. */
+export function textoParaPob(it: ItemApiPob): string | undefined {
+  const base = it.typeLine || it.baseType;
+  if (!base || it.identified === false) return undefined;
+  const lineas = [`Rarity: ${(it.rarity ?? 'Rare').toUpperCase()}`, ...(it.name ? [it.name] : []), base];
+  for (const p of Array.isArray(it.properties) ? it.properties : []) {
+    const cabecera = typeof p?.name === 'string' ? PROPIEDADES_POB[limpiarMarcado(p.name)] : undefined;
+    const valor = Array.isArray(p?.values) && Array.isArray(p.values[0]) ? p.values[0][0] : undefined;
+    if (cabecera && typeof valor === 'string') lineas.push(`${cabecera}: ${cabecera === 'Quality' ? valor.replace(/[+%]/g, '') : valor}`);
+  }
+  if (it.ilvl) lineas.push(`Item Level: ${it.ilvl}`);
+  if (Array.isArray(it.sockets) && it.sockets.length) lineas.push(`Sockets: ${it.sockets.map(() => 'S').join(' ')}`);
+  const mods = (lista: ModApi[] | undefined, marca = '') => textosMods(lista).flatMap((t) => t.split('\n')).map((t) => marca + t);
+  const implicitos = [...mods(it.enchantMods, '{enchant}'), ...mods(it.runeMods, '{enchant}{rune}'), ...mods(it.implicitMods)];
+  lineas.push(
+    `Implicits: ${implicitos.length}`, ...implicitos,
+    ...mods(it.fracturedMods, '{fractured}'), ...mods(it.explicitMods), ...mods(it.desecratedMods, '{desecrated}'), ...mods(it.craftedMods, '{crafted}'),
+  );
+  if (it.mirrored) lineas.push('Mirrored');
+  if (it.corrupted) lineas.push(it.doubleCorrupted ? 'Twice Corrupted' : 'Corrupted');
+  if (it.sanctified) lineas.push('Sanctified');
+  return lineas.join('\n');
+}
+
+export function mensajeError(paso: string, estado: number, cuerpo: unknown): string {
   const msg = (cuerpo as { error?: { message?: string } })?.error?.message;
-  if (estado === 429) return `Trade: demasiadas peticiones, espera un poco (${msg ?? 'límite de GGG'})`;
+  if (estado === 429) return tx`Trade: demasiadas peticiones, espera un poco (${msg ?? tx('límite de GGG')})`;
   return `Trade (${paso}): HTTP ${estado}${msg ? ` · ${msg}` : ''}`;
 }
 
@@ -423,7 +641,7 @@ export function haceCuanto(iso?: string, ahora = Date.now()): string {
   const t = Date.parse(iso);
   if (!Number.isFinite(t)) return '—';
   const s = Math.max(0, Math.floor((ahora - t) / 1000));
-  if (s < 60) return 'ahora';
+  if (s < 60) return tx('ahora');
   const m = Math.floor(s / 60);
   if (m < 60) return `${m}m`;
   const h = Math.floor(m / 60);
@@ -431,6 +649,6 @@ export function haceCuanto(iso?: string, ahora = Date.now()): string {
   const d = Math.floor(h / 24);
   if (d < 30) return `${d}d`;
   const mes = Math.floor(d / 30);
-  if (mes < 12) return `${mes}mes`;
-  return `${Math.floor(d / 365)}a`;
+  if (mes < 12) return tx`${mes}mes`;
+  return tx`${Math.floor(d / 365)}a`;
 }

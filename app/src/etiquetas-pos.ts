@@ -53,7 +53,9 @@ export function posicionarEtiqueta(
 
   if (e.modo === 'celda') {
     const lado = Math.min(ancho, alto);
-    const fontSize = Math.max(FUENTE_MINIMA, Math.min(14, lado * 0.24));
+    // Las horquillas («0,3–12 ex») se encogen para no pisar la celda de al lado.
+    const encoger = Math.min(1, 7 / Math.max(1, e.texto.length));
+    const fontSize = Math.max(FUENTE_MINIMA, Math.min(14, lado * 0.24) * encoger);
     const alturaMinima = fontSize + 4;
     const cx = x + ancho / 2;
     const left = anchoVentanaCss > 0 ? Math.max(4, Math.min(anchoVentanaCss - 4, cx)) : Math.max(0, cx);

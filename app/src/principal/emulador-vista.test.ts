@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ModPob, RespuestaModsPob } from '../crafteo';
 import { aplicar, esErrorEmulador, estadoInicial, type EstadoEmulador } from '../emulador';
-import { crearEmulador, emuladorHtml, type DatosVistaEmulador } from './emulador-vista';
+import { crearEmulador, emuladorHtml, ESPERA_CALCULO_MS, type DatosVistaEmulador } from './emulador-vista';
 
 function mod(
   id: string,
@@ -130,13 +130,53 @@ describe('emuladorHtml: estado vacío e item normal inicial', () => {
     expect(botonMoneda(html, 'Chaos Orb')).toContain(' disabled');
     expect(botonMoneda(html, 'Orb of Annulment')).toContain(' disabled');
 
-    // Desplegable de omens válidos
-    expect(html).toContain('<select data-emu="omen">');
+    // Desplegable de omens válidos (cerrado por defecto, lista al abrirlo)
+    expect(html).toContain('data-emu="abrir-desp" data-desp="omen"');
     expect(html).toContain('Sin omen');
-    expect(html).toContain('Omen of Sinistral Exaltation');
-    expect(html).toContain('Omen of Whittling');
-    expect(html).toContain('Omen of Dextral Coronation');
-    expect(html).toContain('Omen of Greater Annulment');
+
+    const htmlAbierto = emuladorHtml({
+      mods,
+      estado,
+      omen: '',
+      menuAbierto: 'omen',
+      icono: (m) => (m === 'Omen of Whittling' ? 'https://web.poecdn.com/whittling.png' : undefined),
+    });
+    expect(htmlAbierto).toContain('Omen of Sinistral Exaltation');
+    expect(htmlAbierto).toContain('Omen of Whittling');
+    expect(htmlAbierto).toContain('https://web.poecdn.com/whittling.png');
+    expect(htmlAbierto).toContain('Omen of Dextral Coronation');
+    expect(htmlAbierto).toContain('Omen of Greater Annulment');
+  });
+
+  it('muestra iconos de esencias y materiales en el desplegable abierto y en el botón elegido', () => {
+    const mods: RespuestaModsPob = {
+      ...crearRespuesta('Sapphire Ring', 80),
+      esencias: [
+        {
+          nombre: 'Greater Essence of Insulation',
+          nivel: 3,
+          mod: mod('EssFire', 'Suffix', 'FireRes', 1, ['+(31-35)% to Fire Resistance']),
+        },
+      ],
+    };
+    const estado = estadoInicial(80);
+    const icono = (m: string) =>
+      m === 'Greater Essence of Insulation' ? 'https://web.poecdn.com/insulation.png' : undefined;
+
+    const abierto = emuladorHtml({ mods, estado, omen: '', menuAbierto: 'material', icono });
+    expect(abierto).toContain('data-emu="elegir-material" data-valor="Greater Essence of Insulation"');
+    expect(abierto).toContain('https://web.poecdn.com/insulation.png');
+    expect(abierto).toContain('+(31-35)% to Fire Resistance');
+
+    const elegido = emuladorHtml({
+      mods,
+      estado,
+      omen: '',
+      material: 'Greater Essence of Insulation',
+      icono,
+    });
+    expect(elegido).toContain('emu-desp-ico');
+    expect(elegido).toContain('https://web.poecdn.com/insulation.png');
   });
 });
 
@@ -251,7 +291,9 @@ describe('crearEmulador: eventos delegados y persistencia ante misma base/nivel'
     expect(mock.innerHTML).toContain('+(70-79) to maximum Life');
 
     // Seleccionar Omen of Dextral Coronation y pulsar Regal Orb -> Rare con Fire1
-    mock.disparar('change', { emu: 'omen' }, { value: 'Omen of Dextral Coronation' });
+    mock.disparar('click', { emu: 'abrir-desp', desp: 'omen' });
+    expect(mock.innerHTML).toContain('Omen of Dextral Coronation');
+    mock.disparar('click', { emu: 'elegir-omen', valor: 'Omen of Dextral Coronation' });
     mock.disparar('click', { emu: 'orbe', moneda: 'Regal Orb' });
     expect(mock.innerHTML).toContain('Raro');
     expect(mock.innerHTML).toContain('+(36-41)% to Fire Resistance');
@@ -288,5 +330,64 @@ describe('crearEmulador: eventos delegados y persistencia ante misma base/nivel'
     // mostrar(null) vuelve al estado vacío
     emu.mostrar(null);
     expect(mock.innerHTML).toContain('Copia un item o elige una base');
+  });
+});
+
+describe('comparación con lo equipado', () => {
+  const PIEZAS = [
+    { hueco: 'Anillo 1', actual: 'Gale Band', mods: ['+52 to maximum Life'] },
+    { hueco: 'Anillo 2', actual: 'Doom Loop', mods: ['+90 to maximum Life'] },
+  ];
+
+  it('se actualiza con cada orbe, al deshacer y al cambiar de hueco', () => {
+    const c = crearContenedorMock();
+    const emulador = crearEmulador(c as unknown as HTMLElement, { azar: () => 0 });
+    emulador.mostrar(crearRespuesta());
+    expect(c.innerHTML).not.toContain('Frente a lo equipado');
+
+    emulador.ponerEquipado(PIEZAS);
+    expect(c.innerHTML).toContain('Solo en lo equipado');
+    expect(c.innerHTML).toContain('−52');
+
+    c.disparar('click', { emu: 'orbe', moneda: 'Orb of Transmutation' });
+    expect(c.innerHTML).toContain('+18 a +27');
+    c.disparar('click', { emu: 'hueco', hueco: 'Anillo 2' });
+    expect(c.innerHTML).toContain('−20 a −11');
+    c.disparar('click', { emu: 'deshacer' });
+    expect(c.innerHTML).toContain('−90');
+  });
+
+  it('explica cómo guardar la pieza si no hay ninguna', () => {
+    const html = emuladorHtml({ mods: crearRespuesta(), estado: estadoInicial(80), omen: '', equipado: [] });
+    expect(html).toContain('Lo llevo puesto');
+  });
+
+  it('pide a PoB2 el último paso, una vez, y muestra el cambio del personaje', async () => {
+    vi.useFakeTimers();
+    const calcular = vi.fn(async () => [{
+      huecoOriginal: 'Ring 1', hueco: 'Anillo 1', veredicto: 'mejora' as const,
+      lineas: [{ clave: 'DPS' as const, etiqueta: 'DPS', antes: 1000, despues: 1100, delta: 100, porcentaje: 10, sentido: 'mejor' as const }],
+    }]);
+    const c = crearContenedorMock();
+    const emulador = crearEmulador(c as unknown as HTMLElement, { azar: () => 0, calcular });
+    emulador.mostrar(crearRespuesta());
+    emulador.ponerEquipado(PIEZAS);
+    c.disparar('click', { emu: 'orbe', moneda: 'Orb of Transmutation' });
+    expect(c.innerHTML).toContain('Calculando con PoB2');
+    await vi.advanceTimersByTimeAsync(ESPERA_CALCULO_MS);
+    expect(calcular.mock.calls).toEqual([[{ base: 'Sapphire Ring', nivel: 80, lineas: ['+(70-79) to maximum Life'] }]]);
+    expect(c.innerHTML).toContain('+100,0 (+10,0');
+    expect(c.innerHTML).toContain('Mejora');
+
+    // Elegir un omen repinta, pero el item es el mismo.
+    c.disparar('click', { emu: 'elegir-omen', valor: '' });
+    await vi.advanceTimersByTimeAsync(ESPERA_CALCULO_MS);
+    expect(calcular).toHaveBeenCalledTimes(1);
+
+    calcular.mockRejectedValueOnce('sin build');
+    c.disparar('click', { emu: 'deshacer' });
+    await vi.advanceTimersByTimeAsync(ESPERA_CALCULO_MS);
+    expect(c.innerHTML).toContain('sin build');
+    vi.useRealTimers();
   });
 });

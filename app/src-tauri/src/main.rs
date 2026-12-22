@@ -3,22 +3,30 @@
 //! Flujo: con el juego activo, el usuario pulsa Ctrl+C sobre un item. El juego copia el texto del item
 //! al portapapeles; el núcleo ve que el portapapeles ha cambiado (sin leerlo), lo lee UNA vez y muestra
 //! el panel; Esc o la ✕ lo cierran. Si el usuario configura otro atajo para analizar, cada pulsación envía al juego
-//! un único Ctrl+C (como Awakened PoE Trade); es lo único que se le envía. Nunca se lee su memoria.
+//! un único Ctrl+C (como Awakened PoE Trade). Aparte de eso solo se le envía una línea de chat por cada atajo o clic del
+//! usuario (chat.rs). Nunca se lee su memoria.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod actualizar;
+mod archivos;
 mod arranque;
 mod captura;
+mod chat;
+mod idioma;
+mod inventario;
 mod ocr;
 mod pob;
+mod pob_codigo;
+mod pob_motor;
 mod registro;
 mod red;
 mod ritual;
 mod sistema;
+mod stash;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -94,8 +102,42 @@ struct Estado {
     lectura_libro_auto: AtomicBool,
     /// true = el altar de Ritual («FAVOURS») se lee solo, mirando la pantalla cada poco (apagada por defecto).
     lectura_ritual_auto: AtomicBool,
+    lectura_pozo_auto: AtomicBool,
+    /// Generación de la capa cuando se pusieron las etiquetas del Well of Souls: si sigue igual, están a la vista.
+    generacion_pozo: AtomicU64,
+    /// true = las pestañas del stash con huecos fijos se leen solas al abrirlas (apagada por defecto).
+    lectura_stash_auto: AtomicBool,
+    /// Última lectura del stash enviada a la interfaz, para saber si algo ha cambiado.
+    stash: Mutex<Option<stash::LecturaStash>>,
+    /// Líneas del Well of Souls con etiqueta y cómo se veían, para quitarlas cuando dejen de verse.
+    pozo: Mutex<Vec<(Zona, Vec<u8>)>>,
+    /// Seguimiento del loot: `INVENTARIO_*`. Apagado por defecto.
+    lectura_inventario: AtomicU8,
+    inventario: Mutex<Inventario>,
     /// Motor nativo de reconocimiento de Ritual (índice precompilado, prototipos aprendidos y memoria de celdas).
     ritual: Mutex<ritual::MotorRitual>,
+}
+
+/// Modos de lectura del inventario para el loot de cada mapa.
+const INVENTARIO_NO: u8 = 0;
+/// Solo con el atajo de captura.
+const INVENTARIO_TECLA: u8 = 1;
+/// Al abrirlo el usuario, mirando la pantalla cada poco.
+const INVENTARIO_AUTO: u8 = 2;
+
+#[derive(Default)]
+struct Inventario {
+    reconocedor: Arc<inventario::Reconocedor>,
+    /// Última foto hecha antes de tener los iconos: se lee en cuanto llegan.
+    pendiente: Option<(registro::EventoArea, inventario::Foto)>,
+}
+
+/// Lectura del inventario enviada a la interfaz, con la zona en la que se hizo.
+#[derive(Serialize, Clone)]
+struct InventarioLeido {
+    zona: registro::EventoArea,
+    #[serde(flatten)]
+    lectura: inventario::LecturaInventario,
 }
 
 #[derive(Serialize, Clone)]
@@ -120,11 +162,53 @@ fn ventana_etiquetas(app: &AppHandle) -> Option<WebviewWindow> {
 static GENERACION_ETIQUETAS: AtomicU64 = AtomicU64::new(0);
 /// Con las etiquetas puestas, cada cuánto se mira si el libro sigue abierto (dos veces seguidas distinto = cerrado).
 const INTERVALO_CIERRE: Duration = Duration::from_millis(200);
+/// Lo mismo con el stash, que se comprueba mucho más rápido: las etiquetas tienen que irse con la pestaña.
+const INTERVALO_CIERRE_STASH: Duration = Duration::from_millis(50);
+/// Con el stash leído con el atajo, cada cuántas comprobaciones se vuelve a leer para ver si han cambiado las cantidades.
+const RELEER_STASH: u32 = 8;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum OrigenEtiquetas {
     Libro,
     Ritual,
+    /// Stash leído con el atajo: se quitan al cerrarlo, al cambiar de pestaña o si cambia alguna cantidad.
+    Stash,
+    /// Stash con la lectura automática: se quitan igual y `vigilar_libro` las actualiza si cambia alguna cantidad.
+    StashAuto,
+    /// Opciones del Well of Souls: se quitan cuando su texto deja de verse.
+    Pozo,
+}
+
+/// Caja de una línea de texto dentro de la ventana del juego: x, y, ancho, alto en píxeles físicos.
+type Zona = (i32, i32, i32, i32);
+
+/// Correlación a partir de la cual en una zona sigue el mismo texto. Es una estimación: sin comprobar en el juego.
+const MISMO_TEXTO: f32 = 0.6;
+
+fn mirar_linea(rect: (i32, i32, i32, i32), (x, y, w, h): Zona) -> Option<Vec<u8>> {
+    if x < 0 || y < 0 || w <= 0 || h <= 0 || x.checked_add(w)? > rect.2 || y.checked_add(h)? > rect.3 {
+        return None;
+    }
+    let rgb = sistema::capturar(rect.0 + x, rect.1 + y, w, h)?;
+    Some(ocr::rejilla(&rgb, w as usize, h as usize))
+}
+
+/// Capa de etiquetas para las opciones del Well of Souls, que reconoce la interfaz con `pozo-leido`. Devuelve si se ha
+/// puesto: entre la captura y ahora el juego puede haber cambiado de tamaño o dejado de ser la ventana activa.
+#[tauri::command]
+fn mostrar_etiquetas_pozo(app: AppHandle, ancho: i32, alto: i32, zonas: Vec<Zona>) -> bool {
+    let Some(rect) = sistema::rect_juego_activo().filter(|r| (r.2, r.3) == (ancho, alto)) else { return false };
+    if app.state::<Arc<Estado>>().panel.lock().unwrap().visible {
+        return false;
+    }
+    let puestas: Vec<_> = zonas.into_iter().take(12).filter_map(|z| Some((z, mirar_linea(rect, z)?))).collect();
+    if puestas.is_empty() {
+        return false;
+    }
+    *app.state::<Arc<Estado>>().pozo.lock().unwrap() = puestas;
+    mostrar_etiquetas(&app, rect, Vec::new(), OrigenEtiquetas::Pozo);
+    app.state::<Arc<Estado>>().generacion_pozo.store(GENERACION_ETIQUETAS.load(Ordering::SeqCst), Ordering::SeqCst);
+    true
 }
 
 /// Cubre el rectángulo del juego (x, y, ancho, alto en píxeles físicos) con la capa de etiquetas, sin darle el foco.
@@ -145,8 +229,11 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
     let app = app.clone();
     thread::spawn(move || {
         let mut distintas = 0u8;
+        let mut vueltas = 0u32;
+        let es_stash = matches!(origen, OrigenEtiquetas::Stash | OrigenEtiquetas::StashAuto);
         loop {
-            thread::sleep(INTERVALO_CIERRE);
+            thread::sleep(if es_stash { INTERVALO_CIERRE_STASH } else { INTERVALO_CIERRE });
+            vueltas = vueltas.wrapping_add(1);
             if GENERACION_ETIQUETAS.load(Ordering::SeqCst) != mia {
                 return;
             }
@@ -154,6 +241,21 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
                 && match origen {
                     OrigenEtiquetas::Libro => {
                         mirar_libro(rect).is_some_and(|rgb| ocr::diferencia(&firma, &firma_de(&rgb, rect)) < CAMBIO_LIBRO)
+                    }
+                    OrigenEtiquetas::StashAuto => sigue_el_stash(&app, rect),
+                    OrigenEtiquetas::Pozo => {
+                        let puestas = app.state::<Arc<Estado>>().pozo.lock().unwrap().clone();
+                        // Al pasar el ratón cambia el brillo de una opción y su etiqueta puede tapar otra: basta con la mitad.
+                        let iguales = puestas.iter().filter(|(z, antes)| mirar_linea(rect, *z).is_some_and(|ahora| ocr::correlacion(antes, &ahora) >= MISMO_TEXTO));
+                        !puestas.is_empty() && iguales.count() * 2 >= puestas.len()
+                    }
+                    OrigenEtiquetas::Stash => {
+                        let releer = distintas > 0 || vueltas % RELEER_STASH == 0;
+                        sigue_el_stash(&app, rect)
+                            && (!releer || {
+                                let puesta = app.state::<Arc<Estado>>().stash.lock().unwrap().clone();
+                                mirar_stash(rect, true).zip(puesta).is_some_and(|(a, b)| a.equivale(&b))
+                            })
                     }
                     OrigenEtiquetas::Ritual => {
                         let cuad = app.state::<Arc<Estado>>().ritual.lock().unwrap().ultima_cuadricula();
@@ -373,7 +475,7 @@ fn leer_atajo(texto: &str) -> Result<Option<Shortcut>, String> {
     if t.is_empty() {
         return Ok(None);
     }
-    t.parse::<Shortcut>().map(Some).map_err(|_| format!("Atajo no válido: {t}"))
+    t.parse::<Shortcut>().map(Some).map_err(|_| tr!("Atajo no válido: {t}", "Invalid shortcut: {t}"))
 }
 
 /// Tiempo que se espera la copia del juego tras pulsar el atajo de analizar.
@@ -438,9 +540,25 @@ fn capturar(app: &AppHandle) {
             Ok((ruta, rgb)) => {
                 sistema::pitido();
                 let _ = app.emit("captura-guardada", ruta.to_string_lossy().into_owned());
-                // La misma foto sirve para leer el libro de runas de Expedición o el altar de Ritual: sin segunda captura.
+                // La misma foto sirve para leer el stash, el libro de runas de Expedición o el altar de Ritual: sin segunda captura.
                 let (ancho, alto) = (rect.2 as usize, rect.3 as usize);
                 let mut reconocido = false;
+                // El inventario suele estar abierto a la vez que el stash: se lee aparte y no impide leer lo demás.
+                if app.state::<Arc<Estado>>().lectura_inventario.load(Ordering::Relaxed) != INVENTARIO_NO {
+                    if let Some(foto) = inventario::recortar(&rgb, ancho, alto).filter(|f| f.abierto()) {
+                        if raton_sobre_objeto(&app, rect, &foto) {
+                            let _ = app.emit("inventario-tapado", ());
+                        } else {
+                            leer_inventario(&app, foto);
+                        }
+                    }
+                }
+                if let Some(lectura) = stash::leer(&rgb, ancho, alto, true) {
+                    *app.state::<Arc<Estado>>().stash.lock().unwrap() = Some(lectura.clone());
+                    mostrar_etiquetas(&app, rect, Vec::new(), OrigenEtiquetas::Stash);
+                    let _ = app.emit("stash-leido", lectura);
+                    return;
+                }
                 if let Ok(lineas) = ocr::leer(&rgb, ancho, alto, ocr::zona_libro(ancho, alto)) {
                     if ocr::es_libro_de_runas(&lineas, true) {
                         // Cubre el juego con la capa de etiquetas y le pasa lo leído a la interfaz, que calcula el valor
@@ -458,6 +576,9 @@ fn capturar(app: &AppHandle) {
                         let resultado = app.state::<Arc<Estado>>().ritual.lock().unwrap().procesar_escena(escena);
                         mostrar_etiquetas(&app, rect, firma, OrigenEtiquetas::Ritual);
                         let _ = app.emit("ritual-resuelto", resultado);
+                    } else if let Ok(lineas) = ocr::leer(&rgb, ancho, alto, (0.0, 0.0, 1.0, 1.0)) {
+                        // Puede ser el Well of Souls: la interfaz mira si hay mods y, si los reconoce, pide la capa.
+                        let _ = app.emit("pozo-leido", CapturaTexto { ancho, alto, lineas });
                     }
                 }
             }
@@ -475,7 +596,7 @@ fn configurar_captura(app: AppHandle, atajo: String) -> Result<(), String> {
     {
         let a = estado.atajos.lock().unwrap();
         if nuevo.is_some() && [a.cerrar, a.principal, a.ultimo, a.analizar].contains(&nuevo) {
-            return Err("Dos acciones no pueden usar el mismo atajo".into());
+            return Err(tr!("Dos acciones no pueden usar el mismo atajo", "Two actions can't use the same shortcut"));
         }
     }
     let anterior = std::mem::replace(&mut estado.captura.lock().unwrap().0, nuevo);
@@ -526,15 +647,15 @@ fn cambiar_atajos(app: &AppHandle, cerrar: &str, principal: &str, ultimo: &str, 
     };
     // Con la C, el Ctrl+C que enviamos al juego volvería a disparar el propio atajo.
     if nuevos.analizar.is_some_and(|a| a.key == Code::KeyC) {
-        return Err("El atajo de analizar no puede usar la tecla C".into());
+        return Err(tr!("El atajo de analizar no puede usar la tecla C", "The analyze shortcut can't use the C key"));
     }
     let lista: Vec<Shortcut> = [nuevos.cerrar, nuevos.principal, nuevos.ultimo, nuevos.analizar].into_iter().flatten().collect();
     for (i, a) in lista.iter().enumerate() {
         if lista[i + 1..].contains(a) {
-            return Err("Dos acciones no pueden usar el mismo atajo".into());
+            return Err(tr!("Dos acciones no pueden usar el mismo atajo", "Two actions can't use the same shortcut"));
         }
         if matches!(a.key, Code::KeyC) && a.mods == tauri_plugin_global_shortcut::Modifiers::CONTROL {
-            return Err("Ctrl+C es la copia del juego: no se puede usar como atajo".into());
+            return Err(tr!("Ctrl+C es la copia del juego: no se puede usar como atajo", "Ctrl+C is the game's own copy: it can't be used as a shortcut"));
         }
     }
     let estado = app.state::<Arc<Estado>>();
@@ -555,7 +676,7 @@ fn cambiar_atajos(app: &AppHandle, cerrar: &str, principal: &str, ultimo: &str, 
             for a in &anteriores {
                 let _ = gs.register(*a);
             }
-            return Err(format!("No se pudo usar {}: puede que otro programa ya lo use ({e})", a.into_string()));
+            return Err(tr!("No se pudo usar {}: puede que otro programa ya lo use ({e})", "Couldn't use {}: another program may already be using it ({e})", a.into_string()));
         }
     }
     *actuales = nuevos;
@@ -589,8 +710,12 @@ const FALLOS_PARA_QUITAR: u8 = 2;
 const CAMBIO_LIBRO: f32 = 2.0;
 /// Intervalo rápido de comprobación de hover sobre el altar de Ritual cuando ya está abierto.
 const INTERVALO_HOVER_RITUAL: Duration = Duration::from_millis(250);
+/// Con una pestaña del stash leída, cada cuánto se mira si han cambiado las cantidades o se ha cerrado.
+const INTERVALO_STASH: Duration = Duration::from_millis(350);
+/// Una lectura del stash solo vale si otra, pasado este tiempo, dice lo mismo (evita leer a medio abrirse).
+const CONFIRMAR_STASH: Duration = Duration::from_millis(120);
 
-/// Lectura automática del libro de runas y del altar de Ritual (opción del usuario, apagada por defecto). Solo mira
+/// Lectura automática del libro de runas, del altar de Ritual y del stash (opciones del usuario, apagadas por defecto). Solo mira
 /// la pantalla mientras el juego es la ventana activa; no envía teclas ni lee la memoria del juego.
 fn vigilar_libro(app: AppHandle) {
     // Etiquetas puestas: origen, firma leída y generación de la capa en ese momento.
@@ -607,16 +732,18 @@ fn vigilar_libro(app: AppHandle) {
     };
     thread::spawn(move || loop {
         // Con el altar de Ritual abierto comprobamos el hover cada 250 ms para resolver «?» al instante.
-        let espera = if matches!(&puesto, Some((OrigenEtiquetas::Ritual, _, _))) {
-            INTERVALO_HOVER_RITUAL
-        } else {
-            INTERVALO_LIBRO
+        let espera = match &puesto {
+            Some((OrigenEtiquetas::Ritual, _, _)) => INTERVALO_HOVER_RITUAL,
+            Some((OrigenEtiquetas::StashAuto, _, _)) => INTERVALO_STASH,
+            _ => INTERVALO_LIBRO,
         };
         thread::sleep(espera);
         let estado = app.state::<Arc<Estado>>();
         let auto_libro = estado.lectura_libro_auto.load(Ordering::Relaxed);
         let auto_ritual = estado.lectura_ritual_auto.load(Ordering::Relaxed);
-        let rect = if auto_libro || auto_ritual { sistema::rect_juego_activo() } else { None };
+        let auto_stash = estado.lectura_stash_auto.load(Ordering::Relaxed);
+        let auto_pozo = estado.lectura_pozo_auto.load(Ordering::Relaxed);
+        let rect = if auto_libro || auto_ritual || auto_stash || auto_pozo { sistema::rect_juego_activo() } else { None };
         let Some(rect) = rect else {
             quitar(&app, &mut puesto, &mut ultima_celda_hover);
             fallos = 0;
@@ -627,6 +754,49 @@ fn vigilar_libro(app: AppHandle) {
             continue;
         }
         let visibles = GENERACION_ETIQUETAS.load(Ordering::SeqCst);
+        // Con las etiquetas del Well of Souls a la vista no hay nada más que leer: se quitan solas si algo cambia.
+        if visibles != 0 && estado.generacion_pozo.load(Ordering::SeqCst) == visibles {
+            puesto = None;
+            continue;
+        }
+
+        // 0. Stash: es lo más barato de reconocer y no puede coincidir con el libro ni con el altar.
+        if auto_stash {
+            let abierta = matches!(&puesto, Some((OrigenEtiquetas::StashAuto, _, _)));
+            let lectura = mirar_stash(rect, abierta).or_else(|| {
+                if !abierta {
+                    return None;
+                }
+                thread::sleep(CONFIRMAR_STASH);
+                mirar_stash(rect, true)
+            });
+            if let Some(lectura) = lectura {
+                fallos = 0;
+                let puesta = matches!(&puesto, Some((OrigenEtiquetas::StashAuto, _, g)) if *g == visibles);
+                let anterior = estado.stash.lock().unwrap().clone().filter(|_| puesta);
+                if anterior.as_ref().is_some_and(|a| lectura.equivale(a) && !lectura.descubre(a)) {
+                    continue;
+                }
+                thread::sleep(CONFIRMAR_STASH);
+                let Some(mut lectura) = mirar_stash(rect, true).filter(|l| l.equivale(&lectura)) else { continue };
+                if let Some(a) = &anterior {
+                    lectura.completar(a);
+                }
+                // Antes de mostrar la capa: quien la vigila compara la pantalla con esta lectura.
+                *estado.stash.lock().unwrap() = Some(lectura.clone());
+                if !puesta {
+                    quitar(&app, &mut puesto, &mut ultima_celda_hover);
+                    mostrar_etiquetas(&app, rect, Vec::new(), OrigenEtiquetas::StashAuto);
+                    puesto = Some((OrigenEtiquetas::StashAuto, Vec::new(), GENERACION_ETIQUETAS.load(Ordering::SeqCst)));
+                }
+                let _ = app.emit("stash-leido", lectura);
+                continue;
+            }
+        }
+        if matches!(&puesto, Some((OrigenEtiquetas::StashAuto, _, _))) {
+            quitar(&app, &mut puesto, &mut ultima_celda_hover);
+            continue;
+        }
 
         // 1. Si Ritual ya está abierto, comprobar primero el hover sobre celdas «?» (incluso si el
         //    tooltip tapa momentáneamente la cabecera) y después si la cabecera sigue abierta.
@@ -739,6 +909,15 @@ fn vigilar_libro(app: AppHandle) {
             }
         }
 
+        // 4. Well of Souls: sus etiquetas las pone y las vigila `mostrar_etiquetas_pozo`, cuando la interfaz reconoce los mods.
+        if auto_pozo && (puesto.is_none() || fallos >= FALLOS_PARA_QUITAR) {
+            if let Some(lineas) = leer_pozo(rect) {
+                puesto = None;
+                let _ = app.emit("pozo-leido", CapturaTexto { ancho: rect.2 as usize, alto: rect.3 as usize, lineas });
+                continue;
+            }
+        }
+
         fallos = fallos.saturating_add(1);
         if fallos >= FALLOS_PARA_QUITAR {
             quitar(&app, &mut puesto, &mut ultima_celda_hover);
@@ -795,6 +974,23 @@ fn ritual_aprender(app: AppHandle, nombre: String) -> Result<(), String> {
         let _ = app.emit("ritual-resuelto", resultado);
     }
     Ok(())
+}
+
+/// Lee la pestaña del stash abierta mirando solo la parte de la pantalla que ocupa el panel.
+fn mirar_stash(rect: (i32, i32, i32, i32), parcial: bool) -> Option<stash::LecturaStash> {
+    let (ancho, alto) = (rect.2.max(0) as usize, rect.3.max(0) as usize);
+    let w = stash::ancho_panel(ancho, alto);
+    let rgb = sistema::capturar(rect.0, rect.1, w as i32, rect.3)?;
+    let mut lectura = stash::leer(&rgb, w, alto, parcial)?;
+    lectura.ancho = ancho;
+    Some(lectura)
+}
+
+/// ¿Sigue abierta la pestaña del stash que se leyó? Comprobación rápida, sin volver a leerla.
+fn sigue_el_stash(app: &AppHandle, rect: (i32, i32, i32, i32)) -> bool {
+    let w = stash::ancho_panel(rect.2.max(0) as usize, rect.3.max(0) as usize);
+    let Some(pixeles) = sistema::capturar_bgra(rect.0, rect.1, w as i32, rect.3) else { return false };
+    app.state::<Arc<Estado>>().stash.lock().unwrap().as_ref().is_some_and(|l| l.sigue_en_pantalla(&pixeles, w, 4))
 }
 
 fn mirar_cabecera_ritual(rect: (i32, i32, i32, i32)) -> Option<(Vec<u8>, usize, usize)> {
@@ -878,6 +1074,154 @@ fn configurar_lectura_ritual(app: AppHandle, automatica: bool) {
     app.state::<Arc<Estado>>().lectura_ritual_auto.store(automatica, Ordering::Relaxed);
 }
 
+/// Activa o desactiva la lectura automática del Well of Souls.
+#[tauri::command]
+fn configurar_lectura_pozo(app: AppHandle, automatica: bool) {
+    app.state::<Arc<Estado>>().lectura_pozo_auto.store(automatica, Ordering::Relaxed);
+}
+
+/// Título del Well of Souls y zona con sus opciones y la descripción del item (x, y, ancho, alto dentro de la ventana). El
+/// panel sale centrado en lo que deja libre el inventario y escala con el alto; medido en una captura de Vitor.
+fn zonas_pozo(ancho: i32, alto: i32) -> [Zona; 2] {
+    let a = alto as f32;
+    let centro = (ancho as f32 - 0.615 * a) / 2.0;
+    [(-0.18, 0.15, 0.18, 0.34), (-0.35, 0.04, 0.56, 0.79)].map(|(x0, y0, x1, y1)| {
+        let x = ((centro + x0 * a) as i32).max(0);
+        let y = (y0 * a) as i32;
+        (x, y, ((centro + x1 * a) as i32).min(ancho) - x, (y1 * a) as i32 - y)
+    })
+}
+
+/// Lee una zona de la ventana del juego; las cajas quedan en coordenadas de la ventana.
+fn leer_zona(rect: (i32, i32, i32, i32), (x, y, w, h): Zona) -> Option<Vec<ocr::Linea>> {
+    if w <= 0 || h <= 0 {
+        return None;
+    }
+    let rgb = sistema::capturar(rect.0 + x, rect.1 + y, w, h)?;
+    let mut lineas = ocr::leer_recorte(&rgb, w as usize, h as usize).ok()?;
+    for l in &mut lineas {
+        l.x += x;
+        l.y += y;
+    }
+    Some(lineas)
+}
+
+/// Las líneas del Well of Souls si está abierto: primero se mira solo el título, que es una zona pequeña.
+fn leer_pozo(rect: (i32, i32, i32, i32)) -> Option<Vec<ocr::Linea>> {
+    let [titulo, opciones] = zonas_pozo(rect.2, rect.3);
+    if !leer_zona(rect, titulo)?.iter().any(|l| ritual::es_titulo_pozo(&l.texto)) {
+        return None;
+    }
+    leer_zona(rect, opciones)
+}
+
+/// Activa o desactiva la lectura automática de las pestañas del stash.
+#[tauri::command]
+fn configurar_lectura_stash(app: AppHandle, automatica: bool) {
+    app.state::<Arc<Estado>>().lectura_stash_auto.store(automatica, Ordering::Relaxed);
+}
+
+/// Cada cuánto se mira si el inventario está abierto y si ha cambiado.
+const INTERVALO_INVENTARIO: Duration = Duration::from_millis(350);
+/// Una lectura solo vale si, pasado este tiempo, se ve lo mismo (evita leer a medio abrirse o a medio mover un objeto).
+const CONFIRMAR_INVENTARIO: Duration = Duration::from_millis(150);
+
+fn mirar_inventario(rect: (i32, i32, i32, i32)) -> Option<inventario::Foto> {
+    let (x, y, w, h) = inventario::zona(rect.2, rect.3)?;
+    let rgb = sistema::capturar(rect.0 + x, rect.1 + y, w, h)?;
+    Some(inventario::Foto { rgb, ancho: w as usize, alto: h as usize, alto_ventana: rect.3 as usize }).filter(|f| f.abierto())
+}
+
+/// La descripción del objeto que está bajo el ratón tapa otras casillas.
+fn raton_sobre_objeto(app: &AppHandle, rect: (i32, i32, i32, i32), foto: &inventario::Foto) -> bool {
+    let Some((x, y, _, _)) = inventario::zona(rect.2, rect.3) else { return false };
+    app.cursor_position().is_ok_and(|p| foto.hay_objeto_en(p.x as i32 - rect.0 - x, p.y as i32 - rect.1 - y))
+}
+
+/// Lee la foto y manda el resultado a la interfaz. Dentro de un mapa no hace nada: el loot se mide entre mapas.
+fn leer_inventario(app: &AppHandle, foto: inventario::Foto) {
+    let Some(zona) = registro::area_actual().filter(|z| registro::es_refugio(&z.area)) else { return };
+    let estado = app.state::<Arc<Estado>>();
+    let reconocedor = {
+        let mut inv = estado.inventario.lock().unwrap();
+        if !inv.reconocedor.listo() {
+            inv.pendiente = Some((zona, foto));
+            drop(inv);
+            let _ = app.emit("inventario-sin-indice", ());
+            return;
+        }
+        inv.reconocedor.clone()
+    };
+    if let Some(lectura) = reconocedor.leer(&foto) {
+        let _ = app.emit("inventario-leido", InventarioLeido { zona, lectura });
+    }
+}
+
+/// Lectura automática del inventario (opción del usuario, apagada por defecto): cuando él lo abre y cada vez que cambia lo que
+/// hay dentro. Solo mira esa parte de la pantalla con el juego activo; no envía teclas ni lee la memoria del juego.
+fn vigilar_inventario(app: AppHandle) {
+    thread::spawn(move || {
+        // Lo último leído desde que se abrió.
+        let mut leido: Option<Vec<u8>> = None;
+        loop {
+            thread::sleep(INTERVALO_INVENTARIO);
+            let estado = app.state::<Arc<Estado>>();
+            if estado.lectura_inventario.load(Ordering::Relaxed) != INVENTARIO_AUTO {
+                leido = None;
+                continue;
+            }
+            // Con el panel del overlay abierto podría quedar tapado.
+            if estado.panel.lock().unwrap().visible {
+                continue;
+            }
+            let Some(rect) = sistema::rect_juego_activo() else { continue };
+            let Some(foto) = mirar_inventario(rect) else {
+                leido = None;
+                continue;
+            };
+            let firma = foto.firma();
+            if leido.as_ref().is_some_and(|l| !inventario::ha_cambiado(l, &firma)) || raton_sobre_objeto(&app, rect, &foto) {
+                continue;
+            }
+            thread::sleep(CONFIRMAR_INVENTARIO);
+            let Some(foto) = mirar_inventario(rect).filter(|f| !inventario::ha_cambiado(&f.firma(), &firma)) else { continue };
+            if raton_sobre_objeto(&app, rect, &foto) {
+                continue;
+            }
+            leido = Some(firma);
+            leer_inventario(&app, foto);
+        }
+    });
+}
+
+/// `modo`: «no», «tecla» (solo con el atajo de captura) o «auto».
+#[tauri::command]
+fn configurar_lectura_inventario(app: AppHandle, modo: String) {
+    let modo = match modo.as_str() {
+        "auto" => INVENTARIO_AUTO,
+        "tecla" => INVENTARIO_TECLA,
+        _ => INVENTARIO_NO,
+    };
+    app.state::<Arc<Estado>>().lectura_inventario.store(modo, Ordering::Relaxed);
+}
+
+/// Carga los iconos con los que se reconoce el inventario y lee la foto que los estuviera esperando.
+#[tauri::command(async)]
+fn inventario_cargar_indice(app: AppHandle, entradas: Vec<ritual::EntradaIndice>) {
+    let reconocedor = Arc::new(inventario::Reconocedor::nuevo(entradas));
+    let estado = app.state::<Arc<Estado>>();
+    let pendiente = {
+        let mut inv = estado.inventario.lock().unwrap();
+        inv.reconocedor = reconocedor.clone();
+        inv.pendiente.take()
+    };
+    if let Some((zona, foto)) = pendiente {
+        if let Some(lectura) = reconocedor.leer(&foto) {
+            let _ = app.emit("inventario-leido", InventarioLeido { zona, lectura });
+        }
+    }
+}
+
 /// Vigila el número de secuencia del portapapeles. Solo lee el portapapeles cuando ha cambiado y el
 /// juego está activo, es decir, una lectura por cada copia del usuario (Ctrl+C o su atajo de analizar).
 fn vigilar_portapapeles(app: AppHandle) {
@@ -892,10 +1236,16 @@ fn vigilar_portapapeles(app: AppHandle) {
                 let _ = app.run_on_main_thread(move || {
                     sincronizar_analizar(&app2);
                     sincronizar_captura(&app2);
+                    chat::sincronizar_comandos(&app2);
+                    chat::sincronizar_tarjetas(&app2);
                 });
             }
             let actual = sistema::secuencia_portapapeles();
             if actual == ultima {
+                continue;
+            }
+            // El texto que se pega en el chat, y el que se devuelve después, no son copias del usuario.
+            if app.state::<chat::Chat>().es_mio(actual) {
                 continue;
             }
             ultima = actual;
@@ -1177,18 +1527,34 @@ fn menu_bandeja(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     Menu::with_items(
         app,
         &[
-            &entrada("principal", "Abrir On my Path", include_bytes!("../icons/menu/abrir.png"))?,
-            &entrada("mostrar", "Mostrar el último item", include_bytes!("../icons/menu/ultimo.png"))?,
+            &entrada("principal", &tr!("Abrir On my Path", "Open On my Path"), include_bytes!("../icons/menu/abrir.png"))?,
+            &entrada("mostrar", &tr!("Mostrar el último item", "Show the last item"), include_bytes!("../icons/menu/ultimo.png"))?,
             &separador()?,
-            &entrada("vista-precio", "Precio", include_bytes!("../icons/menu/precio.png"))?,
-            &entrada("vista-crafteo", "Crafteo", include_bytes!("../icons/menu/crafteo.png"))?,
-            &entrada("vista-stash", "Stash", include_bytes!("../icons/menu/stash.png"))?,
-            &entrada("vista-mapas", "Mapas", include_bytes!("../icons/menu/mapas.png"))?,
+            &entrada("vista-precio", &tr!("Precio", "Price"), include_bytes!("../icons/menu/precio.png"))?,
+            &entrada("vista-crafteo", &tr!("Crafteo", "Craft"), include_bytes!("../icons/menu/crafteo.png"))?,
+            &entrada("vista-stash", &tr!("Stash", "Stash"), include_bytes!("../icons/menu/stash.png"))?,
+            &entrada("vista-mapas", &tr!("Mapas", "Maps"), include_bytes!("../icons/menu/mapas.png"))?,
             &separador()?,
-            &entrada("vista-ajustes", "Ajustes", include_bytes!("../icons/menu/ajustes.png"))?,
-            &entrada("salir", "Salir", include_bytes!("../icons/menu/salir.png"))?,
+            &entrada("vista-ajustes", &tr!("Ajustes", "Settings"), include_bytes!("../icons/menu/ajustes.png"))?,
+            &entrada("salir", &tr!("Salir", "Quit"), include_bytes!("../icons/menu/salir.png"))?,
         ],
     )
+}
+
+/// Idioma de la interfaz («es» o «en»): rehace el menú de la bandeja y cierra PoB2, que arranca con el nuevo.
+#[tauri::command]
+fn configurar_idioma(app: AppHandle, idioma: String) -> Result<(), String> {
+    if !idioma::fijar(&idioma) {
+        return Ok(());
+    }
+    if let Some(bandeja) = app.tray_by_id("bandeja") {
+        let menu = menu_bandeja(&app).map_err(|e| e.to_string())?;
+        bandeja.set_menu(Some(menu)).map_err(|e| e.to_string())?;
+    }
+    // En otro hilo: puede esperar a que acabe un cálculo en marcha.
+    let pob = app.state::<pob::Pob>().inner().clone();
+    thread::spawn(move || pob.cerrar());
+    Ok(())
 }
 
 #[tauri::command]
@@ -1200,7 +1566,7 @@ fn abrir_principal(app: AppHandle) {
 fn abrir_url(url: String) -> Result<(), String> {
     let permitida = ["https://www.pathofexile.com/trade2/", "https://poe.ninja/poe2/"];
     if !permitida.iter().any(|p| url.starts_with(p)) {
-        return Err("URL no permitida".into());
+        return Err(tr!("URL no permitida", "URL not allowed"));
     }
     sistema::abrir_en_navegador(&url);
     Ok(())
@@ -1226,6 +1592,13 @@ fn main() {
         captura: Mutex::new((None, None)),
         lectura_libro_auto: AtomicBool::new(false),
         lectura_ritual_auto: AtomicBool::new(false),
+        lectura_pozo_auto: AtomicBool::new(false),
+        generacion_pozo: AtomicU64::new(0),
+        lectura_stash_auto: AtomicBool::new(false),
+        lectura_inventario: AtomicU8::new(INVENTARIO_NO),
+        inventario: Mutex::new(Inventario::default()),
+        stash: Mutex::new(None),
+        pozo: Mutex::default(),
         ritual: Mutex::new(ritual::MotorRitual::default()),
     });
 
@@ -1238,7 +1611,7 @@ fn main() {
         // El overlay tiene su propio sistema de posición por monitor (posicion-panel.json).
         .plugin(
             tauri_plugin_window_state::Builder::new()
-                .with_denylist(&["overlay", "etiquetas"])
+                .with_denylist(&["overlay", "etiquetas", "tarjetas"])
                 .with_state_flags(estado_ventana())
                 .build(),
         )
@@ -1267,14 +1640,19 @@ fn main() {
                         // Una lectura del portapapeles por pulsación del usuario, como «Mostrar el último item».
                         let texto = app.clipboard().read_text().unwrap_or_default();
                         mostrar_o_principal(app, texto, "atajo");
+                    } else {
+                        chat::pulsado(app, shortcut);
                     }
                 })
                 .build(),
         )
         .manage(estado)
+        .manage(chat::Chat::default())
         .manage(red::Red::new())
         .manage(pob::Pob::default())
         .setup(move |app| {
+            pob_motor::preparar(app.handle());
+            app.state::<red::Red>().cargar_poesessid(app.handle());
 
             let cargadas = cargar_posiciones(app.handle());
             app.state::<Arc<Estado>>().panel.lock().unwrap().posiciones = cargadas;
@@ -1309,6 +1687,18 @@ fn main() {
                                 p.posiciones_sucias = true;
                             }
                         }
+                    }
+                });
+            }
+
+            if let Some(v) = app.get_webview_window("tarjetas") {
+                if let Some(h) = hwnd(&v) {
+                    sistema::no_activar(h, true);
+                }
+                let app_ev = app.handle().clone();
+                v.on_window_event(move |event| {
+                    if let WindowEvent::Moved(pos) = event {
+                        chat::movida(&app_ev, pos.x, pos.y);
                     }
                 });
             }
@@ -1360,21 +1750,40 @@ fn main() {
 
             vigilar_portapapeles(app.handle().clone());
             vigilar_libro(app.handle().clone());
+            vigilar_inventario(app.handle().clone());
             vigilar_raton(app.handle().clone());
+            chat::vigilar(app.handle().clone());
             actualizar::vigilar(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             configurar_lectura_libro,
             configurar_lectura_ritual,
+            configurar_lectura_pozo,
+            configurar_lectura_stash,
+            configurar_lectura_inventario,
+            inventario_cargar_indice,
             red::http_json,
             red::trade_limites,
+            red::poesessid_estado,
+            red::poesessid_guardar,
+            red::poesessid_borrar,
             pob::pob_estado,
             pob::pob_build,
             pob::pob_reiniciar,
             pob::pob_delta,
+            pob::pob_craft,
+            pob::pob_delta_trade,
+            pob::pob_huecos,
+            pob::pob_pesos,
             pob::pob_mods,
+            pob_codigo::pob_pegar_codigo,
+            pob_codigo::pob_borrar_pegada,
+            pob_motor::pob_motor_descargar,
+            pob_motor::pob_motor_borrar,
+            pob_motor::pob_motor_novedad,
             registro::zona_actual,
+            archivos::archivos_locales,
             registro::sesion_actual,
             ocultar,
             configurar,
@@ -1383,7 +1792,14 @@ fn main() {
             ajustar_menu,
             configurar_atajos,
             configurar_captura,
+            chat::chat_enviar,
+            chat::configurar_comandos,
+            chat::configurar_tarjetas,
+            chat::ajustar_tarjetas,
+            chat::sonar_aviso,
+            configurar_idioma,
             abrir_capturas,
+            mostrar_etiquetas_pozo,
             ritual::ritual_icono,
             ritual::ritual_leer_cache,
             ritual::ritual_guardar_cache,
@@ -1436,6 +1852,24 @@ mod tests {
         assert_eq!(super::lado_equipo((1600.0, 700.0), r), None); // mochila
         assert_eq!(super::lado_equipo((400.0, 300.0), r), None); // alijo
         assert_eq!(super::lado_equipo((1920.0 + 2560.0 - 800.0, 330.0), (1920, 0, 2560, 1440)), Some("izq"));
+    }
+
+    #[test]
+    fn el_pozo_se_busca_a_la_izquierda_del_inventario() {
+        // Captura real de 728×410 (arco): título centrado en (238, 117), opciones entre (133, 220) y (340, 318).
+        let [t, o] = super::zonas_pozo(728, 410);
+        let dentro = |z: super::Zona, x: i32, y: i32| x >= z.0 && x <= z.0 + z.2 && y >= z.1 && y <= z.1 + z.3;
+        assert!(dentro(t, 205, 112) && dentro(t, 272, 124));
+        assert!(dentro(o, 133, 220) && dentro(o, 340, 318) && dentro(o, 437, 90));
+        assert!(!dentro(o, 520, 200), "el inventario queda fuera");
+        // Captura real de 2000×1123 (anillo): título en (578..731, 224..238) y nombre de zona en (1149, 49).
+        let [t2, o2] = super::zonas_pozo(2000, 1123);
+        assert!(dentro(t2, 578, 224) && dentro(t2, 731, 238));
+        assert!(!dentro(t2, 1149, 49), "el nombre de la zona junto al mapa queda fuera del título");
+        assert!(dentro(o2, 463, 548) && dentro(o2, 848, 731));
+        assert!(!dentro(o2, 1400, 500), "el inventario queda fuera");
+        assert!(super::ritual::es_titulo_pozo("THE WEIL 0F SOULS"));
+        assert!(!super::ritual::es_titulo_pozo("Inventory"));
     }
 
     #[test]

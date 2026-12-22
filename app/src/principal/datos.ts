@@ -1,7 +1,8 @@
 // Capa de datos reales para la ventana principal (Tauri):
 // escucha "item-copiado", parsea y valora con poe.ninja, mantiene el historial en localStorage
 // y obtiene las divisas reales de la liga configurada en el overlay.
-import { listarBasesIncluidas, modsDeBase, versionDatos, type BasePob } from '../bases';
+import { LOCAL, tx } from '../i18n';
+import { conMateriales, listarBasesIncluidas, modsDeBase, versionDatos, type BasePob } from '../bases';
 import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
 import { marcarPorPeso, poolParaPesos } from '../pesos';
@@ -23,6 +24,7 @@ import {
 import {
   esEquipableParaPob,
   resumirMejora,
+  conHuecoElegido,
   type BuildPob,
   cambiosPob,
   REVISAR_POB_MS,
@@ -33,12 +35,21 @@ import {
   type ResumenHuecoMejora,
   mejorHueco,
 } from '../mejora';
+import type { BuildPegada } from '../pob-codigo';
+import { piezasDePob, piezasGuardadas, type CraftPob, type PiezaEquipada } from '../comparar-craft';
 import { alCambiarEquipado, compararBasica, huecosPosibles, leerEquipado } from '../equipado';
 import { type Divisas, monedaPreferida, Ninja, precioEn, redondear } from '../ninja';
+import {
+  buscarMejoras, type HuecoMejora, type OpcionesMejora, precioParaTrade, type RespuestaPesosPob, sinRepetidas,
+} from '../buscar-mejora';
+import type { FaseMejora, ResultadoMejora } from './buscar-mejora-vista';
+import { calcularOfertas, type MejoraOferta, PESOS_PRIORIDAD } from '../ofertas-mejora';
 import { resumirOfertas, type Valoracion, valorar } from '../precio';
 import { formatearPropiedades, leerPropiedades, type LineaPropiedad, type Propiedades } from '../propiedades';
 export { formatearPropiedades, type LineaPropiedad, type OpcionesFormatoPropiedades, type TipoLineaPropiedad } from '../propiedades';
 import { peticion } from '../red';
+import { existenciasDe, type Existencias } from '../stash-materiales';
+import { buscarExchange, entradasExchange, type BusquedaExchange, type EntradaExchange, type ResultadoExchange } from '../trade-exchange';
 import {
   CLAVE_HISTORICO_STASH,
   type EntradaHistoricoStash,
@@ -48,7 +59,19 @@ import {
   valorar as valorarStash,
   type ValoracionStash,
 } from '../stash';
-import { type Filtro, parsearLimite, type ResultadoTrade, Trade } from '../trade';
+import {
+  CLAVE_CAPTURAS_STASH,
+  combinar,
+  corregirCasilla,
+  guardarPublicas,
+  leerCapturas,
+  leerNombres,
+  leerPublicas,
+  quitarCaptura,
+  valorarCaptura,
+} from '../stash-capturas';
+import type { CambioFuente } from '../sesion';
+import { type Filtro, parsearLimite, type Oferta, type ResultadoTrade, Trade } from '../trade';
 import {
   actualizarIconoHistorial,
   actualizarPrecioHistorial,
@@ -163,6 +186,10 @@ export interface EstadoStashReal {
   valoracion?: ValoracionStash;
   historico: EntradaHistoricoStash[];
   actualizado?: string;
+  /** Fecha de la última lectura de las pestañas públicas, si hay. */
+  fechaPublicas?: string;
+  /** Pestañas cuyo valor cambia con esta lectura. */
+  cambios?: CambioFuente[];
   error?: string;
 }
 
@@ -183,6 +210,13 @@ export interface EstadoTradeReal {
   busqueda: EstadoBusquedaTrade;
   enlaceWeb?: string;
   divisas?: Divisas;
+  /** Lo que PoB2 dice de cada oferta; sin él, no hay build con la que comparar. */
+  ofertasPob?: OfertasPob;
+}
+
+export interface OfertasPob {
+  estado: 'calculando' | 'listo' | { error: string };
+  mejoras: MejoraOferta[] | null;
 }
 
 export interface CallbacksPrincipal {
@@ -193,6 +227,8 @@ export interface CallbacksPrincipal {
   alCambiarEstadoPob?: (estado: EstadoPob, buildPob: string, infoBuild?: InfoBuildPob) => void;
   alCambiarMejora?: (mejora: EstadoMejoraReal) => void;
   alCambiarCrafteo?: (crafteo: EstadoCrafteoReal) => void;
+  /** Lo que se lleva puesto donde iría el item de Craft; null si aún no se sabe o no va en un hueco fijo. */
+  alCambiarEquipadoCraft?: (piezas: PiezaEquipada[] | null) => void;
   alCambiarStash?: (stash: EstadoStashReal) => void;
   alCambiarMapa?: (mapa: EstadoMapaReal) => void;
   alCambiarTrade?: (trade: EstadoTradeReal) => void;
@@ -203,9 +239,19 @@ export interface ControladorPrincipal {
   seleccionarEntradaHistorial: (indice: number) => void;
   revalorarActual: () => Promise<void>;
   abrirUrl: (url: string) => void;
+  /** Abre una oferta en el trade, o `similares` si ya se ha vendido: entonces la marca y devuelve true. */
+  abrirOferta: (oferta: Oferta, similares: string) => Promise<boolean>;
   obtenerIcono: (item: Pick<Item, 'rareza' | 'nombre' | 'base'> & { icono?: string }) => string | undefined;
   obtenerNinja: () => Ninja | undefined;
   asegurarPreciosCrafteo: () => Promise<void>;
+  /** Quita el item activo de la barra superior y de todas las vistas. */
+  limpiarItemActual: () => void;
+  /** Vacía Price Check (el item sigue en el resto de vistas). */
+  limpiarPrecio: () => void;
+  /** Vacía Upgrade (el item sigue en el resto de vistas). */
+  limpiarMejora: () => void;
+  /** Compara el item actual y sus ofertas con ese hueco. */
+  elegirHueco: (hueco: string) => void;
   /** Vacía Crafteo (el item sigue en el resto de vistas). */
   limpiarCrafteo: () => void;
   /** Bases incluidas en la app, para el selector de Crafteo. */
@@ -213,11 +259,32 @@ export interface ControladorPrincipal {
   versionBases: () => Promise<string>;
   /** Trabaja en Crafteo con una base elegida a mano (texto de item Normal) en vez de con el item copiado. */
   usarBase: (texto: string) => void;
+  /** Cómo cambia la build de PoB2 con el item del emulador en cada hueco; null sin PoB2 o sin build. */
+  calcularCraft: (craft: CraftPob) => Promise<ResumenHuecoMejora[] | null>;
+  entradasExchange: () => Promise<EntradaExchange[]>;
+  /** Compra al por mayor en la liga elegida: una petición, solo al pulsar el botón. */
+  buscarExchange: (b: BusquedaExchange) => Promise<ResultadoExchange>;
+  /** Materiales de las pestañas del stash leídas en la liga actual; undefined si no hay ninguna. */
+  existenciasStash: () => Existencias | undefined;
   seleccionarBuildPob: (ruta: string) => Promise<void>;
+  /** Guarda como build el código de PoB2 que haya en el portapapeles y la elige. */
+  pegarCodigoPob: (nombre: string) => Promise<BuildPegada>;
+  /** Borra una build pegada (las de PoB2 no se pueden borrar desde aquí). */
+  borrarBuildPegada: (ruta: string) => Promise<void>;
   /** Vuelve a leer PoB2 y la build activa aunque no parezcan haber cambiado. */
   actualizarPob: () => Promise<EstadoPob>;
+  /** Descarga (o actualiza) el motor de PoB2 para quien no lo tiene instalado. Devuelve su versión. */
+  descargarMotorPob: (alAvanzar: (hechos: number, total: number) => void) => Promise<string>;
+  /** Borra el motor de PoB2 descargado por la app. */
+  borrarMotorPob: () => Promise<void>;
+  /** Versión nueva del motor descargado, si la hay (se pregunta como mucho una vez al día). */
+  novedadMotorPob: () => Promise<string | null>;
   guardarCuentaPoe: (cuenta: string) => void;
   actualizarStash: (cuentaOverride?: string) => Promise<void>;
+  /** Dice qué hay (o cuánto) en un hueco dudoso de una pestaña leída por captura. */
+  corregirCasillaStash: (pestana: string, casilla: string, correccion: { nombre?: string; cantidad?: number }) => void;
+  /** Olvida la lectura por captura de una pestaña. */
+  quitarCapturaStash: (pestana: string) => void;
   guardarMapasPeligro: (ids: string[]) => void;
   actualizarAjusteTrade: (parcial: Partial<AjustesTradeEditable>) => void;
   fijarDivisaPorDefecto: (divisa: string) => void;
@@ -227,6 +294,10 @@ export interface ControladorPrincipal {
   actualizarMaxFiltroTrade: (indice: number, valorTexto: string) => Filtro | undefined;
   buscarEnTrade: () => Promise<void>;
   buscarHistorialEnTrade: (indice: number) => Promise<void>;
+  /** Huecos de la build de PoB2 para los que se puede buscar una mejora; null sin PoB2 o sin build. */
+  huecosMejora: () => Promise<HuecoMejora[] | null>;
+  /** Busca en el trade lo que más mejora la build en un hueco. Solo al pulsar el botón. */
+  buscarMejora: (o: OpcionesMejora, alAvanzar: (fase: FaseMejora) => void) => Promise<ResultadoMejora>;
   buscarHecho: (objetivo: Item) => Promise<{ precio?: number; total: number; enlace: string; sinReconocer: number }>;
 }
 
@@ -242,12 +313,12 @@ const RAREZA_CSS: Record<Rareza, RarezaCss> = {
 
 const RAREZA_ES: Record<Rareza, string> = {
   Normal: 'Normal',
-  Magic: 'Mágico',
-  Rare: 'Raro',
-  Unique: 'Único',
-  Currency: 'Divisa',
-  Gem: 'Gema',
-  Otra: 'Objeto',
+  Magic: tx('Mágico'),
+  Rare: tx('Raro'),
+  Unique: tx('Único'),
+  Currency: tx('Divisa'),
+  Gem: tx('Gema'),
+  Otra: tx('Objeto'),
 };
 
 export function rarezaACss(r: Rareza): RarezaCss {
@@ -569,10 +640,10 @@ export function construirItemVista(
   const cabecera = [RAREZA_ES[item.rareza], item.clase].filter(Boolean).join(' · ');
   if (cabecera) props.push(cabecera);
   const detalles: string[] = [];
-  if (item.nivelItem !== undefined) detalles.push(`Nivel de objeto: ${item.nivelItem}`);
-  if (item.cantidad !== undefined && item.cantidad > 1) detalles.push(`Cantidad: ${item.cantidad.toLocaleString('es-ES')}`);
-  if (item.corrupto) detalles.push('Corrupto');
-  if (item.sinIdentificar) detalles.push('Sin identificar');
+  if (item.nivelItem !== undefined) detalles.push(tx`Nivel de objeto: ${item.nivelItem}`);
+  if (item.cantidad !== undefined && item.cantidad > 1) detalles.push(tx`Cantidad: ${item.cantidad.toLocaleString(LOCAL)}`);
+  if (item.corrupto) detalles.push(tx('Corrupto'));
+  if (item.sinIdentificar) detalles.push(tx('Sin identificar'));
   if (detalles.length) props.push(detalles.join(' · '));
 
   const propiedades = leerPropiedades(item.texto);
@@ -642,7 +713,7 @@ function resumirValoracion(item: Item, v: Valoracion, ninja: Ninja): {
         precioTexto: precio,
         precioDetalle: `${v.precio.tipo} · poe.ninja`,
         precioGuardar: precio,
-        precioTotal: v.total && item.cantidad ? `Pila de ${item.cantidad.toLocaleString('es-ES')}: ${fmt(v.total)}` : undefined,
+        precioTotal: v.total && item.cantidad ? tx`Pila de ${item.cantidad.toLocaleString(LOCAL)}: ${fmt(v.total)}` : undefined,
         enlaceNinja: v.precio.enlace,
         confianza: 'poe.ninja',
         confCls: 'tag tag-good',
@@ -654,11 +725,11 @@ function resumirValoracion(item: Item, v: Valoracion, ninja: Ninja): {
       return {
         estadoPrecio: 'listo',
         precioTexto: precio,
-        precioDetalle: `${principal.variante ?? 'variante más habitual'} · ${principal.ofertas ?? '?'} ofertas · poe.ninja`,
+        precioDetalle: tx`${principal.variante ?? tx('variante más habitual')} · ${principal.ofertas ?? '?'} ofertas · poe.ninja`,
         precioGuardar: precio,
         enlaceNinja: principal.enlace,
         variantes: otras.slice(0, 4).map((o) => ({
-          etiqueta: o.variante ?? o.base ?? 'Otra variante',
+          etiqueta: o.variante ?? o.base ?? tx('Otra variante'),
           precio: fmt(o.valor),
         })),
         confianza: 'poe.ninja',
@@ -667,22 +738,22 @@ function resumirValoracion(item: Item, v: Valoracion, ninja: Ninja): {
     }
     case 'trade': {
       const texto = item.rareza === 'Rare'
-        ? 'Sin consultar en el trade'
-        : 'Precio en el trade oficial';
+        ? tx('Sin consultar en el trade')
+        : tx('Precio en el trade oficial');
       return {
         estadoPrecio: 'trade-raro',
         precioTexto: texto,
-        precioDetalle: 'Pulsa «Buscar» para consultar ofertas comparables en el trade oficial.',
-        confianza: 'Trade oficial',
+        precioDetalle: tx('Pulsa «Buscar» para consultar ofertas comparables en el trade oficial.'),
+        confianza: tx('Trade oficial'),
         confCls: 'tag tag-warn',
       };
     }
     case 'sin-precio':
       return {
         estadoPrecio: 'sin-precio',
-        precioTexto: 'Sin precio',
+        precioTexto: tx('Sin precio'),
         precioDetalle: v.motivo,
-        confianza: 'Sin datos',
+        confianza: tx('Sin datos'),
         confCls: 'tag',
       };
   }
@@ -750,7 +821,7 @@ function construirTasasDivisas(ninja: Ninja): TasasDivisasReales {
       from: 'Mirror of Kalandra',
       to: 'Divine Orb',
       label: `1 mirror = ${redondear(mirror.valor)} div`,
-      sub: 'Referencia liga',
+      sub: tx('Referencia liga'),
       delta: c.delta,
       dir: c.dir,
     });
@@ -786,7 +857,11 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   let infoBuild: InfoBuildPob | undefined;
   let seqMejora = 0;
   let seqCrafteo = 0;
-  /** Item quitado de Crafteo con «Limpiar»: no se recalcula hasta copiar otro. */
+  let seqEquipadoCraft = 0;
+  let claveEquipadoCraft = '';
+  /** Items quitados con «Limpiar» en cada vista: no se recalculan hasta copiar o elegir otro. */
+  let precioLimpiado: unknown = null;
+  let mejoraLimpiada: unknown = null;
   let crafteoLimpiado: unknown = null;
   /** Base elegida a mano; manda en Crafteo hasta que se copia otro item. */
   let baseElegida: Item | null = null;
@@ -805,6 +880,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   let filtrosTrade: Filtro[] = [];
   let cargandoStatsTrade = false;
   let busquedaTrade: EstadoBusquedaTrade = null;
+  let abriendoOferta = false;
   let seqTrade = 0;
   let seqBusquedaTrade = 0;
   let promesaStatsActual: Promise<void> | null = null;
@@ -819,16 +895,47 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   }
 
   function notificarTrade(): void {
+    const activo = itemActual && itemActual !== precioLimpiado ? itemActual.item : null;
     cb.alCambiarTrade?.({
-      item: itemActual?.item ?? null,
-      itemTexto: itemActual?.item.texto ?? '',
+      item: activo,
+      itemTexto: activo?.texto ?? '',
       ajustes: { ...ajustesTrade },
       cargandoStats: cargandoStatsTrade,
       filtros: filtrosTrade,
       busqueda: busquedaTrade,
       enlaceWeb: calcularEnlaceWebTrade(),
       divisas: ninja?.divisas,
+      ...(ofertasPob && ofertasPob.de === busquedaTrade ? { ofertasPob: { estado: ofertasPob.estado, mejoras: ofertasPob.mejoras } } : {}),
     });
+  }
+
+  let ofertasPob: (OfertasPob & { de: EstadoBusquedaTrade }) | null = null;
+  let seqOfertas = 0;
+
+  const pedirOferta = (build: string, huecos?: string[]) => (texto: string) =>
+    invoke<RespuestaDeltaPob>('pob_delta_trade', { build, texto, ...(huecos ? { huecos } : {}) });
+
+  /** Calcula con PoB2 las ofertas que ya se ven. No hace peticiones al trade. */
+  async function calcularOfertasPob(): Promise<void> {
+    const mio = ++seqOfertas;
+    const [de, build] = [busquedaTrade, buildPob];
+    ofertasPob = null;
+    if (!hayBuildPob() || !itemActual || !esEquipableParaPob(itemActual.item) || !de || typeof de !== 'object' || !('ofertas' in de) || !de.ofertas.length) return;
+    ofertasPob = { de, estado: 'calculando', mejoras: null };
+    notificarTrade();
+    if (mejoraActual?.estado === 'cargando') return; // falta saber con qué hueco se compara: calcularMejoraActual vuelve a llamar
+    // Las ofertas se miden en el mismo hueco que el item: si no, cada una saldría contra el set de armas más flojo.
+    const ref = mejoraActual?.estado === 'listo' ? mejorHueco(mejoraActual.huecos) : undefined;
+    const vigente = () => mio === seqOfertas && busquedaTrade === de && buildPob === build;
+    try {
+      const mejoras = await calcularOfertas(de.ofertas, pedirOferta(build, ref && [ref.huecoOriginal]), vigente);
+      if (!mejoras) return;
+      ofertasPob = { de, estado: 'listo', mejoras };
+    } catch (e) {
+      if (!vigente()) return;
+      ofertasPob = { de, estado: { error: String(e) }, mejoras: null };
+    }
+    notificarTrade();
   }
 
   async function asegurarTrade(): Promise<Trade> {
@@ -960,6 +1067,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       cb.alCambiarHistorial(historial);
     }
     notificarTrade();
+    void calcularOfertasPob();
   }
 
   /** Resultado de una búsqueda del overlay: se aprovecha aquí sin volver a preguntar al trade. */
@@ -1007,6 +1115,39 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     }
   }
 
+  async function huecosMejora(): Promise<HuecoMejora[] | null> {
+    if (!hayBuildPob()) return null;
+    return (await invoke<{ huecos: HuecoMejora[] }>('pob_huecos', { build: buildPob })).huecos;
+  }
+
+  async function buscarMejora(o: OpcionesMejora, alAvanzar: (fase: FaseMejora) => void): Promise<ResultadoMejora> {
+    const build = buildPob;
+    alAvanzar('pesos');
+    const [pesos, n, t] = await Promise.all([
+      invoke<RespuestaPesosPob>('pob_pesos', { build, hueco: o.hueco, pesos: PESOS_PRIORIDAD[o.prioridad] }),
+      asegurarNinja(),
+      asegurarTrade(),
+    ]);
+    if (!pesos.mods.length) throw new Error(tx('PoB2 no encuentra ningún mod que suba tu build en ese hueco.'));
+    alAvanzar('trade');
+    const [conSesion] = await Promise.all([
+      invoke<boolean>('poesessid_estado').catch(() => false),
+      n.cargarDivisas(),
+      cargarIconos(peticion),
+      t.cargarStats(),
+    ]);
+    const res = await buscarMejoras(t, pesos, {
+      estado: ajustesTrade.estado,
+      precio: precioParaTrade(o.precioMaximo, n.divisas),
+      conSesion,
+    });
+    const ofertas = sinRepetidas(res.ofertas);
+    alAvanzar('ofertas');
+    const mejoras = await calcularOfertas(ofertas, pedirOferta(build, [o.hueco]), () => true);
+    const principales = [...new Set(pesos.mods.map((m) => t.textoStat(m.id)).filter((x): x is string => Boolean(x)))].slice(0, 5).map((x) => x.replace(/#/g, 'X'));
+    return { busqueda: { ...res, ofertas }, mejoras: mejoras ?? [], principales, sinPonderar: Boolean(res.sinPonderar) };
+  }
+
   /** Cuánto cuesta comprar hecho el objetivo del planificador: una sola búsqueda por pulsación. */
   async function buscarHecho(objetivo: Item): Promise<{ precio?: number; total: number; enlace: string; sinReconocer: number }> {
     const [n, t] = await Promise.all([asegurarNinja(), asegurarTrade()]);
@@ -1029,8 +1170,68 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     await buscarEnTrade();
   }
 
+  /** Valor de cada pestaña en el último cálculo, para saber cuánto cambia con el siguiente. */
+  let aportaciones: { liga: string; valores: Map<string, { valor: number; fecha: string }> } = { liga: '', valores: new Map() };
+  let seqStash = 0;
+
+  /**
+   * Suma la última lectura de las pestañas públicas y las leídas por captura. Si no es al arrancar, apunta el total en el
+   * histórico.
+   */
+  async function recalcularStash(motivo: 'inicio' | 'lectura' | 'correccion'): Promise<void> {
+    const registrar = motivo !== 'inicio';
+    if (estadoStash.estado === 'leyendo') return; // al terminar de leer las públicas se recalcula todo
+    const mio = ++seqStash;
+    const n = await asegurarNinja();
+    ligaTrade ||= liga;
+    const capturas = Object.entries(leerCapturas(ligaTrade));
+    const guardadas = leerPublicas(ligaTrade);
+    const publicas = guardadas?.cuenta === cuentaPoe ? guardadas : undefined;
+    if (!registrar && !capturas.length && !publicas) return;
+    await (capturas.length ? n.cargarExchange() : n.cargarDivisas());
+    if (mio !== seqStash) return;
+    if (capturas.length && !n.todosLosExchange().length) {
+      ninja = undefined; // para volver a intentarlo la próxima vez
+      notificarStash({ ...estadoStash, estado: 'error', ligaTrade, error: tx('poe.ninja no responde: no se pueden valorar las pestañas leídas.') });
+      return;
+    }
+    const nombres = leerNombres();
+    const valoracion = combinar(
+      publicas && valorarStash(publicas.items, n.divisas),
+      capturas.map(([id, c]) => valorarCaptura(id, c, nombres, n)),
+      n.divisas.primaria,
+    );
+
+    const valores = new Map<string, { valor: number; fecha: string }>();
+    for (const p of valoracion.pestañas) {
+      const clave = p.captura?.id ?? tx('públicas');
+      valores.set(clave, { valor: (valores.get(clave)?.valor ?? 0) + p.valor, fecha: p.captura?.fecha ?? publicas?.fecha ?? '' });
+    }
+    const antes = aportaciones.liga === ligaTrade ? aportaciones.valores : new Map<string, { valor: number; fecha: string }>();
+    const cambios = [...new Set([...antes.keys(), ...valores.keys()])].map((k): CambioFuente => ({
+      antes: antes.get(k),
+      valor: valores.get(k)?.valor ?? 0,
+      ajeno: motivo === 'correccion' || !valores.has(k),
+    }));
+    aportaciones = { liga: ligaTrade, valores };
+
+    notificarStash({
+      ...estadoStash,
+      estado: 'listo',
+      ligaTrade,
+      cuentaPoe,
+      progreso: undefined,
+      error: undefined,
+      valoracion,
+      historico: registrar ? registrarHistoricoLiga(ligaTrade, valoracion.total) : obtenerHistoricoLiga(ligaTrade),
+      fechaPublicas: publicas?.fecha,
+      actualizado: registrar ? formatearHora() : undefined,
+      cambios: registrar ? cambios : undefined,
+    });
+  }
+
   function notificarStash(estado: EstadoStashReal): void {
-    estadoStash = estado;
+    estadoStash = { ...estado, cambios: undefined }; // los cambios se avisan una sola vez
     cb.alCambiarStash?.(estado);
   }
 
@@ -1095,7 +1296,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
         cuentaPoe,
         progreso: undefined,
         historico: obtenerHistoricoLiga(ligaTrade),
-        error: 'Introduce tu cuenta de Path of Exile 2 (Nombre#1234).',
+        error: tx('Introduce tu cuenta de Path of Exile 2 (Nombre#1234).'),
       });
       return;
     }
@@ -1128,19 +1329,9 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
         });
       });
 
-      const valoracion = valorarStash(res.items, n.divisas);
-      const historico = registrarHistoricoLiga(ligaTrade, valoracion.total);
-      notificarStash({
-        estado: 'listo',
-        ligaTrade,
-        cuentaPoe,
-        totalListados: res.total,
-        leidos: res.leidos,
-        avisoLimite: res.aviso,
-        valoracion,
-        historico,
-        actualizado: formatearHora(),
-      });
+      guardarPublicas(ligaTrade, { cuenta: cuentaPoe, fecha: new Date().toISOString(), items: res.items });
+      estadoStash = { ...estadoStash, estado: 'reposo', totalListados: res.total, leidos: res.leidos, avisoLimite: res.aviso };
+      await recalcularStash('lectura');
     } catch (e) {
       const mensaje = e instanceof Error ? e.message : String(e);
       notificarStash({
@@ -1155,7 +1346,20 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     }
   }
 
+  let mejoraActual: EstadoMejoraReal | null = null;
+  /** Hueco con el que el usuario quiere comparar `de`; con otro item vuelve a decidirlo la app. */
+  let huecoElegido: { de: string; hueco: string } | null = null;
+  const conElegido = (it: Item, huecos: ResumenHuecoMejora[]) => conHuecoElegido(huecos, huecoElegido?.de === it.texto ? huecoElegido.hueco : null);
+
+  function elegirHueco(hueco: string): void {
+    if (mejoraActual?.estado !== 'listo' && mejoraActual?.estado !== 'basica') return;
+    huecoElegido = { de: mejoraActual.item.texto, hueco };
+    notificarMejora({ ...mejoraActual, huecos: conElegido(mejoraActual.item, mejoraActual.huecos) });
+    if (mejoraActual.estado === 'listo') void calcularOfertasPob();
+  }
+
   function notificarMejora(estado: EstadoMejoraReal): void {
+    mejoraActual = estado;
     // El veredicto queda en el historial para su columna y sus filtros.
     if ((estado.estado === 'listo' || estado.estado === 'basica') && estado.huecos.length) {
       const v = mejorHueco(estado.huecos)?.veredicto;
@@ -1174,18 +1378,90 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   function notificarCrafteo(estado: EstadoCrafteoReal): void {
     crafteoActual = estado;
     cb.alCambiarCrafteo?.(estado);
+    void actualizarEquipadoCraft();
+  }
+
+  const hayBuildPob = (): boolean => Boolean(buildPob) && (!estadoPobCargado || estadoPob.instalado);
+
+  async function calcularCraft(craft: CraftPob): Promise<ResumenHuecoMejora[] | null> {
+    return hayBuildPob() ? resumirMejora(await invoke<RespuestaDeltaPob>('pob_craft', { build: buildPob, craft })) : null;
+  }
+
+  /** Busca lo que se lleva puesto en el hueco del item de Craft: en la build de PoB2 o, sin ella, en el equipo guardado. */
+  async function actualizarEquipadoCraft(): Promise<void> {
+    const it = crafteoActual.estado === 'listo' ? crafteoActual.item : null;
+    const build = estadoPob.builds.find((b) => b.ruta === buildPob);
+    const conPob = hayBuildPob();
+    const clave = it && conPob ? `${buildPob}|${build?.modificada}|${it.texto}` : '';
+    // La misma pieza de la misma build: ya está pedida o puesta.
+    if (clave && clave === claveEquipadoCraft) return;
+    claveEquipadoCraft = clave;
+    const mio = ++seqEquipadoCraft;
+    if (!it || !huecosPosibles(it).length) {
+      cb.alCambiarEquipadoCraft?.(null);
+      return;
+    }
+    if (!conPob) {
+      cb.alCambiarEquipadoCraft?.(piezasGuardadas(it, leerEquipado()));
+      return;
+    }
+    cb.alCambiarEquipadoCraft?.(null);
+    let piezas: PiezaEquipada[];
+    try {
+      piezas = piezasDePob(resumirMejora(await invoke<RespuestaDeltaPob>('pob_delta', { build: buildPob, texto: it.texto }), it));
+    } catch {
+      piezas = piezasGuardadas(it, leerEquipado());
+    }
+    if (mio === seqEquipadoCraft) cb.alCambiarEquipadoCraft?.(piezas);
   }
 
   async function asegurarPreciosCrafteo(): Promise<void> {
     try {
       const n = await asegurarNinja();
-      await n.cargarExchange();
+      await Promise.all([n.cargarExchange(), cargarIconos(peticion)]);
       if (crafteoActual.estado === 'listo') {
         cb.alCambiarCrafteo?.(crafteoActual);
       }
     } catch {
       // Silencioso: sin precios de exchange, Crafteo muestra igualmente intentos esperados.
     }
+  }
+
+  function limpiarItemActual(): void {
+    secuencia++;
+    seqTrade++;
+    seqBusquedaTrade++;
+    seqOfertas++;
+    seqMejora++;
+    seqCrafteo++;
+    itemActual = null;
+    precioLimpiado = null;
+    mejoraLimpiada = null;
+    crafteoLimpiado = null;
+    baseElegida = null;
+    filtrosTrade = [];
+    busquedaTrade = null;
+    ofertasPob = null;
+    cb.alCambiarItem(null);
+    notificarTrade();
+    notificarMejora({ estado: 'sin-item' });
+    notificarCrafteo({ estado: 'sin-item' });
+  }
+
+  function limpiarPrecio(): void {
+    seqBusquedaTrade++;
+    seqOfertas++;
+    precioLimpiado = itemActual;
+    filtrosTrade = [];
+    busquedaTrade = null;
+    ofertasPob = null;
+    notificarTrade();
+  }
+
+  function limpiarMejora(): void {
+    seqMejora++;
+    mejoraLimpiada = itemActual;
+    notificarMejora({ estado: 'sin-item' });
   }
 
   function limpiarCrafteo(): void {
@@ -1210,7 +1486,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       const mods = await modsDeBase(it);
       if (mio !== seqCrafteo) return;
       if (!mods) {
-        notificarCrafteo({ estado: 'error', item: it, mensaje: 'Esa base no está en los datos de la app.' });
+        notificarCrafteo({ estado: 'error', item: it, mensaje: tx('Esa base no está en los datos de la app.') });
         return;
       }
       notificarCrafteo({ estado: 'listo', item: it, crafteo: analizarCrafteo(it, mods) });
@@ -1232,7 +1508,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     }
     notificarCrafteo({ estado: 'cargando', item: it });
     try {
-      const resp = await invoke<RespuestaModsPob>('pob_mods', { texto: it.texto });
+      const resp = await conMateriales(await invoke<RespuestaModsPob>('pob_mods', { texto: it.texto }));
       if (mio !== seqCrafteo) return;
       const estado = analizarCrafteo(it, resp);
       notificarCrafteo({ estado: 'listo', item: it, crafteo: estado });
@@ -1244,20 +1520,27 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   }
 
   async function calcularMejoraActual(): Promise<void> {
+    void actualizarEquipadoCraft(); // cambia con lo mismo: la build, PoB2 o el equipo guardado
     const mio = ++seqMejora;
+    if (ofertasPob && !hayBuildPob()) { // se ha quitado la build
+      seqOfertas++;
+      ofertasPob = null;
+      notificarTrade();
+    }
     // Sin PoB2 instalado o sin build elegida: comparación básica con el equipo guardado a mano.
+    const itemMejora = itemActual && itemActual !== mejoraLimpiada ? itemActual : null;
     if (!buildPob || (estadoPobCargado && !estadoPob.instalado)) {
-      if (!itemActual) {
+      if (!itemMejora) {
         notificarMejora({ estado: 'sin-item' });
         return;
       }
-      const it = itemActual.item;
+      const it = itemMejora.item;
       if (!esEquipableParaPob(it)) {
         notificarMejora({ estado: 'no-equipable', item: it });
         return;
       }
       if (huecosPosibles(it).length) {
-        notificarMejora({ estado: 'basica', item: it, huecos: compararBasica(it, leerEquipado()) });
+        notificarMejora({ estado: 'basica', item: it, huecos: conElegido(it, compararBasica(it, leerEquipado())) });
         return;
       }
     }
@@ -1269,11 +1552,11 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       notificarMejora({ estado: 'sin-build' });
       return;
     }
-    if (!itemActual) {
+    if (!itemMejora) {
       notificarMejora({ estado: 'sin-item' });
       return;
     }
-    const it = itemActual.item;
+    const it = itemMejora.item;
     if (!esEquipableParaPob(it)) {
       notificarMejora({ estado: 'no-equipable', item: it });
       return;
@@ -1290,11 +1573,13 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
         item: it,
         build: resp.build,
         buildNombre: resp.build.nombre || buildNombre,
-        huecos: resumirMejora(resp),
+        huecos: conElegido(it, resumirMejora(resp, it)),
       });
+      void calcularOfertasPob(); // si ya hay ofertas: la build o PoB2 pueden haber cambiado
     } catch (e) {
       if (mio !== seqMejora) return;
       notificarMejora({ estado: 'error', item: it, buildNombre, mensaje: String(e) });
+      void calcularOfertasPob();
     }
   }
 
@@ -1345,6 +1630,39 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     await leerInfoBuild();
     void emit('pob-actualizado', 'principal').catch(() => {});
     return estado;
+  }
+
+  async function descargarMotorPob(alAvanzar: (hechos: number, total: number) => void): Promise<string> {
+    const dejar = await listen<{ hechos: number; total: number }>('pob-motor-progreso', (ev) => alAvanzar(ev.payload.hechos, ev.payload.total));
+    try {
+      const version = await invoke<string>('pob_motor_descargar');
+      await actualizarPob(); // si PoB2 no puede cargar la build elegida, que se vea el error
+      return version;
+    } finally {
+      dejar();
+    }
+  }
+
+  async function borrarMotorPob(): Promise<void> {
+    await invoke('pob_motor_borrar');
+    infoBuild = undefined;
+    await actualizarPob();
+  }
+
+  async function pegarCodigoPob(nombre: string): Promise<BuildPegada> {
+    const pegada = await invoke<BuildPegada>('pob_pegar_codigo', { nombre });
+    estadoPob = await invoke<EstadoPob>('pob_estado');
+    estadoPobCargado = true;
+    await seleccionarBuildPob(pegada.ruta);
+    await leerInfoBuild(); // si PoB2 no puede cargarla, que se vea el error
+    return pegada;
+  }
+
+  async function borrarBuildPegada(ruta: string): Promise<void> {
+    await invoke('pob_borrar_pegada', { ruta });
+    estadoPob = await invoke<EstadoPob>('pob_estado');
+    if (ruta === buildPob) await seleccionarBuildPob('');
+    else cb.alCambiarEstadoPob?.(estadoPob, buildPob, infoBuild);
   }
 
   async function seleccionarBuildPob(ruta: string): Promise<void> {
@@ -1404,7 +1722,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       if (historial.length > 0) cb.alCambiarHistorial(historial);
       notificarTrade();
     } catch (e) {
-      console.warn('No se pudieron cargar las divisas de poe.ninja:', e);
+      console.warn(tx('No se pudieron cargar las divisas de poe.ninja:'), e);
     }
   }
 
@@ -1414,7 +1732,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     baseElegida = null;
     const iconoInicial = resolverIconoItem(item, ninja, iconosCargados());
     cb.alCambiarItem(
-      construirItemVista(item, hora, 'cargando', 'Buscando precio…', 'Consultando poe.ninja…', {
+      construirItemVista(item, hora, 'cargando', tx('Buscando precio…'), tx('Consultando poe.ninja…'), {
         iconoUrl: iconoInicial,
         ambientacionNinja: ninja?.ambientacion(item),
       }),
@@ -1455,7 +1773,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     } catch (e) {
       if (mio !== secuencia) return;
       cb.alCambiarItem(
-        construirItemVista(item, hora, 'error', 'Error al valorar', String(e), {
+        construirItemVista(item, hora, 'error', tx('Error al valorar'), String(e), {
           confianza: 'Error',
           confCls: 'tag tag-bad',
           iconoUrl: resolverIconoItem(item, ninja, iconosCargados()),
@@ -1515,8 +1833,8 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       }
       if (iconoUrl || ambNinja) {
         cb.alCambiarItem(
-          construirItemVista(item, entrada.hora, 'listo', entrada.precio ?? '—', 'Último precio guardado en el historial · poe.ninja', {
-            confianza: 'Historial',
+          construirItemVista(item, entrada.hora, 'listo', entrada.precio ?? '—', tx('Último precio guardado en el historial · poe.ninja'), {
+            confianza: tx('Historial'),
             confCls: 'tag tag-good',
             iconoUrl,
             ambientacionNinja: ambNinja,
@@ -1545,11 +1863,11 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     if (entrada.precio) {
       const detalleHist =
         item.rareza === 'Rare' || item.rareza === 'Magic'
-          ? 'Último precio consultado en el trade oficial'
-          : 'Último precio guardado en el historial · poe.ninja';
+          ? tx('Último precio consultado en el trade oficial')
+          : tx('Último precio guardado en el historial · poe.ninja');
       cb.alCambiarItem(
         construirItemVista(item, entrada.hora, 'listo', entrada.precio, detalleHist, {
-          confianza: 'Historial',
+          confianza: tx('Historial'),
           confCls: 'tag tag-good',
           iconoUrl,
           ambientacionNinja: ambNinja,
@@ -1564,9 +1882,9 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
           item,
           entrada.hora,
           'trade-raro',
-          'Sin consultar en el trade',
-          'Pulsa «Buscar» para consultar ofertas comparables en el trade oficial.',
-          { confianza: 'Trade oficial', confCls: 'tag tag-warn', iconoUrl },
+          tx('Sin consultar en el trade'),
+          tx('Pulsa «Buscar» para consultar ofertas comparables en el trade oficial.'),
+          { confianza: tx('Trade oficial'), confCls: 'tag tag-warn', iconoUrl },
         ),
       );
     } else {
@@ -1583,6 +1901,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   if (liga) cb.alCambiarLiga(liga);
   cb.alCambiarHistorial(historial);
   cb.alCambiarStash?.(estadoStash);
+  void recalcularStash('inicio').catch(() => {});
   ultimoMapa = buscarUltimoMapaEnHistorial();
   notificarMapa();
   if (historial.length > 0) {
@@ -1597,6 +1916,10 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     if (!buildPob || !estadoPob.instalado) void calcularMejoraActual();
   });
   window.addEventListener('storage', (ev) => {
+    if (ev.key === CLAVE_CAPTURAS_STASH) {
+      void recalcularStash('lectura').catch(() => {});
+      return;
+    }
     if (ev.key === CLAVE_HISTORICO_STASH) {
       notificarStash({
         ...estadoStash,
@@ -1626,6 +1949,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
         ...(cambioLigaTrade ? { valoracion: undefined, avisoLimite: undefined, error: undefined } : {}),
         historico: obtenerHistoricoLiga(ligaTrade),
       });
+      void recalcularStash('inicio').catch(() => {});
     }
     const nuevaBuild = leerBuildPobOverlay();
     if (nuevaBuild !== buildPob) {
@@ -1703,17 +2027,54 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       }
     },
     abrirUrl: abrirUrlExterna,
+    abrirOferta: async (o, similares) => {
+      if (!o.enlace || abriendoOferta) return false;
+      abriendoOferta = true;
+      const { url, vendida } = await asegurarTrade().then((t) => t.paginaOferta(o.enlace!, similares)).catch(() => ({ url: o.enlace!, vendida: false }));
+      abriendoOferta = false;
+      abrirUrlExterna(url);
+      if (vendida) o.vendida = true;
+      return vendida;
+    },
     obtenerIcono: (item) => resolverIconoItem(item, ninja, iconosCargados()) ?? item.icono,
     obtenerNinja: () => ninja,
+    limpiarItemActual,
+    limpiarPrecio,
+    limpiarMejora,
+    elegirHueco,
     limpiarCrafteo,
     listarBases: listarBasesIncluidas,
     versionBases: versionDatos,
     usarBase,
+    calcularCraft,
+    entradasExchange: () => entradasExchange(peticion),
+    async buscarExchange(b) {
+      const [n, t] = await Promise.all([asegurarNinja(), asegurarTrade()]);
+      await n.cargarDivisas();
+      return buscarExchange(peticion, t.liga, b, n.divisas);
+    },
+    existenciasStash() {
+      const capturas = leerCapturas(ligaTrade || liga);
+      return Object.keys(capturas).length ? existenciasDe(capturas, leerNombres()) : undefined;
+    },
     asegurarPreciosCrafteo,
     seleccionarBuildPob,
+    pegarCodigoPob,
+    borrarBuildPegada,
     actualizarPob,
+    descargarMotorPob,
+    borrarMotorPob,
+    novedadMotorPob: () => invoke<string | null>('pob_motor_novedad'),
     guardarCuentaPoe,
     actualizarStash,
+    corregirCasillaStash(pestana, casilla, correccion) {
+      corregirCasilla(ligaTrade, pestana, casilla, correccion);
+      void recalcularStash('correccion').catch(() => {});
+    },
+    quitarCapturaStash(pestana) {
+      quitarCaptura(ligaTrade, pestana);
+      void recalcularStash('correccion').catch(() => {});
+    },
     guardarMapasPeligro,
     actualizarAjusteTrade,
     fijarDivisaPorDefecto,
@@ -1723,6 +2084,8 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     actualizarMaxFiltroTrade,
     buscarEnTrade,
     buscarHistorialEnTrade,
+    huecosMejora,
+    buscarMejora,
     buscarHecho,
   };
 }

@@ -71,7 +71,7 @@ export function resumirSesion(estado: EstadoSesionRust, ahoraMs: number = Date.n
     const seg = Math.max(0, Math.min(siguiente, finMs) - desde) / 1000;
     const tipo = tipoArea(ev.area);
     porTipo[tipo] += seg;
-    if (tipo === 'mapas' && /^Map/i.test(ev.area)) vistos.add(`${ev.area}#${ev.semilla}`);
+    if (tipo === 'mapas' && /^Map/i.test(ev.area)) vistos.add(claveMapa(ev));
   });
 
   return {
@@ -131,6 +131,25 @@ export function actualizarBase(
   return { inicio: inicioSesion, liga, total, fecha };
 }
 
+/** Cuánto aportaba a Patrimonio una pestaña (o el conjunto de las públicas) antes y después de una lectura. */
+export interface CambioFuente {
+  antes?: { valor: number; fecha: string };
+  valor: number;
+  /** El cambio no viene del juego: se ha corregido un hueco o se ha quitado la pestaña. */
+  ajeno?: boolean;
+}
+
+/**
+ * Leer por primera vez en la sesión algo que ya estaba en el stash, o corregirlo, no es beneficio: la diferencia pasa al
+ * punto de partida.
+ */
+export function ajustarBase(base: BaseSesion, cambios: readonly CambioFuente[], inicioMs: number): BaseSesion {
+  const ajeno = cambios
+    .filter((c) => c.ajeno || !c.antes || Date.parse(c.antes.fecha) < inicioMs)
+    .reduce((s, c) => s + c.valor - (c.antes?.valor ?? 0), 0);
+  return ajeno === 0 ? base : { ...base, total: base.total + ajeno };
+}
+
 export interface BeneficioSesion {
   /** Beneficio en la divisa primaria (null si aún no hay punto de partida de esta sesión). */
   valor: number | null;
@@ -168,6 +187,8 @@ export function leerBase(almacen: Pick<Storage, 'getItem'> | undefined): BaseSes
 // ---- Mapas de la sesión ----
 
 export interface MapaSesion {
+  /** `claveMapa`: volver al mismo mapa no lo repite. */
+  clave: string;
   /** Id interno («MapMausoleum») y nombre legible («Mausoleum»). */
   area: string;
   nombre: string;
@@ -177,6 +198,11 @@ export interface MapaSesion {
   /** Tiempo dentro del mapa, sumando las veces que se entró (sin contar escondite entre medias). */
   segundos: number;
   muertes: number;
+}
+
+/** Un mapa concreto: área y semilla. */
+export function claveMapa(ev: Pick<EventoArea, 'area' | 'semilla'>): string {
+  return `${ev.area}#${ev.semilla}`;
 }
 
 /** «MapWaywardIsle» → «Wayward Isle». */
@@ -201,8 +227,8 @@ export function mapasDeSesion(estado: EstadoSesionRust, ahoraMs: number = Date.n
     const desde = horaRegistroMs(ev.hora);
     const hasta = Math.min(i + 1 < s.areas.length ? horaRegistroMs(s.areas[i + 1].hora) : r.finMs, r.finMs);
     if (!Number.isFinite(desde) || !Number.isFinite(hasta)) return;
-    const clave = `${ev.area}#${ev.semilla}`;
-    const m = mapas.get(clave) ?? { area: ev.area, nombre: nombreArea(ev.area), nivel: ev.nivel, inicioMs: desde, segundos: 0, muertes: 0 };
+    const clave = claveMapa(ev);
+    const m = mapas.get(clave) ?? { clave, area: ev.area, nombre: nombreArea(ev.area), nivel: ev.nivel, inicioMs: desde, segundos: 0, muertes: 0 };
     m.segundos += Math.max(0, hasta - desde) / 1000;
     m.muertes += muertes.filter((t) => t >= desde && t < hasta).length;
     mapas.set(clave, m);

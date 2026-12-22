@@ -2,6 +2,7 @@
 //! al arrancar y cada media hora, avisa a la interfaz y la instala cuando el usuario lo pide.
 //! El instalador se verifica con la clave pública de tauri.conf.json antes de ejecutarse.
 
+use crate::tr;
 use std::time::Duration;
 
 use serde::Serialize;
@@ -45,7 +46,7 @@ pub async fn comprobar_actualizacion(app: AppHandle) -> Result<Option<Disponible
 pub async fn instalar_actualizacion(app: AppHandle) -> Result<(), String> {
     let actualizador = app.updater().map_err(|e| e.to_string())?;
     let Some(u) = actualizador.check().await.map_err(|e| e.to_string())? else {
-        return Err("No hay ninguna versión nueva".into());
+        return Err(tr!("No hay ninguna versión nueva", "There is no new version"));
     };
     let app2 = app.clone();
     let mut bajado = 0usize;

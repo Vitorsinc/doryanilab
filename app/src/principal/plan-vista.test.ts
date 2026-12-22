@@ -77,8 +77,8 @@ function resultadoEjemplo(parcial: Partial<ResultadoPlan> = {}): ResultadoPlan {
     probSinReiniciar: 0.45,
     basesMedias: 1.2,
     consumo: [
-      { moneda: 'Exalted Orb', usos: 14.3, coste: 1.8 },
-      { moneda: 'Chaos Orb', usos: 2.0, coste: 0.7 },
+      { moneda: 'Exalted Orb', usos: 14.3, coste: 1.8, necesarios: 0 },
+      { moneda: 'Chaos Orb', usos: 2.0, coste: 0.7, necesarios: 0 },
     ],
     pasos: [
       {
@@ -178,7 +178,7 @@ describe('planHtml: estructura inicial y selectores', () => {
     expect(html).toContain('data-plan="comprar" disabled');
     expect(html).toContain('Elige hasta');
     expect(html).toContain(NOTA_PLAN);
-    expect(html).toContain('No se modela Omen of Whittling ni Omen of Light');
+    expect(html).toContain('No se modela Omen of Light');
   });
 
   it('avisa si el plan guardado es para otra base y no muestra sus objetivos como activos', () => {
@@ -320,7 +320,7 @@ describe('planHtml: imagen de la currency', () => {
   const paso = { estado: { rareza: 'Normal', mascara: 0, prefijosSobrantes: 0, sufijosSobrantes: 0, profanado: false, bloqueados: 0 } as never,
     usos: 1, accion: 'Orb of Transmutation', monedas: ['Orb of Transmutation'], coste: 1, probObjetivo: 0.5, reinicio: false };
   const plan: PlanGuardado = { base: 'Sapphire Ring', clase: 'Rings', objetivos: [{ tipo: 'Prefix', grupo: 'Life', tierMin: 1 }], precioBaseEx: 1 };
-  const resultado = resultadoEjemplo({ siguiente: paso, pasos: [paso], consumo: [{ moneda: 'Orb of Transmutation', usos: 2, coste: 1 }] });
+  const resultado = resultadoEjemplo({ siguiente: paso, pasos: [paso], consumo: [{ moneda: 'Orb of Transmutation', usos: 2, coste: 1, necesarios: 0 }] });
   const icono = (m: string) => (m === 'Orb of Transmutation' ? 'https://web.poecdn.com/t.png' : undefined);
 
   it('la pone en el siguiente paso, en la ruta y en el consumo', () => {
@@ -401,9 +401,8 @@ describe('planHtml: comprarlo hecho y escapado HTML', () => {
 
   it('escapa todo texto dinámico en base, mods, errores, acciones y enlaces', () => {
     const crafteo = crearCrafteo();
-    crafteo.modsPob.pool.push(
-      mod('Xss1', 'Prefix', 'Grupo<img src=x>', 75, '+10 to <script>alert(1)</script>'),
-    );
+    const malo = mod('Xss1', 'Prefix', 'Grupo<img src=x>', 75, '+10 to <script>alert(1)</script>');
+    crafteo.modsPob = { ...crafteo.modsPob, pool: [...crafteo.modsPob.pool, malo] };
     const planOtraBase: PlanGuardado = {
       base: '<b onmouseover="x">Base</b>',
       clase: 'Rings',
@@ -429,7 +428,7 @@ describe('planHtml: comprarlo hecho y escapado HTML', () => {
 
     const res = resultadoEjemplo({
       sinPrecio: ['<Omen> & "Orb"'],
-      consumo: [{ moneda: 'Orb <x>', usos: 1, coste: 1 }],
+      consumo: [{ moneda: 'Orb <x>', usos: 1, coste: 1, necesarios: 0 }],
     });
     res.pasos[0].accion = 'Acción <b>raro</b>';
     res.siguiente!.accion = 'Acción <b>raro</b>';
@@ -524,7 +523,7 @@ function montarPlan(inicial: DatosPlan, selects: Record<string, string> = {}) {
     datos: () => actual,
     cambiarPlan,
     cambiarUnidad: () => {},
-    comprarHecho: () => {},
+    comprarHecho: () => {}, comprarMaterial: () => {},
     abrirEnlace: () => {},
   });
   const pulsar = (accion: string, extra: Record<string, string> = {}) => {

@@ -12,7 +12,7 @@ import {
   gruposDisponibles,
   huecosLibres,
   metodosVisiblesParaRareza,
-  NOTA_ESTIMACION,
+  notaPesos,
   probabilidades,
   resumenHuecosTexto,
   tituloTierEstimado,
@@ -401,6 +401,6 @@ Item Level: 60
     expect(formatearIntentos(1)).toBe('1');
     expect(formatearIntentos(42.73)).toBe('42,7');
     expect(formatearIntentos(undefined)).toBe('—');
-    expect(NOTA_ESTIMACION).toContain('GGG no publica los pesos reales');
+    expect(notaPesos(undefined).nota).toContain('GGG no publica los pesos reales');
   });
 });

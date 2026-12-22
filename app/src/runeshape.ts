@@ -1,6 +1,7 @@
 // Expedición (libro «Runeshape Combinations»): interpreta las líneas del OCR de pantalla,
 // agrupa la columna de premios y estima su valor usando los precios ya descargados de poe.ninja.
 // Lógica pura, sin DOM ni Tauri.
+import { tx } from './i18n';
 import { claseDeBase, listarBasesIncluidas } from './bases';
 
 export interface LineaOcr {
@@ -374,7 +375,7 @@ function valorarFilaConMapa(
       .map((u) => u.valor)
       .filter((v) => Number.isFinite(v) && v > 0);
     const med = mediana(precios);
-    return med === null ? null : { valor: med, detalle: `mediana de ${precios.length} únicos` };
+    return med === null ? null : { valor: med, detalle: tx`mediana de ${precios.length} únicos` };
   }
 
   const claseObjetivo = mapa.clasePorCategoria.get(norm(premio.categoria));
@@ -389,7 +390,7 @@ function valorarFilaConMapa(
   }
 
   const med = mediana(precios);
-  return med === null ? null : { valor: med, detalle: `mediana de ${precios.length} únicos` };
+  return med === null ? null : { valor: med, detalle: tx`mediana de ${precios.length} únicos` };
 }
 
 /** Valora una sola fila en la divisa primaria de poe.ninja (o `null` si no hay datos suficientes). */

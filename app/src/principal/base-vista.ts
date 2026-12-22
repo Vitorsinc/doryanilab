@@ -1,4 +1,5 @@
 // Selector de base en Crafteo: clase, base y nivel de item.
+import { tx } from '../i18n';
 import { claseDeBase, textoDeBase, type BasePob } from '../bases';
 import './base-vista.css';
 
@@ -34,12 +35,12 @@ export function crearSelectorBase(contenedor: HTMLElement, usar: (texto: string)
       }
       const clases = [...porClase.keys()].sort();
       contenedor.hidden = clases.length === 0;
-      contenedor.innerHTML = `<span class="base-titulo">Elegir base</span>
-        <label>Clase <select name="clase">${clases.map((c) => `<option>${esc(c)}</option>`).join('')}</select></label>
-        <label>Base <select name="base">${opcionesBase(clases[0] ?? '')}</select></label>
-        <label>Nivel de item <input name="nivel" type="number" min="1" max="100" value="82"></label>
-        <button type="button">Usar esta base</button>
-        <span class="base-version">Datos del juego: ${esc(version)}</span>`;
+      contenedor.innerHTML = `<span class="base-titulo">${tx`Elegir base`}</span>
+        <label>${tx`Clase`} <select name="clase">${clases.map((c) => `<option>${esc(c)}</option>`).join('')}</select></label>
+        <label>${tx`Base`} <select name="base">${opcionesBase(clases[0] ?? '')}</select></label>
+        <label>${tx`Nivel de item`} <input name="nivel" type="number" min="1" max="100" value="82"></label>
+        <button type="button">${tx`Usar esta base`}</button>
+        <span class="base-version">${tx`Datos del juego: ${esc(version)}`}</span>`;
     },
   };
 }

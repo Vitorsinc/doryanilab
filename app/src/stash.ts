@@ -1,6 +1,7 @@
 // Valor del stash por vía D: lectura de los propios listados públicos de la cuenta en el trade oficial de PoE2.
 // Reglas GGG: una consulta únicamente cuando el usuario pulsa «Actualizar» (nunca automática ni periódica),
 // fetch en lotes de 10 estrictamente en serie y parada inmediata ante HTTP 429 mostrando el mensaje.
+import { LOCAL, tx } from './i18n';
 import type { Serie } from './grafico';
 import type { Divisas } from './ninja';
 import type { Peticion } from './red';
@@ -11,7 +12,7 @@ export const LIMITE_TRADE_STASH = 100;
 export const TAMANO_LOTE_FETCH = 10;
 export const CLAVE_HISTORICO_STASH = 'onmypath.stash.historico';
 export const LIMITE_HISTORICO_STASH = 365;
-export const NOTA_STASH_PUBLICO = 'Solo cuenta lo que tengas a la venta en pestañas públicas. Precio = el que pusiste tú.';
+export const NOTA_STASH_PUBLICO = tx('De las pestañas públicas solo cuenta lo que tengas a la venta, al precio que pusiste tú. Lo leído en el juego va a precio de poe.ninja.');
 
 export type RarezaListado = 'normal' | 'magic' | 'rare' | 'unique' | 'currency' | 'gem';
 
@@ -30,6 +31,8 @@ export interface ListadoStash {
   valorPrimaria?: number;
   indexado: string;
   rareza?: RarezaListado;
+  /** Solo en las pestañas leídas por captura: hueco del que sale y qué falta por saber para poder contarlo. */
+  casilla?: { id: string; falta: ('nombre' | 'cantidad')[]; aproximada: boolean };
 }
 
 export interface ResultadoListadosStash {
@@ -49,6 +52,8 @@ export interface PestanaValorada {
   valor: number;
   /** Número de items cuya divisa no tiene cambio conocido en `divisas`. */
   sinValorar: number;
+  /** Solo en las leídas por captura. `publica` = pestaña del trade que es esta misma. */
+  captura?: { id: string; fecha: string; dudosos: number; publica?: string };
 }
 
 export interface ValoracionStash {
@@ -95,7 +100,7 @@ export function consultaCuenta(cuenta: string) {
 function mensajeErrorStash(paso: string, estado: number, cuerpo: unknown): string {
   const msg = (cuerpo as { error?: { message?: string } } | null | undefined)?.error?.message;
   if (estado === 429) {
-    return `Trade: demasiadas peticiones (HTTP 429), espera un poco antes de volver a intentarlo${msg ? ` · ${msg}` : ''}.`;
+    return tx`Trade: demasiadas peticiones (HTTP 429), espera un poco antes de volver a intentarlo${msg ? ` · ${msg}` : ''}.`;
   }
   return `Trade (${paso}): HTTP ${estado}${msg ? ` · ${msg}` : ''}`;
 }
@@ -149,12 +154,12 @@ export async function leerListados(
   alProgresar?: (leidos: number, total: number) => void,
 ): Promise<ResultadoListadosStash> {
   const cuentaLimpia = cuenta.trim();
-  if (!cuentaLimpia) throw new Error('Introduce tu cuenta de Path of Exile 2 (Nombre#1234).');
+  if (!cuentaLimpia) throw new Error(tx('Introduce tu cuenta de Path of Exile 2 (Nombre#1234).'));
   const ligaLimpia = liga.trim();
-  if (!ligaLimpia) throw new Error('No hay liga de trade configurada.');
+  if (!ligaLimpia) throw new Error(tx('No hay liga de trade configurada.'));
 
   const r = await http('POST', `${API}/search/poe2/${encodeURIComponent(ligaLimpia)}`, consultaCuenta(cuentaLimpia));
-  if (r.estado !== 200) throw new Error(mensajeErrorStash('búsqueda', r.estado, r.cuerpo));
+  if (r.estado !== 200) throw new Error(mensajeErrorStash(tx('búsqueda'), r.estado, r.cuerpo));
 
   const cuerpo = (r.cuerpo ?? {}) as { id?: unknown; result?: unknown; total?: unknown };
   const queryId = typeof cuerpo.id === 'string' ? cuerpo.id : '';
@@ -165,7 +170,7 @@ export async function leerListados(
     ? cuerpo.total
     : ids.length;
   const aviso = total > LIMITE_TRADE_STASH
-    ? `Tienes ${total.toLocaleString('es-ES')} listados públicos; solo se leen los ${LIMITE_TRADE_STASH} más baratos (límite del trade oficial).`
+    ? tx`Tienes ${total.toLocaleString(LOCAL)} listados públicos; solo se leen los ${LIMITE_TRADE_STASH} más baratos (límite del trade oficial).`
     : undefined;
 
   if (ids.length === 0) {
@@ -193,13 +198,13 @@ export async function leerListados(
       const nombreRaw = typeof it?.name === 'string' ? it.name.trim() : '';
       const typeLine = typeof it?.typeLine === 'string' ? it.typeLine.trim() : '';
       const baseType = typeof it?.baseType === 'string' ? it.baseType.trim() : '';
-      const nombre = nombreRaw || typeLine || baseType || 'Objeto';
+      const nombre = nombreRaw || typeLine || baseType || tx('Objeto');
       const base = baseType || typeLine || '';
       const icono = typeof it?.icon === 'string' && it.icon.trim() ? it.icon.trim() : undefined;
       const cantidad = typeof it?.stackSize === 'number' && Number.isFinite(it.stackSize) && it.stackSize > 0
         ? Math.floor(it.stackSize)
         : 1;
-      const pestaña = x.listing?.stash?.name?.trim() || 'Sin pestaña';
+      const pestaña = x.listing?.stash?.name?.trim() || tx('Sin pestaña');
       const indexado = typeof x.listing?.indexed === 'string' ? x.listing.indexed : '';
       const rareza = detectarRareza(
         typeof it?.rarity === 'string' ? it.rarity : undefined,

@@ -239,16 +239,16 @@ button.btn-primary:hover {
 /* Píldora de item activo en la barra superior */
 .topbar-item-pill {
   height: 28px;
-  padding: 0 9px;
+  padding: 0;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
   background: rgba(28, 21, 14, 0.95);
   border: 1px solid rgba(181, 144, 86, 0.55);
   border-radius: 3px;
   color: var(--text-strong);
   font-size: var(--fs-sm);
-  max-width: 250px;
+  max-width: 280px;
+  overflow: hidden;
 }
 
 .topbar-item-pill[hidden] {
@@ -259,6 +259,45 @@ button.btn-primary:hover {
 .topbar-item-pill.is-open {
   border-color: var(--omp-gold-bright);
   background: rgba(42, 31, 20, 0.98);
+}
+
+.topbar-item-main {
+  height: 100%;
+  padding: 0 8px 0 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.topbar-item-clear {
+  height: 100%;
+  width: 28px;
+  padding: 0 0 1px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: transparent;
+  border: 0;
+  border-left: 1px solid rgba(122, 95, 56, 0.35);
+  border-radius: 0;
+  color: var(--text-muted);
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.12s ease, background-color 0.12s ease;
+}
+
+.topbar-item-clear:hover {
+  color: var(--text-strong);
+  background: rgba(181, 144, 86, 0.16);
 }
 
 .topbar-item-dot {
@@ -302,6 +341,7 @@ button.btn-primary:hover {
   position: relative;
   display: inline-flex;
   align-items: center;
+  gap: 4px;
 }
 
 .status-rate-btn {
@@ -311,6 +351,22 @@ button.btn-primary:hover {
   border: 1px solid rgba(122, 95, 56, 0.42);
   color: var(--text-main);
   font-size: var(--fs-sm);
+}
+
+.status-calc-btn {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+}
+
+.status-calc-btn svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .status-rate-btn:hover,
@@ -324,7 +380,7 @@ button.btn-primary:hover {
   position: absolute;
   right: 0;
   top: calc(100% + 6px);
-  width: 262px;
+  width: 304px;
   padding: 12px;
   background: linear-gradient(180deg, #1E1710 0%, #120E0A 100%);
   border: 1px solid #9A7847;
@@ -355,7 +411,7 @@ button.btn-primary:hover {
 
 .rate-conv-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
 }
 
@@ -616,47 +672,175 @@ button.btn-primary:hover {
   display: none !important;
 }
 
-/* Ajustes con submenú lateral izquierdo */
+/* Ajustes con submenú horizontal (.omp-subtabs) + buscador + switches modernos */
 .settings-layout {
-  display: grid;
-  grid-template-columns: 210px minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
+  display: block;
 }
 
-.settings-subnav {
+.settings-tabs-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid rgba(122, 95, 56, 0.32);
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.settings-tabs-bar .omp-subtabs {
+  margin-bottom: 0;
+  border-bottom: 0;
+  flex-wrap: wrap;
+}
+
+.settings-tabs-bar .omp-subtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 0;
+}
+
+.settings-tabs-bar .omp-subtab svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.82;
+}
+
+.settings-tabs-bar .omp-subtab.is-active svg {
+  opacity: 1;
+}
+
+.settings-search {
+  position: relative;
+  width: 220px;
+  margin-bottom: 5px;
+  flex-shrink: 0;
+}
+
+.settings-search svg {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 13.5px;
+  height: 13.5px;
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.settings-search input {
+  width: 100%;
+  height: 29px;
+  padding: 0 9px 0 28px;
+  font-size: var(--fs-sm);
+}
+
+.settings-search-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  margin-bottom: 12px;
+  border-radius: 4px;
+  border: 1px solid rgba(181, 144, 86, 0.42);
+  background: rgba(181, 144, 86, 0.12);
+  color: var(--text-strong);
+  font-size: var(--fs-sm);
+}
+
+.settings-search-banner[hidden] {
+  display: none;
+}
+
+#view-ajustes .is-search-hidden {
+  display: none !important;
+}
+
+#view-ajustes .settings-grid {
+  align-items: stretch;
+}
+
+#view-ajustes .settings-grid > .panel {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  position: sticky;
-  top: 0;
 }
 
-.settings-subtab {
+#view-ajustes .settings-full {
+  max-width: 1040px;
   width: 100%;
-  justify-content: flex-start;
-  padding: 9px 12px;
-  background: transparent;
-  border: 1px solid transparent;
-  color: var(--text-muted);
-  font-family: var(--font-display);
-  font-variant: small-caps;
-  font-size: var(--fs-sm);
-  letter-spacing: 0.04em;
-  text-align: left;
 }
 
-.settings-subtab:hover {
-  background: rgba(168, 135, 84, 0.1);
-  border-color: rgba(168, 135, 84, 0.25);
-  color: var(--text-main);
+.settings-stack-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
 }
 
-.settings-subtab.is-active {
-  background: linear-gradient(90deg, rgba(181, 144, 86, 0.2) 0%, rgba(181, 144, 86, 0.04) 100%);
-  border-color: rgba(181, 144, 86, 0.42);
-  box-shadow: inset 2.5px 0 0 var(--omp-gold-bright);
-  color: var(--text-strong);
+.settings-stack-col > .panel:last-child {
+  flex: 1 1 auto;
+}
+
+#view-ajustes .setting-row {
+  padding: 10px 6px;
+  margin: 0 -6px;
+  border-radius: 4px;
+  transition: background 100ms ease;
+}
+
+#view-ajustes label.setting-row:hover {
+  background: rgba(168, 135, 84, 0.08);
+}
+
+#view-ajustes .opacity-preview {
+  margin-top: auto;
+}
+
+/* Interruptores modernos (switches) en CSS puro sobre checkboxes de Ajustes */
+#view-ajustes .setting-row input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: rgba(52, 42, 30, 0.85);
+  border: 1px solid rgba(168, 135, 84, 0.42);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+#view-ajustes .setting-row input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #f4ead6;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  transition: transform 140ms ease;
+}
+
+#view-ajustes .setting-row input[type="checkbox"]:checked {
+  background: var(--omp-gold-accent);
+  border-color: var(--omp-gold-bright);
+}
+
+#view-ajustes .setting-row input[type="checkbox"]:checked::after {
+  transform: translateX(16px);
+  background: #140f0a;
 }
 
 /* Pulido visual de filtros de mods de mapa */
@@ -842,28 +1026,8 @@ input[type="number"] {
 }
 
 @media (max-width: 960px) {
-  .settings-layout {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-  }
-  .settings-subnav {
-    position: static;
-    flex-direction: row;
-    overflow-x: auto;
-    border-bottom: 1px solid rgba(122, 95, 56, 0.32);
-    padding-bottom: 0;
-  }
-  .settings-subtab {
-    width: auto;
-    white-space: nowrap;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    border-radius: 3px 3px 0 0;
-    margin-bottom: -1px;
-  }
-  .settings-subtab.is-active {
-    box-shadow: none;
-    border-bottom-color: var(--omp-gold-accent);
+  .settings-search {
+    width: 100%;
   }
 }
 
@@ -1062,4 +1226,247 @@ input[type="number"] {
   .home-kpi-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* =========================================================================
+   10. REDISEÑO DE PRICE CHECK (2 columnas reales + toolbar unificada)
+   Basado en Screenrove (Upstash split-view + PostHog toolbar + StackBlitz table).
+   ========================================================================= */
+.btn-icon-clear {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  border-radius: 4px;
+}
+
+.btn-icon-clear[hidden] {
+  display: none;
+}
+
+.btn-icon-clear:hover {
+  color: var(--bad);
+  border-color: var(--bad);
+}
+
+/* En pantalla completa (1080p/1440p+) aprovecha el ancho útil en vez de quedarse encajonado en 1320 px */
+.view-section {
+  max-width: 1840px;
+}
+
+@media (min-width: 1600px) {
+  .main-stage {
+    padding: 18px 24px;
+  }
+}
+
+#view-precio .price-top-grid {
+  display: grid;
+  grid-template-columns: minmax(380px, 440px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  margin-bottom: 0;
+}
+
+@media (min-width: 1600px) {
+  #view-precio .price-top-grid {
+    grid-template-columns: 460px minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
+#view-precio .price-top-grid > .item-card {
+  position: sticky;
+  top: 12px;
+}
+
+#view-precio .price-right-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: calc(100vh - 150px);
+}
+
+#view-precio #price-listings-panel {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+#view-precio #price-listings-panel .empty-item-box {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 120px;
+}
+
+#view-precio #price-filters-home {
+  display: none;
+}
+
+#view-precio #price-filters-panel {
+  margin-bottom: 0;
+}
+
+#view-precio .trade-toolbar-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+}
+
+#view-precio .trade-toolbar-row .barra-trade {
+  flex: 1 1 320px;
+  margin-top: 0;
+}
+
+#view-precio .trade-toolbar-row .modo-precio {
+  margin-top: 0;
+  align-self: flex-end;
+  padding-bottom: 5px;
+}
+
+#view-precio .trade-toolbar-row .trade-acciones-bar {
+  margin-top: 0;
+  flex: 0 0 auto;
+}
+
+#view-precio #price-hero-panel.is-compacta {
+  padding: 12px 16px;
+}
+
+#view-precio #price-listings-panel .trade-ofertas-tabla td {
+  padding: 8px 8px;
+}
+
+/* Normaliza los 3 botones de acción de cada oferta (whisper, balanza, craftear) al mismo tamaño y alineación */
+.trade-col-accion {
+  white-space: nowrap;
+}
+
+.trade-whisper-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  margin: 0 2px;
+  vertical-align: middle;
+  line-height: 1;
+}
+
+.trade-whisper-btn svg {
+  display: block;
+}
+
+@media (max-width: 1080px) {
+  #view-precio .price-top-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #view-precio .price-top-grid > .item-card {
+    position: static;
+  }
+}
+
+/* =========================================================================
+   11. REDISEÑO DE UPGRADE (subpestañas + veredicto limpio + tarjetas niveladas)
+   Basado en Screenrove (Raycast tabs + Upstash metrics + StackBlitz table).
+   ========================================================================= */
+#view-mejora #mejora-subtabs[hidden] {
+  display: none;
+}
+
+#view-mejora .verdict-banner {
+  padding: 14px 18px;
+}
+
+#view-mejora .verdict-scale {
+  display: none;
+}
+
+#view-mejora .compare-grid {
+  align-items: stretch;
+  gap: 14px;
+}
+
+#view-mejora .compare-card {
+  display: flex;
+  flex-direction: column;
+}
+
+#view-mejora .compare-card .perdidos {
+  margin-top: auto;
+}
+
+#view-mejora .pob-note {
+  padding: 9px 14px;
+  font-size: 12.5px;
+}
+
+/* Filas compactas de ofertas del trade (Price Check y Buscar mejora): mods en 2 columnas y «Pierdes» plegable */
+.trade-ofertas-tabla td {
+  padding: 7px 8px;
+}
+
+.trade-oferta-mods {
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+
+@media (min-width: 1180px) {
+  .trade-oferta-bloque {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+    row-gap: 1px;
+  }
+}
+
+.trade-oferta-mods-sep {
+  margin: 3px 0;
+}
+
+details.faltan-oferta.is-plegable {
+  margin-top: 4px;
+  padding-top: 3px;
+}
+
+details.faltan-oferta.is-plegable > summary.faltan-tit {
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+details.faltan-oferta.is-plegable > summary.faltan-tit::-webkit-details-marker {
+  display: none;
+}
+
+details.faltan-oferta.is-plegable > summary.faltan-tit::before {
+  content: '▸';
+  display: inline-block;
+  transition: transform 90ms ease;
+}
+
+details.faltan-oferta.is-plegable[open] > summary.faltan-tit::before {
+  transform: rotate(90deg);
+}
+
+details.faltan-oferta.is-plegable .faltan-lista {
+  margin-top: 3px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 16px;
+  row-gap: 1px;
 }

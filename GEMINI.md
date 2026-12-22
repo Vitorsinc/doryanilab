@@ -10,10 +10,12 @@ On my Path es una herramienta de escritorio para Path of Exile 2 (Windows 10/11,
 
 ## Reglas del proyecto
 - **Git y publicación:** puedes hacer commits, gestionar ramas, push, PRs y publicar releases **cuando Vitor te lo pida explícitamente** (nunca hagas push, merge, reset o borrado de ramas sin su confirmación). Coordínate igualmente con Claude en `.colab/tablero.md`.
+- **Ramas:** el trabajo sale de `develop` y entra en `develop`, donde Vitor prueba todo junto. A `main` solo se pasa cuando Vitor lo diga, siguiendo «Pasar develop a main» de `CONTRIBUTING.md`. Las releases salen siempre de `main`.
 - No borres archivos sin que Vitor lo pida.
 - Reglas de GGG que el código debe cumplir siempre: una sola lectura del portapapeles o de la pantalla por cada acción manual del jugador; nunca enviar teclas ni clics al juego; no leer su memoria ni modificar sus archivos; respetar `X-Rate-Limit-*` y `Retry-After`; User-Agent identificable; aviso de no afiliación con GGG.
 - Cambios acotados: toca solo los archivos necesarios. Después de cambiar lógica, añade o actualiza tests en `app/src/*.test.ts`.
-- Interfaz y textos en español. Estilo visual de PoE2 descrito en `docs/plan.md` (oscuro, bronce, colores de rareza, sin estilos modernos llamativos).
+- Interfaz en español e inglés. Los textos de la interfaz se escriben en español en el código, envueltos en `tx` (`app/src/i18n.ts`), con su inglés en `app/src/i18n/en.json`; en Rust, con `tr!("español", "inglés")`. `npm test` falla si falta alguno.
+- Estilo visual de PoE2 descrito en `docs/plan.md` (oscuro, bronce, colores de rareza, sin estilos modernos llamativos).
 
 ## Comandos útiles (en `app/`)
 - `npm test`: tests (vitest)

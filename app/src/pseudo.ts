@@ -4,6 +4,7 @@
 // - pseudo_total_elemental_resistance = fuego + frío + rayo, y "+X% to all Elemental Resistances" cuenta 3 veces.
 // - Las sumas ponderadas (grupo "weight") dan "Query is too complex" sin sesión iniciada, así que la suma de
 //   daño añadido a ataques (no tiene pseudo en PoE2) solo se muestra como información.
+import { tx } from './i18n';
 import type { Item, Mod } from './item';
 import { plantillaMod } from './item';
 import type { Filtro } from './trade';
@@ -101,8 +102,8 @@ export function calcularDerivados(item: Item): Derivado[] {
   for (const [nombre, d] of [['Elemental', dano.elemental], ['Physical', dano.physical]] as const) {
     if (!d.lineas) continue;
     salida.push({
-      id: '', texto: `Adds ${d.min} to ${d.max} ${nombre} Damage to Attacks (media ${redondear1((d.min + d.max) / 2)})`,
-      statTexto: 'Suma calculada: el trade no permite filtrar sumas de daño sin iniciar sesión', valor: (d.min + d.max) / 2, clase: 'info',
+      id: '', texto: `Adds ${d.min} to ${d.max} ${nombre} Damage to Attacks (${tx('media')} ${redondear1((d.min + d.max) / 2)})`,
+      statTexto: tx('Suma calculada: el trade no permite filtrar sumas de daño sin iniciar sesión'), valor: (d.min + d.max) / 2, clase: 'info',
     });
   }
   salida.push(...contadores(item));

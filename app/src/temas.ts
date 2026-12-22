@@ -1,6 +1,7 @@
 // Temas visuales de la aplicación, compartidos entre el overlay y la ventana principal
 // (se guardan en localStorage y la otra ventana los recibe por el evento «storage»).
 // El tema por defecto conserva intacta la estética original de Path of Exile 2.
+import { tx } from './i18n';
 import './temas.css';
 
 export type ModoTema = 'oscuro' | 'claro';
@@ -18,42 +19,42 @@ export const TEMAS = [
   {
     id: 'poe2',
     nombre: 'Path of Exile 2',
-    descripcion: 'Obsidiana y bronce clásico del juego',
+    descripcion: tx('Obsidiana y bronce clásico del juego'),
     modo: 'oscuro',
     muestras: ['#0E0A07', '#1C150E', '#C9A04A', '#EDE2CC'],
   },
   {
     id: 'obsidiana',
-    nombre: 'Obsidiana',
-    descripcion: 'Oscuro minimalista estilo Linear',
+    nombre: tx('Obsidiana'),
+    descripcion: tx('Oscuro minimalista estilo Linear'),
     modo: 'oscuro',
     muestras: ['#0B0C0F', '#151820', '#7C8CFF', '#ECEEF2'],
   },
   {
     id: 'nordico',
-    nombre: 'Nórdico',
-    descripcion: 'Pizarra ártica y azul glaciar',
+    nombre: tx('Nórdico'),
+    descripcion: tx('Pizarra ártica y azul glaciar'),
     modo: 'oscuro',
     muestras: ['#131822', '#1C2434', '#7EC8E3', '#E5ECF4'],
   },
   {
     id: 'esmeralda',
-    nombre: 'Bosque Nocturno',
-    descripcion: 'Carbón profundo con acento jade',
+    nombre: tx('Bosque Nocturno'),
+    descripcion: tx('Carbón profundo con acento jade'),
     modo: 'oscuro',
     muestras: ['#0C1110', '#141E1B', '#4FD198', '#E2ECE7'],
   },
   {
     id: 'papel',
-    nombre: 'Alabastro',
-    descripcion: 'Claro limpio y luminoso moderno',
+    nombre: tx('Alabastro'),
+    descripcion: tx('Claro limpio y luminoso moderno'),
     modo: 'claro',
     muestras: ['#F4F6F9', '#FFFFFF', '#4F46E5', '#181C24'],
   },
   {
     id: 'pergamino',
-    nombre: 'Pergamino',
-    descripcion: 'Claro cálido editorial sin fatiga visual',
+    nombre: tx('Pergamino'),
+    descripcion: tx('Claro cálido editorial sin fatiga visual'),
     modo: 'claro',
     muestras: ['#F3EDE2', '#FBF8F2', '#9C6624', '#241D16'],
   },

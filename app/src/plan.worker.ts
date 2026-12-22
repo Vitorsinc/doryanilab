@@ -2,6 +2,6 @@
 import { planificar, type PeticionPlan } from './planificador';
 
 self.onmessage = (e: MessageEvent<PeticionPlan>) => {
-  const { crafteo, objetivos, evitar, precios, precioBase } = e.data;
-  self.postMessage(planificar(crafteo, objetivos, { precio: (n) => precios[n], precioBase, evitar }));
+  const { crafteo, objetivos, evitar, precios, precioBase, simulaciones, esfuerzo, fases } = e.data;
+  self.postMessage(planificar(crafteo, objetivos, { precio: (n) => precios[n], precioBase, evitar, simulaciones, esfuerzo, fases }));
 };

@@ -40,7 +40,10 @@ interface DatosBases {
   mods: ModPob[];
   pools: number[][];
   esencias: Array<Array<[nombre: string, nivel: number, mod: number]>>;
-  bases: Array<BasePob & { tags: string[]; pool: number; esencias: number }>;
+  /** Listas de mods exclusivos de los huesos de Abyss y de los Bloodmarks. */
+  abyss: number[][];
+  sangre: number[][];
+  bases: Array<BasePob & { tags: string[]; pool: number; esencias: number; abyss: number; sangre: number }>;
 }
 
 // Aparte del resto del código: son cientos de KB que solo hacen falta al elegir una base.
@@ -52,6 +55,54 @@ export async function listarBasesIncluidas(): Promise<BasePob[]> {
   return (await datos()).bases;
 }
 
+let cachePoolsPozo: Array<Pick<RespuestaModsPob, 'pool' | 'abyss'>> | undefined;
+
+/** Una copia de cada combinación única (pool, abyss) incluida en la app, para reconocer el Well of Souls sin ver la base. */
+export async function poolsUnicosDelPozo(): Promise<Array<Pick<RespuestaModsPob, 'pool' | 'abyss'>>> {
+  if (cachePoolsPozo) return cachePoolsPozo;
+  const d = await datos();
+  const vistos = new Set<string>();
+  const salida: Array<Pick<RespuestaModsPob, 'pool' | 'abyss'>> = [];
+  for (const b of d.bases) {
+    const clave = `${b.pool}|${b.abyss}`;
+    if (vistos.has(clave)) continue;
+    vistos.add(clave);
+    salida.push({
+      pool: d.pools[b.pool].map((i) => d.mods[i]),
+      abyss: d.abyss[b.abyss].map((i) => d.mods[i]),
+    });
+  }
+  cachePoolsPozo = salida;
+  return salida;
+}
+
+interface DatosPesos {
+  fecha: string;
+  /** Peso habitual de cada mod. */
+  mods: Record<string, number>;
+  /** Los que pesan distinto en una clase (0 = desconocido) y si poe2db publica los pesos de esa clase. */
+  clases: Array<{ nombre: string; propia: boolean; mods: Record<string, number> }>;
+  bases: Record<string, number>;
+}
+
+/**
+ * Pone a cada mod el peso que publica poe2db para esa base (`datos-pesos.json`, de herramientas/lazypoe2.py); PoB2 solo dice
+ * si puede salir. A los que no lo tienen se les da la mediana de los demás, y sin ninguno conocido (joyas) pesan igual.
+ */
+async function conPesos(base: string, pool: ModPob[]): Promise<Pick<RespuestaModsPob, 'pool' | 'pesos'>> {
+  const d = (await import('./datos-pesos.json')).default as unknown as DatosPesos;
+  const clase = d.clases[d.bases[base]];
+  const pesoDe = (m: ModPob): number => clase?.mods[m.id] ?? d.mods[m.id] ?? 0;
+  const salen = pool.filter((m) => m.peso > 0);
+  const conocidos = salen.map(pesoDe).filter((p) => p > 0).sort((a, b) => a - b);
+  if (!conocidos.length) return { pool, pesos: 'ninguno' };
+  const mediana = conocidos[Math.floor(conocidos.length / 2)];
+  return {
+    pool: pool.map((m) => (m.peso > 0 ? { ...m, peso: pesoDe(m) || mediana } : m)),
+    pesos: clase?.propia && conocidos.length === salen.length ? 'poe2db' : 'parcial',
+  };
+}
+
 /** Lo mismo que respondería PoB2 para esa base, o undefined si no está incluida. */
 export async function modsDeBase(item: Pick<Item, 'base' | 'nivelItem' | 'rareza'>): Promise<RespuestaModsPob | undefined> {
   const d = await datos();
@@ -60,6 +111,14 @@ export async function modsDeBase(item: Pick<Item, 'base' | 'nivelItem' | 'rareza
   const esencias: EsenciaPob[] = d.esencias[b.esencias].map(([nombre, nivel, mod]) => ({ nombre, nivel, mod: d.mods[mod] }));
   return {
     base: b.nombre, tipo: b.tipo, subtipo: b.subtipo, rareza: item.rareza, nivelItem: item.nivelItem ?? 82,
-    tags: b.tags, pool: d.pools[b.pool].map((i) => d.mods[i]), esencias,
+    tags: b.tags, ...(await conPesos(b.nombre, d.pools[b.pool].map((i) => d.mods[i]))), esencias,
+    abyss: d.abyss[b.abyss].map((i) => d.mods[i]), sangre: d.sangre[b.sangre].map((i) => d.mods[i]),
   };
+}
+
+/** Añade a la respuesta de PoB2 lo que no da y va incluido en la app: pesos, aleaciones, líquidos y mods de Abyss. */
+export async function conMateriales(r: RespuestaModsPob): Promise<RespuestaModsPob> {
+  const propios = await modsDeBase({ base: r.base, nivelItem: r.nivelItem, rareza: r.rareza as Item['rareza'] }).catch(() => undefined);
+  const pesos = await conPesos(r.base, r.pool).catch(() => undefined);
+  return { ...r, ...pesos, ...(propios ? { esencias: propios.esencias, abyss: propios.abyss, sangre: propios.sangre } : {}) };
 }

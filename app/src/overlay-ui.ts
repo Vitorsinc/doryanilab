@@ -1,3 +1,4 @@
+import { tx } from './i18n';
 /**
  * Lógica pura de navegación por pestañas e iconos SVG del overlay.
  * Permite organizar Waystones, equipo y ajustes sin scroll vertical excesivo.
@@ -57,8 +58,8 @@ export function etiquetaAfijoTier(afijo?: 'prefix' | 'suffix', tier?: number): s
 export const TABS_AJUSTES_OVERLAY: ReadonlyArray<{ id: TabAjustesOverlay; etiqueta: string }> = [
   { id: 'general', etiqueta: 'General' },
   { id: 'trade', etiqueta: 'Trade' },
-  { id: 'mapas', etiqueta: 'Mapas' },
-  { id: 'atajos', etiqueta: 'Atajos' },
+  { id: 'mapas', etiqueta: tx('Mapas') },
+  { id: 'atajos', etiqueta: tx('Atajos') },
 ];
 
 export const ICO_OV_PRINCIPAL =

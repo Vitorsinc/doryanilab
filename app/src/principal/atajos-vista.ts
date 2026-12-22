@@ -1,6 +1,7 @@
 // Editor de atajos de teclado en Ajustes de la ventana principal y barra lateral «Atajos rápidos».
 // Guarda únicamente las claves de atajos (ver ACCIONES_ATAJO) en localStorage ('ajustes')
 // sin alterar el resto de ajustes compartidos con el overlay.
+import { tx } from '../i18n';
 import {
   ACCIONES_ATAJO,
   ATAJOS_POR_DEFECTO,
@@ -10,8 +11,8 @@ import {
   enviarAtajos,
   formatearAtajo,
   leerAtajos,
-  validarAtajos,
 } from '../atajos';
+import { validarConComandos } from '../chat-ajustes';
 
 export type MapaAtajos = Record<AccionAtajo, string>;
 
@@ -109,7 +110,7 @@ export async function aplicarAtajos(
   invocar?: InvocadorAtajos,
   storage: AlmacenamientoAtajos | undefined = storagePorDefecto(),
 ): Promise<ResultadoCambioAtajos> {
-  const errValidacion = validarAtajos(nuevos);
+  const errValidacion = validarConComandos(nuevos, storage);
   if (errValidacion) {
     return { ok: false, error: errValidacion };
   }
@@ -123,7 +124,7 @@ export async function aplicarAtajos(
           : err instanceof Error
             ? err.message
             : String(err);
-      return { ok: false, error: mensaje || 'No se pudo configurar el atajo' };
+      return { ok: false, error: mensaje || tx('No se pudo configurar el atajo') };
     }
   }
   const copia: MapaAtajos = { ...nuevos };
@@ -145,7 +146,7 @@ export function renderPanelAtajos(
     const combo = atajos[clave];
     const esCap = capturando === clave;
     const error = errores[clave];
-    const btnTexto = esCap ? 'Pulsa la combinación…' : formatearAtajo(combo);
+    const btnTexto = esCap ? tx('Pulsa la combinación…') : formatearAtajo(combo);
     const btnClases = [
       'kbd',
       'atajo-btn',
@@ -155,8 +156,8 @@ export function renderPanelAtajos(
       .filter(Boolean)
       .join(' ');
     const btnTitulo = esCap
-      ? 'Pulsa la combinación de teclas (clic fuera para cancelar)'
-      : 'Pulsa para cambiar este atajo';
+      ? tx('Pulsa la combinación de teclas (clic fuera para cancelar)')
+      : tx('Pulsa para cambiar este atajo');
     const errorHtml = error ? `<div class="atajo-error" role="alert">${esc(error)}</div>` : '';
 
     return `
@@ -168,7 +169,7 @@ export function renderPanelAtajos(
           </div>
           <div class="atajo-controles">
             <button type="button" class="${btnClases}" data-atajo-capturar="${clave}" aria-pressed="${esCap}"${guardando ? ' disabled' : ''} title="${esc(btnTitulo)}">${esc(btnTexto)}</button>
-            <button type="button" class="atajo-limpiar" data-atajo-limpiar="${clave}"${!combo || combo === COPIA_JUEGO || guardando ? ' disabled' : ''} title="${clave === 'atajoAnalizar' ? 'Volver a Ctrl+C' : 'Quitar atajo'}" aria-label="${clave === 'atajoAnalizar' ? 'Volver a Ctrl+C en' : 'Quitar atajo de'} ${esc(etiqueta)}">✕</button>
+            <button type="button" class="atajo-limpiar" data-atajo-limpiar="${clave}"${!combo || combo === COPIA_JUEGO || guardando ? ' disabled' : ''} title="${clave === 'atajoAnalizar' ? tx('Volver a Ctrl+C') : tx('Quitar atajo')}" aria-label="${clave === 'atajoAnalizar' ? tx('Volver a Ctrl+C en') : tx('Quitar atajo de')} ${esc(etiqueta)}">✕</button>
           </div>
         </div>
         ${errorHtml}
@@ -178,9 +179,9 @@ export function renderPanelAtajos(
 
   return `
     <div class="panel-title">
-      <span>Atajos de teclado</span>
+      <span>${tx`Atajos de teclado`}</span>
       <span class="panel-title-right">
-        <button type="button" data-atajo-reset${guardando ? ' disabled' : ''}>Restablecer</button>
+        <button type="button" data-atajo-reset${guardando ? ' disabled' : ''}>${tx`Restablecer`}</button>
       </span>
     </div>
     ${errorGeneralHtml}
@@ -196,7 +197,7 @@ export function renderAtajosRapidos(atajos: MapaAtajos): string {
         `<div class="atajo-fila"><span>${esc(corta ?? etiqueta)}</span><span class="kbd">${esc(formatearAtajo(atajos[clave]))}</span></div>`,
     )
     .join('');
-  return `<div class="nav-group-label">Atajos rápidos</div>${filas}`;
+  return `<div class="nav-group-label">${tx`Atajos rápidos`}</div>${filas}`;
 }
 
 /** Conecta el editor interactivo de atajos en Ajustes y mantiene sincronizada la barra lateral. */
@@ -222,9 +223,9 @@ export function iniciarEditorAtajos(opts: OpcionesEditorAtajos): ControladorEdit
     btn.classList.toggle('is-empty', !activo && !combo);
     btn.setAttribute('aria-pressed', String(activo));
     btn.title = activo
-      ? 'Pulsa la combinación de teclas (clic fuera para cancelar)'
-      : 'Pulsa para cambiar este atajo';
-    btn.textContent = activo ? 'Pulsa la combinación…' : formatearAtajo(combo);
+      ? tx('Pulsa la combinación de teclas (clic fuera para cancelar)')
+      : tx('Pulsa para cambiar este atajo');
+    btn.textContent = activo ? tx('Pulsa la combinación…') : formatearAtajo(combo);
     return btn;
   }
 
@@ -305,7 +306,7 @@ export function iniciarEditorAtajos(opts: OpcionesEditorAtajos): ControladorEdit
 
     if (el.closest('[data-atajo-reset]')) {
       const nuevos: MapaAtajos = { ...ATAJOS_POR_DEFECTO };
-      void guardarCambio(nuevos, 'general', 'Atajos restablecidos por defecto.');
+      void guardarCambio(nuevos, 'general', tx('Atajos restablecidos por defecto.'));
     }
   }
 

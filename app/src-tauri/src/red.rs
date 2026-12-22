@@ -2,12 +2,16 @@
 //! pone un User-Agent identificable, guarda en caché las respuestas que cambian poco y respeta los
 //! límites de peticiones que anuncia GGG (`X-Rate-Limit-*` y `Retry-After`).
 
+use crate::{sistema, tr};
 use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::Value;
+use tauri::Manager;
 
 pub const USER_AGENT: &str = concat!(
     "on-my-path/",
@@ -29,6 +33,8 @@ pub struct Red {
     bloqueos: Mutex<HashMap<&'static str, Instant>>,
     /// Último cupo visto por grupo: (restantes, máximo, periodo s, cuándo se vio) de la ventana más ajustada.
     cupos: Mutex<HashMap<&'static str, (u64, u64, u64, Instant)>>,
+    /// Cookie opcional POESESSID para consultas complejas del trade (solo se envía a pathofexile.com).
+    poesessid: Mutex<Option<String>>,
 }
 
 impl Red {
@@ -38,8 +44,104 @@ impl Red {
             .timeout(Duration::from_secs(20))
             .build()
             .expect("no se pudo crear el cliente HTTP");
-        Self { cliente, cache: Mutex::default(), bloqueos: Mutex::default(), cupos: Mutex::default() }
+        Self {
+            cliente,
+            cache: Mutex::default(),
+            bloqueos: Mutex::default(),
+            cupos: Mutex::default(),
+            poesessid: Mutex::default(),
+        }
     }
+
+    /// Carga el POESESSID guardado en disco (si existe y es válido).
+    pub fn cargar_poesessid(&self, app: &tauri::AppHandle) {
+        let Some(carpeta) = carpeta_poesessid(app) else { return };
+        *self.poesessid.lock().unwrap() = leer_poesessid(&carpeta);
+    }
+}
+
+/// POESESSID cifrado con la cuenta de Windows del usuario.
+const POESESSID_CIFRADO: &str = "poesessid.bin";
+/// Donde lo guardaban sin cifrar las primeras versiones de prueba. Al arrancar se cifra y se borra.
+const POESESSID_EN_CLARO: &str = "poesessid.txt";
+
+fn carpeta_poesessid(app: &tauri::AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok()
+}
+
+fn leer_cifrado(carpeta: &Path) -> Option<String> {
+    let datos = sistema::descifrar(&fs::read(carpeta.join(POESESSID_CIFRADO)).ok()?)?;
+    validar_poesessid(std::str::from_utf8(&datos).ok()?).ok()
+}
+
+/// Lee el POESESSID guardado. Si queda uno sin cifrar, lo cifra, y solo lo borra cuando el cifrado ya se puede leer.
+fn leer_poesessid(carpeta: &Path) -> Option<String> {
+    let en_claro = carpeta.join(POESESSID_EN_CLARO);
+    if let Some(sid) = leer_cifrado(carpeta) {
+        let _ = fs::remove_file(en_claro);
+        return Some(sid);
+    }
+    let sid = validar_poesessid(&fs::read_to_string(en_claro).ok()?).ok()?;
+    let _ = escribir_poesessid(carpeta, &sid);
+    Some(sid)
+}
+
+fn escribir_poesessid(carpeta: &Path, sid: &str) -> Result<(), String> {
+    let cifrado = sistema::cifrar(sid.as_bytes())
+        .ok_or_else(|| tr!("Windows no ha podido cifrar el POESESSID: no se ha guardado.", "Windows couldn't encrypt the POESESSID: it wasn't saved."))?;
+    fs::create_dir_all(carpeta).map_err(|e| tr!("No se pudo crear la carpeta: {e}", "Could not create folder: {e}"))?;
+    fs::write(carpeta.join(POESESSID_CIFRADO), cifrado).map_err(|e| tr!("No se pudo guardar el POESESSID: {e}", "Could not save POESESSID: {e}"))?;
+    if leer_cifrado(carpeta).as_deref() == Some(sid) {
+        borrar_si_existe(&carpeta.join(POESESSID_EN_CLARO))?;
+    }
+    Ok(())
+}
+
+fn borrar_si_existe(ruta: &Path) -> Result<(), String> {
+    match fs::remove_file(ruta) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(tr!("No se pudo borrar el POESESSID: {e}", "Could not delete POESESSID: {e}")),
+        _ => Ok(()),
+    }
+}
+
+/// Limpia y valida un POESESSID antes de guardarlo o enviarlo como cabecera Cookie.
+pub fn validar_poesessid(raw: &str) -> Result<String, String> {
+    let s = raw.trim();
+    let s = s
+        .strip_prefix("POESESSID=")
+        .or_else(|| s.strip_prefix("poesessid="))
+        .unwrap_or(s)
+        .trim();
+    if s.len() < 16 || s.len() > 128 || !s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+        return Err(tr!(
+            "El POESESSID no parece válido (solo letras y números, sin espacios).",
+            "POESESSID doesn't look valid (letters and numbers only, no spaces)."
+        ));
+    }
+    Ok(s.to_string())
+}
+
+#[tauri::command]
+pub fn poesessid_estado(red: tauri::State<'_, Red>) -> bool {
+    red.poesessid.lock().unwrap().is_some()
+}
+
+#[tauri::command]
+pub fn poesessid_guardar(app: tauri::AppHandle, red: tauri::State<'_, Red>, valor: String) -> Result<(), String> {
+    let limpio = validar_poesessid(&valor)?;
+    let carpeta = carpeta_poesessid(&app).ok_or_else(|| tr!("No se encontró la carpeta de configuración.", "Config folder not found."))?;
+    escribir_poesessid(&carpeta, &limpio)?;
+    *red.poesessid.lock().unwrap() = Some(limpio);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn poesessid_borrar(app: tauri::AppHandle, red: tauri::State<'_, Red>) -> Result<(), String> {
+    *red.poesessid.lock().unwrap() = None;
+    let Some(carpeta) = carpeta_poesessid(&app) else { return Ok(()) };
+    // Se intentan los dos aunque falle el primero.
+    let cifrado = borrar_si_existe(&carpeta.join(POESESSID_CIFRADO));
+    borrar_si_existe(&carpeta.join(POESESSID_EN_CLARO)).and(cifrado)
 }
 
 /// Cuánto tiempo se guarda cada respuesta en caché (None = no se guarda).
@@ -60,6 +162,8 @@ fn grupo_trade(url: &str) -> Option<&'static str> {
         Some("search")
     } else if url.contains("/api/trade2/fetch/") {
         Some("fetch")
+    } else if url.contains("/api/trade2/exchange/") {
+        Some("exchange")
     } else if url.contains("/api/trade2/") {
         Some("data")
     } else {
@@ -171,7 +275,7 @@ pub async fn http_json(
     cuerpo: Option<Value>,
 ) -> Result<RespuestaHttp, String> {
     if !permitida(&url) {
-        return Err(format!("URL no permitida: {url}"));
+        return Err(tr!("URL no permitida: {url}", "URL not allowed: {url}"));
     }
     let es_get = metodo.eq_ignore_ascii_case("GET");
     let clave_cache = duracion_cache(&url).filter(|_| es_get).map(|d| (url.clone(), d));
@@ -190,17 +294,22 @@ pub async fn http_json(
             let ahora = Instant::now();
             if *hasta > ahora {
                 let s = (*hasta - ahora).as_secs() + 1;
-                return Err(format!("Límite de peticiones del trade: espera {s} s"));
+                return Err(tr!("Límite de peticiones del trade: espera {s} s", "Trade request limit: wait {s} s"));
             }
         }
     }
 
-    let peticion = if es_get {
+    let mut peticion = if es_get {
         red.cliente.get(&url)
     } else {
         red.cliente.post(&url).json(&cuerpo.unwrap_or(Value::Null))
     };
-    let resp = peticion.header("Accept", "application/json").send().await.map_err(|e| format!("Error de red: {e}"))?;
+    if url.starts_with("https://www.pathofexile.com/api/trade2/") {
+        if let Some(sid) = red.poesessid.lock().unwrap().clone() {
+            peticion = peticion.header("Cookie", format!("POESESSID={sid}"));
+        }
+    }
+    let resp = peticion.header("Accept", "application/json").send().await.map_err(|e| tr!("Error de red: {e}", "Network error: {e}"))?;
     let estado = resp.status().as_u16();
 
     if let Some(g) = grupo {
@@ -212,7 +321,7 @@ pub async fn http_json(
         }
     }
 
-    let texto = resp.text().await.map_err(|e| format!("Error leyendo la respuesta: {e}"))?;
+    let texto = resp.text().await.map_err(|e| tr!("Error leyendo la respuesta: {e}", "Error reading the response: {e}"))?;
     let cuerpo = serde_json::from_str(&texto).unwrap_or(Value::String(texto));
     let r = RespuestaHttp { estado, cuerpo, cache: false };
     if estado == 200 {
@@ -247,7 +356,45 @@ mod tests {
     fn solo_hosts_permitidos() {
         assert!(permitida("https://poe.ninja/poe2/api/economy/leagues"));
         assert!(permitida("https://www.pathofexile.com/api/trade2/search/poe2/X"));
+        assert!(permitida("https://www.pathofexile.com/api/trade2/exchange/poe2/X"));
+        assert_eq!(grupo_trade("https://www.pathofexile.com/api/trade2/exchange/poe2/X"), Some("exchange"));
         assert!(!permitida("https://www.pathofexile.com/api/profile"));
         assert!(!permitida("https://poe.ninja.evil.com/poe2/api/"));
+    }
+
+    #[test]
+    fn valida_y_limpia_poesessid() {
+        assert_eq!(validar_poesessid("  0123456789abcdef0123456789abcdef  ").unwrap(), "0123456789abcdef0123456789abcdef");
+        assert_eq!(validar_poesessid("POESESSID=0123456789abcdef").unwrap(), "0123456789abcdef");
+        assert!(validar_poesessid("").is_err());
+        assert!(validar_poesessid("corto").is_err());
+        assert!(validar_poesessid("0123456789abcdef; otro=1").is_err());
+        assert!(validar_poesessid("0123456789abcdef\r\nX-Test: 1").is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn el_poesessid_se_guarda_cifrado_y_el_que_estaba_en_claro_se_convierte() {
+        const SID: &str = "0123456789abcdef0123456789abcdef";
+        let carpeta = std::env::temp_dir().join(format!("omp-poesessid-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&carpeta);
+        let (bin, txt) = (carpeta.join(POESESSID_CIFRADO), carpeta.join(POESESSID_EN_CLARO));
+        assert_eq!(leer_poesessid(&carpeta), None);
+
+        escribir_poesessid(&carpeta, SID).unwrap();
+        assert!(!fs::read(&bin).unwrap().windows(SID.len()).any(|v| v == SID.as_bytes()), "no puede quedar en claro");
+        assert_eq!(leer_poesessid(&carpeta).as_deref(), Some(SID));
+
+        // Uno guardado sin cifrar por una versión anterior.
+        fs::remove_file(&bin).unwrap();
+        fs::write(&txt, SID).unwrap();
+        assert_eq!(leer_poesessid(&carpeta).as_deref(), Some(SID));
+        assert!(bin.exists() && !txt.exists());
+        assert_eq!(leer_poesessid(&carpeta).as_deref(), Some(SID));
+
+        // Dañado o de otra cuenta de Windows: como si no hubiera ninguno.
+        fs::write(&bin, b"no es un cifrado").unwrap();
+        assert_eq!(leer_poesessid(&carpeta), None);
+        fs::remove_dir_all(&carpeta).unwrap();
     }
 }

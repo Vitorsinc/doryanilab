@@ -1,5 +1,6 @@
 // Decide de dónde sale el precio de un item: poe.ninja (currency, fragmentos, runas, gemas... y únicos)
 // o el trade oficial (raros, mágicos y bases normales).
+import { tx } from './i18n';
 import type { Item } from './item';
 import { type Divisas, monedaMasUsada, type Ninja, type PrecioNinja } from './ninja';
 import type { Oferta } from './trade';
@@ -12,7 +13,7 @@ export type Valoracion =
 
 export async function valorar(item: Item, ninja: Ninja): Promise<Valoracion> {
   if (item.idioma !== 'en') {
-    return { tipo: 'sin-precio', motivo: 'Solo se entiende el juego en inglés por ahora (Opciones > Idioma).' };
+    return { tipo: 'sin-precio', motivo: tx('Solo se entiende el juego en inglés por ahora (Opciones > Idioma).') };
   }
 
   if (item.rareza === 'Unique') {
@@ -27,7 +28,7 @@ export async function valorar(item: Item, ninja: Ninja): Promise<Valoracion> {
     const precio = ninja.buscarExchange(item.nombre) ?? ninja.buscarExchange(item.base);
     if (precio) return { tipo: 'exchange', precio, total: item.cantidad && item.cantidad > 1 ? precio.valor * item.cantidad : undefined };
     if (item.rareza === 'Normal') return { tipo: 'trade' };
-    return { tipo: 'sin-precio', motivo: 'poe.ninja no tiene este objeto en la liga elegida.' };
+    return { tipo: 'sin-precio', motivo: tx('poe.ninja no tiene este objeto en la liga elegida.') };
   }
 
   return { tipo: 'trade' };

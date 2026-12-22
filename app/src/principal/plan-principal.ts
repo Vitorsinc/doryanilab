@@ -1,22 +1,28 @@
 // Planificador de la ventana principal: guarda el plan, calcula al cambiar de item y busca cuánto cuesta hecho.
+import { tx } from '../i18n';
 import type { EstadoCrafteo } from '../crafteo';
 import type { Item } from '../item';
 import { redondear, type Ninja } from '../ninja';
 import { coincidePlan, crearCalculadora, formatearEn, iconoDeNinja, imagenesMonedas, peticionPlan, textoSiguiente } from '../plan-calculo';
 import { CLAVE_PLAN, guardarPlan, itemObjetivo, leerPlan } from '../planificador';
-import { conectarPlan, planHtml, type DatosPlan } from './plan-vista';
+import type { Existencias } from '../stash-materiales';
+import { conectarPlan, materialesHtml, planHtml, type DatosPlan } from './plan-vista';
 
 export interface DependenciasPlan {
   /** Precios de poe.ninja ya cargados. */
   ninja: () => Promise<Ninja | undefined>;
   buscarHecho: (objetivo: Item) => Promise<{ precio?: number; total: number; enlace: string; sinReconocer: number }>;
+  /** Lo que hay en el stash leído; undefined si no se ha leído ninguna pestaña. */
+  existencias?: () => Existencias | undefined;
+  /** Abre la compra al por mayor de un material y lo busca. */
+  comprarMaterial?: (moneda: string, cantidad: number) => void;
   abrirEnlace: (url: string) => void;
   /** Cambió el «siguiente paso»: para repintar Inicio. */
   alCambiar: () => void;
   storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 }
 
-const CLAVE_UNIDAD = 'onmypath.plan.moneda';
+export const CLAVE_UNIDAD = 'onmypath.plan.moneda';
 
 export function crearPlanPrincipal(contenedor: HTMLElement, dep: DependenciasPlan) {
   const storage = dep.storage ?? localStorage;
@@ -35,6 +41,7 @@ export function crearPlanPrincipal(contenedor: HTMLElement, dep: DependenciasPla
       resultado,
       compra,
       icono: iconoDeNinja(ninja),
+      existencias: dep.existencias?.(),
       unidad: storage.getItem(CLAVE_UNIDAD) ?? '',
       formatear: (v) => (ninja ? formatearEn(ninja.divisas, storage.getItem(CLAVE_UNIDAD) ?? '', v) : redondear(v)),
     };
@@ -56,7 +63,7 @@ export function crearPlanPrincipal(contenedor: HTMLElement, dep: DependenciasPla
     try {
       ninja = await dep.ninja();
       if (mio !== seq) return;
-      if (!ninja) throw new Error('Sin precios de poe.ninja: prueba otra vez en unos segundos.');
+      if (!ninja) throw new Error(tx('Sin precios de poe.ninja: prueba otra vez en unos segundos.'));
       const r = await calcular(peticionPlan(crafteo!, plan!, ninja));
       if (mio !== seq) return;
       resultado = r;
@@ -96,6 +103,7 @@ export function crearPlanPrincipal(contenedor: HTMLElement, dep: DependenciasPla
       pintar();
     },
     comprarHecho: () => void comprarHecho(),
+    comprarMaterial: (moneda, cantidad) => dep.comprarMaterial?.(moneda, cantidad),
     abrirEnlace: dep.abrirEnlace,
   });
 
@@ -108,6 +116,13 @@ export function crearPlanPrincipal(contenedor: HTMLElement, dep: DependenciasPla
       crafteo = nuevo;
       compra = { estado: 'libre' };
       void recalcular();
+    },
+    /** Se ha leído o corregido una pestaña del stash. */
+    actualizarStash(): void {
+      const d = datos();
+      const zona = contenedor.querySelector('[data-plan-zona="materiales"]');
+      // Solo esa zona: así no se pierde lo elegido en los desplegables.
+      if (d && zona) zona.innerHTML = materialesHtml(d);
     },
     /** Qué hacer ahora con el item mostrado, o '' si no hay plan para él. */
     siguiente(): string {

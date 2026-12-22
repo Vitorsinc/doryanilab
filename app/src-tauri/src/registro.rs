@@ -28,33 +28,41 @@ pub struct EstadoZona {
     pub zona: Option<Zona>,
 }
 
+/// Bibliotecas de Steam: las carpetas por defecto y las que lista `steamapps\libraryfolders.vdf`.
+pub(crate) fn bibliotecas_steam() -> Vec<PathBuf> {
+    let mut steam = vec![PathBuf::from(r"C:\Program Files (x86)\Steam"), PathBuf::from(r"C:\Program Files\Steam")];
+    for raiz in steam.clone() {
+        if let Ok(vdf) = std::fs::read_to_string(raiz.join(r"steamapps\libraryfolders.vdf")) {
+            steam.extend(rutas_vdf(&vdf));
+        }
+    }
+    steam.dedup();
+    steam
+}
+
+/// Valores «path» de un `libraryfolders.vdf`.
+pub(crate) fn rutas_vdf(vdf: &str) -> Vec<PathBuf> {
+    vdf.lines()
+        .filter_map(|linea| linea.trim().strip_prefix("\"path\""))
+        .map(|resto| resto.trim().trim_matches('"').replace("\\\\", "\\"))
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .collect()
+}
+
 /// Carpetas de instalación posibles de PoE2: cliente independiente y bibliotecas de Steam.
-fn candidatos() -> Vec<PathBuf> {
+pub(crate) fn candidatos() -> Vec<PathBuf> {
     let mut rutas = Vec::new();
     for base in [r"C:\Program Files (x86)\Grinding Gear Games", r"C:\Program Files\Grinding Gear Games"] {
         rutas.push(PathBuf::from(base).join("Path of Exile 2"));
     }
-    let mut steam = vec![PathBuf::from(r"C:\Program Files (x86)\Steam"), PathBuf::from(r"C:\Program Files\Steam")];
-    for raiz in steam.clone() {
-        if let Ok(vdf) = std::fs::read_to_string(raiz.join(r"steamapps\libraryfolders.vdf")) {
-            for linea in vdf.lines() {
-                let l = linea.trim();
-                if let Some(resto) = l.strip_prefix("\"path\"") {
-                    let valor = resto.trim().trim_matches('"').replace("\\\\", "\\");
-                    if !valor.is_empty() {
-                        steam.push(PathBuf::from(valor));
-                    }
-                }
-            }
-        }
-    }
-    for lib in steam {
+    for lib in bibliotecas_steam() {
         rutas.push(lib.join(r"steamapps\common\Path of Exile 2"));
     }
     rutas
 }
 
-fn buscar_registro() -> Option<PathBuf> {
+pub(crate) fn buscar_registro() -> Option<PathBuf> {
     candidatos()
         .into_iter()
         .map(|d| d.join("logs").join("Client.txt"))
@@ -125,10 +133,24 @@ pub async fn zona_actual() -> EstadoZona {
     .unwrap_or(EstadoZona { archivo: None, zona: None })
 }
 
+/// Área en la que está el personaje: la última que ha generado el cliente.
+pub fn area_actual() -> Option<EventoArea> {
+    let ruta = buscar_registro()?;
+    let ultima = |cola| leer_cola_de(&ruta, cola).ok().and_then(|t| datos_sesion(&t)).and_then(|mut s| s.areas.pop());
+    // Tras mucho rato en la misma zona puede haber quedado más atrás en el registro.
+    ultima(COLA).or_else(|| ultima(COLA_SESION))
+}
+
+/// Escondite, ciudad o campamento: donde se lee el inventario entre mapas. Mismo criterio que `tipoArea` (sesion.ts).
+pub fn es_refugio(area: &str) -> bool {
+    let a = area.to_lowercase();
+    a.starts_with("hideout") || a.contains("town") || a.contains("caravan") || area.contains("Hub")
+}
+
 /// Bytes finales que se leen para la sesión: cubre varias horas de juego.
 const COLA_SESION: u64 = 8 * 1024 * 1024;
 
-#[derive(Serialize, Debug, PartialEq)]
+#[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct EventoArea {
     pub hora: String,
     pub area: String,
@@ -247,6 +269,16 @@ mod pruebas {
         assert_eq!(s.fin, "2026/12/19 01:00:00");
         assert_eq!(s.areas, vec![EventoArea { hora: "2026/12/19 00:15:00".into(), area: "MapMausoleum".into(), nivel: 69, semilla: 1961223858 }]);
         assert_eq!(s.muertes, vec![EventoMuerte { hora: "2026/12/19 00:40:05".into(), nombre: "ErSanson".into() }]);
+    }
+
+    #[test]
+    fn distingue_el_refugio_de_los_mapas() {
+        for a in ["HideoutShoreline", "G1_town", "G2_Caravan", "EndgameHub"] {
+            assert!(es_refugio(a), "{a}");
+        }
+        for a in ["MapMausoleum", "G1_4", "Breach_01"] {
+            assert!(!es_refugio(a), "{a}");
+        }
     }
 
     #[test]

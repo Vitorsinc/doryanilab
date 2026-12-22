@@ -1,6 +1,6 @@
 [package]
 name = "on-my-path"
-version = "0.5.2"
+version = "0.6.0"
 description = "Overlay de precios para Path of Exile 2"
 edition = "2021"
 license = "GPL-3.0-only"
@@ -20,6 +20,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["time"] }
 libloading = "0.8"
+base64 = "0.22"
+flate2 = "1"
+sha1 = "0.10"
 png = "0.18"
 tauri-plugin-window-state = "2"
 
@@ -27,6 +30,7 @@ tauri-plugin-window-state = "2"
 windows-sys = { version = "0.59", features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
+  "Win32_Security_Cryptography",
   "Win32_System_DataExchange",
   "Win32_System_Diagnostics_Debug",
   "Win32_System_Registry",

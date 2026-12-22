@@ -10,9 +10,13 @@ On my Path es una herramienta de escritorio para Path of Exile 2 (Windows 10/11,
 
 ## Git
 - Commits solo cuando Vitor lo pida: los cambios se acumulan en local y, cuando lo diga, van juntos en una pull request. Nada de una PR por cambio.
-- Ramas: `main` es la única permanente (protegida, solo por pull request) y cada tanda de trabajo va en una rama corta salida de ella: `funcion/…`, `arreglo/…` o `docs/…`.
+- Ramas permanentes: `develop` (pruebas) y `main` (lo publicado; protegida, solo por pull request). Cada tanda de trabajo va en una rama corta salida de `develop` (`funcion/…`, `arreglo/…` o `docs/…`) y entra en `develop`, nunca directamente en `main`.
+- A `main` solo se pasa cuando Vitor lo diga, siguiendo «Pasar develop a main» de `CONTRIBUTING.md`. Las releases salen siempre de `main`.
 - Las operaciones de git las ejecuta el subagente `rapido`.
 - git no tiene user.name/email configurados en esta máquina: usar `-c user.name=Claude -c user.email=noreply@anthropic.com`.
+
+## Textos
+- Los textos de la interfaz se escriben en español en el código, envueltos en `tx` (`app/src/i18n.ts`), con su inglés en `app/src/i18n/en.json`; en Rust, con `tr!("español", "inglés")`. `npm test` falla si falta alguno.
 
 ## Comprobaciones (en `app/`)
 - `npm test`, `npm run typecheck`, y `cargo build` en `app/src-tauri/` si cambia Rust.

@@ -232,32 +232,174 @@
   min-width: 0;
 }
 
-.emu-omen-fila {
+.emu-campo-etiqueta {
+  color: var(--text-muted);
+}
+
+/* Desplegable personalizado con iconos de items (omens y materiales) */
+.emu-desp {
+  position: relative;
+  min-width: 0;
+}
+
+.emu-desp-btn {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.emu-omen-fila select {
-  flex: 1 1 auto;
-  min-width: 0;
+  gap: 7px;
   width: 100%;
-  max-width: 100%;
+  min-width: 0;
+  padding: 5px 8px;
   font-size: var(--fs-sm);
   color: var(--text-main);
-  background: #120D09;
+  background: var(--omp-sunken, #120D09);
   border: 1px solid var(--border-bronze);
   border-radius: var(--radius);
-  padding: 5px 8px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 90ms ease, background-color 90ms ease;
 }
 
-.emu-omen-ico .moneda-ico {
+.emu-desp-btn:hover,
+.emu-desp.is-abierto .emu-desp-btn {
+  border-color: var(--border-bronze-hover, #A88754);
+  background: var(--bg-card, #1A130D);
+}
+
+.emu-desp-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.emu-desp-ico .moneda-ico {
+  display: block;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  object-fit: contain;
+}
+
+.emu-desp-texto {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.emu-desp-texto.is-vacio {
+  color: var(--text-muted);
+}
+
+.emu-desp-flecha {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: 0.85em;
+  line-height: 1;
+}
+
+.emu-desp-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 100%;
+  width: max-content;
+  max-width: min(600px, calc(100vw - 48px));
+  max-height: 360px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+  background: var(--omp-sunken, #120D09);
+  border: 1px solid var(--border-bronze-hover, #A88754);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+}
+
+.emu-desp-menu.is-arriba {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+.emu-desp-grupo {
+  padding: 6px 10px 3px;
+  font-family: var(--font-display);
+  font-variant: small-caps;
+  font-size: var(--fs-xs, 0.85em);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  border-top: 1px solid rgba(110, 85, 50, 0.25);
+  margin-top: 2px;
+}
+
+.emu-desp-op {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-main);
+  font-size: var(--fs-sm);
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+}
+
+.emu-desp-op:hover {
+  background: rgba(168, 135, 84, 0.16);
+}
+
+.emu-desp-op.is-sel {
+  background: rgba(168, 135, 84, 0.24);
+}
+
+.emu-desp-op.is-sel .emu-desp-op-nombre {
+  color: var(--rarity-rare);
+}
+
+.emu-desp-op-ico {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.emu-desp-op-ico .moneda-ico {
   display: block;
   width: 22px;
   height: 22px;
   margin: 0;
-  flex-shrink: 0;
+  object-fit: contain;
+}
+
+.emu-desp-op-texto {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.emu-desp-op-nombre {
+  color: var(--text-main);
+  font-weight: 500;
+}
+
+.emu-desp-op.is-vacio .emu-desp-op-nombre {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.emu-desp-op-detalle {
+  color: var(--text-muted);
 }
 
 .emu-error {
@@ -434,4 +576,161 @@
   .emu-fila-simples {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* Esencias, huesos, forja y catalizadores */
+.emu-material,
+.emu-revelar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  background: #140E09;
+  border: 1px solid var(--border-bronze);
+  border-radius: var(--radius);
+}
+
+.emu-revelar {
+  border-color: var(--rarity-rare);
+}
+
+.emu-material-detalle {
+  font-size: var(--fs-sm);
+  color: var(--rarity-magic);
+  overflow-wrap: anywhere;
+}
+
+.emu-material > button,
+.emu-revelar button,
+.emu-reforjar button {
+  padding: 6px 10px;
+  font-size: var(--fs-sm);
+}
+
+.emu-material > button.is-con-omen {
+  border-color: var(--rarity-rare);
+}
+
+.emu-revelar .emu-opcion {
+  display: flex;
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: 7px;
+  text-align: left;
+  white-space: normal;
+}
+
+.emu-reforjar {
+  padding: 0 12px 12px;
+}
+
+.emu-mod-aviso {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.emu-mod.is-fijo .emu-mod-tier {
+  border-style: double;
+  border-width: 3px;
+}
+
+.emu-mod .emu-marcar {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 1px 8px;
+  font-size: var(--fs-sm);
+}
+
+/* Comparación con la pieza que se lleva puesta */
+.emu-equipado {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  background: #140E09;
+  border: 1px solid var(--border-bronze);
+  border-radius: var(--radius);
+}
+
+.emu-equipado-resumen {
+  font-size: var(--fs-sm);
+}
+
+.emu-huecos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.emu-huecos button {
+  padding: 3px 9px;
+  font-size: var(--fs-sm);
+}
+
+.emu-huecos button[aria-pressed='true'] {
+  border-color: var(--border-bronze-hover, #A88754);
+  color: var(--text-strong);
+}
+
+.emu-equipado-fila {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--fs-sm);
+  line-height: 1.32;
+}
+
+.emu-equipado-fila small {
+  color: var(--text-muted);
+  font-size: inherit;
+}
+
+.emu-equipado-fila.is-falta .emu-mod-lineas {
+  color: var(--text-muted);
+}
+
+.emu-equipado-fila .cmp-delta {
+  flex-shrink: 0;
+}
+
+.cmp-delta.depende {
+  color: #d6a84f;
+}
+
+/* Cambio del personaje según PoB2 */
+.emu-calculo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: #1B140D;
+  border: 1px solid var(--border-bronze);
+  border-radius: var(--radius);
+  font-size: var(--fs-sm);
+  transition: opacity 90ms ease;
+}
+
+.emu-calculo.is-calculando {
+  opacity: 0.55;
+}
+
+.emu-calculo-cab {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.emu-calculo-cab .is-mejora { color: #6fbf73; }
+.emu-calculo-cab .is-empeora { color: #d2534a; }
+.emu-calculo-cab .is-mixto { color: #d6a84f; }
+
+.emu-calculo ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 16px;
 }

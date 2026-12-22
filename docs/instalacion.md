@@ -15,12 +15,12 @@ Solo hace falta una vez: a partir de la 0.2 la app se actualiza sola (ver «Actu
 
 ## Opción A2: instalador de una compilación concreta
 
-Cada cambio en el repositorio compila la app en un Windows de GitHub y guarda el instalador.
+Cada cambio en el repositorio compila la app en un Windows de GitHub y guarda el instalador. Para probar juntos los cambios que aún no se han publicado, usa la rama `develop`.
 
-1. Abre https://github.com/Vitorsinc/on-my-path/actions/workflows/windows.yml
-2. Entra en la última ejecución en verde de tu rama y baja hasta **Artifacts**.
+1. Abre https://github.com/Vitorsinc/on-my-path/actions/workflows/windows.yml?query=branch%3Adevelop (hay que iniciar sesión en GitHub)
+2. Entra en la última ejecución en verde y baja hasta **Artifacts**.
 3. Descarga **on-my-path-windows** (un .zip) y descomprímelo.
-4. Ejecuta `On my Path_0.1.0_x64-setup.exe`. Se instala solo para tu usuario, sin permisos de administrador.
+4. Ejecuta `On my Path_<versión>_x64-setup.exe`. Se instala solo para tu usuario, sin permisos de administrador.
 5. Windows SmartScreen avisará de que el programa no está firmado: **Más información > Ejecutar de todas formas**.
 
 En el mismo .zip va `on-my-path.exe` suelto, por si prefieres no instalar nada: también funciona con doble clic.
@@ -47,7 +47,7 @@ npm run build    # o crea el instalador en app\src-tauri\target\release\bundle\n
 
 Desde la versión 0.2, la app busca una versión nueva un minuto después de arrancar y luego cada media hora. Si la hay, el panel muestra «Hay una versión nueva» con un botón para instalarla: descarga el instalador, comprueba su firma y se reinicia ya actualizada. También se puede buscar a mano en ⚙ Ajustes > **Comprobar actualizaciones**.
 
-Para publicar una versión nueva: sube el número de versión en `app/package.json`, `app/src-tauri/tauri.conf.json` y `app/src-tauri/Cargo.toml`, y en GitHub > Actions > **Windows** > **Run workflow** marca «Publicar una release». El flujo compila, firma el instalador con la clave guardada en los secretos del entorno `release` (`TAURI_SIGNING_PRIVATE_KEY` y `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) (hay que aprobar la ejecución cuando GitHub lo pida) y publica la release con `latest.json`, que es lo que lee la app.
+Para publicar una versión nueva: sube el número de versión en `app/package.json`, `app/src-tauri/tauri.conf.json` y `app/src-tauri/Cargo.toml`, y en GitHub > Actions > **Windows** > **Run workflow**, con la rama `main`, marca «Publicar una release». El flujo compila, firma el instalador con la clave guardada en los secretos del entorno `release` (`TAURI_SIGNING_PRIVATE_KEY` y `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) (hay que aprobar la ejecución cuando GitHub lo pida) y publica la release con `latest.json`, que es lo que lee la app.
 
 ## Cómo se usa
 
@@ -58,7 +58,15 @@ Para publicar una versión nueva: sube el número de versión en `app/package.js
 - El panel se queda abierto hasta que lo cierres con Esc o ✕, o copies otro item. Con el botón ⚲ puedes hacer que se oculte solo al apartar el ratón.
 - **Rueda** sobre un campo mín/máx sube o baja el número (con **Mayús**, de diez en diez).
 - **PoB2:** al guardar la build en Path of Building 2, la app la relee en unos 2 minutos (o al analizar el siguiente item). Para hacerlo al momento: **Ajustes > Path of Building 2 > Actualizar datos**.
+- **Qué oferta te mejora más:** con una build elegida, cada oferta del Price Check lleva lo que cambian tu DPS y tu EHP al ponértela, y la lista se puede ordenar por **Mejora** o **Mejora por precio** (el DPS cuenta el doble que el EHP, como en el buscador de PoB2). Lo calcula PoB2 con las ofertas ya descargadas, sin más peticiones al trade. Las ofertas se calculan con calidad 20 % y, si no traen runas o pasiva de amuleto, con las tuyas.
+- **Buscar mejora:** en **Upgrade > Buscar mejora en el trade**, elige la pieza, si buscas daño o defensa y el precio máximo. PoB2 prueba qué mods suben más tu build y la app los busca en el trade, para el nivel de tu build. Usa el tipo de ofertas elegido en Ajustes. En las armas busca el mismo tipo que llevas; no busca joyas, frascos ni charms.
+- **Personaje de poe.ninja o cualquier código de PoB2:** en poe.ninja, abre tu personaje y copia «Import Code for Path of Building»; luego, **Ajustes > Path of Building 2 > Pegar código**. La build queda guardada en la app y elegida. Para actualizarla, pega el código nuevo con el mismo nombre. La app no consulta poe.ninja: solo lee el código que has copiado. Sin PoB2 instalado, **Usar como mi equipo** guarda las piezas para la comparación básica.
+- **PoB2 sin instalarlo:** en **Ajustes > Path of Building 2**, pulsa **Descargar PoB2** (también sale al pegar un código). La app baja unos 40 MB del repositorio oficial de PoB2 en GitHub, sin su ventana ni sus imágenes, y comprueba cada archivo con la lista oficial. Se guarda en `%APPDATA%\com.vitorsinc.onmypath\motor-pob2` y se borra con **Borrar**. Una vez al día mira si hay versión nueva y te lo dice; no la baja hasta que lo pidas. Si instalas PoB2, se usa el tuyo. Solo trae el árbol de pasivas actual: las builds de versiones anteriores del juego necesitan PoB2 instalado.
 - **Ctrl+rueda** sobre el panel cambia la opacidad del fondo; también en ⚙ Ajustes.
+- El idioma de la app (español o inglés) se elige en Ajustes, tanto en el panel como en la ventana principal. El juego tiene que seguir en inglés.
+- **Comandos de chat:** con el juego delante, **F5** te lleva a tu escondite (`/hideout`). En **Ajustes > Chat y comercio** se cambia esa tecla, se asignan otras a salir a la selección de personaje, invitar, comerciar, `/remaining`… y se añaden comandos propios.
+- **Tarjetas de compraventa (Beta):** cuando alguien te escribe para comprarte algo, o tú escribes a un vendedor, sale una tarjeta con el objeto, el precio y botones para invitar, comerciar, responder, dar las gracias y expulsar (o ir a su escondite y salir del grupo). Se arrastran por la barra de arriba y se quitan solas a los 30 minutos. La compra inmediata no usa whispers, así que no sale. Se apagan en el mismo sitio.
+- El botón ✉ de una oferta del panel envía el whisper al vendedor; si el juego no está delante, solo lo copia.
 - En ⚙ Ajustes se elige la liga. Por defecto se usa la liga actual que indica poe.ninja.
 
 ### De dónde sale cada precio
@@ -82,13 +90,16 @@ Para los raros, el panel puntúa cada mod de 0 a 5 (lo buscado que suele ser y l
 ## Reglas que sigue
 
 - Lee el portapapeles una sola vez por cada Ctrl+C (o atajo de analizar) que pulsas, y solo con el juego activo. Para saber que has copiado algo mira el contador de cambios del portapapeles de Windows, que no lee su contenido.
-- Por defecto se analiza con el Ctrl+C del propio juego. Si eliges otra tecla (Ajustes > Atajos de teclado), solo funciona esa y cada pulsación envía al juego un único Ctrl+C. No le envía nada más ni lee su memoria.
+- Por defecto se analiza con el Ctrl+C del propio juego. Si eliges otra tecla (Ajustes > Atajos de teclado), solo funciona esa y cada pulsación envía al juego un único Ctrl+C. Nunca lee su memoria.
+- Chat: cada atajo o botón que pulsas envía una sola línea (un comando o un mensaje). Nada se envía solo. Para enviarla se pega desde el portapapeles, que después recupera el texto que tenía.
+- `Client.txt`: con las tarjetas activadas se leen las líneas nuevas del registro del juego. Solo se muestran las ofertas de compra; el resto de la conversación se descarta y no se guarda nada.
+- «Registrar el loot de cada mapa» está apagado por defecto. Con el atajo de captura lee la pantalla una vez por pulsación. «Al abrir el inventario» la mira sola cada poco mientras juegas: las [normas de GGG](https://www.pathofexile.com/developer/docs) piden una pulsación manual por lectura, así que esa opción queda bajo tu responsabilidad.
 - poe.ninja: User-Agent identificable y caché de 15 minutos, como pide su documentación.
 - Trade: una búsqueda (2 peticiones) por item analizado o pulsación del botón (si repites el mismo item en 5 minutos, se reutiliza el resultado), respetando las cabeceras `X-Rate-Limit-*` y `Retry-After` de GGG.
 
 ## Limitaciones conocidas
 
-- Solo cliente en inglés.
+- Solo cliente en inglés; las tarjetas de compraventa también necesitan que la oferta esté en inglés.
 - Aún no hay comparación con lo equipado (PoB2), tiers de crafteo ni vista para el segundo monitor.
 - Los mods que no se encuentran en el trade aparecen tachados y no se usan en la búsqueda.
 - No se ha podido probar contra poe.ninja ni el trade reales desde el entorno de desarrollo: es lo primero que hay que confirmar en tu PC.

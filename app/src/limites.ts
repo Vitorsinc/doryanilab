@@ -1,5 +1,6 @@
 // Campos mín/máx de los filtros del trade, iguales en el overlay y en la ventana principal:
 // se escriben (con el valor ya seleccionado), o se cambian con ▴▾, las flechas o la rueda.
+import { tx } from './i18n';
 import { type Filtro, parsearLimite, rangoInvalido } from './trade';
 import { valorMod } from './item';
 
@@ -9,11 +10,11 @@ export function limitesHtml(f: Filtro, i: number, prefijo: 'data-' | 'data-trade
   const base = valorMod(f.mod) ?? f.min ?? 0;
   const campo = (cual: 'min' | 'max', valor: number | undefined) => {
     const clases = `${cual === 'min' ? 'min' : 'min max'}${mal ? ' invalido' : ''}${cual === 'min' && f.editado ? ' editado' : ''}`;
-    const ayuda = cual === 'min' && f.editado ? ' title="Editado a mano: el modo Rápido/Amplio no lo cambia"' : '';
-    const nombre = cual === 'min' ? 'Mínimo' : 'Máximo';
-    return `<span class="campo-lim"><input class="${clases}"${ayuda} ${prefijo}${cual}="${i}" data-base="${base}" placeholder="${cual === 'min' ? 'mín' : 'máx'}" aria-label="${nombre}" inputmode="decimal" autocomplete="off" value="${valor ?? ''}"><span class="pasos"><button type="button" data-paso="1" tabindex="-1" aria-label="Subir ${nombre.toLowerCase()}">▲</button><button type="button" data-paso="-1" tabindex="-1" aria-label="Bajar ${nombre.toLowerCase()}">▼</button></span></span>`;
+    const ayuda = cual === 'min' && f.editado ? tx(' title="Editado a mano: el modo Rápido/Amplio no lo cambia"') : '';
+    const nombre = cual === 'min' ? tx('Mínimo') : tx('Máximo');
+    return `<span class="campo-lim"><input class="${clases}"${ayuda} ${prefijo}${cual}="${i}" data-base="${base}" placeholder="${cual === 'min' ? tx('mín') : tx('máx')}" aria-label="${nombre}" inputmode="decimal" autocomplete="off" value="${valor ?? ''}"><span class="pasos"><button type="button" data-paso="1" tabindex="-1" aria-label="${tx`Subir ${nombre.toLowerCase()}`}">▲</button><button type="button" data-paso="-1" tabindex="-1" aria-label="${tx`Bajar ${nombre.toLowerCase()}`}">▼</button></span></span>`;
   };
-  return `<span class="limites"${mal ? ' title="El mínimo supera al máximo: se intercambian al buscar"' : ''}>${campo('min', f.min)}<span class="guion">–</span>${campo('max', f.max)}</span>`;
+  return `<span class="limites"${mal ? tx(' title="El mínimo supera al máximo: se intercambian al buscar"') : ''}>${campo('min', f.min)}<span class="guion">–</span>${campo('max', f.max)}</span>`;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { COMA, LOCAL, leerNumero, tx } from '../i18n';
 /**
  * Interacciones modernas de la ventana principal:
  * - Barra lateral agrupada, colapsable y con badges en vivo
@@ -20,6 +21,7 @@ export interface ComandoPaleta {
 export interface OpcionesUiModerna {
   irAVista: (vista: string) => void;
   obtenerTasaDivEx: () => number;
+  obtenerTasaDivChaos?: () => number;
 }
 
 export interface ControladorUiModerna {
@@ -50,6 +52,40 @@ export function convertirDivAEx(div: number, tasa: number): number {
 export function convertirExADiv(ex: number, tasa: number): number {
   if (!Number.isFinite(ex) || !Number.isFinite(tasa) || ex < 0 || tasa <= 0) return 0;
   return Math.round((ex / tasa) * 100) / 100;
+}
+
+export function convertirDivisas(
+  desde: 'div' | 'ex' | 'chaos',
+  valor: number,
+  tasaEx: number,
+  tasaChaos: number,
+): { div: number | null; ex: number | null; chaos: number | null } {
+  if (!Number.isFinite(valor) || valor < 0) return { div: null, ex: null, chaos: null };
+  const hayEx = Number.isFinite(tasaEx) && tasaEx > 0;
+  const hayChaos = Number.isFinite(tasaChaos) && tasaChaos > 0;
+  if (desde === 'div') {
+    return {
+      div: valor,
+      ex: hayEx ? convertirDivAEx(valor, tasaEx) : null,
+      chaos: hayChaos ? convertirDivAEx(valor, tasaChaos) : null,
+    };
+  }
+  if (desde === 'ex') {
+    if (!hayEx) return { div: null, ex: valor, chaos: null };
+    const divExacto = valor / tasaEx;
+    return {
+      div: convertirExADiv(valor, tasaEx),
+      ex: valor,
+      chaos: hayChaos ? convertirDivAEx(divExacto, tasaChaos) : null,
+    };
+  }
+  if (!hayChaos) return { div: null, ex: null, chaos: valor };
+  const divExacto = valor / tasaChaos;
+  return {
+    div: convertirExADiv(valor, tasaChaos),
+    ex: hayEx ? convertirDivAEx(divExacto, tasaEx) : null,
+    chaos: valor,
+  };
 }
 
 export function extraerTasaDivEx(texto: string | null | undefined, respaldo = 0): number {
@@ -126,7 +162,7 @@ function ponerBadge(
   const base = id.includes('precio') || id.includes('crafteo') || id.includes('stash') || id.includes('historial')
     ? 'nav-badge num'
     : 'nav-badge';
-  if (!limpio || limpio === '—' || limpio === 'Sin lectura') {
+  if (!limpio || limpio === '—' || limpio === tx('Sin lectura')) {
     el.hidden = true;
     el.textContent = '';
     el.removeAttribute('title');
@@ -146,21 +182,21 @@ function ponerBadge(
 /** Símbolo y color del veredicto de «¿Me mejora?»; undefined si aún no hay (sin item, calculando…). */
 export function simboloVeredicto(texto: string): { simbolo: string; tono?: 'is-good' | 'is-bad' | 'is-warn' } | undefined {
   const v = normalizarTexto(texto);
-  if (v.includes('empeora')) return { simbolo: '▼', tono: 'is-bad' };
-  if (v.includes('mejora')) return { simbolo: '▲', tono: 'is-good' };
-  if (v.includes('mixto') || v.includes('lateral')) return { simbolo: '±', tono: 'is-warn' };
-  if (v.includes('igual')) return { simbolo: '=' };
+  if (v.includes('empeora') || v.includes('downgrade')) return { simbolo: '▼', tono: 'is-bad' };
+  if (v.includes('mejora') || v.includes('upgrade')) return { simbolo: '▲', tono: 'is-good' };
+  if (v.includes('mixto') || v.includes('mixed') || v.includes('lateral') || v.includes('sidegrade')) return { simbolo: '±', tono: 'is-warn' };
+  if (v.includes('igual') || v === 'same') return { simbolo: '=' };
   return undefined;
 }
 
 function acortarPrecioBadge(texto: string): string {
   const t = texto.trim();
-  if (!t || t === '—' || /sin datos|sin precio/i.test(t)) return '';
+  if (!t || t === '—' || /sin datos|sin precio|no data|no price/i.test(t)) return '';
   const m = t.match(/([0-9]+(?:[.,][0-9]+)?)\s*(div|ex|chaos|mirror)/i);
   if (!m) return t.length <= 9 ? t : '';
   // En el menú no caben decimales de cifras grandes: «184,5 div» → «185 div».
-  const n = Number(m[1].replace(/\./g, '').replace(',', '.'));
-  const cifra = Number.isFinite(n) && n >= 10 ? Math.round(n).toLocaleString('es-ES') : m[1];
+  const n = leerNumero(m[1]);
+  const cifra = Number.isFinite(n) && n >= 10 ? Math.round(n).toLocaleString(LOCAL) : m[1];
   return `${cifra} ${m[2].toLowerCase()}`;
 }
 
@@ -168,6 +204,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
   const workspaceEl = document.getElementById('workspace');
   const btnSidebar = document.getElementById('btn-toggle-sidebar');
   const pillItem = document.getElementById('topbar-item-pill');
+  const toggleItem = document.getElementById('topbar-item-toggle') ?? pillItem;
   const btnCloseInspector = document.getElementById('btn-close-inspector');
 
   // 1. Barra lateral colapsable
@@ -189,7 +226,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
   const sincronizarEstadoInspector = () => {
     const abierto = Boolean(workspaceEl && !workspaceEl.classList.contains('hide-inspector'));
     pillItem?.classList.toggle('is-open', abierto);
-    pillItem?.setAttribute('aria-expanded', abierto ? 'true' : 'false');
+    toggleItem?.setAttribute('aria-expanded', abierto ? 'true' : 'false');
   };
 
   const abrirInspector = () => {
@@ -208,7 +245,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     else cerrarInspector();
   };
 
-  pillItem?.addEventListener('click', alternarInspector);
+  toggleItem?.addEventListener('click', alternarInspector);
   btnCloseInspector?.addEventListener('click', cerrarInspector);
 
   // Abrir el inspector automáticamente al hacer clic sobre una fila del Historial
@@ -226,17 +263,15 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
   let tabMapasActual = 'sesion';
   let tabAjustesActual = 'overlay';
 
-  /** Planificador y Emulador solo tienen pestaña con un item crafteable; mientras tanto se ve Afijos. */
+  /** Planificador y Emulador solo tienen pestaña con un item crafteable; mientras tanto se ve Afijos. El resto no necesita item. */
   const sincronizarTabsCrafteo = () => {
-    const disponibles: Record<string, boolean> = { afijos: true };
+    const disponibles: Record<string, boolean> = { afijos: true, copiar: true, guardados: true, instilling: true, forja: true };
     for (const [tab, idPanel] of [['planificador', 'craft-planner-grid'], ['emulador', 'craft-emulador']]) {
       const panel = document.getElementById(idPanel);
       const boton = document.querySelector<HTMLElement>(`#craft-subtabs [data-craft-tab="${tab}"]`);
       disponibles[tab] = Boolean(panel && !panel.hidden);
       if (boton) boton.hidden = !disponibles[tab];
     }
-    const barra = document.getElementById('craft-subtabs');
-    if (barra) barra.hidden = !disponibles.planificador && !disponibles.emulador;
     mostrarTabCrafteo(disponibles[tabCrafteoElegida] ? tabCrafteoElegida : 'afijos');
   };
 
@@ -266,7 +301,80 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     );
   };
 
+  const inputBuscarAjustes = document.getElementById('ajustes-buscar') as HTMLInputElement | null;
+  const bannerBuscarAjustes = document.getElementById('ajustes-buscar-banner');
+  const textoBuscarAjustes = document.getElementById('ajustes-buscar-texto');
+  const btnLimpiarBuscarAjustes = document.getElementById('ajustes-buscar-limpiar');
+
+  const limpiarFiltroAjustes = () => {
+    if (inputBuscarAjustes) inputBuscarAjustes.value = '';
+    if (bannerBuscarAjustes) bannerBuscarAjustes.hidden = true;
+    document.querySelectorAll<HTMLElement>('#view-ajustes .is-search-hidden').forEach((el) => {
+      el.classList.remove('is-search-hidden');
+    });
+  };
+
+  const filtrarAjustes = (bruto: string) => {
+    const q = bruto.trim().toLowerCase();
+    if (!q) {
+      limpiarFiltroAjustes();
+      activarSubtabAjustes(tabAjustesActual);
+      return;
+    }
+    let encontrados = 0;
+    const paneles = document.querySelectorAll<HTMLElement>('#view-ajustes [data-ajustes-panel]');
+    paneles.forEach((bloque) => {
+      // No abrir paneles que el motor mantiene ocultos (como mapas)
+      if (bloque.hidden || bloque.dataset.ajustesPanel === 'mapas') {
+        bloque.classList.add('is-subtab-hidden');
+        return;
+      }
+      const cards = bloque.classList.contains('panel')
+        ? [bloque]
+        : Array.from(bloque.querySelectorAll<HTMLElement>(':scope > .panel'));
+      let bloqueCoincide = false;
+      cards.forEach((card) => {
+        const filas = Array.from(card.querySelectorAll<HTMLElement>('.setting-row'));
+        if (!filas.length) {
+          const okCard = (card.textContent ?? '').toLowerCase().includes(q);
+          card.classList.toggle('is-search-hidden', !okCard);
+          if (okCard) {
+            bloqueCoincide = true;
+            encontrados += 1;
+          }
+          return;
+        }
+        let cardCoincide = false;
+        filas.forEach((fila) => {
+          if (fila.hidden) return;
+          const ok = (fila.textContent ?? '').toLowerCase().includes(q);
+          fila.classList.toggle('is-search-hidden', !ok);
+          if (ok) {
+            cardCoincide = true;
+            bloqueCoincide = true;
+            encontrados += 1;
+          }
+        });
+        card.classList.toggle('is-search-hidden', !cardCoincide);
+      });
+      bloque.classList.toggle('is-subtab-hidden', !bloqueCoincide);
+    });
+    document.querySelectorAll<HTMLElement>('#ajustes-subnav [data-ajustes-tab]').forEach((btn) => {
+      btn.classList.remove('is-active');
+      btn.setAttribute('aria-selected', 'false');
+    });
+    if (textoBuscarAjustes) {
+      textoBuscarAjustes.textContent = encontrados === 0
+        ? tx('Sin ajustes que coincidan')
+        : encontrados === 1
+          ? tx('1 ajuste encontrado')
+          : tx`${encontrados} ajustes encontrados`;
+    }
+    if (bannerBuscarAjustes) bannerBuscarAjustes.hidden = false;
+  };
+
   const activarSubtabAjustes = (tab: string) => {
+    limpiarFiltroAjustes();
     tabAjustesActual = tab;
     aplicarGrupoSubtabs(
       '#ajustes-subnav [data-ajustes-tab]',
@@ -276,6 +384,14 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
       tab,
     );
   };
+
+  inputBuscarAjustes?.addEventListener('input', () => {
+    filtrarAjustes(inputBuscarAjustes.value);
+  });
+  btnLimpiarBuscarAjustes?.addEventListener('click', () => {
+    activarSubtabAjustes(tabAjustesActual);
+    inputBuscarAjustes?.focus();
+  });
 
   document.querySelectorAll<HTMLElement>('#craft-subtabs [data-craft-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -311,9 +427,11 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
 
   // 4. Conversor rápido de divisas en la barra superior
   const btnRate = document.getElementById('price-rate-summary');
+  const btnCalc = document.getElementById('btn-rate-converter');
   const popRate = document.getElementById('rate-converter-popover');
   const inputDiv = document.getElementById('conv-div-input') as HTMLInputElement | null;
   const inputEx = document.getElementById('conv-ex-input') as HTMLInputElement | null;
+  const inputChaos = document.getElementById('conv-chaos-input') as HTMLInputElement | null;
   const footRate = document.getElementById('rate-conv-foot');
 
   const tasaActual = (): number => {
@@ -322,38 +440,41 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     return extraerTasaDivEx(btnRate?.textContent);
   };
 
-  const refrescarConversor = (desde: 'div' | 'ex' = 'div') => {
-    const tasa = tasaActual();
+  const tasaChaosActual = (): number => {
+    const t = opciones.obtenerTasaDivChaos?.() ?? 0;
+    return Number.isFinite(t) && t > 0 ? t : 0;
+  };
+
+  const refrescarConversor = (desde: 'div' | 'ex' | 'chaos' = 'div') => {
+    const tasaEx = tasaActual();
+    const tasaChaos = tasaChaosActual();
     if (footRate) {
-      footRate.textContent = tasa > 0
-        ? `Tasa activa: 1 div = ${tasa.toFixed(1).replace('.', ',')} ex`
-        : 'Aún no hay cambio de poe.ninja';
+      const partes: string[] = [];
+      if (tasaEx > 0) partes.push(`${tasaEx.toFixed(1).replace('.', COMA)} ex`);
+      if (tasaChaos > 0) partes.push(`${tasaChaos.toFixed(1).replace('.', COMA)} c`);
+      footRate.textContent = partes.length
+        ? tx`Tasa activa: 1 div = ${partes.join(' · ')}`
+        : tx('Aún no hay cambio de poe.ninja');
     }
-    if (!inputDiv || !inputEx) return;
-    if (tasa <= 0) {
-      (desde === 'div' ? inputEx : inputDiv).value = '';
-      return;
-    }
-    if (desde === 'div') {
-      const d = Number.parseFloat(inputDiv.value);
-      inputEx.value = Number.isFinite(d) ? String(convertirDivAEx(d, tasa)) : '';
-    } else {
-      const e = Number.parseFloat(inputEx.value);
-      inputDiv.value = Number.isFinite(e) ? String(convertirExADiv(e, tasa)) : '';
-    }
+    const origen = desde === 'div' ? inputDiv : desde === 'ex' ? inputEx : inputChaos;
+    const valor = Number.parseFloat(origen?.value ?? '');
+    const res = convertirDivisas(desde, valor, tasaEx, tasaChaos);
+    if (desde !== 'div' && inputDiv) inputDiv.value = res.div === null ? '' : String(res.div);
+    if (desde !== 'ex' && inputEx) inputEx.value = res.ex === null ? '' : String(res.ex);
+    if (desde !== 'chaos' && inputChaos) inputChaos.value = res.chaos === null ? '' : String(res.chaos);
   };
 
   const cerrarConversor = () => {
     if (!popRate || popRate.hidden) return;
     popRate.hidden = true;
-    btnRate?.setAttribute('aria-expanded', 'false');
+    btnCalc?.setAttribute('aria-expanded', 'false');
   };
 
   const alternarConversor = () => {
     if (!popRate) return;
     const abrir = popRate.hidden;
     popRate.hidden = !abrir;
-    btnRate?.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+    btnCalc?.setAttribute('aria-expanded', abrir ? 'true' : 'false');
     if (abrir) {
       refrescarConversor('div');
       inputDiv?.focus();
@@ -361,17 +482,18 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     }
   };
 
-  btnRate?.addEventListener('click', (e) => {
+  btnCalc?.addEventListener('click', (e) => {
     e.stopPropagation();
     alternarConversor();
   });
 
   inputDiv?.addEventListener('input', () => refrescarConversor('div'));
   inputEx?.addEventListener('input', () => refrescarConversor('ex'));
+  inputChaos?.addEventListener('input', () => refrescarConversor('chaos'));
 
   document.addEventListener('click', (e) => {
     const t = e.target as Node | null;
-    if (popRate && !popRate.hidden && t && !popRate.contains(t) && t !== btnRate && !btnRate?.contains(t)) {
+    if (popRate && !popRate.hidden && t && !popRate.contains(t) && t !== btnCalc && !btnCalc?.contains(t)) {
       cerrarConversor();
     }
   });
@@ -384,24 +506,27 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
   const btnCmdClose = document.getElementById('cmd-palette-close');
 
   const comandos: ComandoPaleta[] = [
-    { id: 'v-inicio', titulo: 'Ir a Inicio', categoria: 'Vista', palabrasClave: 'home resumen sesion', ejecutar: () => opciones.irAVista('inicio') },
-    { id: 'v-precio', titulo: 'Ir a Price Check', categoria: 'Item activo', palabrasClave: 'trade ofertas mercado', ejecutar: () => opciones.irAVista('precio') },
-    { id: 'v-mejora', titulo: 'Ir a Upgrade (PoB2)', categoria: 'Item activo', palabrasClave: 'pob build dps upgrade', ejecutar: () => opciones.irAVista('mejora') },
-    { id: 'v-craft-afijos', titulo: 'Craft › Afijos y simulación', categoria: 'Craft', palabrasClave: 'tiers mods currency omen', ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('afijos'); } },
-    { id: 'v-craft-plan', titulo: 'Craft › Planificador de ruta', categoria: 'Craft', palabrasClave: 'plan pasos coste base', ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('planificador'); } },
-    { id: 'v-craft-emu', titulo: 'Craft › Emulador', categoria: 'Craft', palabrasClave: 'simular tirar orbes', ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('emulador'); } },
-    { id: 'v-mapas-chequeo', titulo: 'Mapas › Chequeo de Waystones y filtros', categoria: 'Mapas', palabrasClave: 'waystone tablet peligro evitar', ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('chequeo'); } },
-    { id: 'v-mapas-sesion', titulo: 'Mapas › Sesión del Atlas', categoria: 'Mapas', palabrasClave: 'beneficio hora kpis tabla', ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('sesion'); } },
-    { id: 'v-stash', titulo: 'Ir a Patrimonio', categoria: 'Economía', palabrasClave: 'stash pestanas valor riqueza capturas', ejecutar: () => opciones.irAVista('stash') },
-    { id: 'v-historial', titulo: 'Ir a Historial de consultas', categoria: 'Archivo', palabrasClave: 'recientes items copiados', ejecutar: () => opciones.irAVista('historial') },
-    { id: 'v-aj-overlay', titulo: 'Ajustes › Overlay, fuente y liga', categoria: 'Ajustes', palabrasClave: 'opacidad tipografia poe.ninja', ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('overlay'); } },
-    { id: 'v-aj-atajos', titulo: 'Ajustes › Atajos de teclado', categoria: 'Ajustes', palabrasClave: 'hotkeys teclas ctrl', ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('atajos'); } },
-    { id: 'v-aj-pob', titulo: 'Ajustes › Path of Building 2', categoria: 'Ajustes', palabrasClave: 'build xml ruta', ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('pob'); } },
-    { id: 'v-aj-mapas', titulo: 'Mapas › Mods de mapa a evitar', categoria: 'Mapas', palabrasClave: 'peligros waystone ajustes', ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('chequeo'); } },
-    { id: 'v-aj-sistema', titulo: 'Ajustes › Arranque, updates y privacidad', categoria: 'Ajustes', palabrasClave: 'windows actualizar version', ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('sistema'); } },
-    { id: 'a-inspector', titulo: 'Abrir o cerrar inspector rápido del item', categoria: 'Acción', palabrasClave: 'panel derecho rail', ejecutar: () => alternarInspector() },
-    { id: 'a-sidebar', titulo: 'Contraer o expandir menú lateral', categoria: 'Acción', palabrasClave: 'barra compacta iconos', ejecutar: () => alternarSidebar() },
-    { id: 'a-conversor', titulo: 'Abrir conversor rápido de divisas', categoria: 'Acción', palabrasClave: 'divine exalted cambio', ejecutar: () => alternarConversor() },
+    { id: 'v-inicio', titulo: tx('Ir a Inicio'), categoria: tx('Vista'), palabrasClave: tx('home resumen sesion'), ejecutar: () => opciones.irAVista('inicio') },
+    { id: 'v-precio', titulo: tx('Ir a Price Check'), categoria: tx('Item activo'), palabrasClave: tx('trade ofertas mercado'), ejecutar: () => opciones.irAVista('precio') },
+    { id: 'v-mejora', titulo: tx('Ir a Upgrade (PoB2)'), categoria: tx('Item activo'), palabrasClave: 'pob build dps upgrade', ejecutar: () => opciones.irAVista('mejora') },
+    { id: 'v-craft-afijos', titulo: tx('Craft › Afijos y simulación'), categoria: 'Craft', palabrasClave: 'tiers mods currency omen', ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('afijos'); } },
+    { id: 'v-craft-plan', titulo: tx('Craft › Planificador de ruta'), categoria: 'Craft', palabrasClave: tx('plan pasos coste base'), ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('planificador'); } },
+    { id: 'v-craft-copiar', titulo: tx('Craft › Copiar un item'), categoria: 'Craft', palabrasClave: tx('craftear igual visto trade fases receta'), ejecutar: () => { opciones.irAVista('crafteo'); document.querySelector<HTMLElement>('#craft-subtabs [data-craft-tab="copiar"]')?.click(); } },
+    { id: 'v-craft-emu', titulo: tx('Craft › Emulador'), categoria: 'Craft', palabrasClave: tx('simular tirar orbes'), ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('emulador'); } },
+    { id: 'v-mapas-chequeo', titulo: tx('Mapas › Chequeo de Waystones y filtros'), categoria: tx('Mapas'), palabrasClave: tx('waystone tablet peligro evitar'), ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('chequeo'); } },
+    { id: 'v-mapas-sesion', titulo: tx('Mapas › Sesión del Atlas'), categoria: tx('Mapas'), palabrasClave: tx('beneficio hora kpis tabla'), ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('sesion'); } },
+    { id: 'v-stash', titulo: tx('Ir a Patrimonio'), categoria: tx('Economía'), palabrasClave: tx('stash pestanas valor riqueza capturas'), ejecutar: () => opciones.irAVista('stash') },
+    { id: 'v-historial', titulo: tx('Ir a Historial de consultas'), categoria: tx('Archivo'), palabrasClave: tx('recientes items copiados'), ejecutar: () => opciones.irAVista('historial') },
+    { id: 'v-aj-overlay', titulo: tx('Ajustes › Overlay, fuente y liga'), categoria: tx('Ajustes'), palabrasClave: tx('opacidad tipografia poe.ninja'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('overlay'); } },
+    { id: 'v-aj-lectura', titulo: tx('Ajustes › Lectura de pantalla'), categoria: tx('Ajustes'), palabrasClave: tx('expedicion ritual pozo well of souls stash loot captura f8'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('lectura'); } },
+    { id: 'v-aj-chat', titulo: tx('Ajustes › Chat y comercio'), categoria: tx('Ajustes'), palabrasClave: tx('whisper hideout comandos ofertas tarjetas'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('chat'); } },
+    { id: 'v-aj-atajos', titulo: tx('Ajustes › Atajos de teclado'), categoria: tx('Ajustes'), palabrasClave: tx('hotkeys teclas ctrl'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('atajos'); } },
+    { id: 'v-aj-pob', titulo: tx('Ajustes › Path of Building 2'), categoria: tx('Ajustes'), palabrasClave: tx('build xml ruta'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('pob'); } },
+    { id: 'v-aj-mapas', titulo: tx('Mapas › Mods de mapa a evitar'), categoria: tx('Mapas'), palabrasClave: tx('peligros waystone ajustes'), ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('chequeo'); } },
+    { id: 'v-aj-sistema', titulo: tx('Ajustes › Arranque, updates y privacidad'), categoria: tx('Ajustes'), palabrasClave: tx('windows actualizar version'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('sistema'); } },
+    { id: 'a-inspector', titulo: tx('Abrir o cerrar inspector rápido del item'), categoria: tx('Acción'), palabrasClave: tx('panel derecho rail'), ejecutar: () => alternarInspector() },
+    { id: 'a-sidebar', titulo: tx('Contraer o expandir menú lateral'), categoria: tx('Acción'), palabrasClave: tx('barra compacta iconos'), ejecutar: () => alternarSidebar() },
+    { id: 'a-conversor', titulo: tx('Abrir conversor rápido de divisas'), categoria: tx('Acción'), palabrasClave: tx('divine exalted cambio'), ejecutar: () => alternarConversor() },
   ];
 
   let filtrados: ComandoPaleta[] = [...comandos];
@@ -421,7 +546,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
   const pintarPaleta = () => {
     if (!cmdList) return;
     if (filtrados.length === 0) {
-      cmdList.innerHTML = '<div class="cmd-empty">Sin resultados para esa búsqueda</div>';
+      cmdList.innerHTML = `<div class="cmd-empty">${tx`Sin resultados para esa búsqueda`}</div>`;
       return;
     }
     cmdList.innerHTML = '';
@@ -520,7 +645,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     const pillDot = document.getElementById('topbar-item-dot');
 
     if (pillItem && pillName && pillMeta && pillDot) {
-      if (railName && !/sin item|copia un item/i.test(railName)) {
+      if (railName && !/sin item|copia un item|^no item|copy an item/i.test(railName)) {
         pillItem.hidden = false;
         pillName.textContent = railName;
         pillMeta.textContent = acortarPrecioBadge(railPrice);
@@ -554,8 +679,8 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     // Símbolo como el de ¿Me mejora?, con la palabra en el título. En la app solo con un mapa activo.
     const mapaVer = document.getElementById('mapas-check-verdict')?.textContent?.trim() ?? '';
     const mNorm = document.body.dataset.itemMapa === '' ? '' : normalizarTexto(mapaVer);
-    if (mNorm.includes('evitar')) ponerBadge('nav-badge-mapas', '✕', 'is-bad', { titulo: 'Evitar', simbolo: true });
-    else if (mNorm.includes('precaucion')) ponerBadge('nav-badge-mapas', '!', 'is-warn', { titulo: 'Precaución', simbolo: true });
+    if ((mNorm.includes('evitar') || mNorm.includes('avoid'))) ponerBadge('nav-badge-mapas', '✕', 'is-bad', { titulo: tx('Evitar'), simbolo: true });
+    else if ((mNorm.includes('precaucion') || mNorm.includes('caution'))) ponerBadge('nav-badge-mapas', '!', 'is-warn', { titulo: tx('Precaución'), simbolo: true });
     else if (mNorm === 'ok') ponerBadge('nav-badge-mapas', '✓', 'is-good', { titulo: 'OK', simbolo: true });
     else ponerBadge('nav-badge-mapas', '');
 
@@ -572,6 +697,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
       const t = (rateEl.textContent ?? '').trim();
       rateEl.hidden = !t || t === '—' || t === '-';
     }
+    sincronizarTabBuscarMejora();
   };
 
   let timerSync: number | null = null;
@@ -597,6 +723,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
       'history-table-body',
       'price-rate-summary',
       'home-session-rate',
+      'buscar-mejora',
     ];
     for (const id of nodosObservados) {
       const el = document.getElementById(id);
@@ -611,6 +738,40 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
       }
     }
   }
+
+  // -------------------------------------------------------------------------
+  // 2c. Subpestañas de Upgrade (Comparar item / Buscar mejora en el trade)
+  // -------------------------------------------------------------------------
+  let tabMejoraActiva = 'comparar';
+  const activarSubtabMejora = (tabId: string) => {
+    const botones = document.querySelectorAll<HTMLButtonElement>('#mejora-subtabs [data-mejora-tab]');
+    const paneles = document.querySelectorAll<HTMLElement>('[data-mejora-panel]');
+    if (!botones.length || !paneles.length) return;
+    tabMejoraActiva = tabId;
+    botones.forEach((b) => {
+      const activo = b.dataset.mejoraTab === tabId;
+      b.classList.toggle('is-active', activo);
+      b.setAttribute('aria-selected', activo ? 'true' : 'false');
+    });
+    paneles.forEach((p) => {
+      p.classList.toggle('is-subtab-hidden', p.dataset.mejoraPanel !== tabId);
+    });
+  };
+  document.getElementById('mejora-subtabs')?.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-mejora-tab]');
+    if (btn?.dataset.mejoraTab) activarSubtabMejora(btn.dataset.mejoraTab);
+  });
+
+  const sincronizarTabBuscarMejora = () => {
+    const panelBuscar = document.getElementById('buscar-mejora');
+    const tabBuscar = document.getElementById('mejora-tab-buscar');
+    const barra = document.getElementById('mejora-subtabs');
+    if (!panelBuscar || !tabBuscar || !barra) return;
+    const disponible = !panelBuscar.hidden;
+    tabBuscar.hidden = !disponible;
+    barra.hidden = !disponible;
+    if (!disponible && tabMejoraActiva === 'buscar') activarSubtabMejora('comparar');
+  };
 
   // -------------------------------------------------------------------------
   // 2b. Pestañas de Mercado · 7 días en Inicio (Subidas / Bajadas / Divisas)

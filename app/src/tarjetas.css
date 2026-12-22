@@ -1,0 +1,69 @@
+/* Tarjetas de compraventa sobre el juego: compactas, con una barra de acciones de iconos. Los colores salen de las
+   variables del tema (estilo.css y temas.css). */
+/* Los temas claros pintan el fondo de la página: aquí debajo está el juego. */
+html, body { background: transparent !important; }
+
+#tarjetas {
+  width: 340px;
+  max-height: 900px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  font: 14px/1.3 var(--cuerpo);
+  --fondo: rgba(var(--ov-rgb-top, 20, 16, 12), 0.95);
+  --fondo-2: rgba(var(--ov-rgb-bot, 12, 10, 8), 0.95);
+  --venta: #6fbf73;
+  --compra: #e0a94a;
+}
+html[data-modo-tema='claro'] #tarjetas { --venta: #2f8a3a; --compra: #a86a12; }
+
+#tarjetas button { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; cursor: pointer; }
+#tarjetas svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.tj-barra {
+  display: flex; align-items: center; justify-content: space-between;
+  height: 24px; padding: 0 4px 0 10px; cursor: move;
+  color: var(--tenue); font-size: 12px; background: var(--fondo-2);
+  border: 1px solid var(--bronce); border-radius: 4px 4px 0 0;
+}
+#tarjetas .tj-barra button { width: 24px; height: 22px; font-size: 11px; }
+#tarjetas .tj-barra button:hover, #tarjetas .tj-cerrar:hover { color: #e0645a; }
+
+.tj {
+  --color: var(--venta);
+  position: relative; padding: 7px 0 0 4px; overflow: hidden;
+  background: linear-gradient(180deg, var(--fondo), var(--fondo-2));
+  border: 1px solid var(--bronce); border-top: 0;
+}
+.tj:last-child { border-radius: 0 0 4px 4px; }
+.tj.is-compra { --color: var(--compra); }
+.tj::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--color); }
+
+.tj-cab, .tj-datos, .tj-sitio { display: flex; align-items: center; gap: 6px; padding: 0 8px; }
+.tj-tipo { display: grid; color: var(--color); }
+#tarjetas .tj-tipo svg { width: 15px; height: 15px; stroke-width: 2.6; }
+.tj-objeto { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: 15px; color: var(--texto); }
+.tj-precio { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; font-weight: 700; font-size: 16px; color: var(--texto); font-variant-numeric: tabular-nums; }
+.tj-precio img { width: 22px; height: 22px; object-fit: contain; }
+.tj-precio small { font-size: 12px; font-weight: 500; }
+.tj-precio.is-vacio { font-size: 12px; font-weight: 400; color: var(--tenue); }
+#tarjetas .tj-cerrar { width: 20px; height: 20px; margin-right: -4px; font-size: 11px; color: var(--tenue); }
+
+.tj-datos { margin-top: 2px; font-size: 12.5px; color: var(--tenue); }
+.tj-jugador { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bronce-claro); }
+.tj-presente { flex-shrink: 0; padding: 0 6px; border-radius: 8px; font-size: 11.5px; color: var(--venta); border: 1px solid currentColor; }
+.tj-hora { margin-left: auto; flex-shrink: 0; }
+.tj-sitio { margin-top: 1px; font-size: 12.5px; color: var(--tenue); }
+
+.tj-acciones { display: flex; margin-top: 7px; border-top: 1px solid color-mix(in srgb, var(--bronce) 60%, transparent); }
+#tarjetas .tj-accion { flex: 1; display: grid; place-items: center; height: 32px; color: var(--tenue); }
+.tj-accion + .tj-accion { border-left: 1px solid color-mix(in srgb, var(--bronce) 45%, transparent) !important; }
+#tarjetas .tj-accion:hover, #tarjetas .tj-accion.is-abierta { color: var(--texto); background: color-mix(in srgb, var(--bronce) 35%, transparent); }
+#tarjetas .tj-accion:active { background: color-mix(in srgb, var(--color) 35%, transparent); }
+#tarjetas .tj-accion.is-paso { color: var(--color); background: color-mix(in srgb, var(--color) 16%, transparent); }
+#tarjetas .tj-accion.is-hecha { opacity: 0.45; }
+#tarjetas .tj-accion.is-hecha:hover { opacity: 1; }
+
+.tj-respuestas { display: flex; flex-wrap: wrap; gap: 5px; padding: 6px 8px; border-top: 1px solid color-mix(in srgb, var(--bronce) 45%, transparent); }
+#tarjetas .tj-respuestas button { padding: 3px 8px; font-size: 12.5px; border: 1px solid var(--bronce); border-radius: 3px; }
+#tarjetas .tj-respuestas button:hover { border-color: var(--bronce-claro); }
+.tj-aviso { padding: 4px 8px; font-size: 12.5px; color: var(--compra); border-top: 1px solid color-mix(in srgb, var(--bronce) 45%, transparent); }

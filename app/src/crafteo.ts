@@ -1,6 +1,7 @@
 // Lógica pura de Fase 3 «Tiers y crafteo»: emparejamiento de mods con el pool de PoB2,
 // huecos de prefijos/sufijos, probabilidades estimadas y coste esperado con poe.ninja.
 // Sin dependencias de Tauri.
+import { COMA, LOCAL, PCT, tx } from './i18n';
 import { subirValor, type Item, type Mod } from './item';
 import { esEquipableParaPob } from './mejora';
 import type { Ninja } from './ninja';
@@ -19,8 +20,17 @@ export interface ModPob {
   /** Texto con rangos (p. ej. "+(5-8) to Strength"); los híbridos tienen 2 líneas. */
   lineas: string[];
   tags: string[];
+  /** Mod que no sale con orbes: de dónde se saca. Lo pone `exclusivos`. */
+  fuente?: FuenteMod;
 }
 
+/** Esencias (y aleaciones y líquidos), huesos de Abyss o Bloodmarks. */
+export type FuenteMod = 'esencia' | 'abyss' | 'sangre';
+
+/**
+ * Material que garantiza un mod: esencia, aleación de Verisium o líquido para joyas. Si puede dar varios mods
+ * (Essence of the Infinite: fuerza, destreza o inteligencia), hay una entrada por mod con el mismo nombre.
+ */
 export interface EsenciaPob {
   nombre: string;
   nivel: number;
@@ -36,6 +46,12 @@ export interface RespuestaModsPob {
   tags: string[];
   pool: ModPob[];
   esencias: EsenciaPob[];
+  /** Mods que solo salen al profanar con un hueso de Abyss. */
+  abyss?: ModPob[];
+  /** Mods que solo salen de un Bloodmark al reforjar. */
+  sangre?: ModPob[];
+  /** De dónde sale el peso de los mods del pool. Sin él, o con «ninguno», todos pesan igual. */
+  pesos?: 'poe2db' | 'parcial' | 'ninguno';
 }
 
 export interface RangoMod {
@@ -125,17 +141,61 @@ export interface GrupoCrafteo {
   etiqueta: string;
   tiers: TierGrupo[];
   totalTiers: number;
+  /** Si no sale con orbes, con qué se consigue. */
+  fuente?: FuenteMod;
 }
 
 const CORRUPTAS = /^Essence of (Hysteria|Delirium|Horror|Insanity|the Abyss|the Breach)$/;
 
+/** Las aleaciones y los líquidos funcionan como una esencia Perfect. */
+export const esAleacion = (nombre: string): boolean => / Alloy$/.test(nombre);
+export const esLiquido = (nombre: string): boolean => /\bLiquid /.test(nombre);
+
 /** Las esencias Perfect y las corruptas se usan sobre un raro (quitan un mod); el resto convierten un mágico en raro. */
 export function esEsenciaDeRaro(nombre: string): boolean {
-  return nombre.startsWith('Perfect ') || CORRUPTAS.test(nombre);
+  return nombre.startsWith('Perfect ') || CORRUPTAS.test(nombre) || esAleacion(nombre) || esLiquido(nombre);
 }
 
-export const NOTA_ESTIMACION =
-  'Estimación: GGG no publica los pesos reales; se asume el mismo peso por mod';
+/** El mod puede salir a ese nivel de item. Los de esencia no dependen de él. */
+export function saleANivel(m: ModPob, nivelItem: number): boolean {
+  return m.fuente === 'esencia' || m.nivel <= nivelItem;
+}
+
+const completos = new WeakMap<RespuestaModsPob, ModPob[]>();
+
+/**
+ * El pool más los mods que no salen con orbes, para poder elegirlos como objetivo. Los de un grupo que ya está en el
+ * pool no se repiten: ahí valen sus tiers normales.
+ */
+export function poolCompleto(mods: RespuestaModsPob): ModPob[] {
+  let todo = completos.get(mods);
+  if (todo) return todo;
+  const clave = (m: ModPob) => `${m.tipo}:${m.grupo}`;
+  const grupos = new Set(mods.pool.filter((m) => m.peso > 0).map(clave));
+  const vistos = new Set<string>();
+  todo = [...mods.pool];
+  const fuentes: Array<[FuenteMod, readonly ModPob[]]> = [
+    ['esencia', mods.esencias.map((e) => e.mod)], ['abyss', mods.abyss ?? []], ['sangre', mods.sangre ?? []],
+  ];
+  for (const [fuente, lista] of fuentes) {
+    for (const m of lista) {
+      if (!esTipoAfijo(m.tipo) || grupos.has(clave(m)) || vistos.has(m.id)) continue;
+      vistos.add(m.id);
+      todo.push({ ...m, peso: 0, fuente });
+    }
+  }
+  completos.set(mods, todo);
+  return todo;
+}
+
+/** Con qué pesos se han calculado las probabilidades: etiqueta corta y explicación. */
+export function notaPesos(pesos: RespuestaModsPob['pesos']): { etiqueta: string; nota: string } {
+  if (pesos === 'poe2db') return { etiqueta: tx('Pesos de poe2db'), nota: tx('Probabilidades con los pesos que publica poe2db; GGG no da los oficiales.') };
+  if (pesos === 'parcial') {
+    return { etiqueta: tx('Pesos de poe2db, en parte estimados'), nota: tx('Probabilidades con los pesos que publica poe2db; GGG no da los oficiales. Algunos mods de esta base no lo tienen y se les supone uno intermedio.') };
+  }
+  return { etiqueta: tx('Estimado (mismo peso por mod)'), nota: tx('Estimación: GGG no publica los pesos reales; se asume el mismo peso por mod') };
+}
 
 const TIPOS_EXPLICITOS: ReadonlySet<Mod['tipo']> = new Set([
   'explicit',
@@ -266,8 +326,8 @@ function tiersDelGrupo(
     (m) =>
       m.grupo === grupo &&
       (tipo === undefined || m.tipo === tipo) &&
-      (!soloConPeso || m.peso > 0) &&
-      (m.nivel <= nivelItem || m.id === incluirId),
+      (!soloConPeso || m.peso > 0 || m.fuente !== undefined) &&
+      (saleANivel(m, nivelItem) || m.id === incluirId),
   );
   return ordenarTiersGrupo(filtrados);
 }
@@ -575,7 +635,7 @@ export function huecosLibres(item: Pick<Item, 'rareza'> & Partial<Pick<Item, 'cl
 
 /** Construye el estado completo de crafteo a partir del item parseado y la respuesta de `pob_mods`. */
 export function analizarCrafteo(item: Item, modsPob: RespuestaModsPob): EstadoCrafteo {
-  const emparejados = emparejarMods(item, modsPob.pool);
+  const emparejados = emparejarMods(item, poolCompleto(modsPob));
   const huecos = huecosLibres(item, emparejados);
   return { item, modsPob, emparejados, huecos };
 }
@@ -665,10 +725,11 @@ export function probabilidades(
   const tipoObj: TipoAfijoPob | undefined =
     objetivo.tipo ??
     poolElegibleBase.find((m) => m.grupo === objetivo.grupo)?.tipo ??
+    poolCompleto(modsPob).find((m) => m.fuente && m.grupo === objetivo.grupo)?.tipo ??
     modsPob.esencias.find((e) => e.mod.grupo === objetivo.grupo && esTipoAfijo(e.mod.tipo))?.mod.tipo;
 
   const tiersObjetivo = tipoObj
-    ? tiersDelGrupo(modsPob.pool, objetivo.grupo, tipoObj, nivelItem, undefined, true)
+    ? tiersDelGrupo(poolCompleto(modsPob), objetivo.grupo, tipoObj, nivelItem, undefined, true)
     : [];
   const idsObjetivoValidos = new Set(tiersObjetivo.slice(0, tierMinimo).map((m) => m.id));
   const pesoObjetivoTotal = tiersObjetivo
@@ -714,7 +775,7 @@ export function probabilidades(
       monedaNinja: 'Exalted Orb',
       prob: 0,
       aplicable: false,
-      nota: 'Item corrupto',
+      nota: tx('Item corrupto'),
     });
   } else if (item.rareza !== 'Rare') {
     resultados.push({
@@ -723,7 +784,7 @@ export function probabilidades(
       monedaNinja: 'Exalted Orb',
       prob: 0,
       aplicable: false,
-      nota: 'Solo en items raros',
+      nota: tx('Solo en items raros'),
     });
   } else if (yaPresente) {
     resultados.push({
@@ -732,7 +793,7 @@ export function probabilidades(
       monedaNinja: 'Exalted Orb',
       prob: 0,
       aplicable: false,
-      nota: 'El item ya tiene este mod',
+      nota: tx('El item ya tiene este mod'),
     });
   } else if (!tipoObj || pesoObjActual <= 0) {
     resultados.push({
@@ -741,7 +802,7 @@ export function probabilidades(
       monedaNinja: 'Exalted Orb',
       prob: 0,
       aplicable: false,
-      nota: 'No disponible a este nivel',
+      nota: tx('No disponible a este nivel'),
     });
   } else {
     const hayPref = huecos.prefijosLibres > 0;
@@ -755,7 +816,7 @@ export function probabilidades(
       prob,
       aplicable: tieneHuecoTipo && prob > 0,
       ...(!tieneHuecoTipo
-        ? { nota: tipoObj === 'Prefix' ? 'Sin prefijos libres' : 'Sin sufijos libres' }
+        ? { nota: tipoObj === 'Prefix' ? tx('Sin prefijos libres') : tx('Sin sufijos libres') }
         : {}),
     });
   }
@@ -768,7 +829,7 @@ export function probabilidades(
       monedaNinja: 'Chaos Orb',
       prob: 0,
       aplicable: false,
-      nota: 'Item corrupto',
+      nota: tx('Item corrupto'),
     });
   } else if (item.rareza !== 'Rare') {
     resultados.push({
@@ -777,7 +838,7 @@ export function probabilidades(
       monedaNinja: 'Chaos Orb',
       prob: 0,
       aplicable: false,
-      nota: 'Solo en items raros',
+      nota: tx('Solo en items raros'),
     });
   } else if (!tipoObj || pesoObjetivoTotal <= 0) {
     resultados.push({
@@ -786,7 +847,7 @@ export function probabilidades(
       monedaNinja: 'Chaos Orb',
       prob: 0,
       aplicable: false,
-      nota: 'No disponible a este nivel',
+      nota: tx('No disponible a este nivel'),
     });
   } else {
     const removibles = afijosDistintos(emparejados).filter((e) => e.mod.tipo !== 'fractured');
@@ -797,7 +858,7 @@ export function probabilidades(
         monedaNinja: 'Chaos Orb',
         prob: 0,
         aplicable: false,
-        nota: 'Sin mods sustituibles',
+        nota: tx('Sin mods sustituibles'),
       });
     } else {
       let probChaos = 0;
@@ -837,7 +898,7 @@ export function probabilidades(
         monedaNinja: 'Chaos Orb',
         prob: probChaos,
         aplicable: probChaos > 0,
-        ...(yaPresente && probChaos === 0 ? { nota: 'El mod actual es fracturado' } : {}),
+        ...(yaPresente && probChaos === 0 ? { nota: tx('El mod actual es fracturado') } : {}),
       });
     }
   }
@@ -850,7 +911,7 @@ export function probabilidades(
       monedaNinja: 'Regal Orb',
       prob: 0,
       aplicable: false,
-      nota: 'Item corrupto',
+      nota: tx('Item corrupto'),
     });
   } else if (item.rareza !== 'Magic') {
     resultados.push({
@@ -859,7 +920,7 @@ export function probabilidades(
       monedaNinja: 'Regal Orb',
       prob: 0,
       aplicable: false,
-      nota: 'Solo en items mágicos',
+      nota: tx('Solo en items mágicos'),
     });
   } else if (yaPresente) {
     resultados.push({
@@ -868,7 +929,7 @@ export function probabilidades(
       monedaNinja: 'Regal Orb',
       prob: 0,
       aplicable: false,
-      nota: 'El item ya tiene este mod',
+      nota: tx('El item ya tiene este mod'),
     });
   } else if (!tipoObj || pesoObjActual <= 0) {
     resultados.push({
@@ -877,7 +938,7 @@ export function probabilidades(
       monedaNinja: 'Regal Orb',
       prob: 0,
       aplicable: false,
-      nota: 'No disponible a este nivel',
+      nota: tx('No disponible a este nivel'),
     });
   } else {
     const prob = probAnadir(pesoObjActual, tipoObj, pesoPref, pesoSuf, true, true);
@@ -898,7 +959,7 @@ export function probabilidades(
       monedaNinja: 'Orb of Augmentation',
       prob: 0,
       aplicable: false,
-      nota: 'Item corrupto',
+      nota: tx('Item corrupto'),
     });
   } else if (item.rareza !== 'Magic') {
     resultados.push({
@@ -907,7 +968,7 @@ export function probabilidades(
       monedaNinja: 'Orb of Augmentation',
       prob: 0,
       aplicable: false,
-      nota: 'Solo en items mágicos',
+      nota: tx('Solo en items mágicos'),
     });
   } else if (yaPresente) {
     resultados.push({
@@ -916,7 +977,7 @@ export function probabilidades(
       monedaNinja: 'Orb of Augmentation',
       prob: 0,
       aplicable: false,
-      nota: 'El item ya tiene este mod',
+      nota: tx('El item ya tiene este mod'),
     });
   } else if (!tipoObj || pesoObjActual <= 0) {
     resultados.push({
@@ -925,7 +986,7 @@ export function probabilidades(
       monedaNinja: 'Orb of Augmentation',
       prob: 0,
       aplicable: false,
-      nota: 'No disponible a este nivel',
+      nota: tx('No disponible a este nivel'),
     });
   } else {
     const hayPref = huecos.prefijosLibres > 0;
@@ -939,7 +1000,7 @@ export function probabilidades(
       prob,
       aplicable: tieneHuecoTipo && prob > 0,
       ...(!tieneHuecoTipo
-        ? { nota: tipoObj === 'Prefix' ? 'Ya tiene prefijo' : 'Ya tiene sufijo' }
+        ? { nota: tipoObj === 'Prefix' ? tx('Ya tiene prefijo') : tx('Ya tiene sufijo') }
         : {}),
     });
   }
@@ -958,7 +1019,7 @@ export function probabilidades(
         aplicable: false,
         esencia: esenciaEnc.esencia.nombre,
         tierEsencia: esenciaEnc.tierEsencia,
-        nota: 'Item corrupto',
+        nota: tx('Item corrupto'),
       });
     } else if (baseApta && yaPresente) {
       resultados.push({
@@ -969,30 +1030,31 @@ export function probabilidades(
         aplicable: false,
         esencia: esenciaEnc.esencia.nombre,
         tierEsencia: esenciaEnc.tierEsencia,
-        nota: 'El item ya tiene este mod',
+        nota: tx('El item ya tiene este mod'),
       });
     } else {
       resultados.push({
         metodo: 'essence',
         nombre: esenciaEnc.esencia.nombre,
         monedaNinja: esenciaEnc.esencia.nombre,
-        prob: 1,
+        // Si la esencia puede dar varios mods, sale uno al azar.
+        prob: 1 / Math.max(1, modsPob.esencias.filter((e) => e.nombre === esenciaEnc.esencia.nombre).length),
         aplicable: baseApta,
         esencia: esenciaEnc.esencia.nombre,
         tierEsencia: esenciaEnc.tierEsencia,
         nota: baseApta
-          ? `Garantiza T${esenciaEnc.tierEsencia}${deRaro ? ' y quita otro mod al azar' : ''}`
-          : `T${esenciaEnc.tierEsencia} sobre un item ${deRaro ? 'raro' : 'mágico'}`,
+          ? tx`Garantiza T${esenciaEnc.tierEsencia}${deRaro ? tx(' y quita otro mod al azar') : ''}`
+          : tx`T${esenciaEnc.tierEsencia} sobre un item ${deRaro ? tx('raro') : tx('mágico')}`,
       });
     }
   } else {
     resultados.push({
       metodo: 'essence',
-      nombre: 'Esencia',
+      nombre: tx('Esencia'),
       monedaNinja: '',
       prob: 0,
       aplicable: false,
-      nota: 'Sin esencia aplicable',
+      nota: tx('Sin esencia aplicable'),
     });
   }
 
@@ -1000,15 +1062,15 @@ export function probabilidades(
   // se aproxima como 4 extracciones independientes (prob. de que alguna sea el objetivo), sin repetir grupo.
   const baseNormal = item.rareza === 'Normal' && !corrupto;
   const pUno = baseNormal && tipoObj && pesoObjActual > 0 ? probAnadir(pesoObjActual, tipoObj, pesoPref, pesoSuf, true, true) : 0;
-  const notaNormal = corrupto ? 'Item corrupto' : item.rareza !== 'Normal' ? 'Solo en items normales' : pUno <= 0 ? 'No disponible a este nivel' : undefined;
+  const notaNormal = corrupto ? tx('Item corrupto') : item.rareza !== 'Normal' ? tx('Solo en items normales') : pUno <= 0 ? tx('No disponible a este nivel') : undefined;
   resultados.push({
     metodo: 'transmutation', nombre: 'Orb of Transmutation', monedaNinja: 'Orb of Transmutation',
-    prob: pUno, aplicable: pUno > 0, ...(notaNormal ? { nota: notaNormal } : { nota: 'Mágico con 1 mod' }),
+    prob: pUno, aplicable: pUno > 0, ...(notaNormal ? { nota: notaNormal } : { nota: tx('Mágico con 1 mod') }),
   });
   const pAlq = pUno > 0 ? 1 - (1 - pUno) ** 4 : 0;
   resultados.push({
     metodo: 'alchemy', nombre: 'Orb of Alchemy', monedaNinja: 'Orb of Alchemy',
-    prob: pAlq, aplicable: pAlq > 0, ...(notaNormal ? { nota: notaNormal } : { nota: 'Raro con 4 mods' }),
+    prob: pAlq, aplicable: pAlq > 0, ...(notaNormal ? { nota: notaNormal } : { nota: tx('Raro con 4 mods') }),
   });
 
   return resultados;
@@ -1062,6 +1124,13 @@ export function evaluarCostes(
   });
 }
 
+/** Con qué se consigue un mod que no sale con orbes, para los selectores de objetivo. */
+export function textoFuente(f?: FuenteMod): string {
+  if (f === 'esencia') return tx('esencia, aleación o líquido');
+  if (f === 'abyss') return tx('hueso de Abyss');
+  return f === 'sangre' ? 'Bloodmark' : '';
+}
+
 /** Lista los grupos posibles del pool para el selector de objetivo, agrupables en Prefijos/Sufijos. */
 export function gruposDisponibles(
   estado: EstadoCrafteo,
@@ -1076,8 +1145,8 @@ export function gruposDisponibles(
   }
 
   const porClave = new Map<string, { grupo: string; tipo: TipoAfijoPob; mods: ModPob[] }>();
-  for (const m of estado.modsPob.pool) {
-    if (m.peso <= 0 || m.nivel > nivelItem || !esTipoAfijo(m.tipo)) continue;
+  for (const m of poolCompleto(estado.modsPob)) {
+    if ((m.peso <= 0 && !m.fuente) || !saleANivel(m, nivelItem) || !esTipoAfijo(m.tipo)) continue;
     if (presentes.has(m.grupo)) continue;
     const clave = `${m.tipo}:${m.grupo}`;
     const entrada = porClave.get(clave) ?? { grupo: m.grupo, tipo: m.tipo, mods: [] };
@@ -1100,11 +1169,13 @@ export function gruposDisponibles(
       etiqueta: ordenados[0].lineas.join(' / '),
       tiers,
       totalTiers: ordenados.length,
+      ...(ordenados[0].fuente ? { fuente: ordenados[0].fuente } : {}),
     });
   }
 
   salida.sort((a, b) => {
     if (a.tipo !== b.tipo) return a.tipo === 'Prefix' ? -1 : 1;
+    if (!a.fuente !== !b.fuente) return a.fuente ? 1 : -1;
     return a.etiqueta.localeCompare(b.etiqueta, 'en');
   });
   return salida;
@@ -1143,32 +1214,32 @@ export function formatearRangosDeModPob(mod: ModPob): string {
 /** Tooltip en español para la etiqueta `T#` de un mod emparejado. */
 export function tituloTierEstimado(emp: ModEmparejado): string {
   if (emp.tier === undefined) return '';
-  const prefijo = emp.tierEstimado ? 'Tier estimado' : 'Tier';
-  const base = emp.totalTiers ? `${prefijo}: T${emp.tier} de ${emp.totalTiers}` : `${prefijo}: T${emp.tier}`;
+  const prefijo = emp.tierEstimado ? tx('Tier estimado') : tx('Tier');
+  const base = emp.totalTiers ? tx`${prefijo}: T${emp.tier} de ${emp.totalTiers}` : `${prefijo}: T${emp.tier}`;
   const rango = formatearRangos(emp.rangos);
-  return rango ? `${base} · rango ${rango}` : base;
+  return rango ? tx`${base} · rango ${rango}` : base;
 }
 
 /** Texto compacto de prefijos/sufijos ocupados: «Prefijos 2/3 · Sufijos 1/3». */
 export function resumenHuecosTexto(h: HuecosAfijos): string {
-  return `Prefijos ${h.prefijosOcupados}/${h.maxPrefijos} · Sufijos ${h.sufijosOcupados}/${h.maxSufijos}`;
+  return tx`Prefijos ${h.prefijosOcupados}/${h.maxPrefijos} · Sufijos ${h.sufijosOcupados}/${h.maxSufijos}`;
 }
 
 /** Formatea una probabilidad en [0, 1] como porcentaje en español (coma decimal). */
 export function formatearProbabilidad(prob: number): string {
-  if (!Number.isFinite(prob) || prob <= 0) return '0 %';
-  if (prob >= 1) return '100 %';
+  if (!Number.isFinite(prob) || prob <= 0) return `0${PCT}`;
+  if (prob >= 1) return `100${PCT}`;
   const pct = prob * 100;
-  if (pct < 0.01) return '<0,01 %';
+  if (pct < 0.01) return `<0${COMA}01${PCT}`;
   const dec = pct >= 10 ? 1 : 2;
-  return `${pct.toFixed(dec).replace('.', ',')} %`;
+  return `${pct.toFixed(dec).replace('.', COMA)}${PCT}`;
 }
 
 /** Formatea el número esperado de intentos en español. */
 export function formatearIntentos(intentos?: number): string {
   if (intentos === undefined || !Number.isFinite(intentos) || intentos <= 0) return '—';
   if (Math.abs(intentos - 1) < 1e-6) return '1';
-  if (intentos >= 100) return Math.round(intentos).toLocaleString('es-ES');
+  if (intentos >= 100) return Math.round(intentos).toLocaleString(LOCAL);
   const d = Math.abs(intentos - Math.round(intentos)) < 0.05 ? 0 : 1;
-  return intentos.toFixed(d).replace('.', ',');
+  return intentos.toFixed(d).replace('.', COMA);
 }

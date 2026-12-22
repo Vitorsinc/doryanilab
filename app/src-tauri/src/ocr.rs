@@ -1,6 +1,7 @@
 //! Lectura de texto de una captura con el OCR que trae Windows (sin descargar nada ni enviar la imagen a ningún sitio).
 //! Solo se usa sobre la foto que el usuario acaba de pedir con su atajo: no toca el juego.
 
+use crate::tr;
 use serde::Serialize;
 
 /// Una línea de texto y su caja, en píxeles de la captura completa.
@@ -72,7 +73,7 @@ pub fn recortar(rgb: &[u8], ancho: usize, alto: usize, zona: (f32, f32, f32, f32
 /// Lee el texto de una zona de la captura. Las cajas devueltas son de la captura completa.
 #[cfg(windows)]
 pub fn leer(rgb: &[u8], ancho: usize, alto: usize, zona: (f32, f32, f32, f32)) -> Result<Vec<Linea>, String> {
-    let (recorte, ox, oy, w, h) = recortar(rgb, ancho, alto, zona).ok_or("Zona de lectura no válida")?;
+    let (recorte, ox, oy, w, h) = recortar(rgb, ancho, alto, zona).ok_or_else(|| tr!("Zona de lectura no válida", "Invalid reading area"))?;
     let mut lineas = leer_recorte(&recorte, w, h)?;
     for l in &mut lineas {
         l.x += ox as i32;
@@ -122,7 +123,7 @@ pub fn leer_tooltip(rgb: &[u8], w: usize, h: usize) -> Result<Vec<Linea>, String
 
 #[cfg(not(windows))]
 pub fn leer_tooltip(_rgb: &[u8], _w: usize, _h: usize) -> Result<Vec<Linea>, String> {
-    Err("La lectura de texto solo existe en Windows".into())
+    Err(tr!("La lectura de texto solo existe en Windows", "Text reading only exists on Windows"))
 }
 
 /// Lee una imagen ya recortada; las cajas son de esa imagen. Las pequeñas (1080p o menos) se amplían antes de leer
@@ -143,12 +144,12 @@ pub fn leer_recorte(rgb: &[u8], w: usize, h: usize) -> Result<Vec<Linea>, String
 
 #[cfg(not(windows))]
 pub fn leer_recorte(_rgb: &[u8], _w: usize, _h: usize) -> Result<Vec<Linea>, String> {
-    Err("La lectura de texto solo existe en Windows".into())
+    Err(tr!("La lectura de texto solo existe en Windows", "Text reading only exists on Windows"))
 }
 
 #[cfg(not(windows))]
 pub fn leer(_rgb: &[u8], _ancho: usize, _alto: usize, _zona: (f32, f32, f32, f32)) -> Result<Vec<Linea>, String> {
-    Err("La lectura de texto solo existe en Windows".into())
+    Err(tr!("La lectura de texto solo existe en Windows", "Text reading only exists on Windows"))
 }
 
 #[cfg(windows)]
@@ -166,14 +167,14 @@ fn reconocer(rgb: &[u8], ancho: usize, alto: usize) -> Result<Vec<Linea>, String
         let _ = RoInitialize(RO_INIT_MULTITHREADED);
     }
     if ancho as u32 > OcrEngine::MaxImageDimension().map_err(e)? || alto as u32 > OcrEngine::MaxImageDimension().map_err(e)? {
-        return Err("La imagen es demasiado grande para el OCR".into());
+        return Err(tr!("La imagen es demasiado grande para el OCR", "The image is too large for OCR"));
     }
     // Inglés si está instalado (el juego va en inglés); si no, el idioma del usuario.
     let motor = Language::CreateLanguage(&HSTRING::from("en-US"))
         .ok()
         .and_then(|l| OcrEngine::TryCreateFromLanguage(&l).ok())
         .or_else(|| OcrEngine::TryCreateFromUserProfileLanguages().ok())
-        .ok_or("Windows no tiene ningún idioma de OCR instalado")?;
+        .ok_or_else(|| tr!("Windows no tiene ningún idioma de OCR instalado", "Windows has no OCR language installed"))?;
 
     let mut bgra = Vec::with_capacity(ancho * alto * 4);
     for p in rgb.chunks_exact(3) {
@@ -237,6 +238,42 @@ pub fn diferencia(a: &[u8], b: &[u8]) -> f32 {
         return 255.0;
     }
     a.iter().zip(b).map(|(x, y)| x.abs_diff(*y) as f32).sum::<f32>() / a.len() as f32
+}
+
+/// Brillo medio de una línea de texto en 32×4 trozos, para saber después si sigue ahí.
+pub fn rejilla(rgb: &[u8], w: usize, h: usize) -> Vec<u8> {
+    const COLUMNAS: usize = 32;
+    const FILAS: usize = 4;
+    if rgb.len() != w * h * 3 || w < COLUMNAS || h < FILAS {
+        return Vec::new();
+    }
+    let mut salida = Vec::with_capacity(COLUMNAS * FILAS);
+    for f in 0..FILAS {
+        let (y0, y1) = (h * f / FILAS, h * (f + 1) / FILAS);
+        for c in 0..COLUMNAS {
+            let (x0, x1) = (w * c / COLUMNAS, w * (c + 1) / COLUMNAS);
+            let suma: u32 = (y0..y1).flat_map(|y| &rgb[(y * w + x0) * 3..(y * w + x1) * 3]).map(|&v| v as u32).sum();
+            salida.push((suma / ((y1 - y0) * (x1 - x0) * 3) as u32) as u8);
+        }
+    }
+    salida
+}
+
+/// Correlación (-1 a 1) entre dos rejillas: aguanta que el texto se aclare o se oscurezca entero al pasar el ratón.
+pub fn correlacion(a: &[u8], b: &[u8]) -> f32 {
+    if a.is_empty() || a.len() != b.len() {
+        return 0.0;
+    }
+    let media = |v: &[u8]| v.iter().map(|&x| x as f32).sum::<f32>() / v.len() as f32;
+    let (ma, mb) = (media(a), media(b));
+    let (mut ab, mut aa, mut bb) = (0f32, 0f32, 0f32);
+    for (&x, &y) in a.iter().zip(b) {
+        let (x, y) = (x as f32 - ma, y as f32 - mb);
+        ab += x * y;
+        aa += x * x;
+        bb += y * y;
+    }
+    if aa * bb > 0.0 { ab / (aa * bb).sqrt() } else { 0.0 }
 }
 
 /// ¿Una línea parece un premio del libro? «Nx nombre» (el OCR lee a veces «IX», «lx» o «ZX» por «1x» y «2x»),
@@ -352,6 +389,20 @@ mod tests {
         assert_eq!(diferencia(&f(&base), &f(&pintar(400, 890))), 0.0);
         assert!(diferencia(&f(&base), &f(&pintar(80, 230))) > 20.0);
         assert_eq!(diferencia(&f(&base), &[]), 255.0);
+    }
+
+    #[test]
+    fn la_correlacion_distingue_el_mismo_texto_mas_claro_de_otro() {
+        let (w, h) = (320, 20);
+        let pintar = |cada: usize, brillo: u8| -> Vec<u8> {
+            (0..w * h).flat_map(|i| if (i % w) / cada % 3 == 0 { [brillo; 3] } else { [20; 3] }).collect()
+        };
+        let r = |v: Vec<u8>| rejilla(&v, w, h);
+        let texto = r(pintar(12, 150));
+        assert!(correlacion(&texto, &r(pintar(12, 220))) > 0.95);
+        assert!(correlacion(&texto, &r(pintar(23, 150))) < 0.6);
+        assert_eq!(correlacion(&texto, &r(vec![90; w * h * 3])), 0.0);
+        assert_eq!(correlacion(&texto, &[]), 0.0);
     }
 
     #[test]

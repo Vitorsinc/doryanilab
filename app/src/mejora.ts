@@ -1,5 +1,6 @@
 // Lógica pura de «¿Me mejora?» (Path of Building PoE2): tipos, cálculo de deltas,
 // traducción de huecos, veredicto y formateo en español. Sin dependencias de Tauri.
+import { COMA, PCT, tx } from './i18n';
 import type { LineaPropiedad } from './propiedades';
 import type { Item } from './item';
 
@@ -29,10 +30,15 @@ export interface BuildPob {
   nombre: string;
   ruta: string;
   modificada: number;
+  /** Pegada en la app como código, no guardada desde PoB2. */
+  pegada?: boolean;
 }
 
 export interface EstadoPob {
+  /** Hay PoB2 para calcular: instalado por el usuario o descargado por la app. */
   instalado: boolean;
+  /** El que se usa es el descargado por la app. */
+  propio?: boolean;
   version?: string | null;
   builds: BuildPob[];
 }
@@ -66,12 +72,20 @@ export interface RespuestaBuildPob {
 export interface HuecoDeltaPob {
   hueco: string;
   actual?: string;
+  /** El item es a dos manos y sustituye a las piezas de las dos: `actual`, `mods` y `propiedades` son de ambas. */
+  dosManos?: boolean;
+  /** La pieza equipada es del mismo tipo que el item (las dos, espadas a dos manos). */
+  mismoTipo?: boolean;
   /** Líneas de mods del item equipado en ese hueco. */
   mods?: string[];
   /** Cuántas de las primeras líneas de `mods` no son explícitas. */
   nImplicitos?: number;
   /** Propiedades calculadas del item equipado (Armour, Evasion, ES, DPS, crítico, etc.). */
   propiedades?: LineaPropiedad[];
+  /** Stats antes del cambio con el set de armas de ese hueco. Sin ellas valen las generales. */
+  base?: Stats;
+  /** Habilidad con la que se calcula el DPS, si con ese set de armas no es la principal de la build. */
+  habilidad?: string;
   despues: Stats;
 }
 
@@ -107,6 +121,12 @@ export interface ResumenHuecoMejora {
   propsActual?: LineaPropiedad[];
   lineas: LineaMejora[];
   veredicto: VeredictoMejora;
+  /** El item es la pieza que la build lleva en este hueco (puede haber cambiado algo desde que se guardó). */
+  propio?: boolean;
+  /** La pieza equipada es del mismo tipo que el item. */
+  mismoTipo?: boolean;
+  /** El usuario ha pedido comparar con este hueco. */
+  elegido?: boolean;
   /** Solo en la comparación básica (sin PoB2): mods que suben y bajan, y si es la propia pieza equipada. */
   basico?: { suben: number; bajan: number; mismo: boolean };
 }
@@ -116,41 +136,43 @@ const UMBRAL_ABS = 0.05;
 const UMBRAL_PCT = 0.5;
 
 const HUECOS_ES: Readonly<Record<string, string>> = {
-  'Ring 1': 'Anillo 1',
-  'Ring 2': 'Anillo 2',
-  'Ring 3': 'Anillo 3',
-  'Weapon 1': 'Arma 1',
-  'Weapon 2': 'Arma 2',
-  'Weapon 1 Swap': 'Arma 1 (alt.)',
-  'Weapon 2 Swap': 'Arma 2 (alt.)',
-  'Main Hand': 'Mano derecha',
-  'Off Hand': 'Mano izquierda',
-  Helmet: 'Casco',
-  'Body Armour': 'Armadura',
-  Gloves: 'Guantes',
-  Boots: 'Botas',
-  Amulet: 'Amuleto',
-  Belt: 'Cinturón',
-  Jewel: 'Joya',
+  'Ring 1': tx('Anillo 1'),
+  'Ring 2': tx('Anillo 2'),
+  'Ring 3': tx('Anillo 3'),
+  'Weapon 1': tx('Arma 1'),
+  'Weapon 2': tx('Arma 2'),
+  'Weapon 1 Swap': tx('Arma 1 (set 2)'),
+  'Weapon 2 Swap': tx('Arma 2 (set 2)'),
+  'Weapon 1 Set 3': tx('Arma 1 (set 3)'),
+  'Weapon 2 Set 3': tx('Arma 2 (set 3)'),
+  'Main Hand': tx('Mano derecha'),
+  'Off Hand': tx('Mano izquierda'),
+  Helmet: tx('Casco'),
+  'Body Armour': tx('Armadura'),
+  Gloves: tx('Guantes'),
+  Boots: tx('Botas'),
+  Amulet: tx('Amuleto'),
+  Belt: tx('Cinturón'),
+  Jewel: tx('Joya'),
 };
 
 const STATS_DIRECTOS: ReadonlyArray<{ clave: ClaveStat; etiqueta: string; unidad?: '%' }> = [
-  { clave: 'Life', etiqueta: 'Vida' },
-  { clave: 'EnergyShield', etiqueta: 'Escudo de energía' },
-  { clave: 'Mana', etiqueta: 'Maná' },
-  { clave: 'Spirit', etiqueta: 'Espíritu' },
-  { clave: 'Armour', etiqueta: 'Armadura' },
-  { clave: 'Evasion', etiqueta: 'Evasión' },
-  { clave: 'FireResist', etiqueta: 'Res. fuego', unidad: '%' },
-  { clave: 'ColdResist', etiqueta: 'Res. frío', unidad: '%' },
-  { clave: 'LightningResist', etiqueta: 'Res. rayo', unidad: '%' },
-  { clave: 'ChaosResist', etiqueta: 'Res. caos', unidad: '%' },
+  { clave: 'Life', etiqueta: tx('Vida') },
+  { clave: 'EnergyShield', etiqueta: tx('Escudo de energía') },
+  { clave: 'Mana', etiqueta: tx('Maná') },
+  { clave: 'Spirit', etiqueta: tx('Espíritu') },
+  { clave: 'Armour', etiqueta: tx('Armadura') },
+  { clave: 'Evasion', etiqueta: tx('Evasión') },
+  { clave: 'FireResist', etiqueta: tx('Res. fuego'), unidad: '%' },
+  { clave: 'ColdResist', etiqueta: tx('Res. frío'), unidad: '%' },
+  { clave: 'LightningResist', etiqueta: tx('Res. rayo'), unidad: '%' },
+  { clave: 'ChaosResist', etiqueta: tx('Res. caos'), unidad: '%' },
 ];
 
 const STATS_ATRIBUTOS: ReadonlyArray<{ clave: ClaveStat; etiqueta: string }> = [
-  { clave: 'Str', etiqueta: 'Fuerza' },
-  { clave: 'Dex', etiqueta: 'Destreza' },
-  { clave: 'Int', etiqueta: 'Inteligencia' },
+  { clave: 'Str', etiqueta: tx('Fuerza') },
+  { clave: 'Dex', etiqueta: tx('Destreza') },
+  { clave: 'Int', etiqueta: tx('Inteligencia') },
 ];
 
 const RAREZAS_EQUIPABLES: ReadonlySet<string> = new Set(['Normal', 'Magic', 'Rare', 'Unique']);
@@ -178,11 +200,11 @@ export function traducirHueco(hueco: string): string {
   const directo = HUECOS_ES[hueco];
   if (directo) return directo;
   const anillo = /^Ring\s+(\d+)$/.exec(hueco);
-  if (anillo) return `Anillo ${anillo[1]}`;
+  if (anillo) return tx`Anillo ${anillo[1]}`;
   const frasco = /^Flask\s+(\d+)$/.exec(hueco);
-  if (frasco) return `Frasco ${frasco[1]}`;
+  if (frasco) return tx`Frasco ${frasco[1]}`;
   const talisman = /^Charm\s+(\d+)$/.exec(hueco);
-  if (talisman) return `Talismán ${talisman[1]}`;
+  if (talisman) return tx`Talismán ${talisman[1]}`;
   return hueco;
 }
 
@@ -196,7 +218,7 @@ export function formatearDelta(n: number, decimales = 0): string {
     return d > 0 ? `0,${'0'.repeat(d)}` : '0';
   }
   const signo = redondeado > 0 ? '+' : MENOS;
-  const cuerpo = Math.abs(redondeado).toFixed(d).replace('.', ',');
+  const cuerpo = Math.abs(redondeado).toFixed(d).replace('.', COMA);
   return `${signo}${cuerpo}`;
 }
 
@@ -212,7 +234,7 @@ export function formatearValorLinea(linea: LineaMejora): string {
   }
   const base = `${formatearDelta(linea.delta, decimales)}${linea.unidad ? ` ${linea.unidad}` : ''}`;
   if (linea.porcentaje !== undefined) {
-    return `${base} (${formatearDelta(linea.porcentaje, 1)} %)`;
+    return `${base} (${formatearDelta(linea.porcentaje, 1)}${PCT})`;
   }
   return base;
 }
@@ -221,13 +243,13 @@ export function formatearValorLinea(linea: LineaMejora): string {
 export function etiquetaVeredicto(veredicto: VeredictoMejora): string {
   switch (veredicto) {
     case 'mejora':
-      return 'Mejora';
+      return tx('Mejora');
     case 'empeora':
-      return 'Empeora';
+      return tx('Empeora');
     case 'mixto':
-      return 'Mixto';
+      return tx('Mixto');
     case 'igual':
-      return 'Igual';
+      return tx('Igual');
   }
 }
 
@@ -276,7 +298,7 @@ function resumirHueco(base: Stats, hueco: HuecoDeltaPob): ResumenHuecoMejora {
     if (relevante) {
       lineas.push({
         clave: 'DPS',
-        etiqueta: 'DPS',
+        etiqueta: hueco.habilidad ? tx`DPS de ${hueco.habilidad}` : 'DPS',
         antes,
         despues,
         delta,
@@ -335,7 +357,7 @@ function resumirHueco(base: Stats, hueco: HuecoDeltaPob): ResumenHuecoMejora {
     if (Math.abs(delta) > UMBRAL_ABS) {
       lineas.push({
         clave: 'EffectiveMovementSpeedMod',
-        etiqueta: 'Vel. movimiento',
+        etiqueta: tx('Vel. movimiento'),
         antes,
         despues,
         delta,
@@ -367,7 +389,7 @@ function resumirHueco(base: Stats, hueco: HuecoDeltaPob): ResumenHuecoMejora {
 
   return {
     huecoOriginal: hueco.hueco,
-    hueco: traducirHueco(hueco.hueco),
+    hueco: hueco.dosManos ? nombreDosManos(hueco.hueco) : traducirHueco(hueco.hueco),
     ...(hueco.actual ? { actual: hueco.actual } : {}),
     ...(hueco.mods?.length ? { modsActual: hueco.mods } : {}),
     ...(hueco.nImplicitos !== undefined ? { nImplicitosActual: hueco.nImplicitos } : {}),
@@ -377,10 +399,39 @@ function resumirHueco(base: Stats, hueco: HuecoDeltaPob): ResumenHuecoMejora {
   };
 }
 
-/** Resume los cambios por cada hueco devuelto por `pob_delta`. */
-export function resumirMejora(resp: RespuestaDeltaPob): ResumenHuecoMejora[] {
+/**
+ * El item es la pieza equipada en ese hueco. En los raros basta el nombre, así se reconoce aunque se le haya cambiado
+ * una runa; en los demás el nombre se repite y tienen que coincidir también los mods.
+ */
+function esLaEquipada(item: Item, hueco: HuecoDeltaPob): boolean {
+  if (!hueco.actual || !item.nombre) return false;
+  if (hueco.actual !== item.nombre && !hueco.actual.startsWith(`${item.nombre}, `)) return false;
+  if (item.rareza === 'Rare') return true;
+  return item.mods.every((m) => {
+    const c = compararConEquipado(m.texto, hueco.mods);
+    return !c || c.estado === 'igual';
+  });
+}
+
+/** Las dos manos de un set, para un arma que las ocupa enteras. */
+function nombreDosManos(hueco: string): string {
+  if (hueco.endsWith(' Swap')) return tx('Armas 1 y 2 (set 2)');
+  return hueco.endsWith(' Set 3') ? tx('Armas 1 y 2 (set 3)') : tx('Armas 1 y 2');
+}
+
+/** Resume los cambios por cada hueco devuelto por `pob_delta`. Con `item`, marca el hueco donde ya va puesto. */
+export function resumirMejora(resp: RespuestaDeltaPob, item?: Item | null): ResumenHuecoMejora[] {
   const base = resp.base ?? {};
-  return (resp.huecos ?? []).map((h) => resumirHueco(base, h));
+  return (resp.huecos ?? []).map((h) => ({
+    ...resumirHueco(h.base ?? base, h),
+    ...(h.mismoTipo ? { mismoTipo: true } : {}),
+    ...(item && esLaEquipada(item, h) ? { propio: true } : {}),
+  }));
+}
+
+/** Marca el hueco con el que el usuario quiere comparar; sin él, o si ya no existe, lo decide la app. */
+export function conHuecoElegido(huecos: readonly ResumenHuecoMejora[], elegido: string | null): ResumenHuecoMejora[] {
+  return huecos.map(({ elegido: _, ...h }) => (h.huecoOriginal === elegido ? { ...h, elegido: true } : h));
 }
 
 const PRIORIDAD_VEREDICTO: Readonly<Record<VeredictoMejora, number>> = {
@@ -390,8 +441,8 @@ const PRIORIDAD_VEREDICTO: Readonly<Record<VeredictoMejora, number>> = {
   empeora: 0,
 };
 
-/** Elige el hueco más favorable (para destacar el veredicto global cuando hay varios, p. ej. dos anillos). */
-export function mejorHueco(huecos: readonly ResumenHuecoMejora[]): ResumenHuecoMejora | undefined {
+/** El hueco donde el item más mejora, sin mirar qué lleva puesto cada uno. */
+export function huecoMasFavorable(huecos: readonly ResumenHuecoMejora[]): ResumenHuecoMejora | undefined {
   if (huecos.length === 0) return undefined;
   return huecos.reduce((mejor, actual) => {
     if (actual.basico && mejor.basico) {
@@ -409,6 +460,35 @@ export function mejorHueco(huecos: readonly ResumenHuecoMejora[]): ResumenHuecoM
     const ehpM = mejor.lineas.find((l) => l.clave === 'TotalEHP')?.porcentaje ?? 0;
     return ehpA > ehpM ? actual : mejor;
   });
+}
+
+/**
+ * Hueco con el que se compara: el elegido por el usuario; si no, aquel donde el item ya va puesto; si no, uno con una
+ * pieza de su tipo. Entre iguales, el más favorable. Sin esto, un arma puesta se compararía con el set más flojo.
+ */
+export function mejorHueco(huecos: readonly ResumenHuecoMejora[]): ResumenHuecoMejora | undefined {
+  const nivel = (h: ResumenHuecoMejora) => (h.elegido ? 3 : h.propio || h.basico?.mismo ? 2 : h.mismoTipo ? 1 : 0);
+  const mejor = Math.max(...huecos.map(nivel));
+  return huecoMasFavorable(huecos.filter((h) => nivel(h) === mejor));
+}
+
+/** Veredicto de un hueco; «Equipado» si el item es la pieza que ya va ahí y no cambia nada. */
+export function etiquetaHueco(h: ResumenHuecoMejora): string {
+  return h.propio && h.veredicto === 'igual' ? tx('Equipado') : etiquetaVeredicto(h.veredicto);
+}
+
+/** Botones para elegir con qué hueco o set se compara, si hay más de uno. */
+export function selectorHuecoHtml(huecos: readonly ResumenHuecoMejora[] | null | undefined): string {
+  if (!huecos || huecos.length < 2) return '';
+  const usado = mejorHueco(huecos);
+  // Con varios sets de armas, el primero también se nombra.
+  const conSets = huecos.some((h) => / (Swap|Set 3)$/.test(h.huecoOriginal));
+  const nombre = (h: ResumenHuecoMejora) => (conSets && /^Weapon \d$/.test(h.huecoOriginal) && !/\(set/.test(h.hueco) ? `${h.hueco} (set 1)` : h.hueco);
+  const botones = huecos.map((h) => {
+    const titulo = h.propio || h.basico?.mismo ? tx`${h.actual ?? ''} (es este item)` : h.actual ?? tx('Vacío');
+    return `<button type="button" class="of-orden-op${h === usado ? ' activo' : ''}" data-comparar-con="${escAttr(h.huecoOriginal)}" aria-pressed="${h === usado}" title="${escAttr(titulo)}">${escAttr(nombre(h))}</button>`;
+  }).join('');
+  return `<div class="of-orden comparar-con"><span class="of-orden-etq">${tx`Comparar con`}</span>${botones}</div>`;
 }
 
 // ---- Comparación mod a mod con el item equipado (estilo Diablo IV: ▲ verde mejor, ▼ roja peor) ----
@@ -473,7 +553,7 @@ export interface ReferenciaEquipado {
   propiedades?: LineaPropiedad[];
 }
 
-/** El mejor hueco de «¿Me mejora?» como referencia de comparación, si tiene mods equipados. */
+/** El hueco de `mejorHueco` como referencia de comparación, si tiene mods equipados. */
 export function referenciaEquipado(mejora: readonly ResumenHuecoMejora[] | null | undefined): ReferenciaEquipado | undefined {
   if (!mejora?.length) return undefined;
   const h = mejorHueco(mejora);
@@ -496,17 +576,17 @@ export function marcaPropiedad(linea: LineaPropiedad, ref: ReferenciaEquipado | 
   // En el tiempo de recarga, menos es mejor.
   const gana = linea.etiqueta === 'Reload Time' ? delta < 0 : delta > 0;
   const donde = `${ref.hueco}${ref.actual ? ` (${ref.actual})` : ''}`;
-  const titulo = suya ? `Equipado en ${donde}: ${suya.etiqueta} ${suya.valor}` : `Lo equipado en ${donde} no tiene esto`;
-  const cifra = String(Math.abs(delta)).replace('.', ',');
+  const titulo = suya ? tx`Equipado en ${donde}: ${suya.etiqueta} ${suya.valor}` : tx`Lo equipado en ${donde} no tiene esto`;
+  const cifra = String(Math.abs(delta)).replace('.', COMA);
   const unidad = /%$/.test(linea.valor) ? '%' : /\ds$/.test(linea.valor) ? 's' : '';
   return ` <span class="cmp-delta ${gana ? 'sube' : 'baja'}" title="${escAttr(titulo)}">(${delta > 0 ? '+' : MENOS}${cifra}${unidad})</span>`;
 }
 
-const escAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+export const escAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-function fmtDelta(d: number, pct: boolean): string {
+export function fmtDelta(d: number, pct: boolean): string {
   const abs = Math.abs(d);
-  const txt = Number.isInteger(abs) ? String(abs) : abs.toFixed(abs < 10 ? 1 : 0).replace('.', ',');
+  const txt = Number.isInteger(abs) ? String(abs) : abs.toFixed(abs < 10 ? 1 : 0).replace('.', COMA);
   return `${d >= 0 ? '+' : MENOS}${txt}${pct ? '%' : ''}`;
 }
 
@@ -558,7 +638,7 @@ export function marcasEquipado(
   const lineas = indice >= 0 ? modsItem : [texto];
   const i = Math.max(0, indice);
   const donde = `${ref.hueco}${ref.actual ? ` (${ref.actual})` : ''}`;
-  return { antes: '', despues: marcaLinea(texto, ref.mods[emparejarLineas(lineas, ref.mods, nItem, ref.nImplicitos)[i]], `Equipado en ${donde}`, `Lo equipado en ${donde} no tiene este mod`) };
+  return { antes: '', despues: marcaLinea(texto, ref.mods[emparejarLineas(lineas, ref.mods, nItem, ref.nImplicitos)[i]], tx`Equipado en ${donde}`, tx`Lo equipado en ${donde} no tiene este mod`) };
 }
 
 /** Diferencia de una línea con la suya del otro item («(+8)» verde, «(−4%)» rojo), o '' si son iguales o no lleva números. */
@@ -591,7 +671,7 @@ export function perdidosHtml(modsItem: readonly string[], ref: ReferenciaEquipad
     .join('');
   // Desplegable, cerrado por defecto; se recuerda si el usuario lo deja abierto (los repintados no lo cierran).
   const abierto = leerPerdidosAbierto() ? ' open' : '';
-  return `<details class="perdidos" data-perdidos${abierto} title="${escAttr(`Mods de lo equipado en ${donde} que este item no tiene`)}"><summary class="perdidos-tit">Pierdes de lo equipado: ${perdidos.length} mod${perdidos.length === 1 ? '' : 's'} <span class="perdidos-donde">(${escAttr(donde)})</span></summary>${filas}</details>`;
+  return `<details class="perdidos" data-perdidos${abierto} title="${escAttr(tx`Mods de lo equipado en ${donde} que este item no tiene`)}"><summary class="perdidos-tit">${tx`Pierdes de lo equipado: ${perdidos.length} mod${perdidos.length === 1 ? '' : 's'}`} <span class="perdidos-donde">(${escAttr(donde)})</span></summary>${filas}</details>`;
 }
 
 // ---- Ofertas del trade comparadas con el item del price check ----
@@ -603,17 +683,20 @@ export function perdidosHtml(modsItem: readonly string[], ref: ReferenciaEquipad
 export function marcasContraItem(modsOferta: readonly string[], modsItem: readonly string[], nOferta?: number, nItem?: number): string[] {
   if (!modsItem.length) return modsOferta.map(() => '');
   const pareja = emparejarLineas(modsOferta, modsItem, nOferta, nItem);
-  return modsOferta.map((texto, i) => marcaLinea(texto, modsItem[pareja[i]], 'Tu item', 'Tu item no tiene este mod'));
+  return modsOferta.map((texto, i) => marcaLinea(texto, modsItem[pareja[i]], tx('Tu item'), tx('Tu item no tiene este mod')));
 }
 
 /** Mods del item analizado que la oferta no tiene, en rojo. Vacío si la oferta no trae mods (p. ej. sin identificar). */
-export function faltanEnOfertaHtml(modsOferta: readonly string[], modsItem: readonly string[], titulo = 'Le falta de tu item', nOferta?: number, nItem?: number): string {
+export function faltanEnOfertaHtml(modsOferta: readonly string[], modsItem: readonly string[], titulo = tx('Le falta de tu item'), nOferta?: number, nItem?: number, plegable = false): string {
   if (!modsOferta.length) return '';
   const faltan = modsPerdidos(modsOferta, { mods: [...modsItem], nImplicitos: nItem }, nOferta);
   if (!faltan.length) return '';
   const filas = faltan
     .map((m) => `<div class="perdido-linea"><span class="perdido-txt">${escAttr(limpiarMod(m))}</span> <span class="cmp-delta baja">(${fmtDelta(-valorMedio(m)!, /%/.test(m))})</span></div>`)
     .join('');
+  if (plegable) {
+    return `<details class="faltan-oferta is-plegable"><summary class="faltan-tit">${titulo} (${faltan.length})</summary><div class="faltan-lista">${filas}</div></details>`;
+  }
   return `<div class="faltan-oferta"><div class="faltan-tit">${titulo}</div>${filas}</div>`;
 }
 

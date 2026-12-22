@@ -10,6 +10,7 @@
 //!
 //! No se toca nada del juego. De PoB2 solo se leen sus scripts y las builds `.xml` que elija el usuario.
 
+use crate::tr;
 use std::ffi::{c_char, c_int, c_void, CStr};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -19,15 +20,23 @@ use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
 use serde_json::{json, Value};
-
+use tauri::AppHandle;
 
 pub const ARG_TRABAJADOR: &str = "--pob-trabajador";
 const PREFIJO: &str = "@@OMP ";
 const SIMPLEGRAPHIC: &str = include_str!("../pob/simplegraphic.lua");
 const TRABAJADOR: &str = include_str!("../pob/trabajador.lua");
 
-/// Devuelve la carpeta de Path of Building 2 si existe y contiene el ejecutable o `manifest.xml`.
+/// Con ella el proceso principal le dice al hijo qué PoB2 usar.
+pub const VARIABLE_CARPETA: &str = "OMP_POB2";
+
+/// PoB2 que se usa: el instalado por el usuario o, si no hay, el motor descargado por la app (pob_motor.rs).
 fn carpeta_pob2() -> Option<PathBuf> {
+    carpeta_instalada().or_else(crate::pob_motor::carpeta)
+}
+
+/// Devuelve la carpeta de Path of Building 2 si existe y contiene el ejecutable o `manifest.xml`.
+fn carpeta_instalada() -> Option<PathBuf> {
     let appdata = std::env::var("APPDATA").ok()?;
     let dir = PathBuf::from(appdata).join("Path of Building Community (PoE2)");
     let valida = dir.join("Path of Building-PoE2.exe").is_file() || dir.join("manifest.xml").is_file();
@@ -38,6 +47,7 @@ fn carpeta_pob2() -> Option<PathBuf> {
 
 /// Punto de entrada del proceso hijo. No vuelve si todo va bien: atiende peticiones hasta que se cierre stdin.
 pub fn ejecutar_trabajador() {
+    crate::idioma::fijar(&std::env::var(crate::idioma::VARIABLE).unwrap_or_default());
     if let Err(e) = trabajador() {
         println!("{PREFIJO}{}", json!({ "error": e }));
     }
@@ -46,12 +56,12 @@ pub fn ejecutar_trabajador() {
 type LuaState = *mut c_void;
 
 fn trabajador() -> Result<(), String> {
-    let dir = carpeta_pob2().ok_or("No se encuentra Path of Building PoE2 instalado")?;
-    std::env::set_current_dir(&dir).map_err(|e| format!("No se puede abrir la carpeta de PoB2: {e}"))?;
+    let dir = std::env::var_os(VARIABLE_CARPETA).map(PathBuf::from).or_else(carpeta_pob2).ok_or_else(|| tr!("No se encuentra Path of Building PoE2 instalado", "No Path of Building PoE2 installation found"))?;
+    std::env::set_current_dir(&dir).map_err(|e| tr!("No se puede abrir la carpeta de PoB2: {e}", "Couldn't open the PoB2 folder: {e}"))?;
     // SAFETY: cargamos la LuaJIT que trae PoB2 y llamamos a su API C estándar de Lua 5.1 con las firmas
     // documentadas. El estado de Lua solo se usa en este hilo.
     unsafe {
-        let lib = libloading::Library::new(dir.join("lua51.dll")).map_err(|e| format!("No se puede cargar lua51.dll de PoB2: {e}"))?;
+        let lib = libloading::Library::new(dir.join("lua51.dll")).map_err(|e| tr!("No se puede cargar lua51.dll de PoB2: {e}", "Couldn't load PoB2's lua51.dll: {e}"))?;
         let nuevo: libloading::Symbol<unsafe extern "C" fn() -> LuaState> = simbolo(&lib, b"luaL_newstate\0")?;
         let abrir: libloading::Symbol<unsafe extern "C" fn(LuaState)> = simbolo(&lib, b"luaL_openlibs\0")?;
         let cargar: libloading::Symbol<unsafe extern "C" fn(LuaState, *const c_char, usize, *const c_char) -> c_int> =
@@ -62,14 +72,14 @@ fn trabajador() -> Result<(), String> {
 
         let l = nuevo();
         if l.is_null() {
-            return Err("LuaJIT no pudo crear el estado".into());
+            return Err(tr!("LuaJIT no pudo crear el estado", "LuaJIT couldn't create its state"));
         }
         abrir(l);
         for (nombre, codigo) in [("@simplegraphic.lua\0", SIMPLEGRAPHIC), ("@trabajador.lua\0", TRABAJADOR)] {
             let r = cargar(l, codigo.as_ptr().cast(), codigo.len(), nombre.as_ptr().cast());
             if r != 0 || llamar(l, 0, 0, 0) != 0 {
                 let p = texto(l, -1, std::ptr::null_mut());
-                let msg = if p.is_null() { "error desconocido".into() } else { CStr::from_ptr(p).to_string_lossy().into_owned() };
+                let msg = if p.is_null() { tr!("error desconocido", "unknown error") } else { CStr::from_ptr(p).to_string_lossy().into_owned() };
                 return Err(format!("PoB2: {msg}"));
             }
         }
@@ -80,7 +90,7 @@ fn trabajador() -> Result<(), String> {
 }
 
 unsafe fn simbolo<'a, T>(lib: &'a libloading::Library, nombre: &[u8]) -> Result<libloading::Symbol<'a, T>, String> {
-    lib.get(nombre).map_err(|e| format!("lua51.dll de PoB2 sin {}: {e}", String::from_utf8_lossy(&nombre[..nombre.len() - 1])))
+    lib.get(nombre).map_err(|e| tr!("lua51.dll de PoB2 sin {}: {e}", "PoB2's lua51.dll has no {}: {e}", String::from_utf8_lossy(&nombre[..nombre.len() - 1])))
 }
 
 // ---------- Proceso principal ----------
@@ -105,6 +115,10 @@ pub struct Pob(Arc<Mutex<Option<Proceso>>>);
 fn arrancar() -> Result<Proceso, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut cmd = Command::new(exe);
+    cmd.env(crate::idioma::VARIABLE, crate::idioma::codigo());
+    if let Some(dir) = carpeta_pob2() {
+        cmd.env(VARIABLE_CARPETA, dir);
+    }
     cmd.arg(ARG_TRABAJADOR).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(windows)]
     {
@@ -112,30 +126,44 @@ fn arrancar() -> Result<Proceso, String> {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
-    let mut hijo = cmd.spawn().map_err(|e| format!("No se pudo arrancar PoB2: {e}"))?;
-    let entrada = hijo.stdin.take().ok_or("sin stdin")?;
-    let salida = BufReader::new(hijo.stdout.take().ok_or("sin stdout")?);
+    let mut hijo = cmd.spawn().map_err(|e| tr!("No se pudo arrancar PoB2: {e}", "Couldn't start PoB2: {e}"))?;
+    let entrada = hijo.stdin.take().ok_or_else(|| tr!("sin stdin", "no stdin"))?;
+    let salida = BufReader::new(hijo.stdout.take().ok_or_else(|| tr!("sin stdout", "no stdout"))?);
     Ok(Proceso { hijo, entrada, salida })
 }
 
 fn pedir(p: &mut Proceso, peticion: &Value) -> Result<Value, String> {
-    writeln!(p.entrada, "{peticion}").and_then(|_| p.entrada.flush()).map_err(|e| format!("PoB2 no responde: {e}"))?;
+    writeln!(p.entrada, "{peticion}").and_then(|_| p.entrada.flush()).map_err(|e| tr!("PoB2 no responde: {e}", "PoB2 is not responding: {e}"))?;
     let mut linea = String::new();
     loop {
         linea.clear();
         let n = p.salida.read_line(&mut linea).map_err(|e| format!("PoB2: {e}"))?;
         if n == 0 {
-            return Err("PoB2 se cerró sin responder".into());
+            return Err(tr!("PoB2 se cerró sin responder", "PoB2 closed without responding"));
         }
         if let Some(resto) = linea.trim_end().strip_prefix(PREFIJO) {
-            return serde_json::from_str(resto).map_err(|e| format!("Respuesta de PoB2 no válida: {e}"));
+            return serde_json::from_str(resto).map_err(|e| tr!("Respuesta de PoB2 no válida: {e}", "Invalid response from PoB2: {e}"));
         }
     }
 }
 
 impl Pob {
+    /// Cierra el proceso hijo: la siguiente petición arranca otro.
+    pub fn cerrar(&self) {
+        if let Ok(mut guard) = self.0.lock() {
+            *guard = None;
+        }
+    }
+
+    /// Ejecuta `f` con el proceso hijo cerrado y sin que pueda arrancar otro: así se puede cambiar la carpeta de PoB2.
+    pub fn parado<T>(&self, f: impl FnOnce() -> T) -> Result<T, String> {
+        let mut guard = self.0.lock().map_err(|_| tr!("PoB2 bloqueado", "PoB2 is locked"))?;
+        *guard = None;
+        Ok(f())
+    }
+
     fn peticion(&self, peticion: Value) -> Result<Value, String> {
-        let mut guard = self.0.lock().map_err(|_| "PoB2 bloqueado")?;
+        let mut guard = self.0.lock().map_err(|_| tr!("PoB2 bloqueado", "PoB2 is locked"))?;
         if guard.is_none() {
             *guard = Some(arrancar()?);
         }
@@ -148,7 +176,7 @@ impl Pob {
             }
             Ok(v) => match v.get("error").and_then(Value::as_str) {
                 Some(msg) => {
-                    if msg.starts_with("PoB2 no arrancó") || msg.starts_with("No se") {
+                    if ["PoB2 no arrancó", "No se", "PoB2 didn't start", "Couldn't", "No Path of Building"].iter().any(|p| msg.starts_with(p)) {
                         *guard = None;
                     }
                     Err(msg.to_string())
@@ -162,7 +190,7 @@ impl Pob {
 // ---------- Builds ----------
 
 /// Carpetas donde PoB2 guarda las builds (Documentos, también si están en OneDrive).
-fn carpetas_builds() -> Vec<PathBuf> {
+pub(crate) fn carpetas_builds() -> Vec<PathBuf> {
     let mut v = Vec::new();
     for var in ["USERPROFILE", "OneDrive"] {
         if let Ok(base) = std::env::var(var) {
@@ -182,6 +210,8 @@ pub struct BuildPob {
     nombre: String,
     ruta: String,
     modificada: u64,
+    /// Pegada en la app como código (pob_codigo.rs), no guardada desde PoB2.
+    pegada: bool,
 }
 
 fn segundos(ruta: &Path) -> u64 {
@@ -192,28 +222,28 @@ fn segundos(ruta: &Path) -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-fn listar(dir: &Path, prefijo: &str, profundidad: u8, v: &mut Vec<BuildPob>) {
+fn listar(dir: &Path, prefijo: &str, profundidad: u8, pegada: bool, v: &mut Vec<BuildPob>) {
     let Ok(entradas) = std::fs::read_dir(dir) else { return };
     for e in entradas.flatten() {
         let ruta = e.path();
         let nombre = e.file_name().to_string_lossy().into_owned();
         if ruta.is_dir() && profundidad > 0 {
-            listar(&ruta, &format!("{prefijo}{nombre}/"), profundidad - 1, v);
+            listar(&ruta, &format!("{prefijo}{nombre}/"), profundidad - 1, pegada, v);
         } else if ruta.extension().is_some_and(|x| x.eq_ignore_ascii_case("xml")) {
             let nombre = format!("{prefijo}{}", nombre.trim_end_matches(".xml"));
-            v.push(BuildPob { nombre, modificada: segundos(&ruta), ruta: ruta.to_string_lossy().into_owned() });
+            v.push(BuildPob { nombre, modificada: segundos(&ruta), ruta: ruta.to_string_lossy().into_owned(), pegada });
         }
     }
 }
 
-/// Solo se aceptan builds `.xml` dentro de las carpetas de builds de PoB2.
-fn ruta_valida(ruta: &str) -> Result<PathBuf, String> {
-    let p = std::fs::canonicalize(ruta).map_err(|_| "La build ya no existe".to_string())?;
-    let dentro = carpetas_builds().iter().filter_map(|d| std::fs::canonicalize(d).ok()).any(|d| p.starts_with(d));
+/// Solo se aceptan builds `.xml` dentro de las carpetas de builds de PoB2 o de la de builds pegadas.
+fn ruta_valida(app: &AppHandle, ruta: &str) -> Result<PathBuf, String> {
+    let p = std::fs::canonicalize(ruta).map_err(|_| tr!("La build ya no existe", "The build no longer exists"))?;
+    let dentro = carpetas_builds().into_iter().chain(crate::pob_codigo::carpeta(app)).filter_map(|d| std::fs::canonicalize(d).ok()).any(|d| p.starts_with(d));
     if dentro && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("xml")) {
         Ok(p)
     } else {
-        Err("Esa build no está en la carpeta de builds de PoB2".into())
+        Err(tr!("Esa build no está en la carpeta de builds de PoB2", "That build isn't in the PoB2 builds folder"))
     }
 }
 
@@ -226,7 +256,10 @@ async fn en_segundo_plano(pob: Pob, peticion: Value) -> Result<Value, String> {
 
 #[derive(Serialize)]
 pub struct EstadoPob {
+    /// Hay PoB2 para calcular, instalado por el usuario o descargado por la app.
     instalado: bool,
+    /// El que se usa es el descargado por la app.
+    propio: bool,
     /// Versión de PoB2 según su manifest.xml («0.26.0»).
     version: Option<String>,
     builds: Vec<BuildPob>,
@@ -242,19 +275,22 @@ fn version_pob2() -> Option<String> {
 }
 
 #[tauri::command]
-pub fn pob_estado() -> EstadoPob {
+pub fn pob_estado(app: AppHandle) -> EstadoPob {
     let mut builds = Vec::new();
     for d in carpetas_builds() {
-        listar(&d, "", 2, &mut builds);
+        listar(&d, "", 2, false, &mut builds);
+    }
+    if let Some(d) = crate::pob_codigo::carpeta(&app) {
+        listar(&d, "", 0, true, &mut builds);
     }
     builds.sort_by(|a, b| b.modificada.cmp(&a.modificada));
-    EstadoPob { instalado: carpeta_pob2().is_some(), version: version_pob2(), builds }
+    EstadoPob { instalado: carpeta_pob2().is_some(), propio: carpeta_instalada().is_none() && crate::pob_motor::carpeta().is_some(), version: version_pob2(), builds }
 }
 
 /// Carga la build (si no lo estaba) y devuelve su nombre, clase y nivel. Sirve también para precalentar PoB2.
 #[tauri::command]
-pub async fn pob_build(pob: tauri::State<'_, Pob>, build: String) -> Result<Value, String> {
-    let ruta = ruta_valida(&build)?;
+pub async fn pob_build(app: AppHandle, pob: tauri::State<'_, Pob>, build: String) -> Result<Value, String> {
+    let ruta = ruta_valida(&app, &build)?;
     let peticion = json!({ "cmd": "build", "build": ruta.to_string_lossy(), "mtime": segundos(&ruta) });
     en_segundo_plano(pob.inner().clone(), peticion).await
 }
@@ -265,7 +301,7 @@ pub async fn pob_reiniciar(pob: tauri::State<'_, Pob>) -> Result<(), String> {
     let pob = pob.inner().clone();
     // Puede esperar a que acabe un cálculo en marcha.
     tauri::async_runtime::spawn_blocking(move || {
-        *pob.0.lock().map_err(|_| "PoB2 bloqueado")? = None;
+        *pob.0.lock().map_err(|_| tr!("PoB2 bloqueado", "PoB2 is locked"))? = None;
         Ok(())
     })
     .await
@@ -274,9 +310,49 @@ pub async fn pob_reiniciar(pob: tauri::State<'_, Pob>) -> Result<(), String> {
 
 /// Stats de la build antes y después de equipar el item en cada hueco donde cabe.
 #[tauri::command]
-pub async fn pob_delta(pob: tauri::State<'_, Pob>, build: String, texto: String) -> Result<Value, String> {
-    let ruta = ruta_valida(&build)?;
+pub async fn pob_delta(app: AppHandle, pob: tauri::State<'_, Pob>, build: String, texto: String) -> Result<Value, String> {
+    let ruta = ruta_valida(&app, &build)?;
     let peticion = json!({ "cmd": "delta", "build": ruta.to_string_lossy(), "mtime": segundos(&ruta), "texto": texto });
+    en_segundo_plano(pob.inner().clone(), peticion).await
+}
+
+/// Como `pob_delta`, con una oferta del trade (texto en el formato de PoB2). `huecos`: solo esos; sin ellos, donde quepa.
+#[tauri::command]
+pub async fn pob_delta_trade(app: AppHandle, pob: tauri::State<'_, Pob>, build: String, texto: String, huecos: Option<Vec<String>>) -> Result<Value, String> {
+    let ruta = ruta_valida(&app, &build)?;
+    let peticion = json!({ "cmd": "delta", "oferta": true, "build": ruta.to_string_lossy(), "mtime": segundos(&ruta), "texto": texto, "huecos": huecos });
+    en_segundo_plano(pob.inner().clone(), peticion).await
+}
+
+/// Huecos de la build para los que se puede buscar una mejora, con la pieza puesta en cada uno.
+#[tauri::command]
+pub async fn pob_huecos(app: AppHandle, pob: tauri::State<'_, Pob>, build: String) -> Result<Value, String> {
+    let ruta = ruta_valida(&app, &build)?;
+    let peticion = json!({ "cmd": "huecos", "build": ruta.to_string_lossy(), "mtime": segundos(&ruta) });
+    en_segundo_plano(pob.inner().clone(), peticion).await
+}
+
+/// Cuánto vale cada mod del trade para la build en un hueco. `pesos`: lo que importa cada estadística de PoB2.
+#[tauri::command]
+pub async fn pob_pesos(app: AppHandle, pob: tauri::State<'_, Pob>, build: String, hueco: String, pesos: std::collections::BTreeMap<String, f64>) -> Result<Value, String> {
+    let ruta = ruta_valida(&app, &build)?;
+    let peticion = json!({ "cmd": "pesos", "build": ruta.to_string_lossy(), "mtime": segundos(&ruta), "hueco": hueco, "pesos": pesos });
+    en_segundo_plano(pob.inner().clone(), peticion).await
+}
+
+/// Item virtual del emulador de crafteo: su base y sus mods, con los rangos de cada tier.
+#[derive(Serialize, serde::Deserialize)]
+pub struct CraftPob {
+    base: String,
+    nivel: u32,
+    lineas: Vec<String>,
+}
+
+/// Como `pob_delta`, con el item del emulador en vez de uno copiado del juego.
+#[tauri::command]
+pub async fn pob_craft(app: AppHandle, pob: tauri::State<'_, Pob>, build: String, craft: CraftPob) -> Result<Value, String> {
+    let ruta = ruta_valida(&app, &build)?;
+    let peticion = json!({ "cmd": "delta", "build": ruta.to_string_lossy(), "mtime": segundos(&ruta), "craft": craft });
     en_segundo_plano(pob.inner().clone(), peticion).await
 }
 

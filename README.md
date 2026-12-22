@@ -191,7 +191,7 @@ Se abre junto al objeto al pulsar `Ctrl+C`, sin interrumpir el movimiento ni el 
 - **Configuración de Path of Exile 2:**
   - **Modo de pantalla:** _Ventana sin bordes_ (_Windowed Fullscreen_). En pantalla completa exclusiva Windows no permite dibujar overlays encima.
   - **Idioma del cliente:** **Inglés** _(necesario para interpretar el texto copiado y consultar poe.ninja y el trade oficial)_.
-- **Opcional:** [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) instalado en tu PC para activar **«¿Me mejora?»** y la estimación de tiers/crafteo. Sin él, la app compara los mods con lo que marques como equipado.
+- **Opcional:** [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) para activar **«¿Me mejora?»** y la estimación de tiers/crafteo: el que tengas instalado o, si no, su motor descargado con un botón (unos 40 MB) en **Ajustes > Path of Building 2**. Sin él, la app compara los mods con lo que marques como equipado.
 
 ### Descargar e instalar (recomendado)
 
@@ -225,7 +225,7 @@ Al iniciar **On my Path**, la aplicación queda en segundo plano con un icono de
 | --- | --- | --- |
 | Divisas, fragmentos, runas, esencias, omens, gemas y únicos | **poe.ninja** (PoE2) | Al copiar (caché local de 15 min) |
 | Raros, mágicos y bases | **Trade oficial de GGG** (`/api/trade2`) | Una búsqueda al analizar el item (los mapas, a mano) y cada vez que pulsas **Buscar** |
-| Comparación «¿Me mejora?» y pool de crafteo | **Path of Building 2** local | En segundo plano en tu PC (sin red) |
+| Comparación «¿Me mejora?» y pool de crafteo | **Path of Building 2** local | En segundo plano en tu PC (red solo si descargas su motor: del repositorio oficial de PoB2 en GitHub, con aviso de versión nueva una vez al día) |
 | Zona actual y registro de sesión / mapas | `logs/Client.txt` local | Solo lectura local del final del archivo |
 | Valor del stash (pestañas públicas) | **Trade oficial de GGG** | Solo al pulsar **Actualizar** manualmente |
 
@@ -288,3 +288,7 @@ Más detalles de planificación y arquitectura en [**docs/plan.md**](docs/plan.m
 Distribuido bajo licencia **GNU General Public License v3.0 (GPL-3.0)**. Consulta el archivo [LICENSE](LICENSE) para más detalles. Las imágenes de `app/src/arte-poe/` (marcos de rareza e ilustraciones de clase) son arte de _Path of Exile 2_, © Grinding Gear Games, y no están cubiertas por esa licencia.
 
 Gracias a los proyectos de la comunidad que hacen posible el ecosistema de Path of Exile 2: **Path of Building Community (PoE2)**, **poe.ninja** y **RePoE**.
+
+La lectura del inventario para el loot de cada mapa (`app/src-tauri/src/inventario.rs`) adapta partes de [TrueDiv](https://github.com/NatanB4/truediv), de NatanB4 (GPL-3.0-or-later).
+
+Los pesos de los mods, el instilling y las recetas de Runeforging (`app/src/datos-pesos.json`, `datos-instilling.json` y `datos-runeforging.json`) vienen de [LazyPoe2](https://github.com/andyanthoine/LazyPoe2), de andyanthoine (GPL-3.0), con datos de poe2db y del árbol de pasivas de GGG. La lectura del Well of Souls (`app/src/pozo.ts`) adapta parte de su código.

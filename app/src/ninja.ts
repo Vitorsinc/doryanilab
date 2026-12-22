@@ -1,5 +1,6 @@
 // Precios de poe.ninja (PoE2): currency y demás objetos del Currency Exchange, y únicos.
 // API: https://poe.ninja/docs/api. Los datos se actualizan más o menos cada hora; el núcleo los guarda en caché.
+import { LOCAL, tx } from './i18n';
 import type { Item } from './item';
 import type { Peticion } from './red';
 import { extraerSerie, type Serie } from './grafico';
@@ -59,6 +60,15 @@ export function precioEn(divisas: Divisas, valorPrimaria: number, moneda?: strin
   return habitual.endsWith(` ${abreviar(moneda)}`) || enHabitual < 1 ? { texto } : { texto, equivale: habitual };
 }
 
+/** Horquilla compacta para un objeto dudoso: «0,3–12 ex», o «3 ex–2 div» si cada extremo sale en una moneda. */
+export function textoRango(divisas: Divisas, minimo: number, maximo: number, moneda?: string): string {
+  const a = precioEn(divisas, minimo, moneda).texto;
+  const b = precioEn(divisas, maximo, moneda).texto;
+  if (a === b) return a;
+  const [cantidad, unidad] = a.split(' ');
+  return b.endsWith(` ${unidad}`) ? `${cantidad}–${b}` : `${a}–${b}`;
+}
+
 /** Moneda elegida en Ajustes para los precios de poe.ninja. Las opciones que no son una moneda de referencia no la fijan. */
 export function monedaPreferida(divisaElegida: string): string | undefined {
   return ['exalted', 'divine', 'chaos'].includes(divisaElegida) ? divisaElegida : undefined;
@@ -82,7 +92,7 @@ export function abreviar(id: string): string {
 
 export function redondear(n: number): string {
   const d = n >= 100 ? 0 : n >= 10 ? 1 : 2;
-  return Number(n.toFixed(d)).toLocaleString('es-ES');
+  return Number(n.toFixed(d)).toLocaleString(LOCAL);
 }
 
 export interface PrecioNinja {
@@ -184,7 +194,7 @@ export class Ninja {
 
   static async ligas(http: Peticion): Promise<Liga[]> {
     const r = await http('GET', `${API}/leagues`);
-    if (r.estado !== 200) throw new Error(`poe.ninja ligas: HTTP ${r.estado}`);
+    if (r.estado !== 200) throw new Error(tx`poe.ninja ligas: HTTP ${r.estado}`);
     const b = r.cuerpo as unknown;
     const lista = Array.isArray(b) ? b : ((b as { leagues?: unknown[]; items?: unknown[] }).leagues ?? (b as { items?: unknown[] }).items ?? []);
     return (lista as Liga[]).filter((l) => l && (l.id || l.name)).map((l) => ({ id: l.id ?? l.name, name: l.name ?? l.id }));
@@ -294,7 +304,7 @@ export class Ninja {
         nombre: l.name,
         tipo,
         base: l.baseType,
-        variante: [l.variant, l.corrupted ? 'corrupto' : ''].filter(Boolean).join(', ') || undefined,
+        variante: [l.variant, l.corrupted ? tx('corrupto') : ''].filter(Boolean).join(', ') || undefined,
         valor: l.primaryValue,
         ofertas: l.listingCount,
         enlace: this.enlace(tipo, l.detailsId),
