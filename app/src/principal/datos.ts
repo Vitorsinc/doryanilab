@@ -34,6 +34,7 @@ import {
   type ResumenHuecoMejora,
   mejorHueco,
 } from '../mejora';
+import type { BuildPegada } from '../pob-codigo';
 import { alCambiarEquipado, compararBasica, huecosPosibles, leerEquipado } from '../equipado';
 import { type Divisas, monedaPreferida, Ninja, precioEn, redondear } from '../ninja';
 import { resumirOfertas, type Valoracion, valorar } from '../precio';
@@ -231,6 +232,10 @@ export interface ControladorPrincipal {
   /** Trabaja en Crafteo con una base elegida a mano (texto de item Normal) en vez de con el item copiado. */
   usarBase: (texto: string) => void;
   seleccionarBuildPob: (ruta: string) => Promise<void>;
+  /** Guarda como build el código de PoB2 que haya en el portapapeles y la elige. */
+  pegarCodigoPob: (nombre: string) => Promise<BuildPegada>;
+  /** Borra una build pegada (las de PoB2 no se pueden borrar desde aquí). */
+  borrarBuildPegada: (ruta: string) => Promise<void>;
   /** Vuelve a leer PoB2 y la build activa aunque no parezcan haber cambiado. */
   actualizarPob: () => Promise<EstadoPob>;
   guardarCuentaPoe: (cuenta: string) => void;
@@ -1418,6 +1423,22 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     return estado;
   }
 
+  async function pegarCodigoPob(nombre: string): Promise<BuildPegada> {
+    const pegada = await invoke<BuildPegada>('pob_pegar_codigo', { nombre });
+    estadoPob = await invoke<EstadoPob>('pob_estado');
+    estadoPobCargado = true;
+    await seleccionarBuildPob(pegada.ruta);
+    await leerInfoBuild(); // si PoB2 no puede cargarla, que se vea el error
+    return pegada;
+  }
+
+  async function borrarBuildPegada(ruta: string): Promise<void> {
+    await invoke('pob_borrar_pegada', { ruta });
+    estadoPob = await invoke<EstadoPob>('pob_estado');
+    if (ruta === buildPob) await seleccionarBuildPob('');
+    else cb.alCambiarEstadoPob?.(estadoPob, buildPob, infoBuild);
+  }
+
   async function seleccionarBuildPob(ruta: string): Promise<void> {
     guardarBuildPobOverlay(ruta);
     buildPob = ruta;
@@ -1788,6 +1809,8 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     usarBase,
     asegurarPreciosCrafteo,
     seleccionarBuildPob,
+    pegarCodigoPob,
+    borrarBuildPegada,
     actualizarPob,
     guardarCuentaPoe,
     actualizarStash,
