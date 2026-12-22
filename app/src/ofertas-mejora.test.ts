@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buscarMejoras, consultaMejora, precioParaTrade, type RespuestaPesosPob, sinRepetidas } from './buscar-mejora';
+import { buscarMejoras, consultaMejora, consultaMejoraSinSesion, precioParaTrade, reiniciarLimiteMejora, type RespuestaPesosPob, sinRepetidas } from './buscar-mejora';
+import { iconoPieza } from './principal/buscar-mejora-vista';
 import { resumirMejora, type RespuestaDeltaPob } from './mejora';
 import { Divisas } from './ninja';
 import { calcularOfertas, celdaMejoraHtml, type MejoraOferta, ordenarOfertas, puntosMejora } from './ofertas-mejora';
-import { type Oferta, type ResultadoTrade, textoParaPob, Trade } from './trade';
+import { enlaceOferta, type Oferta, propiedadesOferta, type ResultadoTrade, textoParaPob, Trade } from './trade';
 
 const delta = (dps: number, ehp: number): RespuestaDeltaPob => ({
   item: 'x', build: {}, base: { FullDPS: 1000, TotalEHP: 2000 },
@@ -127,12 +128,32 @@ describe('buscar mejora para un hueco', () => {
   });
 
   it('si la búsqueda es demasiado compleja, quita mods; otros errores se enseñan', async () => {
+    reiniciarLimiteMejora();
     await expect(buscarMejoras({ buscar: async () => { throw new Error('Trade: demasiadas peticiones'); } }, pesos, { estado: 'any' })).rejects.toThrow('demasiadas');
     const buscar = vi.fn(async (_c: unknown) => res(300, 20)).mockImplementationOnce(async () => {
       throw new Error('Trade (búsqueda): HTTP 400 · Query is too complex. Logging in will increase this limit');
     });
     await buscarMejoras({ buscar }, pesos, { estado: 'any' });
     expect(buscar.mock.calls.map(([c]) => modsDe(c))).toEqual([32, 16]);
+  });
+
+  it('sin sesión o si el trade bloquea weight, cae a consulta por count sin fallar', async () => {
+    reiniciarLimiteMejora();
+    const sinSesion = vi.fn(async (_c: unknown) => res(120, 20));
+    const r = await buscarMejoras({ buscar: sinSesion }, pesos, { estado: 'securable', precio: { max: 400 }, conSesion: false });
+    expect(r.sinPonderar).toBe(true);
+    expect(sinSesion).toHaveBeenCalledTimes(1);
+    expect(sinSesion.mock.calls[0][0]).toEqual(consultaMejoraSinSesion(pesos, { estado: 'securable', precio: { max: 400 }, minimoMods: 3 }));
+
+    const bloqueaWeight = vi.fn(async (c: unknown) => {
+      const q = c as { query: { stats: Array<{ type: string }> } };
+      if (q.query.stats[0].type === 'weight') throw new Error('HTTP 400 · Query is too complex. Logging in will increase this limit');
+      return res(50, 10);
+    });
+    const r2 = await buscarMejoras({ buscar: bloqueaWeight }, pesos, { estado: 'securable', conSesion: true });
+    expect(r2.sinPonderar).toBe(true);
+    expect(r2.ofertas).toHaveLength(10);
+    reiniciarLimiteMejora();
   });
 
   it('el precio máximo va en exalted para contar todas las divisas', () => {
@@ -147,6 +168,13 @@ describe('buscar mejora para un hueco', () => {
     expect(sinRepetidas([a, { ...a }, { ...a, vendedor: 'w' }])).toHaveLength(2);
   });
 
+  it('resuelve la imagen de cada pieza equipada (único o base)', () => {
+    expect(iconoPieza('Pandemonium Curtain, Wolfskin Mantle')).toContain('cdn.poe2db.tw');
+    expect(iconoPieza("Berek's Grip, Two-Stone Ring", (n) => (n === "Berek's Grip" ? 'https://web.poecdn.com/berek.png' : undefined)))
+      .toBe('https://web.poecdn.com/berek.png');
+    expect(iconoPieza(undefined)).toBeUndefined();
+  });
+
   it('pide los detalles de 10 en 10 y lee la suma de pesos', async () => {
     const urls: string[] = [];
     const t = new Trade(async (m, url) => {
@@ -158,5 +186,57 @@ describe('buscar mejora para un hueco', () => {
     expect(urls).toHaveLength(2);
     expect(urls[1]).toContain('/i10,i11,');
     expect(r.ofertas.map((o) => o.suma)).toEqual([123.5, 123.5]);
+  });
+
+  it('construye un enlace directo al trade para localizar una oferta concreta', () => {
+    const url = enlaceOferta('Conquerors of Wraeclast', {
+      vendedor: 'ZelleL#5888',
+      baseItem: 'Ancient Cuffs',
+      ilvl: 76,
+      cantidad: 1,
+      divisa: 'divine',
+    });
+    expect(url).toContain('/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=');
+    const q = JSON.parse(decodeURIComponent(url!.split('?q=')[1]));
+    expect(q.query.type).toBe('Ancient Cuffs');
+    expect(q.query.filters.type_filters.filters.ilvl).toEqual({ min: 76, max: 76 });
+    expect(q.query.filters.trade_filters.filters.account).toEqual({ input: 'ZelleL#5888' });
+    expect(q.query.filters.trade_filters.filters.price).toEqual({ min: 1, max: 1, option: 'divine' });
+    expect(enlaceOferta('Standard', { cantidad: 1, divisa: 'divine' })).toBeUndefined();
+  });
+
+  it('al abrir una oferta comprueba que siga a la venta y, si no, abre las parecidas', async () => {
+    const enlace = enlaceOferta('L', { vendedor: 'A#1', baseItem: 'Ring', ilvl: 80, cantidad: 1, divisa: 'chaos' })!;
+    const cuerpos: unknown[] = [];
+    const con = (estado: number, cuerpo: unknown) => new Trade(async (_m, _u, c) => { cuerpos.push(c); return { estado, cache: false, cuerpo }; }, 'L');
+    const similares = 'https://www.pathofexile.com/trade2/search/poe2/L/lista';
+    expect(await con(200, { id: 'x1', total: 1, result: ['a'] }).paginaOferta(enlace, similares)).toEqual({ url: 'https://www.pathofexile.com/trade2/search/poe2/L/x1', vendida: false });
+    expect(cuerpos).toHaveLength(1);
+    expect(cuerpos[0]).toMatchObject({ query: { type: 'Ring', filters: { trade_filters: { filters: { account: { input: 'A#1' } } } } } });
+    expect(await con(200, { id: 'x2', total: 0, result: [] }).paginaOferta(enlace, similares)).toEqual({ url: similares, vendida: true });
+    // Si no se ha podido comprobar, no se da por vendida.
+    expect(await con(429, {}).paginaOferta(enlace, similares)).toEqual({ url: enlace, vendida: false });
+    const sinRed = new Trade(async () => { throw new Error('red'); }, 'L');
+    expect(await sinRed.paginaOferta(enlace, similares)).toEqual({ url: enlace, vendida: false });
+  });
+
+  it('extrae propiedades base (defensas, DPS, calidad y sockets) de las ofertas del trade', () => {
+    expect(propiedadesOferta({
+      properties: [
+        { name: '[Armour]', values: [['142', 1]] },
+        { name: '[Energy Shield|Energy Shield]', values: [['89', 1]] },
+        { name: 'Quality', values: [['+20%', 1]] },
+      ],
+      sockets: [{ group: 0 }, { group: 1 }],
+    })).toEqual(['Armour 142', 'ES 89', 'Q +20%', '2S']);
+
+    expect(propiedadesOferta({
+      properties: [
+        { name: 'Physical Damage', values: [['100-200', 1]] },
+        { name: 'Elemental Damage', values: [['50-150', 4]] },
+        { name: 'Critical Hit Chance', values: [['8.50%', 1]] },
+        { name: 'Attacks per Second', values: [['1.50', 1]] },
+      ],
+    })).toEqual(['DPS 375', 'Crit 8.50%', 'APS 1.50']);
   });
 });

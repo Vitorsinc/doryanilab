@@ -461,7 +461,23 @@ Implicits: 1
 {enchant}{rune}+14% to Cold Resistance
 +82 to maximum Life
 		</Item>
-		<ItemSet id="1"><Slot itemId="1" name="Gloves"/></ItemSet>
+		<Item id="2">
+Rarity: RARE
+Test Bow 2
+Dualstring Bow
+Item Level: 80
+Implicits: 0
+100% increased Physical Damage
+		</Item>
+		<Item id="3">
+Rarity: RARE
+Test Bow 3
+Dualstring Bow
+Item Level: 80
+Implicits: 0
+20% increased Physical Damage
+		</Item>
+		<ItemSet id="1"><Slot itemId="1" name="Gloves"/><Slot itemId="2" name="Weapon 1"/><Slot itemId="3" name="Weapon 1 Swap"/></ItemSet>
 	</Items>
 </PathOfBuilding2>"#,
         )
@@ -487,6 +503,7 @@ Implicits: 1
             json!({ "cmd": "delta", "oferta": true, "huecos": ["Gloves"], "build": ruta, "mtime": 1, "texto": "Rarity: RARE\nTrade Grip\nDetailed Mitts\nItem Level: 80\nSockets: S\nImplicits: 0\n+100 to maximum Life" }),
             json!({ "cmd": "huecos", "build": ruta, "mtime": 1 }),
             json!({ "cmd": "pesos", "build": ruta, "mtime": 1, "hueco": "Gloves", "pesos": { "FullDPS": 1.0, "TotalEHP": 0.5 } }),
+            json!({ "cmd": "delta", "build": ruta, "mtime": 1, "texto": "Item Class: Bows\nRarity: Rare\nTest String\nDualstring Bow\n--------\nItem Level: 80\n--------\n60% increased Physical Damage" }),
         ] {
             writeln!(entrada, "{p}").unwrap();
         }
@@ -496,7 +513,7 @@ Implicits: 1
         for r in &resp {
             eprintln!("{}", r.to_string().chars().take(900).collect::<String>());
         }
-        assert_eq!(resp.len(), 7, "{salida}");
+        assert_eq!(resp.len(), 8, "{salida}");
         let (antes, despues) = (&resp[0]["base"], &resp[0]["huecos"][0]["despues"]);
         assert_eq!(resp[0]["huecos"][0]["hueco"], "Gloves");
         assert_eq!(despues["Life"].as_f64().unwrap() - antes["Life"].as_f64().unwrap(), 38.0);
@@ -519,9 +536,17 @@ Implicits: 1
         assert_eq!(cambio(&resp[4], "ColdResist"), 0.0);
         // «Buscar mejora»: huecos sin armas vacías, y pesos con los ids del trade.
         let huecos: Vec<&str> = resp[5]["huecos"].as_array().unwrap().iter().map(|h| h["hueco"].as_str().unwrap()).collect();
-        assert!(huecos.contains(&"Gloves") && huecos.contains(&"Ring 1") && !huecos.contains(&"Weapon 1"), "{huecos:?}");
+        assert!(huecos.contains(&"Gloves") && huecos.contains(&"Ring 1") && !huecos.contains(&"Weapon 2"), "{huecos:?}");
+        assert!(huecos.contains(&"Weapon 1") && huecos.contains(&"Weapon 1 Swap"), "{huecos:?}");
         assert_eq!(resp[6]["categoria"], "armour.gloves");
         let vida = resp[6]["mods"].as_array().unwrap().iter().find(|m| m["id"] == "explicit.stat_3299347043");
         assert!(vida.is_some_and(|m| m["peso"].as_f64().unwrap() > 0.0));
+
+        // Un arma se compara con la de cada set, con ese set en la mano: peor que la del primero y mejor que la del segundo.
+        let armas = resp[7]["huecos"].as_array().unwrap();
+        assert_eq!(armas.iter().map(|h| h["hueco"].as_str().unwrap()).collect::<Vec<_>>(), ["Weapon 1", "Weapon 1 Swap"]);
+        let dps = |h: &Value, cuando: &str| h[cuando]["CombinedDPS"].as_f64().unwrap();
+        assert!(dps(&armas[0], "despues") < dps(&armas[0], "base"), "{armas:?}");
+        assert!(dps(&armas[1], "despues") > dps(&armas[1], "base"), "{armas:?}");
     }
 }

@@ -78,6 +78,10 @@ export interface HuecoDeltaPob {
   nImplicitos?: number;
   /** Propiedades calculadas del item equipado (Armour, Evasion, ES, DPS, crítico, etc.). */
   propiedades?: LineaPropiedad[];
+  /** Stats antes del cambio con el set de armas de ese hueco. Sin ellas valen las generales. */
+  base?: Stats;
+  /** Habilidad con la que se calcula el DPS, si con ese set de armas no es la principal de la build. */
+  habilidad?: string;
   despues: Stats;
 }
 
@@ -127,8 +131,10 @@ const HUECOS_ES: Readonly<Record<string, string>> = {
   'Ring 3': tx('Anillo 3'),
   'Weapon 1': tx('Arma 1'),
   'Weapon 2': tx('Arma 2'),
-  'Weapon 1 Swap': tx('Arma 1 (alt.)'),
-  'Weapon 2 Swap': tx('Arma 2 (alt.)'),
+  'Weapon 1 Swap': tx('Arma 1 (set 2)'),
+  'Weapon 2 Swap': tx('Arma 2 (set 2)'),
+  'Weapon 1 Set 3': tx('Arma 1 (set 3)'),
+  'Weapon 2 Set 3': tx('Arma 2 (set 3)'),
   'Main Hand': tx('Mano derecha'),
   'Off Hand': tx('Mano izquierda'),
   Helmet: tx('Casco'),
@@ -282,7 +288,7 @@ function resumirHueco(base: Stats, hueco: HuecoDeltaPob): ResumenHuecoMejora {
     if (relevante) {
       lineas.push({
         clave: 'DPS',
-        etiqueta: 'DPS',
+        etiqueta: hueco.habilidad ? tx`DPS de ${hueco.habilidad}` : 'DPS',
         antes,
         despues,
         delta,
@@ -386,7 +392,7 @@ function resumirHueco(base: Stats, hueco: HuecoDeltaPob): ResumenHuecoMejora {
 /** Resume los cambios por cada hueco devuelto por `pob_delta`. */
 export function resumirMejora(resp: RespuestaDeltaPob): ResumenHuecoMejora[] {
   const base = resp.base ?? {};
-  return (resp.huecos ?? []).map((h) => resumirHueco(base, h));
+  return (resp.huecos ?? []).map((h) => resumirHueco(h.base ?? base, h));
 }
 
 const PRIORIDAD_VEREDICTO: Readonly<Record<VeredictoMejora, number>> = {
@@ -613,13 +619,16 @@ export function marcasContraItem(modsOferta: readonly string[], modsItem: readon
 }
 
 /** Mods del item analizado que la oferta no tiene, en rojo. Vacío si la oferta no trae mods (p. ej. sin identificar). */
-export function faltanEnOfertaHtml(modsOferta: readonly string[], modsItem: readonly string[], titulo = tx('Le falta de tu item'), nOferta?: number, nItem?: number): string {
+export function faltanEnOfertaHtml(modsOferta: readonly string[], modsItem: readonly string[], titulo = tx('Le falta de tu item'), nOferta?: number, nItem?: number, plegable = false): string {
   if (!modsOferta.length) return '';
   const faltan = modsPerdidos(modsOferta, { mods: [...modsItem], nImplicitos: nItem }, nOferta);
   if (!faltan.length) return '';
   const filas = faltan
     .map((m) => `<div class="perdido-linea"><span class="perdido-txt">${escAttr(limpiarMod(m))}</span> <span class="cmp-delta baja">(${fmtDelta(-valorMedio(m)!, /%/.test(m))})</span></div>`)
     .join('');
+  if (plegable) {
+    return `<details class="faltan-oferta is-plegable"><summary class="faltan-tit">${titulo} (${faltan.length})</summary><div class="faltan-lista">${filas}</div></details>`;
+  }
   return `<div class="faltan-oferta"><div class="faltan-tit">${titulo}</div>${filas}</div>`;
 }
 

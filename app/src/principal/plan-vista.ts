@@ -14,7 +14,7 @@ import {
   type GrupoCrafteo,
   type TipoAfijoPob,
 } from '../crafteo';
-import { coincidePlan, imagenesMonedas, textoSiguiente, type IconoMoneda } from '../plan-calculo';
+import { coincidePlan, descripcionMoneda, imagenesMonedas, textoSiguiente, type DescripcionMoneda, type IconoMoneda } from '../plan-calculo';
 import { materialDelPlan, type Existencias } from '../stash-materiales';
 import { haceCuanto } from '../trade';
 import { codificarPlan, decodificarPlan } from '../plan-compartir';
@@ -150,7 +150,14 @@ function esResultadoOk(r: DatosPlan['resultado']): r is ResultadoPlan {
   return !!r && r !== 'calculando' && !('error' in r);
 }
 
-function pasoHtml(paso: PasoPlan, indice: number, totalObjetivos: number, formatear: (v: number) => string, icono?: IconoMoneda): string {
+function pasoHtml(
+  paso: PasoPlan,
+  indice: number,
+  totalObjetivos: number,
+  formatear: (v: number) => string,
+  icono?: IconoMoneda,
+  descripcion?: DescripcionMoneda,
+): string {
   const estadoTxt = textoEstado(paso.estado, totalObjetivos);
   const probHtml =
     !paso.reinicio && paso.probObjetivo > 0
@@ -166,7 +173,7 @@ function pasoHtml(paso: PasoPlan, indice: number, totalObjetivos: number, format
         <div class="plan-paso-linea">
           <span class="plan-paso-estado">${esc(estadoTxt)}</span>
           <span class="plan-paso-flecha" aria-hidden="true">→</span>
-          <strong class="plan-paso-accion">${imagenesMonedas(paso.monedas, icono)}${esc(paso.accion)}</strong>
+          <strong class="plan-paso-accion">${imagenesMonedas(paso.monedas, icono, descripcion)}${esc(paso.accion)}</strong>
         </div>
         <div class="plan-paso-meta">
           ${probHtml}
@@ -338,15 +345,16 @@ function renderPanelIzquierdo(
   } else if ('error' in res) {
     rutaHtml = `<div class="plan-estado plan-error" role="alert">${esc(res.error)}</div>`;
   } else {
+    const desc: DescripcionMoneda = (m) => descripcionMoneda(m, d.crafteo.modsPob, ilvlDe(d.crafteo));
     const sigTxt = res.completo || res.siguiente ? textoSiguiente(res) : '';
     const claseSig = res.completo ? ' is-completo' : res.siguiente?.reinicio ? ' is-reinicio' : '';
-    const sigHtml = sigTxt ? `<div class="plan-siguiente${claseSig}">${imagenesMonedas(res.siguiente?.monedas ?? [], d.icono)}${esc(sigTxt)}</div>` : '';
+    const sigHtml = sigTxt ? `<div class="plan-siguiente${claseSig}">${imagenesMonedas(res.siguiente?.monedas ?? [], d.icono, desc)}${esc(sigTxt)}</div>` : '';
     const resumenEvitarHtml = evitar.length
       ? `<div class="plan-resumen-evitar">${tx`Evitar: ${evitar.map((e) => esc(etiquetaObjetivo(d.crafteo, e))).join(', ')}`}</div>`
       : '';
     const nObj = objetivos.length || d.plan?.objetivos.length || 0;
     const pasosHtml = res.pasos.length
-      ? `<ol class="step-list">${res.pasos.map((p, i) => pasoHtml(p, i, nObj, d.formatear, d.icono)).join('')}</ol>`
+      ? `<ol class="step-list">${res.pasos.map((p, i) => pasoHtml(p, i, nObj, d.formatear, d.icono, desc)).join('')}</ol>`
       : '';
     rutaHtml = `${sigHtml}${resumenEvitarHtml}${pasosHtml}`;
   }
@@ -518,8 +526,9 @@ function materialHtml(c: ResultadoPlan['consumo'][number], d: DatosPlan): string
   const boton = falta
     ? `<button type="button" class="btn btn-sm" data-plan="comprar-material" data-moneda="${esc(c.moneda)}" data-cantidad="${falta}" title="${tx`Buscar ofertas en Compra al por mayor`}">${tx`Comprar ${falta}`}</button>`
     : '';
+  const desc: DescripcionMoneda = (m) => descripcionMoneda(m, d.crafteo.modsPob, ilvlDe(d.crafteo));
   return `<li class="plan-material">
-    <span class="plan-consumo-ico">${imagenesMonedas([c.moneda], d.icono)}</span>
+    <span class="plan-consumo-ico">${imagenesMonedas([c.moneda], d.icono, desc)}</span>
     <span class="plan-material-nombre">${esc(c.moneda)}</span>
     <span class="${clase} num">${texto}</span>
     <span class="plan-material-boton">${boton}</span>
@@ -598,6 +607,7 @@ function renderPanelDerecho(d: DatosPlan, objetivos: ObjetivoPlan[]): string {
         `
         : '';
 
+    const desc: DescripcionMoneda = (m) => descripcionMoneda(m, d.crafteo.modsPob, ilvlDe(d.crafteo));
     consumoHtml = r.consumo.length
       ? `
         <div class="plan-consumo">
@@ -607,7 +617,7 @@ function renderPanelDerecho(d: DatosPlan, objetivos: ObjetivoPlan[]): string {
               .map(
                 (c) => `
                   <li class="plan-consumo-fila">
-                    <span class="plan-consumo-ico">${imagenesMonedas([c.moneda], d.icono)}</span>
+                    <span class="plan-consumo-ico">${imagenesMonedas([c.moneda], d.icono, desc)}</span>
                     <span class="plan-consumo-moneda">${esc(c.moneda)}<span class="plan-consumo-usos num">${tx`×${esc(formatearUno(c.usos))} usos`}</span></span>
                     <span class="plan-consumo-precio num">${conIcono(d.formatear(c.coste), d.icono)}</span>
                   </li>
@@ -915,4 +925,43 @@ export function conectarPlan(contenedor: HTMLElement, acciones: AccionesPlan): v
       }
     }
   });
+
+  if (typeof document !== 'undefined') {
+    let globo: HTMLDivElement | null = null;
+    const ocultarGlobo = (): void => {
+      if (globo) globo.hidden = true;
+    };
+    const mostrarGlobo = (el: HTMLElement): void => {
+      const titulo = el.dataset.tipTitulo ?? '';
+      const desc = el.dataset.tipDesc ?? '';
+      if (!desc) return ocultarGlobo();
+      if (!globo) {
+        globo = document.createElement('div');
+        globo.className = 'plan-tip';
+        globo.setAttribute('role', 'tooltip');
+        document.body.appendChild(globo);
+      }
+      globo.innerHTML = `<strong class="plan-tip-titulo">${esc(titulo)}</strong><span class="plan-tip-desc">${esc(desc)}</span>`;
+      globo.hidden = false;
+      const r = el.getBoundingClientRect();
+      const g = globo.getBoundingClientRect();
+      const izq = Math.max(8, Math.min(window.innerWidth - g.width - 8, r.left + r.width / 2 - g.width / 2));
+      const arriba = r.top - g.height - 8;
+      const top = arriba >= 8 ? arriba : Math.min(window.innerHeight - g.height - 8, r.bottom + 8);
+      globo.style.left = `${Math.round(izq)}px`;
+      globo.style.top = `${Math.round(top)}px`;
+    };
+
+    contenedor.addEventListener('mouseover', (e) => {
+      const el = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-tip-desc]');
+      if (el && contenedor.contains(el)) mostrarGlobo(el);
+      else ocultarGlobo();
+    });
+    contenedor.addEventListener('mouseout', (e) => {
+      const rel = (e as MouseEvent).relatedTarget as HTMLElement | null;
+      if (!rel?.closest?.('[data-tip-desc]')) ocultarGlobo();
+    });
+    contenedor.addEventListener('click', ocultarGlobo);
+    window.addEventListener('scroll', ocultarGlobo, true);
+  }
 }

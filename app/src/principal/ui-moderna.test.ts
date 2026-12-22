@@ -3,6 +3,7 @@ import {
   clasePuntoRareza,
   type ComandoPaleta,
   convertirDivAEx,
+  convertirDivisas,
   convertirExADiv,
   extraerTasaDivEx,
   filtrarComandos,
@@ -30,6 +31,14 @@ describe('ui-moderna: conversor de divisas', () => {
     expect(extraerTasaDivEx('1 div = 312.4 ex')).toBe(312.4);
     expect(extraerTasaDivEx('sin datos', 200)).toBe(200);
     expect(extraerTasaDivEx(null, 250)).toBe(250);
+  });
+
+  it('convierte entre Divine, Exalted y Chaos desde cualquiera de los tres campos', () => {
+    expect(convertirDivisas('div', 2, 300, 30)).toEqual({ div: 2, ex: 600, chaos: 60 });
+    expect(convertirDivisas('ex', 150, 300, 30)).toEqual({ div: 0.5, ex: 150, chaos: 15 });
+    expect(convertirDivisas('chaos', 60, 300, 30)).toEqual({ div: 2, ex: 600, chaos: 60 });
+    expect(convertirDivisas('chaos', 30, 0, 30)).toEqual({ div: 1, ex: null, chaos: 30 });
+    expect(convertirDivisas('div', Number.NaN, 300, 30)).toEqual({ div: null, ex: null, chaos: null });
   });
 });
 

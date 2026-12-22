@@ -1,7 +1,11 @@
 // Lo que comparten el overlay y la ventana principal para usar el planificador: precios, hilo de cálculo
 // y el texto del «siguiente paso».
 import { IDIOMA, LOCAL, PCT, tx } from './i18n';
-import { precioMoneda, type EstadoCrafteo } from './crafteo';
+import { precioMoneda, type EstadoCrafteo, type RespuestaModsPob } from './crafteo';
+import { MONEDAS_EMULADOR, OMENS_EMULADOR, type FamiliaOrbe } from './emulador';
+import { materialesDe, OMENS_MATERIALES } from './emulador-materiales';
+import { iconosCargados, urlIconoSegura } from './iconos';
+import { CDN_BASES } from './iconos-bases';
 import { abreviar, redondear, type Ninja } from './ninja';
 import { monedasDelPlan, planificar, type FalloPlan, type PeticionPlan, type PlanGuardado, type ResultadoPlan } from './planificador';
 
@@ -46,15 +50,82 @@ export function crearCalculadora(): (p: PeticionPlan) => Promise<ResultadoPlan |
 
 export type IconoMoneda = (nombre: string) => string | undefined;
 
+/** Respaldo para Omens que ya no devuelve /api/trade2/data/static ni poe.ninja (mismo CDN de poe2db usado en iconos-bases.ts). */
+const ICONOS_OMEN_RESPALDO: Record<string, string> = {
+  'Omen of Greater Annulment': `${CDN_BASES}/Currency/Omens/VoodooOmens1Purple.webp`,
+  'Omen of Sinistral Coronation': `${CDN_BASES}/Currency/Omens/VoodooOmens1Green.webp`,
+  'Omen of Dextral Coronation': `${CDN_BASES}/Currency/Omens/VoodooOmens2Green.webp`,
+  'Omen of Sinistral Alchemy': `${CDN_BASES}/Currency/Omens/VoodooOmens1Red.webp`,
+  'Omen of Dextral Alchemy': `${CDN_BASES}/Currency/Omens/VoodooOmens2Red.webp`,
+};
+
+function iconoDeStatic(nombre: string): string | undefined {
+  const mapa = iconosCargados();
+  if (mapa.size === 0) return undefined;
+  const buscado = nombre.trim().toLowerCase();
+  const directo = mapa.get(buscado);
+  if (directo) return urlIconoSegura(directo.url);
+  for (const entrada of mapa.values()) {
+    if (entrada.texto.trim().toLowerCase() === buscado) return urlIconoSegura(entrada.url);
+  }
+  return undefined;
+}
+
 export const iconoDeNinja = (ninja?: Pick<Ninja, 'icono'>): IconoMoneda => (nombre) =>
-  ninja?.icono({ rareza: 'Currency', nombre, base: '' });
+  ninja?.icono({ rareza: 'Currency', nombre, base: '' }) ?? iconoDeStatic(nombre) ?? ICONOS_OMEN_RESPALDO[nombre];
+
+export type DescripcionMoneda = (nombre: string) => string | undefined;
+
+const DESC_FAMILIA_ORBE: Record<FamiliaOrbe, string> = {
+  transmutation: tx('Convierte un item normal en mágico con 1 mod.'),
+  augmentation: tx('Añade 1 mod a un item mágico.'),
+  regal: tx('Sube un item mágico a raro añadiendo 1 mod.'),
+  exalted: tx('Añade 1 mod a un item raro.'),
+  chaos: tx('Quita 1 mod al azar de un item raro y añade otro.'),
+  alchemy: tx('Convierte un item normal en raro con 4 mods.'),
+  annulment: tx('Quita 1 mod al azar de un item mágico o raro.'),
+};
+
+const DESC_EXTRA: Record<string, string> = {
+  'Divine Orb': tx('Vuelve a tirar los valores numéricos de los mods.'),
+  'Fracturing Orb': tx('Fija 1 mod al azar de un item raro (requiere 4 mods o más).'),
+};
+
+/** Qué hace una moneda, omen o material de crafteo (usando la base actual si está disponible). */
+export function descripcionMoneda(
+  nombre: string,
+  modsPob?: RespuestaModsPob,
+  nivelItem?: number,
+): string | undefined {
+  const orbe = MONEDAS_EMULADOR.find((m) => m.nombre === nombre);
+  if (orbe) {
+    const base = DESC_FAMILIA_ORBE[orbe.familia];
+    return orbe.nivelMinimo > 0 ? `${base} (${tx`nivel mín. ${orbe.nivelMinimo}`})` : base;
+  }
+  const extra = DESC_EXTRA[nombre];
+  if (extra) return extra;
+  const omen = OMENS_EMULADOR.find((o) => o.nombre === nombre) ?? OMENS_MATERIALES.find((o) => o.nombre === nombre);
+  if (omen) return omen.descripcion;
+  if (modsPob) {
+    const mat = materialesDe(modsPob, nivelItem ?? modsPob.nivelItem).find((m) => m.nombre === nombre);
+    if (mat) return mat.detalle;
+  }
+  return undefined;
+}
+
+const escAttr = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** Imágenes de las monedas de una acción; las que no tienen icono se omiten (el nombre ya va escrito). */
-export function imagenesMonedas(monedas: string[], icono?: IconoMoneda): string {
+export function imagenesMonedas(monedas: string[], icono?: IconoMoneda, descripcion?: DescripcionMoneda): string {
   return monedas
     .map((m) => {
       const url = icono?.(m);
-      return url ? `<img class="moneda-ico" src="${url.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)}" alt="" draggable="false">` : '';
+      if (!url) return '';
+      const desc = descripcion?.(m);
+      const tip = desc
+        ? ` data-tip-titulo="${escAttr(m)}" data-tip-desc="${escAttr(desc)}" aria-label="${escAttr(`${m}: ${desc}`)}"`
+        : '';
+      return `<img class="moneda-ico" src="${escAttr(url)}" alt="" draggable="false"${tip}>`;
     })
     .join('');
 }

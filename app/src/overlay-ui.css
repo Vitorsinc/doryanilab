@@ -496,7 +496,6 @@
   display: inline-flex;
   justify-content: center;
   gap: 18px;
-  margin: 10px auto 2px;
   padding: 0;
   background: transparent;
   border: 0;
@@ -730,14 +729,30 @@
   max-height: 260px;
 }
 
+/* Rápido / Amplio y «Buscar» en la misma línea; sin selector, el botón queda centrado. */
+.fila-buscar { align-items: center; margin-top: 6px; }
+.fila-buscar .modo-precio-wrap { margin-right: auto; }
+.fila-buscar .modo-precio { margin: 0; }
+.acciones.fila-buscar button[data-accion="buscar"] { padding: 2px 22px; }
+
+/* Precio estimado, orden y enlace al trade en una línea; si no caben, saltan a otra. */
+.ov .resumen-trade { align-items: center; gap: 2px 8px; padding-bottom: 4px; }
+.ov .resumen-trade .precio-mini b { font-size: 17px; }
+.ov .enlace-trade { font-size: 12px; white-space: nowrap; }
+.ov .resumen-trade .of-orden { flex-wrap: nowrap; margin: 0; white-space: nowrap; }
+.ov .resumen-trade .of-orden-etq { font-size: 0; }
+.ov .resumen-trade .of-orden-etq::before { content: '⇅'; font-size: 12px; }
+/* Mientras PoB2 calcula, su aviso ocupa el sitio de los botones y la línea no salta. */
+.ov .resumen-trade .of-orden:has(.of-orden-aviso) > :not(.of-orden-aviso) { display: none; }
+
 /* Banda compacta de referencia poe.ninja para únicos (debajo de «Buscar») */
 .ov-ninja-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 10px;
-  padding: 5px 10px;
+  margin-top: 6px;
+  padding: 1px 8px;
   background: #0E0B08;
   border: 1px solid rgba(122, 95, 56, 0.34);
   border-radius: 3px;
@@ -796,4 +811,33 @@
   height: 24px;
   margin-left: 4px;
   vertical-align: -4px;
+}
+
+.tabla-ofertas .col-ojo {
+  width: 78px;
+}
+
+.col-ojo-acciones {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  width: 100%;
+  vertical-align: middle;
+}
+
+.col-ojo-acciones [data-whisper] {
+  margin-right: auto;
+}
+
+.whisper {
+  width: 18px;
+  height: 20px;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.whisper svg,
+.ojo svg {
+  display: block;
 }

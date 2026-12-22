@@ -28,6 +28,12 @@ Novedades de la 0.5.3:
 - Price Check: cuánto mejora tu build cada oferta del trade, y orden por mejora o por mejora según el precio (con PoB2).
 - Price Check del overlay: caben más ofertas a la vez y la referencia de poe.ninja va debajo de «Buscar».
 - Upgrade: «Buscar mejora» encuentra en el trade lo que más sube tu build en la pieza que elijas (con PoB2).
+- «Buscar mejora» funciona sin iniciar sesión; con tu POESESSID (opcional, se guarda cifrado) usa los pesos exactos.
+- Price Check en dos columnas, Upgrade con pestañas y botón para limpiar cada vista.
+- Ofertas del trade: propiedades base, vista del objeto fija al pulsar el ojo y botón para abrir cada oferta (si ya se vendió, abre las parecidas).
+- Conversor rápido con Chaos y botón para quitar el item activo.
+- Ajustes: nueva sección «Lectura de pantalla».
+- Las armas se comparan con las de todos tus sets de armas (también el tercero del Master at Arms), en Upgrade, Craft, las ofertas y «Buscar mejora».
 - Upgrade sin instalar PoB2: la app descarga su motor con un botón, en Ajustes > Path of Building 2.
 
 Novedades de la 0.5.2:

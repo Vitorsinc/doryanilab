@@ -80,6 +80,8 @@ export interface Oferta {
   mods?: string[];
   /** Cuántos de los primeros `mods` son implícitos/encantamientos/runas (van antes de los explícitos). */
   nImplicitos?: number;
+  /** Propiedades base resumidas del item (Armour, Evasion, ES, DPS, Quality, Sockets, Spirit, Block). */
+  propiedades?: string[];
   /** Icono del item (URL del CDN de GGG), si el trade lo trae. */
   icono?: string;
   /** El item en el formato de texto de PoB2, para calcular cuánto mejora la build. */
@@ -88,6 +90,10 @@ export interface Oferta {
   afijos?: Record<string, string[]>;
   /** Suma ponderada que da el trade en una búsqueda por pesos. */
   suma?: number;
+  /** Enlace directo para abrir esta oferta concreta en pathofexile.com/trade2. */
+  enlace?: string;
+  /** Al ir a abrirla ya no estaba a la venta a ese precio. */
+  vendida?: boolean;
 }
 
 export interface ResultadoTrade {
@@ -318,6 +324,23 @@ export class Trade {
     return `${WEB}/${encodeURIComponent(this.liga)}?q=${encodeURIComponent(JSON.stringify(consulta))}`;
   }
 
+  /**
+   * Página del trade para una oferta de la lista. Antes busca si sigue a la venta (una petición, al pulsar): lo barato se vende
+   * en minutos y su página saldría vacía. Si ya no está, o ha cambiado de precio, da `similares`, la búsqueda de donde salió.
+   */
+  async paginaOferta(enlace: string, similares: string): Promise<{ url: string; vendida: boolean }> {
+    try {
+      const consulta: unknown = JSON.parse(new URL(enlace).searchParams.get('q') ?? 'null');
+      if (!consulta) return { url: enlace, vendida: false };
+      const r = await this.http('POST', `${API}/search/poe2/${encodeURIComponent(this.liga)}`, consulta);
+      const { id, result } = (r.cuerpo ?? {}) as { id?: string; result?: string[] };
+      if (r.estado !== 200 || !id || !Array.isArray(result)) return { url: enlace, vendida: false };
+      return result.length ? { url: `${WEB}/${encodeURIComponent(this.liga)}/${id}`, vendida: false } : { url: similares, vendida: true };
+    } catch {
+      return { url: enlace, vendida: false }; // sin red o con el límite de GGG agotado
+    }
+  }
+
   /** `consultaWeb`: si se pasa, el enlace del resultado abre esa consulta en la web en vez de la búsqueda hecha. */
   async buscar(consulta: unknown, cuantas = 10, consultaWeb?: unknown): Promise<ResultadoTrade> {
     const r = await this.http('POST', `${API}/search/poe2/${encodeURIComponent(this.liga)}`, consulta);
@@ -411,6 +434,8 @@ export class Trade {
       if (it?.baseType) oferta.baseItem = it.baseType;
       if (mods.length) oferta.mods = mods;
       if (previos.length) oferta.nImplicitos = previos.length;
+      const propiedades = it ? propiedadesOferta(it) : [];
+      if (propiedades.length) oferta.propiedades = propiedades;
       if (typeof it?.icon === 'string' && it.icon) oferta.icono = it.icon;
       const textoPob = it && textoParaPob(it);
       if (textoPob) oferta.textoPob = textoPob;
@@ -418,10 +443,34 @@ export class Trade {
       if (afijos) oferta.afijos = afijos;
       const suma = /Sum:\s*(-?[\d.]+)/.exec(textosMods(it?.pseudoMods)[0] ?? '')?.[1];
       if (suma) oferta.suma = Number(suma);
+      const enlaceDirecto = enlaceOferta(this.liga, oferta);
+      if (enlaceDirecto) oferta.enlace = enlaceDirecto;
       ofertas.push(oferta);
     }
     return { total, ofertas, enlace };
   }
+}
+
+/** Enlace directo en pathofexile.com/trade2 que localiza esta oferta concreta (cuenta + base + iLvl + precio). */
+export function enlaceOferta(
+  liga: string,
+  o: Pick<Oferta, 'vendedor' | 'baseItem' | 'ilvl' | 'cantidad' | 'divisa'>,
+): string | undefined {
+  if (!o.vendedor) return undefined;
+  const query: Record<string, unknown> = {
+    status: { option: 'any' },
+    ...(o.baseItem ? { type: o.baseItem } : {}),
+    filters: {
+      ...(o.ilvl ? { type_filters: { filters: { ilvl: { min: o.ilvl, max: o.ilvl } } } } : {}),
+      trade_filters: {
+        filters: {
+          account: { input: o.vendedor },
+          price: { min: o.cantidad, max: o.cantidad, option: o.divisa },
+        },
+      },
+    },
+  };
+  return `${WEB}/${encodeURIComponent(liga)}?q=${encodeURIComponent(JSON.stringify({ query }))}`;
 }
 
 /** Un mod en la respuesta del trade: texto, u objeto con `description` (formato actual de PoE2) o `text`. */
@@ -483,6 +532,71 @@ export interface ItemApiPob {
   explicitMods?: ModApi[];
   desecratedMods?: ModApi[];
   craftedMods?: ModApi[];
+}
+
+/** Propiedad del trade → etiqueta compacta para mostrar en la lista de ofertas. */
+const ETIQUETAS_PROPIEDAD: Record<string, string> = {
+  Armour: 'Armour',
+  'Evasion Rating': 'Evasion',
+  'Energy Shield': 'ES',
+  'Block chance': 'Block',
+  'Chance to Block': 'Block',
+  Spirit: 'Spirit',
+  Quality: 'Q',
+  'Charm Slots': 'Charms',
+  'Critical Hit Chance': 'Crit',
+  'Attacks per Second': 'APS',
+};
+
+const PROPIEDADES_DANIO = new Set([
+  'Physical Damage',
+  'Elemental Damage',
+  'Fire Damage',
+  'Cold Damage',
+  'Lightning Damage',
+  'Chaos Damage',
+]);
+
+/** Extrae propiedades base resumidas de un item del trade (Armour, Evasion, ES, DPS, Crit, APS, Quality, Sockets, Spirit, Block). */
+export function propiedadesOferta(it: Pick<ItemApiPob, 'properties' | 'sockets'>): string[] {
+  const salida: string[] = [];
+  let sumaDanioMedio = 0;
+  let aps = 0;
+
+  for (const p of Array.isArray(it.properties) ? it.properties : []) {
+    if (typeof p?.name !== 'string') continue;
+    const nombre = limpiarMarcado(p.name).replace(/:$/, '').trim();
+    const vals = Array.isArray(p.values)
+      ? p.values
+          .map((v) => (Array.isArray(v) && typeof v[0] === 'string' ? v[0].trim() : ''))
+          .filter(Boolean)
+      : [];
+    if (!vals.length) continue;
+
+    if (PROPIEDADES_DANIO.has(nombre)) {
+      for (const v of vals) {
+        const m = /^(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)/.exec(v);
+        if (m) sumaDanioMedio += (Number(m[1]) + Number(m[2])) / 2;
+      }
+      continue;
+    }
+
+    if (nombre === 'Attacks per Second') {
+      const n = Number.parseFloat(vals[0]);
+      if (Number.isFinite(n) && n > 0) aps = n;
+    }
+
+    const etiqueta = ETIQUETAS_PROPIEDAD[nombre];
+    if (etiqueta) salida.push(`${etiqueta} ${vals[0]}`);
+  }
+
+  if (sumaDanioMedio > 0 && aps > 0) {
+    salida.unshift(`DPS ${Math.round(sumaDanioMedio * aps)}`);
+  }
+  if (Array.isArray(it.sockets) && it.sockets.length > 0) {
+    salida.push(`${it.sockets.length}S`);
+  }
+  return salida;
 }
 
 /** Propiedad del trade → cabecera del texto de PoB2. */

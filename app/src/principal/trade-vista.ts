@@ -11,14 +11,13 @@ import { iconosCargados, urlIconoSegura } from '../iconos';
 import { contarImplicitos, type Item, type Mod, valorMod } from '../item';
 import { sePuedeCraftear } from '../item-visto';
 import { limitesHtml } from '../limites';
-import { abreviar, type Divisas, precioEn, redondear } from '../ninja';
+import { abreviar, type Divisas, redondear } from '../ninja';
 import { resumirOfertas } from '../precio';
 import { formatearPropiedades, leerPropiedades } from '../propiedades';
 import { celdaMejoraHtml, leerOrdenOfertas, type MejoraOferta, ordenarOfertas, type OrdenOfertas, type Prioridad, selectorOrdenHtml } from '../ofertas-mejora';
 import { ayudaFiltro } from '../pesos';
 import { etiquetaAfijoTier } from '../overlay-ui';
 import { filtrosDerivados } from '../pseudo';
-import { resumirSeleccion } from '../seleccion';
 import {
   type Filtro,
   haceCuanto,
@@ -272,12 +271,12 @@ function filaFiltroHtml(f: Filtro, i: number, crafteo?: EstadoCrafteo, equipado?
   // Un solo código «P6» / «S1» / «T3», como en el overlay.
   const codigo = etiquetaAfijoTier(afijoTipo, tierVal);
   const titulos = [afijoTitulo, tierTitulo].filter(Boolean).join(' · ');
-  const afijo = codigo
-    ? `<span class="trade-tier${afijoTipo ? ` ${afijoTipo}` : ''}${tierVal === 1 ? ' t1' : ''}"${titulos ? ` title="${esc(titulos)}"` : ''}>${esc(codigo)}</span>`
-    : '';
-  const sigma = f.derivado
-    ? `<span class="sigma" title="${f.derivado === 'info' ? tx('Calculado (solo información)') : tx('Mod derivado: total calculado')}">${f.derivado === 'contador' ? '#' : 'Σ'}</span>`
-    : '';
+  let colIzq = '';
+  if (f.derivado) {
+    colIzq = `<span class="sigma" title="${f.derivado === 'info' ? tx('Calculado (solo información)') : tx('Mod derivado: total calculado')}">${f.derivado === 'contador' ? '#' : 'Σ'}</span>`;
+  } else if (codigo) {
+    colIzq = `<span class="trade-tier${afijoTipo ? ` ${afijoTipo}` : ''}${tierVal === 1 ? ' t1' : ''}"${titulos ? ` title="${esc(titulos)}"` : ''}>${esc(codigo)}</span>`;
+  }
   const filtrable = Boolean(f.statId || f.propiedad);
   const clase = `trade-mod-txt ${f.mod.tipo} ${f.propiedad ? 'propiedad' : f.derivado ? `derivado ${f.derivado}` : f.statId ? '' : 'sin-stat'}`;
   const limites =
@@ -285,11 +284,12 @@ function filaFiltroHtml(f: Filtro, i: number, crafteo?: EstadoCrafteo, equipado?
       ? limitesHtml(f, i, 'data-trade-')
       : '';
   const cmp = f.propiedad || f.derivado ? { antes: '', despues: '' } : marcasEquipado(f.mod.texto, equipado, modsItem.map((m) => m.texto), modsItem.indexOf(f.mod), contarImplicitos(modsItem));
-  return `<tr>
-    <td>
+  return `<tr class="trade-mod-fila${filtrable ? '' : ' no-filtrable'}">
+    <td class="trade-col-tier">${colIzq}</td>
+    <td class="trade-col-mod">
       <label class="trade-fila">
-        <input type="checkbox" data-trade-filtro="${i}" ${f.activo ? 'checked' : ''} ${filtrable ? '' : 'disabled'}>
-        <span class="trade-fila-texto">${cmp.antes}${afijo}${sigma}${contenido ?? `<span class="${clase}" title="${esc(ayudaFiltro(f))}">${esc(f.mod.texto)}</span>`}${cmp.despues}</span>
+        <input type="checkbox" class="trade-chk-oculta" data-trade-filtro="${i}" ${f.activo ? 'checked' : ''} ${filtrable ? '' : 'disabled'}>
+        <span class="trade-mod-pill">${cmp.antes}${contenido ?? `<span class="${clase}" title="${esc(ayudaFiltro(f))}">${esc(f.mod.texto)}</span>`}${cmp.despues}</span>
       </label>
     </td>
     <td class="ta-r trade-col-lim">${limites}</td>
@@ -345,10 +345,10 @@ export interface OpcionesRenderFiltrosTrade {
 function filaBaseHtml(item: Item, mismaBase: boolean): string {
   if (!puedeElegirBase(item)) return '';
   const ayuda = tx`Marcada: solo ofertas de ${item.base}. Sin marcar: cualquier base de ${item.clase}`;
-  return `<table class="trade-filtros-tabla propiedades"><tr><td><label class="trade-fila" title="${esc(ayuda)}"><input type="checkbox" data-trade-misma-base ${mismaBase ? 'checked' : ''}><span class="trade-fila-texto"><span class="item-prop-line"><span class="prop-label">${tx`Base:`} </span><span class="prop-val">${esc(item.base)}</span></span></span></label></td><td class="trade-col-lim"></td></tr></table>`;
+  return `<table class="trade-filtros-tabla propiedades"><tr class="trade-mod-fila"><td class="trade-col-tier"></td><td class="trade-col-mod"><label class="trade-fila" title="${esc(ayuda)}"><input type="checkbox" class="trade-chk-oculta" data-trade-misma-base ${mismaBase ? 'checked' : ''}><span class="trade-mod-pill"><span class="item-prop-line"><span class="prop-label">${tx`Base:`} </span><span class="prop-val">${esc(item.base)}</span></span></span></label></td><td class="trade-col-lim"></td></tr></table>`;
 }
 
-/** Propiedades del item (sockets, DPS, defensas, niveles…) como filtros: cada línea con su casilla y su mín/máx. */
+/** Propiedades del item (sockets, DPS, defensas, niveles…) como filtros: cada línea con su clic y mín/máx como el overlay. */
 function propiedadesFiltrablesHtml(item: Item, filtros: Filtro[], equipado?: ReferenciaEquipado): string {
   const filas = formatearPropiedades(leerPropiedades(item.texto), item.texto, { incluirRareza: false })
     .filter((l) => l.tipo !== 'separador')
@@ -358,7 +358,7 @@ function propiedadesFiltrablesHtml(item: Item, filtros: Filtro[], equipado?: Ref
       const i = filtroDeLinea(l.etiqueta, filtros);
       return i >= 0
         ? filaFiltroHtml(filtros[i], i, undefined, undefined, undefined, texto)
-        : `<tr><td><label class="trade-fila"><input type="checkbox" disabled title="${tx`El trade no permite filtrar por esto`}"><span class="trade-fila-texto">${texto}</span></label></td><td class="trade-col-lim"></td></tr>`;
+        : `<tr class="trade-mod-fila no-filtrable"><td class="trade-col-tier"></td><td class="trade-col-mod"><span class="trade-mod-pill">${texto}</span></td><td class="trade-col-lim"></td></tr>`;
     })
     .join('');
   return filas ? `<table class="trade-filtros-tabla propiedades">${filas}</table>` : '';
@@ -456,23 +456,26 @@ export function renderPanelFiltrosTrade(opts: OpcionesRenderFiltrosTrade): strin
        ${item.fracturado ? '<div class="marca-fracturado">Fractured Item</div>' : ''}
        ${plegableDeriv}`;
 
-  const subLiga = ajustes.ligaTrade ? tx`Liga ${ajustes.ligaTrade}` : tx('Trade oficial');
+  const subDetalle = [
+    filtrosEnItem ? tx('Marca los mods en el item') : '',
+    ajustes.mismaBase ? tx('misma base') : '',
+  ].filter(Boolean).join(' · ');
 
   return `
     <div class="panel-title" style="margin-bottom: 6px;">
       <span>${filtrosEnItem ? tx('Búsqueda en el trade') : tx('Filtros de la búsqueda')}</span>
-      <span class="panel-title-right">
-        <span class="c-muted" style="font-size: var(--fs-sm);">${filtrosEnItem ? tx('Marca los mods en el item · ') : ''}${esc(subLiga)}${ajustes.mismaBase ? tx(' · misma base') : ''}</span>
-      </span>
+      ${subDetalle ? `<span class="panel-title-right"><span class="c-muted" style="font-size: var(--fs-sm);">${esc(subDetalle)}</span></span>` : ''}
     </div>
     ${cuerpoFiltros}
-    ${barraHtml}
-    ${modoHtml}
-    <div class="trade-acciones-bar">
-      <button type="button" class="btn-primary" data-trade-accion="buscar" ${buscando ? 'disabled' : ''}>
-        ${buscando ? `<span class="trade-spinner" aria-hidden="true"></span><span>${tx`Buscando…`}</span>` : tx('Buscar')}
-      </button>
-      ${enlaceHtml}
+    <div class="trade-toolbar-row">
+      ${barraHtml}
+      ${modoHtml}
+      <div class="trade-acciones-bar">
+        <button type="button" class="btn-primary" data-trade-accion="buscar" ${buscando ? 'disabled' : ''}>
+          ${buscando ? `<span class="trade-spinner" aria-hidden="true"></span><span>${tx`Buscando…`}</span>` : tx('Buscar')}
+        </button>
+        ${enlaceHtml}
+      </div>
     </div>
   `;
 }
@@ -483,34 +486,8 @@ export interface OpcionesRenderResultadosTrade {
   ajustes: AjustesTrade;
   busqueda: EstadoBusquedaTrade;
   divisas?: Divisas;
-  seleccion: Set<number>;
-  seleccionCopiada: boolean;
   whisperCopiado: number | null;
   ofertasPob?: OfertasPob;
-}
-
-function barraSeleccionHtml(
-  ofertas: Oferta[],
-  seleccion: Set<number>,
-  seleccionCopiada: boolean,
-  divisas?: Divisas,
-): string {
-  if (!seleccion.size || !divisas) return '';
-  const r = resumirSeleccion(ofertas, seleccion, divisas);
-  const fmt = (v: number) => precioEn(divisas, v, r.moneda).texto;
-  const equivale = r.mediana !== undefined ? precioEn(divisas, r.mediana, r.moneda).equivale : undefined;
-  const precios =
-    r.mediana !== undefined
-      ? `<span>${tx`mediana`} <strong>${esc(fmt(r.mediana))}</strong>${equivale ? ` ≈ ${esc(equivale)}` : ''}</span><span class="c-muted num">${esc(fmt(r.minimo!))}${r.maximo !== r.minimo ? ` – ${esc(fmt(r.maximo!))}` : ''}</span>`
-      : `<span class="c-muted">${tx`sin precio convertible`}</span>`;
-  return `<div class="trade-barra-seleccion">
-    <span><strong>${r.cantidad}</strong> ${r.cantidad === 1 ? tx('seleccionada') : tx('seleccionadas')}</span>
-    ${precios}
-    <span class="trade-sel-acc">
-      <button type="button" class="btn-link" data-trade-accion="copiar-seleccion">${seleccionCopiada ? tx('✓ Copiado') : tx('Copiar')}</button>
-      <button type="button" class="btn-link" data-trade-accion="limpiar-seleccion">${tx`Limpiar`}</button>
-    </span>
-  </div>`;
 }
 
 function modsOfertaHtml(o: Oferta, buscados: string[], misMods: string[], nMios?: number, tituloFaltan?: string): string {
@@ -526,7 +503,9 @@ function modsOfertaHtml(o: Oferta, buscados: string[], misMods: string[], nMios?
   const implicitos = mods.slice(0, n).map((m, idx) => linea(m, idx)).join('');
   const explicitos = mods.slice(n).map((m, idx) => linea(m, idx + n)).join('');
   const titulo = buscados.length ? ` title="${esc(tx`${aciertos} de ${buscados.length} mods buscados`)}"` : '';
-  return `<div class="trade-oferta-mods"${titulo}>${implicitos}${implicitos && explicitos ? '<div class="trade-oferta-mods-sep"></div>' : ''}${explicitos}${faltanEnOfertaHtml(mods, misMods, tituloFaltan, n, nMios)}</div>`;
+  const impBloque = implicitos ? `<div class="trade-oferta-bloque is-implicitos">${implicitos}</div>` : '';
+  const expBloque = explicitos ? `<div class="trade-oferta-bloque">${explicitos}</div>` : '';
+  return `<div class="trade-oferta-mods"${titulo}>${impBloque}${implicitos && explicitos ? '<div class="trade-oferta-mods-sep"></div>' : ''}${expBloque}${faltanEnOfertaHtml(mods, misMods, tituloFaltan, n, nMios, true)}</div>`;
 }
 
 export interface OpcionesTablaOfertas {
@@ -535,8 +514,6 @@ export interface OpcionesTablaOfertas {
   mejoras?: MejoraOferta[] | null;
   prioridad?: Prioridad;
   divisas?: Divisas;
-  /** Filas marcadas; sin él, las filas no se pueden marcar. */
-  seleccion?: Set<number>;
   whisperCopiado: number | null;
   /** Mods de la búsqueda, para señalar los que coinciden. */
   buscados: string[];
@@ -546,18 +523,18 @@ export interface OpcionesTablaOfertas {
   tituloFaltan?: string;
 }
 
-/** Tabla de ofertas del trade. `data-trade-oferta` y `data-trade-whisper` llevan la posición en `ofertas`, sea cual sea el orden. */
+/** Tabla de ofertas del trade. `data-trade-whisper`, `data-trade-oferta` y `data-trade-craftear` llevan la posición en `ofertas`, sea cual sea el orden. */
 export function tablaOfertasHtml(opts: OpcionesTablaOfertas): string {
-  const { ofertas, orden, mejoras, divisas, seleccion, whisperCopiado, buscados, misMods, nMios } = opts;
+  const { ofertas, orden, mejoras, divisas, whisperCopiado, buscados, misMods, nMios } = opts;
   const filas = ordenarOfertas(ofertas, mejoras, orden, divisas, opts.prioridad)
     .map((i) => {
       const o = ofertas[i];
-      const sel = seleccion?.has(i) ?? false;
       const pila = o.cantidadPila ? `<span class="trade-tag pila">×${o.cantidadPila}</span>` : '';
       const badges = [
         o.ilvl ? `<span class="trade-ilvl">i${o.ilvl}</span>` : '',
         o.corrupto ? `<span class="trade-tag corrupto" title="${tx`Corrupto`}">C</span>` : '',
         o.sinIdentificar ? `<span class="trade-tag sin-id" title="${tx`Sin identificar`}">?</span>` : '',
+        o.vendida ? `<span class="trade-tag vendida" title="${tx`Ya no está a la venta a ese precio: se han abierto las parecidas`}">${tx`vendida`}</span>` : '',
       ]
         .filter(Boolean)
         .join(' ');
@@ -572,12 +549,21 @@ export function tablaOfertasHtml(opts: OpcionesTablaOfertas): string {
       }[estado];
       const whisper = o.whisper
         ? `<button type="button" class="trade-whisper-btn${whisperCopiado === i ? ' is-copied' : ''}" data-trade-whisper="${i}" title="${whisperCopiado === i ? tx('Whisper copiado') : tx('Copiar whisper')}" aria-label="${tx`Copiar whisper de ${esc(o.vendedor ?? tx('vendedor'))}`}">${whisperCopiado === i ? '✓' : '✉'}</button>`
-        : '<span class="c-muted">—</span>';
+        : '';
+      const icoBalanza = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M8 21h8M4 7h16"/><path d="M6 7l-3 7a3 3 0 0 0 6 0L6 7zM18 7l-3 7a3 3 0 0 0 6 0l-3-7z"/></svg>';
+      const abrir = o.enlace
+        ? `<button type="button" class="trade-whisper-btn" data-trade-oferta="${i}" title="${tx`Abrir esta oferta en el trade`}" aria-label="${tx`Abrir esta oferta en el trade`}">${icoBalanza}</button>`
+        : '';
       const craftear = sePuedeCraftear(o)
         ? `<button type="button" class="trade-whisper-btn" data-trade-craftear="${i}" title="${tx`Craftear uno igual`}" aria-label="${tx`Craftear uno igual`}">⚒</button>`
         : '';
+      const acciones = `${whisper}${abrir}${craftear}` || '<span class="c-muted">—</span>';
 
-      return `<tr class="trade-oferta-fila${sel ? ' is-selected' : ''}" data-trade-oferta="${i}" aria-selected="${sel}">
+      const props = o.propiedades?.length
+        ? `<div class="trade-item-props num">${o.propiedades.map((p) => `<span class="trade-prop-chip">${esc(p)}</span>`).join('')}</div>`
+        : '';
+
+      return `<tr class="trade-oferta-fila${o.vendida ? ' is-vendida' : ''}">
         <td class="trade-col-precio num">${precioOfertaHtml(o, divisas)}${pila}</td>
         <td class="trade-col-item">
           <div class="trade-item-cell">
@@ -585,6 +571,7 @@ export function tablaOfertasHtml(opts: OpcionesTablaOfertas): string {
             <div class="trade-item-meta">
               ${nombreItem ? `<div class="trade-item-nombre" title="${esc(nombreItem)}">${esc(nombreItem)}</div>` : ''}
               <div class="trade-item-badges">${badges || '<span class="c-muted">—</span>'}</div>
+              ${props}
             </div>
           </div>
         </td>
@@ -595,7 +582,7 @@ export function tablaOfertasHtml(opts: OpcionesTablaOfertas): string {
           <span class="punto ${estado}" title="${esc(estadoTitulo)}"></span>
           <span class="vendedor-txt">${esc(o.vendedor ?? '—')}</span>
         </td>
-        <td class="ta-c trade-col-accion">${whisper}${craftear}</td>
+        <td class="ta-c trade-col-accion">${acciones}</td>
       </tr>`;
     })
     .join('');
@@ -622,7 +609,7 @@ export function tablaOfertasHtml(opts: OpcionesTablaOfertas): string {
 
 /** Renderiza el panel de resultados y ofertas del trade oficial en la vista Precio. */
 export function renderPanelResultadosTrade(opts: OpcionesRenderResultadosTrade): string {
-  const { item, filtros, ajustes, busqueda, divisas, seleccion, seleccionCopiada, whisperCopiado, ofertasPob } = opts;
+  const { item, filtros, ajustes, busqueda, divisas, whisperCopiado, ofertasPob } = opts;
 
   if (!item) {
     return `
@@ -696,7 +683,6 @@ export function renderPanelResultadosTrade(opts: OpcionesRenderResultadosTrade):
     </div>
     ${resumenHtml}
     ${ofertasPob ? selectorOrdenHtml(orden, ofertasPob.estado, 'data-orden-ofertas') : ''}
-    ${barraSeleccionHtml(busqueda.ofertas, seleccion, seleccionCopiada, divisas)}
-    ${tablaOfertasHtml({ ofertas: busqueda.ofertas, orden, mejoras, divisas, seleccion, whisperCopiado, buscados, misMods: item.mods.map((m) => m.texto), nMios: contarImplicitos(item.mods) })}
+    ${tablaOfertasHtml({ ofertas: busqueda.ofertas, orden, mejoras, divisas, whisperCopiado, buscados, misMods: item.mods.map((m) => m.texto), nMios: contarImplicitos(item.mods) })}
   `;
 }

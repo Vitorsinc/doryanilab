@@ -100,7 +100,7 @@ import {
   type LecturaStash,
   valorarCaptura,
 } from './stash-capturas';
-import { baseEnPantalla, etiquetasDelPozo, familiasDelPozo, lineasDeOpciones, reconocerOpciones } from './pozo';
+import { baseEnPantalla, etiquetasDelPozo, etiquetasSinBase, familiasDelPozo, lineasDeOpciones, reconocerOpciones, type FamiliaMod } from './pozo';
 import type { EtiquetaRune, PayloadEtiquetas } from './etiquetas-pos';
 import { iniciarLimites, limitesHtml } from './limites';
 import {
@@ -110,11 +110,10 @@ import {
 import { resumirOfertas, type Valoracion, valorar } from './precio';
 import { formatearPropiedades, leerPropiedades } from './propiedades';
 import { filtrosDerivados } from './pseudo';
-import { conMateriales, listarBasesIncluidas, modsDeBase } from './bases';
+import { conMateriales, listarBasesIncluidas, modsDeBase, poolsUnicosDelPozo } from './bases';
 import { ayudaFiltro, marcarPorPeso, poolParaPesos } from './pesos';
 import { filtroDeLinea, filtrosPropiedades } from './filtros-propiedades';
 import { peticion, type Peticion } from './red';
-import { resumirSeleccion, textoSeleccion } from './seleccion';
 import { BusquedasRecientes, type Filtro, haceCuanto, type LigaTrade, type Oferta, parsearLimite, rangoInvalido, puedeElegirBase, type ResultadoTrade, Trade } from './trade';
 
 interface Ajustes {
@@ -236,10 +235,8 @@ let textoCrudo = '';
 let valoracion: Valoracion | 'cargando' | { error: string } = 'cargando';
 let filtros: Filtro[] = [];
 let busqueda: ResultadoTrade | 'buscando' | { error: string } | null = null;
-let seleccion = new Set<number>(); // filas marcadas de la lista de ofertas
 /** Lo que PoB2 dice de cada oferta de la lista; null sin PoB2 o sin calcular. */
 let ofertasPob: { estado: 'calculando' | 'listo' | { error: string }; mejoras: MejoraOferta[] | null } | null = null;
-let seleccionCopiada = false;
 let whisperCopiado: number | null = null;
 /** El último whisper se envió al juego (true) o solo se copió. */
 let whisperEnviado = false;
@@ -268,6 +265,7 @@ let verCrafteo = false; // sección plegable «▸ Crafteo» (cerrada por defect
 let craftGrupo = '';
 let craftTierMin = 1;
 let seqRuneshape = 0; // descarta respuestas de capturas anteriores de Expedición
+let vecesOcultas = 0; // para no pintar los precios de una pestaña del stash que ya se ha cerrado
 
 const app = document.getElementById('app')!;
 aplicarArteRarezas();
@@ -447,7 +445,6 @@ async function procesar(texto: string) {
   baseItem = null;
   usarCategoriaItem = true;
   usarRarezaItem = false;
-  seleccion = new Set();
   whisperCopiado = null;
   menuAbierto = null;
   filtros = [];
@@ -560,19 +557,37 @@ async function procesarRuneshape(captura: CapturaTexto) {
 
 /** Base vista en el pozo al pasar el ratón por el item; vale hasta que se copia otro. */
 let basePozo: string | undefined;
+let familiasPozoCache: FamiliaMod[][] | undefined;
+
+async function familiasUnicasDelPozo(): Promise<FamiliaMod[][]> {
+  if (!familiasPozoCache) {
+    familiasPozoCache = (await poolsUnicosDelPozo()).map(familiasDelPozo);
+  }
+  return familiasPozoCache;
+}
 
 /** Well of Souls: tier de cada opción leída, junto a su línea. Si no se reconocen al menos dos, no se enseña nada. */
 async function procesarPozo(captura: CapturaTexto) {
   const mio = ++seqRuneshape;
+  const lineas = lineasDeOpciones(captura.lineas, captura.ancho, captura.alto);
+  if (!lineas.length) return;
   const vista = baseEnPantalla(captura.lineas, (await listarBasesIncluidas()).map((b) => b.nombre));
   if (vista) basePozo = vista;
   const base = basePozo ?? item?.base;
   const mods = base ? await modsDeBase({ base, nivelItem: 100, rareza: 'Rare' }) : undefined;
-  const opciones = mods ? reconocerOpciones(lineasDeOpciones(captura.lineas, captura.ancho, captura.alto), familiasDelPozo(mods), !vista) : [];
-  if (!opciones.length || mio !== seqRuneshape) return;
-  const zonas = opciones.map((o) => [o.x, o.y, o.ancho, o.alto]);
+  const opciones = mods ? reconocerOpciones(lineas, familiasDelPozo(mods), !vista) : [];
+  let etiquetas: EtiquetaRune[] = opciones.length ? etiquetasDelPozo(opciones) : [];
+  let zonas: Array<[number, number, number, number]> = opciones.map((o) => [o.x, o.y, o.ancho, o.alto]);
+  if (!etiquetas.length && !vista) {
+    const inferidas = etiquetasSinBase(lineas, await familiasUnicasDelPozo());
+    if (inferidas.length) {
+      etiquetas = inferidas;
+      zonas = inferidas.map((e) => [e.x, e.y, e.ancho, e.alto]);
+    }
+  }
+  if (!etiquetas.length || mio !== seqRuneshape) return;
   const puesta = await invoke<boolean>('mostrar_etiquetas_pozo', { ancho: captura.ancho, alto: captura.alto, zonas });
-  if (puesta && mio === seqRuneshape) emitirEtiquetas({ ancho: captura.ancho, alto: captura.alto, etiquetas: etiquetasDelPozo(opciones) });
+  if (puesta && mio === seqRuneshape) emitirEtiquetas({ ancho: captura.ancho, alto: captura.alto, etiquetas });
 }
 
 interface ItemRitualRust {
@@ -760,6 +775,7 @@ async function procesarRitualResuelto(res: ResultadoRitualRust) {
 /** Pestaña del stash leída de la pantalla: la guarda para Patrimonio y escribe el precio sobre cada hueco. */
 async function procesarStash(lectura: LecturaStash) {
   const mio = ++seqRuneshape;
+  const ocultas = vecesOcultas;
   const { ancho, alto } = lectura;
   if (!ninja?.todosLosExchange().length) {
     emitirEtiquetas({ ancho, alto, etiquetas: [etiquetaDePanel(lectura, tx`${lectura.nombre}: buscando precios…`, 'cargando')] });
@@ -768,7 +784,7 @@ async function procesarStash(lectura: LecturaStash) {
   // Se guarda aunque ya haya otra lectura en marcha: puede ser de otra pestaña.
   const captura = guardarLectura(ajustes.ligaTrade || ajustes.ligaNinja, lectura);
   await ninja!.cargarExchange();
-  if (mio !== seqRuneshape) return;
+  if (mio !== seqRuneshape || ocultas !== vecesOcultas) return;
   if (!ninja!.todosLosExchange().length) {
     emitirEtiquetas({ ancho, alto, etiquetas: [etiquetaDePanel(lectura, tx`${lectura.nombre}: poe.ninja no responde`, 'desconocido')] });
     ninja = undefined; // para volver a intentarlo en la próxima lectura
@@ -792,7 +808,6 @@ async function buscarEnTrade(automatica = false) {
   const [actual, t] = [item, trade];
   busqueda = 'buscando';
   ofertasPob = null;
-  seleccion = new Set();
   whisperCopiado = null;
   menuAbierto = null;
   pintar();
@@ -821,6 +836,24 @@ async function buscarEnTrade(automatica = false) {
 function abrir(url: string) {
   if (esTauri) void invoke('abrir_url', { url });
   else window.open(url, '_blank');
+}
+
+let abriendoOferta = false;
+
+/** Abre una oferta en el trade o, si ya se ha vendido, las parecidas; en ese caso queda marcada en la lista. */
+async function abrirOferta(idx: number) {
+  const lista = busqueda;
+  if (abriendoOferta || !trade || !lista || typeof lista !== 'object' || !('ofertas' in lista)) return;
+  const o = lista.ofertas[idx];
+  if (!o?.enlace) return;
+  abriendoOferta = true;
+  const { url, vendida } = await trade.paginaOferta(o.enlace, lista.enlace);
+  abriendoOferta = false;
+  abrir(url);
+  if (vendida) {
+    o.vendida = true;
+    if (busqueda === lista) pintar();
+  }
 }
 
 /** Filtros del item: mods emparejados + derivados y propiedades (desmarcados), con los mínimos del modo elegido. */
@@ -1318,12 +1351,19 @@ function seccionTrade(bajoBuscar = ''): string {
     const r = resumirOfertas(busqueda.ofertas, ninja!.divisas);
     const fmt = (v: number) => precioEn(ninja!.divisas, v, r.moneda).texto;
     const equivale = r.estimado !== undefined ? precioEn(ninja!.divisas, r.estimado, r.moneda).equivale : undefined;
+    // El orden va en la misma línea que el resumen, para dejar más sitio a las ofertas.
+    const orden = ofertasPob ? selectorOrdenHtml(leerOrdenOfertas(), ofertasPob.estado, 'data-orden-ofertas') : '';
     const resumen = r.estimado !== undefined
       ? `<div class="resumen-trade">
            <span class="precio-mini"><b>${fmt(r.estimado)}</b><span class="rango">${tx`${equivale ? `≈ ${equivale} · ` : ''}desde ${fmt(r.minimo!)}`}</span></span>
-           <span class="nota-mini">${tx`${busqueda.total.toLocaleString(LOCAL)} ofertas ·`} <a data-url="${esc(busqueda.enlace)}">${tx`abrir trade`}</a></span>
+           ${orden}
+           <a class="enlace-trade" data-url="${esc(busqueda.enlace)}" title="${tx`abrir en el trade`}">${tx`${busqueda.total.toLocaleString(LOCAL)} of.`} ↗</a>
          </div>`
-      : `<div class="nota">${busqueda.total ? tx('Hay ofertas pero sin precio convertible.') : (ajustes.modoPrecio === 'amplio' ? tx('No hay ofertas parecidas: prueba con menos mods o mínimos más bajos.') : tx('No hay ofertas parecidas: prueba el modo Amplio o con menos mods.'))} <a data-url="${esc(busqueda.enlace)}">${tx`abrir en el trade`}</a></div>`;
+      : busqueda.total ? `<div class="resumen-trade">
+           ${orden}
+           <a class="enlace-trade" data-url="${esc(busqueda.enlace)}" title="${tx`abrir en el trade`}">${tx`${busqueda.total.toLocaleString(LOCAL)} of.`} ↗</a>
+         </div>`
+      : `<div class="nota">${ajustes.modoPrecio === 'amplio' ? tx('No hay ofertas parecidas: prueba con menos mods o mínimos más bajos.') : tx('No hay ofertas parecidas: prueba el modo Amplio o con menos mods.')} <a data-url="${esc(busqueda.enlace)}">${tx`abrir en el trade`}</a></div>`;
     resultado = `${resumen}${listaOfertas(busqueda.ofertas)}`;
   }
 
@@ -1334,10 +1374,9 @@ function seccionTrade(bajoBuscar = ''): string {
     ${plegable}
     ${plegableProp}
     ${barraTrade()}
-    ${selectorModo()}
-    <div class="acciones"><button data-accion="buscar" ${busqueda === 'buscando' ? 'disabled' : ''}>${tx`Buscar`}</button></div>
+    <div class="acciones fila-buscar">${selectorModo()}<button data-accion="buscar" ${busqueda === 'buscando' ? 'disabled' : ''}>${tx`Buscar`}</button></div>
     ${bajoBuscar}
-    ${resultado ? `<div style="margin-top:8px">${resultado}</div>` : ''}</div>`;
+    ${resultado ? `<div style="margin-top:6px">${resultado}</div>` : ''}</div>`;
 }
 
 function claseDivisa(divisa: string): string {
@@ -1358,30 +1397,28 @@ function precioHtml(o: Oferta): string {
   return `<span class="oferta-precio ${claseDivisa(o.divisa)}" title="${esc(`${redondear(o.cantidad)} × ${nombre}`)}">${cuerpo}</span>`;
 }
 
-/** Barra sobre la lista cuando hay filas marcadas: cuántas, mediana y rango, y botones de copiar/limpiar. */
-function barraSeleccion(ofertas: Oferta[]): string {
-  if (!seleccion.size || !ninja) return '';
-  const r = resumirSeleccion(ofertas, seleccion, ninja.divisas);
-  const fmt = (v: number) => precioEn(ninja!.divisas, v, r.moneda).texto;
-  const equivale = r.mediana !== undefined ? precioEn(ninja.divisas, r.mediana, r.moneda).equivale : undefined;
-  const precios = r.mediana !== undefined
-    ? `<span>${tx`mediana`} <b>${fmt(r.mediana)}</b>${equivale ? ` ≈ ${equivale}` : ''}</span><span class="dim">${fmt(r.minimo!)}${r.maximo !== r.minimo ? ` – ${fmt(r.maximo!)}` : ''}</span>`
-    : `<span class="dim">${tx`sin precio convertible`}</span>`;
-  return `<div class="barra-seleccion"><span><b>${r.cantidad}</b> ${r.cantidad === 1 ? tx('seleccionada') : tx('seleccionadas')}</span>${precios}
-    <span class="acc"><button type="button" data-accion="copiar-seleccion">${seleccionCopiada ? tx('✓ Copiado') : tx('Copiar')}</button>
-    <button type="button" data-accion="limpiar-seleccion">${tx`Limpiar`}</button></span></div>`;
-}
-
 // ---------- Tarjeta lateral del objeto (ojo) ----------
 // La ventana se ensancha (Rust: ajustar_ancho) y la tarjeta se coloca junto al panel, para comparar lado a lado.
 
 const ANCHO_LATERAL = 340;
 let tarjeta: HTMLElement | null = null;
 let ojoActual: number | null = null;
+let ojoFijado: number | null = null;
 let pedido = 0; // descarta respuestas de ajustar_ancho que llegan tarde
 
-function ocultarTooltip() {
+function sincronizarOjoFijado() {
+  for (const el of app.querySelectorAll<HTMLElement>('[data-ojo]')) {
+    const activo = ojoFijado !== null && Number(el.dataset.ojo) === ojoFijado;
+    el.classList.toggle('fijado', activo);
+    el.title = activo ? tx('Quitar vista fija') : tx('Ver el objeto (clic para fijar)');
+  }
+}
+
+function ocultarTooltip(desfijar = true) {
+  if (!desfijar && ojoFijado !== null) return;
   ojoActual = null;
+  ojoFijado = null;
+  sincronizarOjoFijado();
   const hubo = tarjeta !== null;
   tarjeta?.remove();
   tarjeta = null;
@@ -1392,9 +1429,10 @@ function ocultarTooltip() {
   }
 }
 
-function mostrarTooltip(idx: number) {
+function mostrarTooltip(idx: number, forzar = false) {
   const o = busqueda && typeof busqueda === 'object' && 'ofertas' in busqueda ? busqueda.ofertas[idx] : undefined;
-  if (!o || ojoActual === idx) return;
+  if (!o || (!forzar && ojoActual === idx)) return;
+  const yaAbierta = tarjeta !== null;
   ojoActual = idx;
   const n = o.nImplicitos ?? 0;
   const mods = o.mods ?? [];
@@ -1415,12 +1453,14 @@ function mostrarTooltip(idx: number) {
   el.className = 'tip-item';
   el.innerHTML = `<div class="tip-cab">${icono ? `<img src="${esc(icono)}" alt="" draggable="false">` : ''}
     <div><div class="tip-nombre">${esc(o.nombreItem ?? o.baseItem ?? 'Item')}</div>${datos ? `<div class="tip-datos">${datos}</div>` : ''}</div></div>
+    ${o.propiedades?.length ? `<div class="tip-datos">${o.propiedades.map(esc).join(' · ')}</div><div class="tip-sep"></div>` : ''}
     ${implicitos}${implicitos && explicitos ? '<div class="tip-sep"></div>' : ''}${explicitos}
     ${!implicitos && !explicitos ? `<div class="dim">${tx`Sin mods`}</div>` : ''}
     ${faltanEnOfertaHtml(mods, misMods, undefined, n, nMios)}
     ${detalleMejoraHtml(ofertasPob?.mejoras?.[idx])}
     ${buscados.length ? `<div class="tip-pie">${tx`${aciertos} de ${buscados.length} mods buscados`}</div>` : ''}`;
   if (!tarjeta) { document.body.appendChild(el); tarjeta = el; }
+  if (yaAbierta) return;
   if (!esTauri) { document.body.classList.add('lat-der'); return; }
   const mio = ++pedido;
   void invoke<boolean>('ajustar_ancho', { extra: ANCHO_LATERAL }).then((izq) => {
@@ -1435,12 +1475,12 @@ function listaOfertas(ofertas: Oferta[]): string {
   const mejoras = ofertasPob?.mejoras;
   const filas = ordenarOfertas(ofertas, mejoras, leerOrdenOfertas(), ninja?.divisas).map((i) => {
     const o = ofertas[i];
-    const sel = seleccion.has(i);
     const pila = o.cantidadPila ? `<span class="tag pila">×${o.cantidadPila}</span>` : '';
     const badges = [
       o.ilvl ? `<span class="ilvl">i${o.ilvl}</span>` : '',
       o.corrupto ? `<span class="tag corrupto" title="${tx`Corrupto`}">C</span>` : '',
       o.sinIdentificar ? `<span class="tag sin-id" title="${tx`Sin identificar`}">?</span>` : '',
+      o.vendida ? `<span class="tag vendida" title="${tx`Ya no está a la venta a ese precio: se han abierto las parecidas`}">${tx`vendida`}</span>` : '',
     ].filter(Boolean).join(' ');
     const estado = o.estado ?? 'online';
     const estadoTitulo = { online: tx('Conectado'), afk: 'AFK', dnd: tx('No molestar'), offline: tx('Desconectado') }[estado];
@@ -1448,19 +1488,23 @@ function listaOfertas(ofertas: Oferta[]): string {
     const whisper = o.whisper
       ? `<span class="whisper" data-whisper="${i}" title="${whisperCopiado !== i ? tx('Enviar whisper al vendedor') : whisperEnviado ? tx('Whisper enviado') : tx('Whisper copiado')}">${whisperCopiado === i ? '✓' : '✉'}</span>`
       : '';
+    const icoBalanza = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M8 21h8M4 7h16"/><path d="M6 7l-3 7a3 3 0 0 0 6 0L6 7zM18 7l-3 7a3 3 0 0 0 6 0l-3-7z"/></svg>';
+    const abrir = o.enlace
+      ? `<span class="whisper" data-abrir-oferta="${i}" title="${tx`Abrir esta oferta en el trade`}">${icoBalanza}</span>`
+      : '';
     const craftear = sePuedeCraftear(o) ? `<span class="whisper" data-craftear="${i}" title="${tx`Craftear uno igual`}">⚒</span>` : '';
 
-    return `<tr class="oferta-fila click ${sel ? 'seleccionada' : ''}" data-oferta="${i}" aria-selected="${sel}">
+    return `<tr class="oferta-fila${o.vendida ? ' vendida' : ''}">
       <td class="col-precio">${precioHtml(o)}${pila}</td>
       <td class="col-info">${badges || '<span class="dim">—</span>'}</td>
       ${mejoras ? `<td class="col-mejora">${celdaMejoraHtml(mejoras[i])}</td>` : ''}
       <td class="col-hace r">${esc(haceCuanto(o.hace))}</td>
       <td class="col-vendedor" title="${esc(o.vendedor ?? '')}"><span class="punto ${estado}" title="${estadoTitulo}"></span><span class="vendedor-txt">${esc(o.vendedor ?? '—')}</span></td>
-      <td class="col-ojo">${whisper}${craftear}<span class="ojo" data-ojo="${i}" title="${tx`Ver el objeto`}">${OJO}</span></td>
+      <td class="col-ojo"><span class="col-ojo-acciones">${whisper}${abrir}${craftear}<span class="ojo${ojoFijado === i ? ' fijado' : ''}" data-ojo="${i}" title="${ojoFijado === i ? tx('Quitar vista fija') : tx('Ver el objeto (clic para fijar)')}">${OJO}</span></span></td>
     </tr>`;
   }).join('');
 
-  return `${barraSeleccion(ofertas)}${ofertasPob ? selectorOrdenHtml(leerOrdenOfertas(), ofertasPob.estado, 'data-orden-ofertas') : ''}<div class="resultados">
+  return `<div class="resultados">
     <table class="tabla-ofertas${mejoras ? ' con-mejora' : ''}">
       <thead><tr><th class="col-precio">${tx`Precio`}</th><th class="col-info">Item</th>${mejoras ? `<th class="col-mejora">${tx`Tu build`}</th>` : ''}<th class="col-hace r">${tx`Hace`}</th><th class="col-vendedor">${tx`Vendedor`}</th><th class="col-ojo"></th></tr></thead>
       <tbody>${filas}</tbody>
@@ -1613,13 +1657,20 @@ function pintar() {
 }
 
 function pintarPanel() {
-  ocultarTooltip();
   // Sin item copiado (p. ej. tras recargar la página con el panel abierto) no se enseña el panel vacío.
   if (vista !== 'ajustes' && !item && !textoCrudo) { void invoke('ocultar').catch(() => {}); }
   // La cabecera y las pestañas van fuera de la zona con scroll: así el fondo llega a los bordes y las pestañas quedan fijas.
   const disponibles = tabsActivasOverlay();
   const activa = resolverTabOverlay(tabOverlay, disponibles);
   tabOverlay = activa;
+  const ojoSigueValido =
+    ojoFijado !== null
+    && vista !== 'ajustes'
+    && activa !== 'mapa'
+    && activa !== 'mejora'
+    && Boolean(busqueda && typeof busqueda === 'object' && 'ofertas' in busqueda && busqueda.ofertas[ojoFijado]);
+  if (ojoSigueValido && ojoFijado !== null) mostrarTooltip(ojoFijado, true);
+  else ocultarTooltip();
   const cab = vista === 'ajustes' ? '' : `<div class="ov-cab">${cabecera()}${barraTabsOverlay(disponibles, activa)}</div>`;
   let cuerpo = '';
   if (vista === 'ajustes') {
@@ -1739,6 +1790,8 @@ app.addEventListener('click', (e) => {
   if (hueco && item) return guardarPieza(hueco, item.texto);
   const url = el.closest('[data-url]')?.getAttribute('data-url');
   if (url) return abrir(url);
+  const ofertaIdx = el.closest('[data-abrir-oferta]')?.getAttribute('data-abrir-oferta');
+  if (ofertaIdx) return void abrirOferta(Number(ofertaIdx));
   const craftear = el.closest('[data-craftear]')?.getAttribute('data-craftear');
   if (craftear) {
     const o = busqueda && typeof busqueda === 'object' && 'ofertas' in busqueda ? busqueda.ofertas[Number(craftear)] : undefined;
@@ -1747,6 +1800,18 @@ app.addEventListener('click', (e) => {
     // Como «Crafteo ›», pero con la oferta para el planificador.
     localStorage.setItem('onmypath.irA', JSON.stringify({ vista: 'crafteo', t: Date.now(), visto }));
     if (esTauri) void invoke('abrir_principal');
+    return;
+  }
+  const ojoEl = el.closest<HTMLElement>('[data-ojo]');
+  if (ojoEl) {
+    const idx = Number(ojoEl.dataset.ojo);
+    if (ojoFijado === idx) {
+      ocultarTooltip();
+    } else {
+      ojoFijado = idx;
+      mostrarTooltip(idx, true);
+      sincronizarOjoFijado();
+    }
     return;
   }
   const whisperIdx = el.closest('[data-whisper]')?.getAttribute('data-whisper');
@@ -1766,14 +1831,6 @@ app.addEventListener('click', (e) => {
       else void copiar();
     }
     return;
-  }
-  const ofertaIdx = el.closest('[data-oferta]')?.getAttribute('data-oferta');
-  if (ofertaIdx !== null && ofertaIdx !== undefined) {
-    const idx = Number(ofertaIdx);
-    // Clic: marca/desmarca la fila (selección múltiple). Los mods se ven con el ojo.
-    if (seleccion.has(idx)) seleccion.delete(idx); else seleccion.add(idx);
-    seleccionCopiada = false;
-    return pintar();
   }
   const orden = el.closest('[data-orden-ofertas]')?.getAttribute('data-orden-ofertas');
   if (esOrdenOfertas(orden)) { guardarOrdenOfertas(orden); return pintar(); }
@@ -1799,21 +1856,9 @@ app.addEventListener('click', (e) => {
     case 'derivados': verDerivados = !verDerivados; return pintar();
     case 'propiedades': verPropiedades = !verPropiedades; return pintar();
     case 'reset-mapas-peligro': ajustes.mapasPeligro = idsPeligroPorDefecto(); guardar(); return pintar();
-    case 'limpiar-seleccion': seleccion = new Set(); seleccionCopiada = false; return pintar();
-    case 'copiar-seleccion': {
-      if (!ninja || !busqueda || typeof busqueda !== 'object' || !('ofertas' in busqueda) || !navigator.clipboard) return;
-      const texto = textoSeleccion(busqueda.ofertas, seleccion, ninja.divisas);
-      void navigator.clipboard.writeText(texto).then(() => {
-        seleccionCopiada = true;
-        pintar();
-        setTimeout(() => { if (seleccionCopiada) { seleccionCopiada = false; pintar(); } }, 1500);
-      });
-      return;
-    }
     case 'a-trade':
       valoracion = { tipo: 'trade' };
       busqueda = null;
-      seleccion = new Set();
       whisperCopiado = null;
       {
         const actual = item;
@@ -1843,20 +1888,21 @@ app.addEventListener('click', (e) => {
       if (esTauri) void invoke('abrir_principal');
       return;
     case 'fijar': ajustes.fijado = !ajustes.fijado; guardar(); return pintar();
-    case 'cerrar': if (esTauri) void invoke('ocultar'); return;
+    case 'cerrar': ocultarTooltip(); if (esTauri) void invoke('ocultar'); return;
   }
 });
 
-// Ojo: al pasar el ratón enseña el objeto. Delegado en #app porque la lista se repinta entera.
+// Ojo: al pasar el ratón enseña el objeto; al hacer clic lo fija. Delegado en #app porque la lista se repinta entera.
 app.addEventListener('mouseover', (e) => {
+  if (ojoFijado !== null) return;
   const ojo = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-ojo]') : null;
   if (ojo) mostrarTooltip(Number(ojo.dataset.ojo));
 });
 app.addEventListener('mouseout', (e) => {
   const ojo = e.target instanceof Element ? e.target.closest('[data-ojo]') : null;
-  if (ojo && !(e.relatedTarget instanceof Node && ojo.contains(e.relatedTarget))) ocultarTooltip();
+  if (ojo && !(e.relatedTarget instanceof Node && ojo.contains(e.relatedTarget))) ocultarTooltip(false);
 });
-app.addEventListener('mouseleave', ocultarTooltip);
+app.addEventListener('mouseleave', () => ocultarTooltip(false));
 // Si un icono no carga, se vuelve al texto de la divisa.
 app.addEventListener('error', (e) => {
   const img = e.target;
@@ -2008,6 +2054,7 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
+  if (ojoFijado !== null) { ocultarTooltip(); return; }
   if (menuAbierto) { cerrarMenu(); return; }
   if (esTauri) void invoke('ocultar');
 });
@@ -2113,6 +2160,7 @@ async function arrancar() {
     await listen<ResultadoRitualRust>('ritual-resuelto', (e) => {
       void procesarRitualResuelto(e.payload);
     });
+    await listen('etiquetas-ocultas', () => { vecesOcultas++; });
     await listen<LecturaStash>('stash-leido', (e) => {
       void procesarStash(e.payload);
     });

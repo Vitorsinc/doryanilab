@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { analizarCrafteo, type RespuestaModsPob } from './crafteo';
 import type { Item } from './item';
 import { Divisas } from './ninja';
-import { coincidePlan, crearCalculadora, formatearEn, peticionPlan, textoSiguiente } from './plan-calculo';
+import { coincidePlan, crearCalculadora, descripcionMoneda, formatearEn, iconoDeNinja, imagenesMonedas, peticionPlan, textoSiguiente } from './plan-calculo';
 import type { PlanGuardado } from './planificador';
 import anillo from './test/pob-mods-anillo.json';
 
@@ -44,5 +44,32 @@ describe('formatearEn', () => {
   it('en automático, o sin cambio conocido, usa la de siempre', () => {
     expect(formatearEn(divisas, '', 2)).toBe('2 div');
     expect(formatearEn(new Divisas(), 'chaos', 2)).toBe('2 div');
+  });
+});
+
+describe('iconoDeNinja', () => {
+  it('resuelve iconos de respaldo para los Omens ausentes en poe.ninja y static', () => {
+    const icono = iconoDeNinja(undefined);
+    expect(icono('Omen of Greater Annulment')).toContain('VoodooOmens1Purple.webp');
+    expect(icono('Omen of Sinistral Coronation')).toContain('VoodooOmens1Green.webp');
+    expect(icono('Omen of Dextral Coronation')).toContain('VoodooOmens2Green.webp');
+    expect(icono('Omen of Sinistral Alchemy')).toContain('VoodooOmens1Red.webp');
+    expect(icono('Omen of Dextral Alchemy')).toContain('VoodooOmens2Red.webp');
+  });
+});
+
+describe('descripcionMoneda e imagenesMonedas', () => {
+  it('explica qué hace cada orbe, omen y esencia del plan', () => {
+    expect(descripcionMoneda('Greater Exalted Orb')).toContain('Añade 1 mod a un item raro');
+    expect(descripcionMoneda('Greater Exalted Orb')).toContain('nivel mín. 35');
+    expect(descripcionMoneda('Omen of Whittling')).toContain('menor nivel');
+    expect(descripcionMoneda('Fracturing Orb')).toContain('Fija 1 mod');
+    const html = imagenesMonedas(
+      ['Exalted Orb'],
+      () => 'https://web.poecdn.com/ex.png',
+      (m) => descripcionMoneda(m),
+    );
+    expect(html).toContain('data-tip-titulo="Exalted Orb"');
+    expect(html).toContain('data-tip-desc="Añade 1 mod a un item raro."');
   });
 });
