@@ -5,7 +5,26 @@ import { tx } from './i18n';
 import { maxAfijosPorLado, type ModPob, type TipoAfijoPob } from './crafteo';
 
 export type RarezaEmulador = 'Normal' | 'Magic' | 'Rare';
-export type ModEmulado = ModPob & { tipo: TipoAfijoPob };
+export type ModEmulado = ModPob & {
+  tipo: TipoAfijoPob;
+  /** Fracturado: ya no se puede quitar ni cambiar. */
+  fijo?: boolean;
+  /** Puesto con un hueso de Abyss: solo puede haber uno. */
+  profanado?: boolean;
+  /** Forgemark, Bloodvial o Sanguar con el que está marcado para la próxima reforja. */
+  marca?: string;
+};
+
+/** Mod profanado sin revelar: hay que elegir una de sus opciones antes de seguir. */
+export interface Revelacion {
+  opciones: ModEmulado[];
+  /** Con Omen of Abyssal Echoes se pueden volver a tirar una vez; aquí van las siguientes. */
+  otras?: ModEmulado[];
+  /** Con Omen of Putrefaction, lados de los mods que quedan por revelar después de este. */
+  quedan?: TipoAfijoPob[];
+  /** Nivel mínimo de los mods del hueso usado. */
+  minimo?: number;
+}
 
 export type FamiliaOrbe =
   | 'transmutation'
@@ -21,6 +40,11 @@ export interface SnapshotEmulador {
   nivelItem: number;
   mods: ModEmulado[];
   gasto: Record<string, number>;
+  revelar?: Revelacion;
+  /** Catalizador puesto: sube los valores de los mods con ese tag. */
+  catalizador?: string;
+  /** Corrupto: ya no admite más crafteo. */
+  corrupto?: boolean;
 }
 
 export interface EstadoEmulador extends SnapshotEmulador {
@@ -41,7 +65,7 @@ export interface InfoMonedaEmulador {
 export interface InfoOmenEmulador {
   nombre: string;
   familia: FamiliaOrbe;
-  efecto: 'sinistral' | 'dextral' | 'greater' | 'whittling';
+  efecto: 'sinistral' | 'dextral' | 'greater' | 'whittling' | 'homogenising' | 'light';
   lado?: TipoAfijoPob;
   descripcion: string;
 }
@@ -141,6 +165,38 @@ export const OMENS_EMULADOR: readonly InfoOmenEmulador[] = [
     lado: 'Suffix',
     descripcion: tx('Regal solo añade sufijo'),
   },
+  {
+    nombre: 'Omen of Homogenising Exaltation',
+    familia: 'exalted',
+    efecto: 'homogenising',
+    descripcion: tx('Exalted añade un mod del mismo tipo que otro del item'),
+  },
+  {
+    nombre: 'Omen of Homogenising Coronation',
+    familia: 'regal',
+    efecto: 'homogenising',
+    descripcion: tx('Regal añade un mod del mismo tipo que otro del item'),
+  },
+  {
+    nombre: 'Omen of Light',
+    familia: 'annulment',
+    efecto: 'light',
+    descripcion: tx('Annulment solo quita el mod profanado'),
+  },
+  {
+    nombre: 'Omen of Sinistral Alchemy',
+    familia: 'alchemy',
+    efecto: 'sinistral',
+    lado: 'Prefix',
+    descripcion: tx('Alchemy pone todos los prefijos que quepan'),
+  },
+  {
+    nombre: 'Omen of Dextral Alchemy',
+    familia: 'alchemy',
+    efecto: 'dextral',
+    lado: 'Suffix',
+    descripcion: tx('Alchemy pone todos los sufijos que quepan'),
+  },
 ];
 
 const MAPA_MONEDAS = new Map<string, InfoMonedaEmulador>(
@@ -189,8 +245,7 @@ export function deshacer(estado: EstadoEmulador): EstadoEmulador {
   if (estado.historial.length === 0) return estado;
   const anterior = estado.historial[estado.historial.length - 1];
   return {
-    rareza: anterior.rareza,
-    nivelItem: anterior.nivelItem,
+    ...anterior,
     mods: anterior.mods.slice(),
     gasto: { ...anterior.gasto },
     historial: estado.historial.slice(0, -1),
@@ -226,7 +281,7 @@ export function tierDeMod(
   };
 }
 
-function esModEmulado(m: ModPob): m is ModEmulado {
+export function esModEmulado(m: ModPob): m is ModEmulado {
   return m.tipo === 'Prefix' || m.tipo === 'Suffix';
 }
 
@@ -236,7 +291,7 @@ function normalizarAzar(valor: number): number {
   return valor;
 }
 
-function contarLados(mods: readonly ModEmulado[]): { prefijos: number; sufijos: number } {
+export function contarLados(mods: readonly ModEmulado[]): { prefijos: number; sufijos: number } {
   let prefijos = 0;
   let sufijos = 0;
   for (const m of mods) {
@@ -246,7 +301,33 @@ function contarLados(mods: readonly ModEmulado[]): { prefijos: number; sufijos: 
   return { prefijos, sufijos };
 }
 
-function candidatosParaAnadir(
+const TAG_DE_ORIGEN = /_mod$/;
+
+/** Comparte tipo (vida, fuego, ataque…) con algún mod del item. */
+function mismoTipo(mods: readonly ModEmulado[]): (m: ModPob) => boolean {
+  const tags = new Set(mods.flatMap((m) => m.tags).filter((t) => !TAG_DE_ORIGEN.test(t)));
+  return (m) => m.tags.some((t) => tags.has(t));
+}
+
+/** Prefijos o sufijos que admite el item. Un mod de Delirium puede dar uno más. */
+export function cupoLado(rareza: RarezaEmulador, tipo: string | undefined, mods: readonly ModEmulado[], lado: TipoAfijoPob): number {
+  let max = maxAfijosPorLado(rareza, tipo);
+  if (max === 0) return 0;
+  for (const m of mods) {
+    for (const l of m.lineas) {
+      const extra = /^\+(\d+) (Prefix|Suffix) Modifiers? allowed$/.exec(l);
+      if (extra && extra[2] === lado) max += Number(extra[1]);
+    }
+  }
+  return max;
+}
+
+const huecosLibres = (e: EstadoEmulador): number =>
+  cupoLado(e.rareza, e.tipo, e.mods, 'Prefix') + cupoLado(e.rareza, e.tipo, e.mods, 'Suffix') - e.mods.length;
+
+export const quitables = (mods: readonly ModEmulado[]): ModEmulado[] => mods.filter((m) => !m.fijo);
+
+export function candidatosParaAnadir(
   mods: readonly ModEmulado[],
   rareza: RarezaEmulador,
   { nivelItem, tipo }: Pick<EstadoEmulador, 'nivelItem' | 'tipo'>,
@@ -254,11 +335,9 @@ function candidatosParaAnadir(
   nivelMinimo: number,
   lado?: TipoAfijoPob,
 ): ModEmulado[] {
-  const max = maxAfijosPorLado(rareza, tipo);
-  if (max === 0) return [];
   const { prefijos, sufijos } = contarLados(mods);
-  const hayPref = prefijos < max && lado !== 'Suffix';
-  const haySuf = sufijos < max && lado !== 'Prefix';
+  const hayPref = prefijos < cupoLado(rareza, tipo, mods, 'Prefix') && lado !== 'Suffix';
+  const haySuf = sufijos < cupoLado(rareza, tipo, mods, 'Suffix') && lado !== 'Prefix';
   if (!hayPref && !haySuf) return [];
 
   const grupos = new Set(mods.map((m) => m.grupo));
@@ -274,7 +353,7 @@ function candidatosParaAnadir(
   return salida;
 }
 
-function elegirPonderado(candidatos: readonly ModEmulado[], azar: () => number): ModEmulado {
+export function elegirPonderado(candidatos: readonly ModEmulado[], azar: () => number): ModEmulado {
   let total = 0;
   for (const c of candidatos) total += c.peso;
   const objetivo = normalizarAzar(azar()) * total;
@@ -286,21 +365,27 @@ function elegirPonderado(candidatos: readonly ModEmulado[], azar: () => number):
   return candidatos[candidatos.length - 1];
 }
 
-function elegirUniforme<T>(elementos: readonly T[], azar: () => number): T {
+export function elegirUniforme<T>(elementos: readonly T[], azar: () => number): T {
   const idx = Math.floor(normalizarAzar(azar()) * elementos.length);
   return elementos[Math.min(elementos.length - 1, Math.max(0, idx))];
 }
 
-function quitarMod(mods: readonly ModEmulado[], objetivo: ModEmulado): ModEmulado[] {
+export function quitarMod(mods: readonly ModEmulado[], objetivo: ModEmulado): ModEmulado[] {
   const idx = mods.indexOf(objetivo);
   if (idx < 0) return mods.slice();
   return [...mods.slice(0, idx), ...mods.slice(idx + 1)];
 }
 
-function removiblesDeChaos(
-  mods: readonly ModEmulado[],
+function removibles(
+  todos: readonly ModEmulado[],
   omen?: InfoOmenEmulador,
 ): { lista: ModEmulado[]; error?: string } {
+  const mods = quitables(todos);
+  if (omen?.efecto === 'light') {
+    const profanados = mods.filter((m) => m.profanado);
+    return profanados.length > 0 ? { lista: profanados } : { lista: [], error: tx('El item no tiene ningún mod profanado') };
+  }
+  if (todos.length > 0 && mods.length === 0) return { lista: [], error: tx('Todos los mods del item están fracturados') };
   if (mods.length === 0) return { lista: [], error: tx('El item no tiene mods para quitar') };
   if (omen?.efecto === 'sinistral') {
     const prefijos = mods.filter((m) => m.tipo === 'Prefix');
@@ -331,11 +416,12 @@ function errorSinCandidatos(
   nivelMinimo: number,
   lado?: TipoAfijoPob,
 ): string {
-  const max = maxAfijosPorLado(rareza, tipo);
   const { prefijos, sufijos } = contarLados(mods);
-  if (lado === 'Prefix' && prefijos >= max) return tx('No quedan huecos de prefijo libres');
-  if (lado === 'Suffix' && sufijos >= max) return tx('No quedan huecos de sufijo libres');
-  if (prefijos >= max && sufijos >= max) {
+  const sinPrefijos = prefijos >= cupoLado(rareza, tipo, mods, 'Prefix');
+  const sinSufijos = sufijos >= cupoLado(rareza, tipo, mods, 'Suffix');
+  if (lado === 'Prefix' && sinPrefijos) return tx('No quedan huecos de prefijo libres');
+  if (lado === 'Suffix' && sinSufijos) return tx('No quedan huecos de sufijo libres');
+  if (sinPrefijos && sinSufijos) {
     return rareza === 'Magic'
       ? tx('El item mágico ya tiene el máximo de mods')
       : tx('El item raro ya tiene el máximo de mods');
@@ -346,21 +432,17 @@ function errorSinCandidatos(
   return tx('No hay mods disponibles en el pool para añadir');
 }
 
-function construirEstadoNuevo(
+export function construirEstadoNuevo(
   estado: EstadoEmulador,
   rareza: RarezaEmulador,
   mods: ModEmulado[],
   moneda: string,
   omen?: string,
 ): EstadoEmulador {
-  const snapshot: SnapshotEmulador = {
-    rareza: estado.rareza,
-    nivelItem: estado.nivelItem,
-    mods: estado.mods.slice(),
-    gasto: { ...estado.gasto },
-  };
+  const { historial: _h, tipo: _t, ...actual } = estado;
+  const snapshot: SnapshotEmulador = { ...actual, mods: estado.mods.slice(), gasto: { ...estado.gasto } };
   const gasto: Record<string, number> = { ...estado.gasto };
-  gasto[moneda] = (gasto[moneda] ?? 0) + 1;
+  if (moneda) gasto[moneda] = (gasto[moneda] ?? 0) + 1;
   if (omen) gasto[omen] = (gasto[omen] ?? 0) + 1;
   return {
     rareza,
@@ -369,6 +451,7 @@ function construirEstadoNuevo(
     gasto,
     historial: [...estado.historial, snapshot],
     tipo: estado.tipo,
+    ...(estado.catalizador ? { catalizador: estado.catalizador } : {}),
   };
 }
 
@@ -396,7 +479,14 @@ export function aplicar(
     }
   }
 
+  if (estado.revelar) return { error: tx('Elige antes una de las opciones del mod profanado') };
+  if (estado.corrupto) return { error: tx('El item está corrupto: no admite más crafteo') };
+
   const { familia, nivelMinimo } = infoMoneda;
+  if (infoOmen?.efecto === 'homogenising') {
+    if (estado.mods.length === 0) return { error: tx('El item no tiene mods con los que comparar el tipo') };
+    pool = pool.filter(mismoTipo(estado.mods));
+  }
 
   if (familia === 'transmutation') {
     if (estado.rareza !== 'Normal') {
@@ -440,7 +530,7 @@ export function aplicar(
       return { error: tx`${moneda} solo se puede usar en items raros` };
     }
     if (infoOmen?.efecto === 'greater') {
-      if (estado.mods.length > 2 * maxAfijosPorLado('Rare', estado.tipo) - 2) {
+      if (huecosLibres(estado) < 2) {
         return { error: tx('Se necesitan al menos 2 huecos libres para Omen of Greater Exaltation') };
       }
       const cands1 = candidatosParaAnadir(estado.mods, 'Rare', estado, pool, nivelMinimo);
@@ -470,11 +560,11 @@ export function aplicar(
     if (estado.rareza !== 'Rare') {
       return { error: tx`${moneda} solo se puede usar en items raros` };
     }
-    const { lista: removibles, error } = removiblesDeChaos(estado.mods, infoOmen);
-    if (error || removibles.length === 0) {
+    const { lista: posibles, error } = removibles(estado.mods, infoOmen);
+    if (error || posibles.length === 0) {
       return { error: error ?? tx('El item no tiene mods para quitar') };
     }
-    const quitado = removibles.length === 1 ? removibles[0] : elegirUniforme(removibles, azar);
+    const quitado = posibles.length === 1 ? posibles[0] : elegirUniforme(posibles, azar);
     const restantes = quitarMod(estado.mods, quitado);
     const cands = candidatosParaAnadir(restantes, 'Rare', estado, pool, nivelMinimo);
     if (cands.length === 0) {
@@ -490,7 +580,9 @@ export function aplicar(
     }
     const modsNuevos: ModEmulado[] = [];
     for (let i = 0; i < 4; i++) {
-      const cands = candidatosParaAnadir(modsNuevos, 'Rare', estado, pool, 0);
+      // Con omen se llena primero su lado y el resto va al otro.
+      let cands = candidatosParaAnadir(modsNuevos, 'Rare', estado, pool, 0, infoOmen?.lado);
+      if (cands.length === 0 && infoOmen) cands = candidatosParaAnadir(modsNuevos, 'Rare', estado, pool, 0);
       if (cands.length === 0) break;
       modsNuevos.push(elegirPonderado(cands, azar));
     }
@@ -504,31 +596,17 @@ export function aplicar(
   if (estado.rareza !== 'Magic' && estado.rareza !== 'Rare') {
     return { error: tx('Orb of Annulment solo se puede usar en items mágicos o raros') };
   }
+  const { lista: posibles, error } = removibles(estado.mods, infoOmen);
+  if (error || posibles.length === 0) return { error: error ?? tx('El item no tiene mods para quitar') };
   if (infoOmen?.efecto === 'greater') {
-    if (estado.mods.length < 2) {
+    if (posibles.length < 2) {
       return { error: tx('Se necesitan al menos 2 mods para Omen of Greater Annulment') };
     }
-    const q1 = elegirUniforme(estado.mods, azar);
-    const tras1 = quitarMod(estado.mods, q1);
-    const q2 = elegirUniforme(tras1, azar);
-    return construirEstadoNuevo(estado, estado.rareza, quitarMod(tras1, q2), moneda, omenLimpio);
+    const q1 = elegirUniforme(posibles, azar);
+    const q2 = elegirUniforme(quitarMod(posibles, q1), azar);
+    return construirEstadoNuevo(estado, estado.rareza, quitarMod(quitarMod(estado.mods, q1), q2), moneda, omenLimpio);
   }
-  if (infoOmen?.efecto === 'sinistral') {
-    const prefijos = estado.mods.filter((m) => m.tipo === 'Prefix');
-    if (prefijos.length === 0) return { error: tx('El item no tiene prefijos para quitar') };
-    const q = elegirUniforme(prefijos, azar);
-    return construirEstadoNuevo(estado, estado.rareza, quitarMod(estado.mods, q), moneda, omenLimpio);
-  }
-  if (infoOmen?.efecto === 'dextral') {
-    const sufijos = estado.mods.filter((m) => m.tipo === 'Suffix');
-    if (sufijos.length === 0) return { error: tx('El item no tiene sufijos para quitar') };
-    const q = elegirUniforme(sufijos, azar);
-    return construirEstadoNuevo(estado, estado.rareza, quitarMod(estado.mods, q), moneda, omenLimpio);
-  }
-  if (estado.mods.length === 0) {
-    return { error: tx('El item no tiene mods para quitar') };
-  }
-  const quitado = elegirUniforme(estado.mods, azar);
+  const quitado = elegirUniforme(posibles, azar);
   return construirEstadoNuevo(estado, estado.rareza, quitarMod(estado.mods, quitado), moneda, omenLimpio);
 }
 
@@ -548,7 +626,10 @@ export function puedeAplicar(
     if (!infoOmen || infoOmen.familia !== infoMoneda.familia) return false;
   }
 
+  if (estado.revelar || estado.corrupto) return false;
+
   const { familia, nivelMinimo } = infoMoneda;
+  if (infoOmen?.efecto === 'homogenising') pool = pool.filter(mismoTipo(estado.mods));
 
   if (familia === 'transmutation') {
     return (
@@ -571,7 +652,7 @@ export function puedeAplicar(
   if (familia === 'exalted') {
     if (estado.rareza !== 'Rare') return false;
     if (infoOmen?.efecto === 'greater') {
-      if (estado.mods.length > 2 * maxAfijosPorLado('Rare', estado.tipo) - 2) return false;
+      if (huecosLibres(estado) < 2) return false;
       const cands1 = candidatosParaAnadir(estado.mods, 'Rare', estado, pool, nivelMinimo);
       for (const m1 of cands1) {
         if (candidatosParaAnadir([...estado.mods, m1], 'Rare', estado, pool, nivelMinimo).length > 0) {
@@ -586,9 +667,9 @@ export function puedeAplicar(
   }
   if (familia === 'chaos') {
     if (estado.rareza !== 'Rare') return false;
-    const { lista: removibles, error } = removiblesDeChaos(estado.mods, infoOmen);
-    if (error || removibles.length === 0) return false;
-    return removibles.some(
+    const { lista: posibles, error } = removibles(estado.mods, infoOmen);
+    if (error || posibles.length === 0) return false;
+    return posibles.some(
       (rem) =>
         candidatosParaAnadir(quitarMod(estado.mods, rem), 'Rare', estado, pool, nivelMinimo).length > 0,
     );
@@ -602,8 +683,5 @@ export function puedeAplicar(
 
   // annulment
   if (estado.rareza !== 'Magic' && estado.rareza !== 'Rare') return false;
-  if (infoOmen?.efecto === 'greater') return estado.mods.length >= 2;
-  if (infoOmen?.efecto === 'sinistral') return estado.mods.some((m) => m.tipo === 'Prefix');
-  if (infoOmen?.efecto === 'dextral') return estado.mods.some((m) => m.tipo === 'Suffix');
-  return estado.mods.length >= 1;
+  return removibles(estado.mods, infoOmen).lista.length >= (infoOmen?.efecto === 'greater' ? 2 : 1);
 }

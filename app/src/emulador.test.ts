@@ -83,7 +83,7 @@ describe('emulador: estado inicial, filtrado de pool y pesos', () => {
     });
     expect(deshacer(ini)).toBe(ini);
     expect(MONEDAS_EMULADOR).toHaveLength(17);
-    expect(OMENS_EMULADOR).toHaveLength(11);
+    expect(OMENS_EMULADOR).toHaveLength(16);
   });
 
   it('elige proporcionalmente al peso e ignora peso <= 0, nivel > nivelItem y mods sin tipo', () => {
@@ -407,8 +407,9 @@ describe('emulador: errores, inmutabilidad, deshacer y utilidades', () => {
       'Omen of Sinistral Exaltation',
       'Omen of Dextral Exaltation',
       'Omen of Greater Exaltation',
+      'Omen of Homogenising Exaltation',
     ]);
-    expect(omensParaMoneda('Orb of Alchemy')).toEqual([]);
+    expect(omensParaMoneda('Orb of Transmutation')).toEqual([]);
     expect(esOmenCompatible('Perfect Chaos Orb', 'Omen of Whittling')).toBe(true);
     expect(esOmenCompatible('Perfect Chaos Orb', 'Omen of Sinistral Exaltation')).toBe(false);
     expect(esOmenCompatible('Orb of Alchemy', '')).toBe(true);

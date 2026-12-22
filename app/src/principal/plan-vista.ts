@@ -6,6 +6,8 @@ import {
   formatearProbabilidad,
   formatearRangosDeModPob,
   gruposDisponibles,
+  poolCompleto,
+  textoFuente,
   maxAfijosPorLado,
   type EstadoCrafteo,
   type GrupoCrafteo,
@@ -111,7 +113,7 @@ function parsearClaveGrupo(valor: string): { tipo: TipoAfijoPob; grupo: string }
 function opcionesTierHtml(crafteo: EstadoCrafteo, valorGrupo: string): string {
   const parsed = parsearClaveGrupo(valorGrupo);
   if (!parsed) return '';
-  const tiers = tiersObjetivo(crafteo.modsPob.pool, parsed, ilvlDe(crafteo));
+  const tiers = tiersObjetivo(poolCompleto(crafteo.modsPob), parsed, ilvlDe(crafteo));
   return tiers
     .map((mod, idx) => {
       const t = idx + 1;
@@ -122,9 +124,9 @@ function opcionesTierHtml(crafteo: EstadoCrafteo, valorGrupo: string): string {
 }
 
 function etiquetaObjetivo(crafteo: EstadoCrafteo, o: Pick<ObjetivoPlan, 'grupo' | 'tipo'>): string {
-  const tiers = tiersObjetivo(crafteo.modsPob.pool, o, ilvlDe(crafteo));
+  const tiers = tiersObjetivo(poolCompleto(crafteo.modsPob), o, ilvlDe(crafteo));
   if (tiers.length > 0) return tiers[0].lineas.join(' / ');
-  const cualquiera = crafteo.modsPob.pool.find((m) => m.grupo === o.grupo && m.tipo === o.tipo);
+  const cualquiera = poolCompleto(crafteo.modsPob).find((m) => m.grupo === o.grupo && m.tipo === o.tipo);
   return cualquiera ? cualquiera.lineas.join(' / ') : o.grupo;
 }
 
@@ -223,7 +225,7 @@ function renderPanelIzquierdo(
         const val = claveGrupo(g.tipo, g.grupo);
         const sel = !desactivado && val === claveInicial ? ' selected' : '';
         const dis = desactivado ? ' disabled' : '';
-        return `<option value="${esc(val)}"${sel}${dis}>${esc(g.etiqueta)}</option>`;
+        return `<option value="${esc(val)}"${sel}${dis}>${esc(g.etiqueta)}${g.fuente ? ` · ${esc(textoFuente(g.fuente))}` : ''}</option>`;
       })
       .join('');
 
@@ -531,7 +533,7 @@ function renderPanelDerecho(d: DatosPlan, objetivos: ObjetivoPlan[]): string {
       </div>
       <div class="plan-pie c-muted">
         <div>${esc(NOTA_PLAN)}</div>
-        <div>${tx`No se modela Omen of Whittling ni Omen of Light.`}</div>
+        <div>${tx`No se modela Omen of Light.`}</div>
       </div>
     </div>
   `;

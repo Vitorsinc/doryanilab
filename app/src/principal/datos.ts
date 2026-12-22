@@ -2,7 +2,7 @@
 // escucha "item-copiado", parsea y valora con poe.ninja, mantiene el historial en localStorage
 // y obtiene las divisas reales de la liga configurada en el overlay.
 import { LOCAL, tx } from '../i18n';
-import { listarBasesIncluidas, modsDeBase, versionDatos, type BasePob } from '../bases';
+import { conMateriales, listarBasesIncluidas, modsDeBase, versionDatos, type BasePob } from '../bases';
 import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
 import { marcarPorPeso, poolParaPesos } from '../pesos';
@@ -1303,7 +1303,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     }
     notificarCrafteo({ estado: 'cargando', item: it });
     try {
-      const resp = await invoke<RespuestaModsPob>('pob_mods', { texto: it.texto });
+      const resp = await conMateriales(await invoke<RespuestaModsPob>('pob_mods', { texto: it.texto }));
       if (mio !== seqCrafteo) return;
       const estado = analizarCrafteo(it, resp);
       notificarCrafteo({ estado: 'listo', item: it, crafteo: estado });

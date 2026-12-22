@@ -20,8 +20,17 @@ export interface ModPob {
   /** Texto con rangos (p. ej. "+(5-8) to Strength"); los híbridos tienen 2 líneas. */
   lineas: string[];
   tags: string[];
+  /** Mod que no sale con orbes: de dónde se saca. Lo pone `exclusivos`. */
+  fuente?: FuenteMod;
 }
 
+/** Esencias (y aleaciones y líquidos), huesos de Abyss o Bloodmarks. */
+export type FuenteMod = 'esencia' | 'abyss' | 'sangre';
+
+/**
+ * Material que garantiza un mod: esencia, aleación de Verisium o líquido para joyas. Si puede dar varios mods
+ * (Essence of the Infinite: fuerza, destreza o inteligencia), hay una entrada por mod con el mismo nombre.
+ */
 export interface EsenciaPob {
   nombre: string;
   nivel: number;
@@ -37,6 +46,10 @@ export interface RespuestaModsPob {
   tags: string[];
   pool: ModPob[];
   esencias: EsenciaPob[];
+  /** Mods que solo salen al profanar con un hueso de Abyss. */
+  abyss?: ModPob[];
+  /** Mods que solo salen de un Bloodmark al reforjar. */
+  sangre?: ModPob[];
 }
 
 export interface RangoMod {
@@ -126,13 +139,51 @@ export interface GrupoCrafteo {
   etiqueta: string;
   tiers: TierGrupo[];
   totalTiers: number;
+  /** Si no sale con orbes, con qué se consigue. */
+  fuente?: FuenteMod;
 }
 
 const CORRUPTAS = /^Essence of (Hysteria|Delirium|Horror|Insanity|the Abyss|the Breach)$/;
 
+/** Las aleaciones y los líquidos funcionan como una esencia Perfect. */
+export const esAleacion = (nombre: string): boolean => / Alloy$/.test(nombre);
+export const esLiquido = (nombre: string): boolean => /\bLiquid /.test(nombre);
+
 /** Las esencias Perfect y las corruptas se usan sobre un raro (quitan un mod); el resto convierten un mágico en raro. */
 export function esEsenciaDeRaro(nombre: string): boolean {
-  return nombre.startsWith('Perfect ') || CORRUPTAS.test(nombre);
+  return nombre.startsWith('Perfect ') || CORRUPTAS.test(nombre) || esAleacion(nombre) || esLiquido(nombre);
+}
+
+/** El mod puede salir a ese nivel de item. Los de esencia no dependen de él. */
+export function saleANivel(m: ModPob, nivelItem: number): boolean {
+  return m.fuente === 'esencia' || m.nivel <= nivelItem;
+}
+
+const completos = new WeakMap<RespuestaModsPob, ModPob[]>();
+
+/**
+ * El pool más los mods que no salen con orbes, para poder elegirlos como objetivo. Los de un grupo que ya está en el
+ * pool no se repiten: ahí valen sus tiers normales.
+ */
+export function poolCompleto(mods: RespuestaModsPob): ModPob[] {
+  let todo = completos.get(mods);
+  if (todo) return todo;
+  const clave = (m: ModPob) => `${m.tipo}:${m.grupo}`;
+  const grupos = new Set(mods.pool.filter((m) => m.peso > 0).map(clave));
+  const vistos = new Set<string>();
+  todo = [...mods.pool];
+  const fuentes: Array<[FuenteMod, readonly ModPob[]]> = [
+    ['esencia', mods.esencias.map((e) => e.mod)], ['abyss', mods.abyss ?? []], ['sangre', mods.sangre ?? []],
+  ];
+  for (const [fuente, lista] of fuentes) {
+    for (const m of lista) {
+      if (!esTipoAfijo(m.tipo) || grupos.has(clave(m)) || vistos.has(m.id)) continue;
+      vistos.add(m.id);
+      todo.push({ ...m, peso: 0, fuente });
+    }
+  }
+  completos.set(mods, todo);
+  return todo;
 }
 
 export const NOTA_ESTIMACION =
@@ -267,8 +318,8 @@ function tiersDelGrupo(
     (m) =>
       m.grupo === grupo &&
       (tipo === undefined || m.tipo === tipo) &&
-      (!soloConPeso || m.peso > 0) &&
-      (m.nivel <= nivelItem || m.id === incluirId),
+      (!soloConPeso || m.peso > 0 || m.fuente !== undefined) &&
+      (saleANivel(m, nivelItem) || m.id === incluirId),
   );
   return ordenarTiersGrupo(filtrados);
 }
@@ -576,7 +627,7 @@ export function huecosLibres(item: Pick<Item, 'rareza'> & Partial<Pick<Item, 'cl
 
 /** Construye el estado completo de crafteo a partir del item parseado y la respuesta de `pob_mods`. */
 export function analizarCrafteo(item: Item, modsPob: RespuestaModsPob): EstadoCrafteo {
-  const emparejados = emparejarMods(item, modsPob.pool);
+  const emparejados = emparejarMods(item, poolCompleto(modsPob));
   const huecos = huecosLibres(item, emparejados);
   return { item, modsPob, emparejados, huecos };
 }
@@ -666,10 +717,11 @@ export function probabilidades(
   const tipoObj: TipoAfijoPob | undefined =
     objetivo.tipo ??
     poolElegibleBase.find((m) => m.grupo === objetivo.grupo)?.tipo ??
+    poolCompleto(modsPob).find((m) => m.fuente && m.grupo === objetivo.grupo)?.tipo ??
     modsPob.esencias.find((e) => e.mod.grupo === objetivo.grupo && esTipoAfijo(e.mod.tipo))?.mod.tipo;
 
   const tiersObjetivo = tipoObj
-    ? tiersDelGrupo(modsPob.pool, objetivo.grupo, tipoObj, nivelItem, undefined, true)
+    ? tiersDelGrupo(poolCompleto(modsPob), objetivo.grupo, tipoObj, nivelItem, undefined, true)
     : [];
   const idsObjetivoValidos = new Set(tiersObjetivo.slice(0, tierMinimo).map((m) => m.id));
   const pesoObjetivoTotal = tiersObjetivo
@@ -977,7 +1029,8 @@ export function probabilidades(
         metodo: 'essence',
         nombre: esenciaEnc.esencia.nombre,
         monedaNinja: esenciaEnc.esencia.nombre,
-        prob: 1,
+        // Si la esencia puede dar varios mods, sale uno al azar.
+        prob: 1 / Math.max(1, modsPob.esencias.filter((e) => e.nombre === esenciaEnc.esencia.nombre).length),
         aplicable: baseApta,
         esencia: esenciaEnc.esencia.nombre,
         tierEsencia: esenciaEnc.tierEsencia,
@@ -1063,6 +1116,13 @@ export function evaluarCostes(
   });
 }
 
+/** Con qué se consigue un mod que no sale con orbes, para los selectores de objetivo. */
+export function textoFuente(f?: FuenteMod): string {
+  if (f === 'esencia') return tx('esencia, aleación o líquido');
+  if (f === 'abyss') return tx('hueso de Abyss');
+  return f === 'sangre' ? 'Bloodmark' : '';
+}
+
 /** Lista los grupos posibles del pool para el selector de objetivo, agrupables en Prefijos/Sufijos. */
 export function gruposDisponibles(
   estado: EstadoCrafteo,
@@ -1077,8 +1137,8 @@ export function gruposDisponibles(
   }
 
   const porClave = new Map<string, { grupo: string; tipo: TipoAfijoPob; mods: ModPob[] }>();
-  for (const m of estado.modsPob.pool) {
-    if (m.peso <= 0 || m.nivel > nivelItem || !esTipoAfijo(m.tipo)) continue;
+  for (const m of poolCompleto(estado.modsPob)) {
+    if ((m.peso <= 0 && !m.fuente) || !saleANivel(m, nivelItem) || !esTipoAfijo(m.tipo)) continue;
     if (presentes.has(m.grupo)) continue;
     const clave = `${m.tipo}:${m.grupo}`;
     const entrada = porClave.get(clave) ?? { grupo: m.grupo, tipo: m.tipo, mods: [] };
@@ -1101,11 +1161,13 @@ export function gruposDisponibles(
       etiqueta: ordenados[0].lineas.join(' / '),
       tiers,
       totalTiers: ordenados.length,
+      ...(ordenados[0].fuente ? { fuente: ordenados[0].fuente } : {}),
     });
   }
 
   salida.sort((a, b) => {
     if (a.tipo !== b.tipo) return a.tipo === 'Prefix' ? -1 : 1;
+    if (!a.fuente !== !b.fuente) return a.fuente ? 1 : -1;
     return a.etiqueta.localeCompare(b.etiqueta, 'en');
   });
   return salida;
