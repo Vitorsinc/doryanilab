@@ -65,7 +65,8 @@ export interface ResultadoPlan {
   /** Probabilidad de acabar con la primera base, sin empezar de nuevo. */
   probSinReiniciar?: number;
   basesMedias?: number;
-  consumo: Array<{ moneda: string; usos: number; coste: number }>;
+  /** `necesarios`: unidades que bastan en 3 de cada 4 crafteos; 0 si casi nunca hace falta. */
+  consumo: Array<{ moneda: string; usos: number; coste: number; necesarios: number }>;
   pasos: PasoPlan[];
   /** Acción recomendada para el estado actual del item. */
   siguiente?: PasoPlan;
@@ -610,9 +611,10 @@ function costeDesdeBase(mod: Modelo, base: number, precioBase: number): { coste:
     if (q[i] > 1 - 1e-9) break;
     const nuevo = (c[i] + q[i] * precioBase) / (1 - q[i]);
     const mejora = total - nuevo;
-    if (!hay || mejora > 0) { elegida.set(pol); hay = true; }
-    total = Math.min(total, nuevo);
-    if (mejora <= 1e-3 * total) break;
+    // El primer total es un tanteo, no lo que cuesta ninguna ruta: puede quedarse corto y hay que cambiarlo siempre.
+    const primera = !hay;
+    if (primera || mejora > 0) { elegida.set(pol); hay = true; total = nuevo; }
+    if (!primera && mejora <= 1e-3 * total) break;
   }
   return hay ? { coste: total, g, pol: elegida, v } : undefined;
 }
@@ -1138,7 +1140,7 @@ export function planificar(c: EstadoCrafteo, objetivos: ObjetivoPlan[], op: Opci
   const azar = aleatorio(20261219);
   const n = op.simulaciones ?? 2000;
   const totales: number[] = [];
-  const consumo = new Map<string, number>();
+  const consumo = new Map<string, number[]>();
   const visitas = new Map<string, { m: Modelo; s: number; o: number; n: number }>();
   let bases = 0, sinReiniciar = 0, presupuesto = MAX_TIRADAS;
   while (totales.length < n && presupuesto > 0) {
@@ -1168,7 +1170,13 @@ export function planificar(c: EstadoCrafteo, objetivos: ObjetivoPlan[], op: Opci
     }
     if (!m.terminado(s)) break; // presupuesto agotado a medias: ese crafteo no cuenta
     totales.push(coste);
-    for (const monedas of gasto) for (const mon of monedas) consumo.set(mon, (consumo.get(mon) ?? 0) + 1);
+    const gastado = new Map<string, number>();
+    for (const monedas of gasto) for (const mon of monedas) gastado.set(mon, (gastado.get(mon) ?? 0) + 1);
+    for (const [mon, usos] of gastado) {
+      const veces = consumo.get(mon);
+      if (veces) veces.push(usos);
+      else consumo.set(mon, [usos]);
+    }
     bases += reinicios;
     if (!reinicios) sinReiniciar++;
   }
@@ -1215,7 +1223,12 @@ export function planificar(c: EstadoCrafteo, objetivos: ObjetivoPlan[], op: Opci
           basesMedias: bases / hechos,
         }
       : {}),
-    consumo: fiable ? [...consumo].map(([moneda, usos]) => ({ moneda, usos: usos / hechos, coste: (usos / hechos) * (op.precio(moneda) ?? 0) })).sort((a, b) => b.coste - a.coste) : [],
+    consumo: fiable ? [...consumo].map(([moneda, veces]) => {
+      const usos = veces.reduce((s, x) => s + x, 0) / hechos;
+      // Los crafteos que no la gastan cuentan como 0 y van delante.
+      const necesarios = veces.sort((a, b) => a - b)[Math.floor(hechos * 0.75) - (hechos - veces.length)] ?? 0;
+      return { moneda, usos, coste: usos * (op.precio(moneda) ?? 0), necesarios };
+    }).sort((a, b) => b.coste - a.coste) : [],
     pasos,
     ...(completo ? {} : { siguiente: describir(actual, inicio, opcion({ g, pol: polActual }, inicio), 1) }),
     completo,

@@ -85,6 +85,14 @@ export function crearExchange(hueco: HTMLElement, op: OpcionesExchange) {
   });
 
   return {
+    /** Material que falta para un crafteo. Busca, porque sale de una pulsación del usuario. */
+    comprar(nombre: string, cantidad: number): void {
+      if (buscando) return;
+      campo('quiero').value = nombre;
+      campo('minimo').value = String(cantidad);
+      campo('pago').value = '';
+      void buscar();
+    },
     /** Item copiado: si es de los que se apilan, queda escrito. No busca. */
     proponer(nombre: string): void {
       if (campo('quiero') !== document.activeElement) campo('quiero').value = nombre;

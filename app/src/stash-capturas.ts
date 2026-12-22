@@ -41,6 +41,8 @@ export interface CapturaStash {
   fecha: string;
   /** Solo los huecos con algo dentro. */
   casillas: CasillaStash[];
+  /** Huecos que estaban tapados y de los que no se sabe nada. */
+  tapadas?: string[];
 }
 
 /** Última lectura de cada pestaña de una liga, por id de pestaña. */
@@ -106,7 +108,9 @@ export function guardarLectura(
 ): CapturaStash {
   const capturas = leerCapturas(liga, almacen);
   const antes = new Map(capturas[lectura.pestana]?.casillas.map((c) => [c.id, c]));
+  const tapadasAntes = capturas[lectura.pestana]?.tapadas;
   const casillas: CasillaStash[] = [];
+  const tapadas: string[] = [];
   for (const { id, tipo, objeto, cantidad, aproximada, icono, visible } of lectura.casillas) {
     if (visible) {
       if (cantidad !== 0) casillas.push({ id, tipo, objeto, cantidad, aproximada, icono });
@@ -114,8 +118,9 @@ export function guardarLectura(
     }
     const previa = antes.get(id);
     if (previa) casillas.push(previa);
+    else if (!capturas[lectura.pestana] || tapadasAntes?.includes(id)) tapadas.push(id);
   }
-  const captura = { nombre: lectura.nombre, fecha: fecha.toISOString(), casillas };
+  const captura = { nombre: lectura.nombre, fecha: fecha.toISOString(), casillas, ...(tapadas.length ? { tapadas } : {}) };
   guardarCapturas(liga, { ...capturas, [lectura.pestana]: captura }, almacen);
   return captura;
 }
