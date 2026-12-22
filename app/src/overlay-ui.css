@@ -730,13 +730,13 @@
   max-height: 260px;
 }
 
-/* Banda compacta de referencia poe.ninja para únicos (encima de los mods y el trade) */
+/* Banda compacta de referencia poe.ninja para únicos (debajo de «Buscar») */
 .ov-ninja-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin: 6px 10px 0;
+  margin-top: 10px;
   padding: 5px 10px;
   background: #0E0B08;
   border: 1px solid rgba(122, 95, 56, 0.34);
