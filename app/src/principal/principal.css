@@ -250,7 +250,7 @@ button.is-active, .chip[aria-pressed="true"] {
   color: var(--text-strong);
 }
 
-select, input[type="search"], input[type="text"] {
+select, input[type="search"], input[type="text"], input[type="password"] {
   font-family: var(--font-body);
   font-size: var(--fs-sm);
   color: var(--text-main);
@@ -261,7 +261,7 @@ select, input[type="search"], input[type="text"] {
   padding: 5px 10px;
   transition: border-color var(--t-fast);
 }
-select:hover, input[type="search"]:hover, input[type="text"]:hover {
+select:hover, input[type="search"]:hover, input[type="text"]:hover, input[type="password"]:hover {
   border-color: var(--border-bronze-hover);
 }
 select:disabled {

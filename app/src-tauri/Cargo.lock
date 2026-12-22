@@ -2635,7 +2635,7 @@ dependencies = [
 
 [[package]]
 name = "on-my-path"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "base64 0.22.1",
  "flate2",

@@ -6,7 +6,7 @@ Versión de prueba de On my Path: overlay de precios para Path of Exile 2 (Windo
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/on-my-path/blob/main/docs/instalacion.md).
 
-Novedades de la 0.5.3:
+Novedades de la 0.6.0:
 - La app también está en inglés: se elige en Ajustes > Idioma.
 - Stash: F8 en una pestaña de currency o especial muestra el precio sobre cada hueco y la suma a Patrimonio.
 - «Leer stash automáticamente» en Ajustes (desactivado por defecto).
@@ -32,8 +32,9 @@ Novedades de la 0.5.3:
 - Price Check en dos columnas, Upgrade con pestañas y botón para limpiar cada vista.
 - Ofertas del trade: propiedades base, vista del objeto fija al pulsar el ojo y botón para abrir cada oferta (si ya se vendió, abre las parecidas).
 - Conversor rápido con Chaos y botón para quitar el item activo.
-- Ajustes: nueva sección «Lectura de pantalla».
-- Las armas se comparan con las de todos tus sets de armas (también el tercero del Master at Arms), en Upgrade, Craft, las ofertas y «Buscar mejora».
+- Ajustes: pestañas arriba, buscador y nueva sección «Lectura de pantalla».
+- Las armas se comparan con las de su mismo set (también el tercero del Master at Arms); con «Comparar con» eliges otro.
+- Un arma a dos manos se compara con las dos piezas que sustituye.
 - Upgrade sin instalar PoB2: la app descarga su motor con un botón, en Ajustes > Path of Building 2.
 
 Novedades de la 0.5.2:
