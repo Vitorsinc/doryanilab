@@ -1,4 +1,5 @@
 // Resumen de las ofertas seleccionadas en la lista del trade.
+import { tx } from './i18n';
 import type { Divisas } from './ninja';
 import { abreviar, monedaMasUsada, precioEn, redondear } from './ninja';
 import type { Oferta } from './trade';
@@ -37,8 +38,8 @@ export function textoSeleccion(ofertas: Oferta[], indices: Iterable<number>, div
   const r = resumirSeleccion(ofertas, elegidas, divisas);
   const fmt = (v: number) => precioEn(divisas, v, r.moneda).texto;
   const cabecera = r.mediana !== undefined
-    ? `${r.cantidad} ofertas · mediana ${fmt(r.mediana)}${equivale(precioEn(divisas, r.mediana, r.moneda).equivale)} · rango ${fmt(r.minimo!)} – ${fmt(r.maximo!)}`
-    : `${r.cantidad} ofertas`;
+    ? tx`${r.cantidad} ofertas · mediana ${fmt(r.mediana)}${equivale(precioEn(divisas, r.mediana, r.moneda).equivale)} · rango ${fmt(r.minimo!)} – ${fmt(r.maximo!)}`
+    : tx`${r.cantidad} ofertas`;
   const lineas = elegidas.map((i) => {
     const o = ofertas[i];
     return `${redondear(o.cantidad)} ${abreviar(o.divisa)} · ${o.nombreItem ?? o.baseItem ?? 'item'} · ${o.vendedor ?? '—'}`;

@@ -14,6 +14,9 @@ On my Path es una herramienta de escritorio para Path of Exile 2 (Windows 10/11,
 - Las operaciones de git las ejecuta el subagente `rapido`.
 - git no tiene user.name/email configurados en esta máquina: usar `-c user.name=Claude -c user.email=noreply@anthropic.com`.
 
+## Textos
+- Los textos de la interfaz se escriben en español en el código, envueltos en `tx` (`app/src/i18n.ts`), con su inglés en `app/src/i18n/en.json`; en Rust, con `tr!("español", "inglés")`. `npm test` falla si falta alguno.
+
 ## Comprobaciones (en `app/`)
 - `npm test`, `npm run typecheck`, y `cargo build` en `app/src-tauri/` si cambia Rust.
 - `npm run dev` para que Vitor pruebe; la app no admite dos instancias a la vez (tauri-plugin-single-instance: la segunda se cierra y abre la ventana principal de la primera).

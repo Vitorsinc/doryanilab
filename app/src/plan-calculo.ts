@@ -1,5 +1,6 @@
 // Lo que comparten el overlay y la ventana principal para usar el planificador: precios, hilo de cálculo
 // y el texto del «siguiente paso».
+import { IDIOMA, LOCAL, PCT, tx } from './i18n';
 import { precioMoneda, type EstadoCrafteo } from './crafteo';
 import { abreviar, redondear, type Ninja } from './ninja';
 import { monedasDelPlan, planificar, type FalloPlan, type PeticionPlan, type PlanGuardado, type ResultadoPlan } from './planificador';
@@ -30,14 +31,14 @@ export function crearCalculadora(): (p: PeticionPlan) => Promise<ResultadoPlan |
     if (typeof Worker === 'undefined') {
       return Promise.resolve(planificar(p.crafteo, p.objetivos, { precio: (n) => p.precios[n], precioBase: p.precioBase, evitar: p.evitar }));
     }
-    const nuevo = (hilo = new Worker(new URL('./plan.worker.ts', import.meta.url), { type: 'module' }));
+    const nuevo = (hilo = new Worker(new URL('./plan.worker.ts', import.meta.url), { type: 'module', name: IDIOMA }));
     return new Promise((resolver) => {
       const acabar = (r: ResultadoPlan | FalloPlan) => {
         nuevo.terminate();
         resolver(r);
       };
       nuevo.onmessage = (e: MessageEvent<ResultadoPlan | FalloPlan>) => acabar(e.data);
-      nuevo.onerror = (e) => acabar({ error: `No se ha podido calcular el plan: ${e.message}` });
+      nuevo.onerror = (e) => acabar({ error: tx`No se ha podido calcular el plan: ${e.message}` });
       nuevo.postMessage(p);
     });
   };
@@ -64,16 +65,16 @@ export function formatearEn(divisas: Ninja['divisas'], unidad: string, valorPrim
   if (!tasa) return divisas.formatear(valorPrimaria);
   const v = valorPrimaria * tasa;
   // Por debajo de 1 (divines), dos cifras significativas: con dos decimales saldría «0».
-  const cifra = v > 0 && v < 1 ? v.toLocaleString('es-ES', { maximumSignificantDigits: 2 }) : redondear(v);
+  const cifra = v > 0 && v < 1 ? v.toLocaleString(LOCAL, { maximumSignificantDigits: 2 }) : redondear(v);
   return `${cifra} ${abreviar(unidad)}`;
 }
 
 /** Una línea con qué hacer ahora con este item. */
 export function textoSiguiente(r: ResultadoPlan | FalloPlan): string {
   if ('error' in r) return r.error;
-  if (r.completo) return 'Objetivo conseguido';
+  if (r.completo) return tx('Objetivo conseguido');
   const s = r.siguiente!;
-  if (s.reinicio) return 'Siguiente: empezar con otra base';
-  const prob = s.probObjetivo >= 0.995 ? 'seguro' : s.probObjetivo > 0 ? `${Math.max(1, Math.round(s.probObjetivo * 100))} %` : '';
-  return `Siguiente: ${s.accion}${prob ? ` (${prob})` : ''}`;
+  if (s.reinicio) return tx('Siguiente: empezar con otra base');
+  const prob = s.probObjetivo >= 0.995 ? tx('seguro') : s.probObjetivo > 0 ? `${Math.max(1, Math.round(s.probObjetivo * 100))}${PCT}` : '';
+  return tx`Siguiente: ${s.accion}${prob ? ` (${prob})` : ''}`;
 }

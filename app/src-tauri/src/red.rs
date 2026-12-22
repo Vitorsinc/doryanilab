@@ -2,6 +2,7 @@
 //! pone un User-Agent identificable, guarda en caché las respuestas que cambian poco y respeta los
 //! límites de peticiones que anuncia GGG (`X-Rate-Limit-*` y `Retry-After`).
 
+use crate::tr;
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -171,7 +172,7 @@ pub async fn http_json(
     cuerpo: Option<Value>,
 ) -> Result<RespuestaHttp, String> {
     if !permitida(&url) {
-        return Err(format!("URL no permitida: {url}"));
+        return Err(tr!("URL no permitida: {url}", "URL not allowed: {url}"));
     }
     let es_get = metodo.eq_ignore_ascii_case("GET");
     let clave_cache = duracion_cache(&url).filter(|_| es_get).map(|d| (url.clone(), d));
@@ -190,7 +191,7 @@ pub async fn http_json(
             let ahora = Instant::now();
             if *hasta > ahora {
                 let s = (*hasta - ahora).as_secs() + 1;
-                return Err(format!("Límite de peticiones del trade: espera {s} s"));
+                return Err(tr!("Límite de peticiones del trade: espera {s} s", "Trade request limit: wait {s} s"));
             }
         }
     }
@@ -200,7 +201,7 @@ pub async fn http_json(
     } else {
         red.cliente.post(&url).json(&cuerpo.unwrap_or(Value::Null))
     };
-    let resp = peticion.header("Accept", "application/json").send().await.map_err(|e| format!("Error de red: {e}"))?;
+    let resp = peticion.header("Accept", "application/json").send().await.map_err(|e| tr!("Error de red: {e}", "Network error: {e}"))?;
     let estado = resp.status().as_u16();
 
     if let Some(g) = grupo {
@@ -212,7 +213,7 @@ pub async fn http_json(
         }
     }
 
-    let texto = resp.text().await.map_err(|e| format!("Error leyendo la respuesta: {e}"))?;
+    let texto = resp.text().await.map_err(|e| tr!("Error leyendo la respuesta: {e}", "Error reading the response: {e}"))?;
     let cuerpo = serde_json::from_str(&texto).unwrap_or(Value::String(texto));
     let r = RespuestaHttp { estado, cuerpo, cache: false };
     if estado == 200 {

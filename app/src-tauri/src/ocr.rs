@@ -1,6 +1,7 @@
 //! Lectura de texto de una captura con el OCR que trae Windows (sin descargar nada ni enviar la imagen a ningún sitio).
 //! Solo se usa sobre la foto que el usuario acaba de pedir con su atajo: no toca el juego.
 
+use crate::tr;
 use serde::Serialize;
 
 /// Una línea de texto y su caja, en píxeles de la captura completa.
@@ -72,7 +73,7 @@ pub fn recortar(rgb: &[u8], ancho: usize, alto: usize, zona: (f32, f32, f32, f32
 /// Lee el texto de una zona de la captura. Las cajas devueltas son de la captura completa.
 #[cfg(windows)]
 pub fn leer(rgb: &[u8], ancho: usize, alto: usize, zona: (f32, f32, f32, f32)) -> Result<Vec<Linea>, String> {
-    let (recorte, ox, oy, w, h) = recortar(rgb, ancho, alto, zona).ok_or("Zona de lectura no válida")?;
+    let (recorte, ox, oy, w, h) = recortar(rgb, ancho, alto, zona).ok_or_else(|| tr!("Zona de lectura no válida", "Invalid reading area"))?;
     let mut lineas = leer_recorte(&recorte, w, h)?;
     for l in &mut lineas {
         l.x += ox as i32;
@@ -122,7 +123,7 @@ pub fn leer_tooltip(rgb: &[u8], w: usize, h: usize) -> Result<Vec<Linea>, String
 
 #[cfg(not(windows))]
 pub fn leer_tooltip(_rgb: &[u8], _w: usize, _h: usize) -> Result<Vec<Linea>, String> {
-    Err("La lectura de texto solo existe en Windows".into())
+    Err(tr!("La lectura de texto solo existe en Windows", "Text reading only exists on Windows"))
 }
 
 /// Lee una imagen ya recortada; las cajas son de esa imagen. Las pequeñas (1080p o menos) se amplían antes de leer
@@ -143,12 +144,12 @@ pub fn leer_recorte(rgb: &[u8], w: usize, h: usize) -> Result<Vec<Linea>, String
 
 #[cfg(not(windows))]
 pub fn leer_recorte(_rgb: &[u8], _w: usize, _h: usize) -> Result<Vec<Linea>, String> {
-    Err("La lectura de texto solo existe en Windows".into())
+    Err(tr!("La lectura de texto solo existe en Windows", "Text reading only exists on Windows"))
 }
 
 #[cfg(not(windows))]
 pub fn leer(_rgb: &[u8], _ancho: usize, _alto: usize, _zona: (f32, f32, f32, f32)) -> Result<Vec<Linea>, String> {
-    Err("La lectura de texto solo existe en Windows".into())
+    Err(tr!("La lectura de texto solo existe en Windows", "Text reading only exists on Windows"))
 }
 
 #[cfg(windows)]
@@ -166,14 +167,14 @@ fn reconocer(rgb: &[u8], ancho: usize, alto: usize) -> Result<Vec<Linea>, String
         let _ = RoInitialize(RO_INIT_MULTITHREADED);
     }
     if ancho as u32 > OcrEngine::MaxImageDimension().map_err(e)? || alto as u32 > OcrEngine::MaxImageDimension().map_err(e)? {
-        return Err("La imagen es demasiado grande para el OCR".into());
+        return Err(tr!("La imagen es demasiado grande para el OCR", "The image is too large for OCR"));
     }
     // Inglés si está instalado (el juego va en inglés); si no, el idioma del usuario.
     let motor = Language::CreateLanguage(&HSTRING::from("en-US"))
         .ok()
         .and_then(|l| OcrEngine::TryCreateFromLanguage(&l).ok())
         .or_else(|| OcrEngine::TryCreateFromUserProfileLanguages().ok())
-        .ok_or("Windows no tiene ningún idioma de OCR instalado")?;
+        .ok_or_else(|| tr!("Windows no tiene ningún idioma de OCR instalado", "Windows has no OCR language installed"))?;
 
     let mut bgra = Vec::with_capacity(ancho * alto * 4);
     for p in rgb.chunks_exact(3) {

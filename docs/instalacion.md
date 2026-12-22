@@ -59,6 +59,7 @@ Para publicar una versión nueva: sube el número de versión en `app/package.js
 - **Rueda** sobre un campo mín/máx sube o baja el número (con **Mayús**, de diez en diez).
 - **PoB2:** al guardar la build en Path of Building 2, la app la relee en unos 2 minutos (o al analizar el siguiente item). Para hacerlo al momento: **Ajustes > Path of Building 2 > Actualizar datos**.
 - **Ctrl+rueda** sobre el panel cambia la opacidad del fondo; también en ⚙ Ajustes.
+- El idioma de la app (español o inglés) se elige en Ajustes, tanto en el panel como en la ventana principal. El juego tiene que seguir en inglés.
 - En ⚙ Ajustes se elige la liga. Por defecto se usa la liga actual que indica poe.ninja.
 
 ### De dónde sale cada precio

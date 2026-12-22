@@ -1,3 +1,4 @@
+import { COMA, LOCAL, leerNumero, tx } from '../i18n';
 /**
  * Interacciones modernas de la ventana principal:
  * - Barra lateral agrupada, colapsable y con badges en vivo
@@ -126,7 +127,7 @@ function ponerBadge(
   const base = id.includes('precio') || id.includes('crafteo') || id.includes('stash') || id.includes('historial')
     ? 'nav-badge num'
     : 'nav-badge';
-  if (!limpio || limpio === '—' || limpio === 'Sin lectura') {
+  if (!limpio || limpio === '—' || limpio === tx('Sin lectura')) {
     el.hidden = true;
     el.textContent = '';
     el.removeAttribute('title');
@@ -146,21 +147,21 @@ function ponerBadge(
 /** Símbolo y color del veredicto de «¿Me mejora?»; undefined si aún no hay (sin item, calculando…). */
 export function simboloVeredicto(texto: string): { simbolo: string; tono?: 'is-good' | 'is-bad' | 'is-warn' } | undefined {
   const v = normalizarTexto(texto);
-  if (v.includes('empeora')) return { simbolo: '▼', tono: 'is-bad' };
-  if (v.includes('mejora')) return { simbolo: '▲', tono: 'is-good' };
-  if (v.includes('mixto') || v.includes('lateral')) return { simbolo: '±', tono: 'is-warn' };
-  if (v.includes('igual')) return { simbolo: '=' };
+  if (v.includes('empeora') || v.includes('downgrade')) return { simbolo: '▼', tono: 'is-bad' };
+  if (v.includes('mejora') || v.includes('upgrade')) return { simbolo: '▲', tono: 'is-good' };
+  if (v.includes('mixto') || v.includes('mixed') || v.includes('lateral') || v.includes('sidegrade')) return { simbolo: '±', tono: 'is-warn' };
+  if (v.includes('igual') || v === 'same') return { simbolo: '=' };
   return undefined;
 }
 
 function acortarPrecioBadge(texto: string): string {
   const t = texto.trim();
-  if (!t || t === '—' || /sin datos|sin precio/i.test(t)) return '';
+  if (!t || t === '—' || /sin datos|sin precio|no data|no price/i.test(t)) return '';
   const m = t.match(/([0-9]+(?:[.,][0-9]+)?)\s*(div|ex|chaos|mirror)/i);
   if (!m) return t.length <= 9 ? t : '';
   // En el menú no caben decimales de cifras grandes: «184,5 div» → «185 div».
-  const n = Number(m[1].replace(/\./g, '').replace(',', '.'));
-  const cifra = Number.isFinite(n) && n >= 10 ? Math.round(n).toLocaleString('es-ES') : m[1];
+  const n = leerNumero(m[1]);
+  const cifra = Number.isFinite(n) && n >= 10 ? Math.round(n).toLocaleString(LOCAL) : m[1];
   return `${cifra} ${m[2].toLowerCase()}`;
 }
 
@@ -326,8 +327,8 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     const tasa = tasaActual();
     if (footRate) {
       footRate.textContent = tasa > 0
-        ? `Tasa activa: 1 div = ${tasa.toFixed(1).replace('.', ',')} ex`
-        : 'Aún no hay cambio de poe.ninja';
+        ? tx`Tasa activa: 1 div = ${tasa.toFixed(1).replace('.', COMA)} ex`
+        : tx('Aún no hay cambio de poe.ninja');
     }
     if (!inputDiv || !inputEx) return;
     if (tasa <= 0) {
@@ -384,24 +385,24 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
   const btnCmdClose = document.getElementById('cmd-palette-close');
 
   const comandos: ComandoPaleta[] = [
-    { id: 'v-inicio', titulo: 'Ir a Inicio', categoria: 'Vista', palabrasClave: 'home resumen sesion', ejecutar: () => opciones.irAVista('inicio') },
-    { id: 'v-precio', titulo: 'Ir a Price Check', categoria: 'Item activo', palabrasClave: 'trade ofertas mercado', ejecutar: () => opciones.irAVista('precio') },
-    { id: 'v-mejora', titulo: 'Ir a Upgrade (PoB2)', categoria: 'Item activo', palabrasClave: 'pob build dps upgrade', ejecutar: () => opciones.irAVista('mejora') },
-    { id: 'v-craft-afijos', titulo: 'Craft › Afijos y simulación', categoria: 'Craft', palabrasClave: 'tiers mods currency omen', ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('afijos'); } },
-    { id: 'v-craft-plan', titulo: 'Craft › Planificador de ruta', categoria: 'Craft', palabrasClave: 'plan pasos coste base', ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('planificador'); } },
-    { id: 'v-craft-emu', titulo: 'Craft › Emulador', categoria: 'Craft', palabrasClave: 'simular tirar orbes', ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('emulador'); } },
-    { id: 'v-mapas-chequeo', titulo: 'Mapas › Chequeo de Waystones y filtros', categoria: 'Mapas', palabrasClave: 'waystone tablet peligro evitar', ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('chequeo'); } },
-    { id: 'v-mapas-sesion', titulo: 'Mapas › Sesión del Atlas', categoria: 'Mapas', palabrasClave: 'beneficio hora kpis tabla', ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('sesion'); } },
-    { id: 'v-stash', titulo: 'Ir a Patrimonio', categoria: 'Economía', palabrasClave: 'stash pestanas valor riqueza capturas', ejecutar: () => opciones.irAVista('stash') },
-    { id: 'v-historial', titulo: 'Ir a Historial de consultas', categoria: 'Archivo', palabrasClave: 'recientes items copiados', ejecutar: () => opciones.irAVista('historial') },
-    { id: 'v-aj-overlay', titulo: 'Ajustes › Overlay, fuente y liga', categoria: 'Ajustes', palabrasClave: 'opacidad tipografia poe.ninja', ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('overlay'); } },
-    { id: 'v-aj-atajos', titulo: 'Ajustes › Atajos de teclado', categoria: 'Ajustes', palabrasClave: 'hotkeys teclas ctrl', ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('atajos'); } },
-    { id: 'v-aj-pob', titulo: 'Ajustes › Path of Building 2', categoria: 'Ajustes', palabrasClave: 'build xml ruta', ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('pob'); } },
-    { id: 'v-aj-mapas', titulo: 'Mapas › Mods de mapa a evitar', categoria: 'Mapas', palabrasClave: 'peligros waystone ajustes', ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('chequeo'); } },
-    { id: 'v-aj-sistema', titulo: 'Ajustes › Arranque, updates y privacidad', categoria: 'Ajustes', palabrasClave: 'windows actualizar version', ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('sistema'); } },
-    { id: 'a-inspector', titulo: 'Abrir o cerrar inspector rápido del item', categoria: 'Acción', palabrasClave: 'panel derecho rail', ejecutar: () => alternarInspector() },
-    { id: 'a-sidebar', titulo: 'Contraer o expandir menú lateral', categoria: 'Acción', palabrasClave: 'barra compacta iconos', ejecutar: () => alternarSidebar() },
-    { id: 'a-conversor', titulo: 'Abrir conversor rápido de divisas', categoria: 'Acción', palabrasClave: 'divine exalted cambio', ejecutar: () => alternarConversor() },
+    { id: 'v-inicio', titulo: tx('Ir a Inicio'), categoria: tx('Vista'), palabrasClave: tx('home resumen sesion'), ejecutar: () => opciones.irAVista('inicio') },
+    { id: 'v-precio', titulo: tx('Ir a Price Check'), categoria: tx('Item activo'), palabrasClave: tx('trade ofertas mercado'), ejecutar: () => opciones.irAVista('precio') },
+    { id: 'v-mejora', titulo: tx('Ir a Upgrade (PoB2)'), categoria: tx('Item activo'), palabrasClave: 'pob build dps upgrade', ejecutar: () => opciones.irAVista('mejora') },
+    { id: 'v-craft-afijos', titulo: tx('Craft › Afijos y simulación'), categoria: 'Craft', palabrasClave: 'tiers mods currency omen', ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('afijos'); } },
+    { id: 'v-craft-plan', titulo: tx('Craft › Planificador de ruta'), categoria: 'Craft', palabrasClave: tx('plan pasos coste base'), ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('planificador'); } },
+    { id: 'v-craft-emu', titulo: tx('Craft › Emulador'), categoria: 'Craft', palabrasClave: tx('simular tirar orbes'), ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('emulador'); } },
+    { id: 'v-mapas-chequeo', titulo: tx('Mapas › Chequeo de Waystones y filtros'), categoria: tx('Mapas'), palabrasClave: tx('waystone tablet peligro evitar'), ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('chequeo'); } },
+    { id: 'v-mapas-sesion', titulo: tx('Mapas › Sesión del Atlas'), categoria: tx('Mapas'), palabrasClave: tx('beneficio hora kpis tabla'), ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('sesion'); } },
+    { id: 'v-stash', titulo: tx('Ir a Patrimonio'), categoria: tx('Economía'), palabrasClave: tx('stash pestanas valor riqueza capturas'), ejecutar: () => opciones.irAVista('stash') },
+    { id: 'v-historial', titulo: tx('Ir a Historial de consultas'), categoria: tx('Archivo'), palabrasClave: tx('recientes items copiados'), ejecutar: () => opciones.irAVista('historial') },
+    { id: 'v-aj-overlay', titulo: tx('Ajustes › Overlay, fuente y liga'), categoria: tx('Ajustes'), palabrasClave: tx('opacidad tipografia poe.ninja'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('overlay'); } },
+    { id: 'v-aj-atajos', titulo: tx('Ajustes › Atajos de teclado'), categoria: tx('Ajustes'), palabrasClave: tx('hotkeys teclas ctrl'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('atajos'); } },
+    { id: 'v-aj-pob', titulo: tx('Ajustes › Path of Building 2'), categoria: tx('Ajustes'), palabrasClave: tx('build xml ruta'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('pob'); } },
+    { id: 'v-aj-mapas', titulo: tx('Mapas › Mods de mapa a evitar'), categoria: tx('Mapas'), palabrasClave: tx('peligros waystone ajustes'), ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('chequeo'); } },
+    { id: 'v-aj-sistema', titulo: tx('Ajustes › Arranque, updates y privacidad'), categoria: tx('Ajustes'), palabrasClave: tx('windows actualizar version'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('sistema'); } },
+    { id: 'a-inspector', titulo: tx('Abrir o cerrar inspector rápido del item'), categoria: tx('Acción'), palabrasClave: tx('panel derecho rail'), ejecutar: () => alternarInspector() },
+    { id: 'a-sidebar', titulo: tx('Contraer o expandir menú lateral'), categoria: tx('Acción'), palabrasClave: tx('barra compacta iconos'), ejecutar: () => alternarSidebar() },
+    { id: 'a-conversor', titulo: tx('Abrir conversor rápido de divisas'), categoria: tx('Acción'), palabrasClave: tx('divine exalted cambio'), ejecutar: () => alternarConversor() },
   ];
 
   let filtrados: ComandoPaleta[] = [...comandos];
@@ -421,7 +422,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
   const pintarPaleta = () => {
     if (!cmdList) return;
     if (filtrados.length === 0) {
-      cmdList.innerHTML = '<div class="cmd-empty">Sin resultados para esa búsqueda</div>';
+      cmdList.innerHTML = `<div class="cmd-empty">${tx`Sin resultados para esa búsqueda`}</div>`;
       return;
     }
     cmdList.innerHTML = '';
@@ -520,7 +521,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     const pillDot = document.getElementById('topbar-item-dot');
 
     if (pillItem && pillName && pillMeta && pillDot) {
-      if (railName && !/sin item|copia un item/i.test(railName)) {
+      if (railName && !/sin item|copia un item|^no item|copy an item/i.test(railName)) {
         pillItem.hidden = false;
         pillName.textContent = railName;
         pillMeta.textContent = acortarPrecioBadge(railPrice);
@@ -554,8 +555,8 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     // Símbolo como el de ¿Me mejora?, con la palabra en el título. En la app solo con un mapa activo.
     const mapaVer = document.getElementById('mapas-check-verdict')?.textContent?.trim() ?? '';
     const mNorm = document.body.dataset.itemMapa === '' ? '' : normalizarTexto(mapaVer);
-    if (mNorm.includes('evitar')) ponerBadge('nav-badge-mapas', '✕', 'is-bad', { titulo: 'Evitar', simbolo: true });
-    else if (mNorm.includes('precaucion')) ponerBadge('nav-badge-mapas', '!', 'is-warn', { titulo: 'Precaución', simbolo: true });
+    if ((mNorm.includes('evitar') || mNorm.includes('avoid'))) ponerBadge('nav-badge-mapas', '✕', 'is-bad', { titulo: tx('Evitar'), simbolo: true });
+    else if ((mNorm.includes('precaucion') || mNorm.includes('caution'))) ponerBadge('nav-badge-mapas', '!', 'is-warn', { titulo: tx('Precaución'), simbolo: true });
     else if (mNorm === 'ok') ponerBadge('nav-badge-mapas', '✓', 'is-good', { titulo: 'OK', simbolo: true });
     else ponerBadge('nav-badge-mapas', '');
 

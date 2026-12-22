@@ -1,6 +1,7 @@
 // Qué mods salen marcados al analizar un item, como PoE Overlay II: cada mod tiene una puntuación de 0 a 5 y solo se
 // marcan los mejores. Puntuación = peso del mod (cuánto suele buscarse, tabla propia) × lo buena que es la tirada
 // frente a la mejor posible en esa base. Ni GGG ni PoB2 publican pesos de demanda: la tabla es una estimación.
+import { COMA, tx } from './i18n';
 import { modsDeBase } from './bases';
 import type { ModPob } from './crafteo';
 import { type Item, type Mod, valorMod } from './item';
@@ -111,6 +112,6 @@ export async function poolParaPesos(item: Item): Promise<readonly ModPob[] | und
 
 /** Texto de ayuda de un filtro, con su puntuación si la tiene. */
 export function ayudaFiltro(f: Filtro): string {
-  const stat = f.statTexto ?? 'No encontrado en el trade';
-  return f.puntuacion === undefined ? stat : `${stat}\nPuntuación: ${f.puntuacion.toFixed(1).replace('.', ',')} de 5`;
+  const stat = f.statTexto ?? tx('No encontrado en el trade');
+  return f.puntuacion === undefined ? stat : tx`${stat}\nPuntuación: ${f.puntuacion.toFixed(1).replace('.', COMA)} de 5`;
 }

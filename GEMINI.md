@@ -13,7 +13,8 @@ On my Path es una herramienta de escritorio para Path of Exile 2 (Windows 10/11,
 - No borres archivos sin que Vitor lo pida.
 - Reglas de GGG que el código debe cumplir siempre: una sola lectura del portapapeles o de la pantalla por cada acción manual del jugador; nunca enviar teclas ni clics al juego; no leer su memoria ni modificar sus archivos; respetar `X-Rate-Limit-*` y `Retry-After`; User-Agent identificable; aviso de no afiliación con GGG.
 - Cambios acotados: toca solo los archivos necesarios. Después de cambiar lógica, añade o actualiza tests en `app/src/*.test.ts`.
-- Interfaz y textos en español. Estilo visual de PoE2 descrito en `docs/plan.md` (oscuro, bronce, colores de rareza, sin estilos modernos llamativos).
+- Interfaz en español e inglés. Los textos de la interfaz se escriben en español en el código, envueltos en `tx` (`app/src/i18n.ts`), con su inglés en `app/src/i18n/en.json`; en Rust, con `tr!("español", "inglés")`. `npm test` falla si falta alguno.
+- Estilo visual de PoE2 descrito en `docs/plan.md` (oscuro, bronce, colores de rareza, sin estilos modernos llamativos).
 
 ## Comandos útiles (en `app/`)
 - `npm test`: tests (vitest)

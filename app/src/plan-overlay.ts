@@ -1,4 +1,5 @@
 // El «siguiente paso» del plan guardado, en el overlay: se calcula al copiar un item de la base del plan.
+import { tx } from './i18n';
 import type { EstadoCrafteo } from './crafteo';
 import type { Ninja } from './ninja';
 import { coincidePlan, crearCalculadora, iconoDeNinja, imagenesMonedas, peticionPlan, textoSiguiente } from './plan-calculo';
@@ -17,7 +18,7 @@ export function crearPlanOverlay(repintar: () => void, cargarNinja: () => Promis
       texto = '';
       imagenes = '';
       if (!crafteo || !coincidePlan(plan, crafteo)) return repintar();
-      texto = 'Calculando el plan…';
+      texto = tx('Calculando el plan…');
       repintar();
       try {
         const ninja = await cargarNinja();
@@ -28,12 +29,12 @@ export function crearPlanOverlay(repintar: () => void, cargarNinja: () => Promis
         if (!('error' in r)) imagenes = imagenesMonedas(r.siguiente?.monedas ?? [], iconoDeNinja(ninja));
       } catch (e) {
         if (mio !== seq) return;
-        texto = `Plan: ${String(e)}`;
+        texto = tx`Plan: ${String(e)}`;
       }
       repintar();
     },
     html(): string {
-      return texto ? `<div class="sec plan-siguiente" title="Del plan de crafteo de la ventana principal">${imagenes}${texto.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)}</div>` : '';
+      return texto ? `<div class="sec plan-siguiente" title="${tx`Del plan de crafteo de la ventana principal`}">${imagenes}${texto.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)}</div>` : '';
     },
   };
 }

@@ -3,6 +3,7 @@
 //   type_filters: ilvl, quality · equipment_filters: dps, pdps, edps, crit, aps, ar, ev, es, block, spirit,
 //   rune_sockets · req_filters: lvl.
 // Desmarcados por defecto: no cambian la búsqueda hasta que el usuario los activa.
+import { tx } from './i18n';
 import type { Mod } from './item';
 import type { Propiedades } from './propiedades';
 import type { Filtro, PropiedadTrade } from './trade';
@@ -51,7 +52,7 @@ export function filtrosPropiedades(prop: Propiedades): Filtro[] {
   for (const d of defs) {
     if (d.valor === undefined || !Number.isFinite(d.valor) || d.valor <= 0) continue;
     const mod: Mod = { texto: `${d.etiqueta}: ${d.texto(d.valor)}`, tipo: 'explicit', valores: [d.valor] };
-    const fila: Filtro = { mod, propiedad: d.propiedad, statTexto: `Filtro del trade: ${d.propiedad.id}`, activo: false };
+    const fila: Filtro = { mod, propiedad: d.propiedad, statTexto: tx`Filtro del trade: ${d.propiedad.id}`, activo: false };
     if (d.comoMaximo) fila.max = d.valor;
     else {
       const min = (d.minimo ?? ((v: number) => v))(d.valor);

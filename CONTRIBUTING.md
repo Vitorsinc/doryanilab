@@ -45,6 +45,8 @@ cargo test --locked   # si has tocado Rust
 
 Los cambios del price check se aplican tanto al overlay como a la ventana principal.
 
+Los textos de la interfaz se escriben en español en el código, envueltos en `tx` (`app/src/i18n.ts`), con su inglés en `app/src/i18n/en.json`; en Rust, con `tr!("español", "inglés")`. `npm test` falla si falta alguno.
+
 ## Reglas que no se negocian
 
 La app cumple la política de herramientas de terceros de Grinding Gear Games. No se aceptan cambios que:

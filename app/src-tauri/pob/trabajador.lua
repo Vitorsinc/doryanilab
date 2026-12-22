@@ -43,13 +43,17 @@ runCallback("OnFrame")
 
 local json = require("dkjson")
 
+-- Idioma de los mensajes: lo pone el proceso principal al arrancar este.
+local enIngles = os.getenv("OMP_IDIOMA") == "en"
+local function tr(es, en) return enIngles and en or es end
+
 local function responder(t)
   salida:write("@@OMP ", json.encode(t), "\n")
   salida:flush()
 end
 
 if __mainObject__.promptMsg then
-  responder({ error = "PoB2 no arrancó: " .. tostring(__mainObject__.promptMsg) })
+  responder({ error = tr("PoB2 no arrancó: ", "PoB2 didn't start: ") .. tostring(__mainObject__.promptMsg) })
   return
 end
 
@@ -58,7 +62,7 @@ local buildCargada -- { ruta, mtime } de la build cargada, para no recargarla en
 
 local function leerArchivo(ruta)
   local f, err = io.open(ruta, "rb")
-  if not f then error("no se puede abrir la build: " .. tostring(err)) end
+  if not f then error(tr("no se puede abrir la build: ", "couldn't open the build: ") .. tostring(err)) end
   local datos = f:read("*a")
   f:close()
   return datos
@@ -71,7 +75,7 @@ local function cargar(ruta, mtime)
   __mainObject__.main:SetMode("BUILD", false, nombre, leerArchivo(ruta))
   runCallback("OnFrame")
   build = __mainObject__.main.modes["BUILD"]
-  if not (build and build.calcsTab) then error("PoB2 no pudo cargar la build") end
+  if not (build and build.calcsTab) then error(tr("PoB2 no pudo cargar la build", "PoB2 couldn't load the build")) end
   buildCargada = { ruta = ruta, mtime = mtime }
 end
 
@@ -170,7 +174,7 @@ end
 
 local function delta(peticion)
   local item = new("Item"):Item((peticion.texto:gsub("\r\n", "\n")))
-  if not (item and item.base) then error("PoB2 no reconoce el item") end
+  if not (item and item.base) then error(tr("PoB2 no reconoce el item", "PoB2 doesn't recognize the item")) end
   if item.NormaliseQuality then item:NormaliseQuality() end
   local calc, base = build.calcsTab:GetMiscCalculator()
   local itemsTab = build.itemsTab
@@ -212,7 +216,7 @@ end
 
 local function modsPosibles(peticion)
   local item = new("Item"):Item((peticion.texto:gsub("\r\n", "\n")))
-  if not (item and item.base) then error("PoB2 no reconoce el item") end
+  if not (item and item.base) then error(tr("PoB2 no reconoce el item", "PoB2 doesn't recognize the item")) end
   local pool = {}
   for id, mod in pairs(item.affixes or {}) do
     if mod.type == "Prefix" or mod.type == "Suffix" then
@@ -255,13 +259,13 @@ end
 for linea in io.lines() do
   local peticion = json.decode(linea)
   local ok, resultado = pcall(function()
-    if type(peticion) ~= "table" then error("petición no válida") end
+    if type(peticion) ~= "table" then error(tr("petición no válida", "invalid request")) end
     if peticion.cmd == "mods" then return modsPosibles(peticion) end
     if peticion.cmd == "bases" then return listarBases() end
     cargar(peticion.build, peticion.mtime)
     if peticion.cmd == "build" then return { build = infoBuild() } end
     if peticion.cmd == "delta" then return delta(peticion) end
-    error("orden desconocida: " .. tostring(peticion.cmd))
+    error(tr("orden desconocida: ", "unknown command: ") .. tostring(peticion.cmd))
   end)
   if ok then responder(resultado) else responder({ error = tostring(resultado) }) end
 end

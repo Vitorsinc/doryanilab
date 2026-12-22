@@ -9,6 +9,7 @@
 mod actualizar;
 mod arranque;
 mod captura;
+mod idioma;
 mod ocr;
 mod pob;
 mod registro;
@@ -387,7 +388,7 @@ fn leer_atajo(texto: &str) -> Result<Option<Shortcut>, String> {
     if t.is_empty() {
         return Ok(None);
     }
-    t.parse::<Shortcut>().map(Some).map_err(|_| format!("Atajo no válido: {t}"))
+    t.parse::<Shortcut>().map(Some).map_err(|_| tr!("Atajo no válido: {t}", "Invalid shortcut: {t}"))
 }
 
 /// Tiempo que se espera la copia del juego tras pulsar el atajo de analizar.
@@ -495,7 +496,7 @@ fn configurar_captura(app: AppHandle, atajo: String) -> Result<(), String> {
     {
         let a = estado.atajos.lock().unwrap();
         if nuevo.is_some() && [a.cerrar, a.principal, a.ultimo, a.analizar].contains(&nuevo) {
-            return Err("Dos acciones no pueden usar el mismo atajo".into());
+            return Err(tr!("Dos acciones no pueden usar el mismo atajo", "Two actions can't use the same shortcut"));
         }
     }
     let anterior = std::mem::replace(&mut estado.captura.lock().unwrap().0, nuevo);
@@ -546,15 +547,15 @@ fn cambiar_atajos(app: &AppHandle, cerrar: &str, principal: &str, ultimo: &str, 
     };
     // Con la C, el Ctrl+C que enviamos al juego volvería a disparar el propio atajo.
     if nuevos.analizar.is_some_and(|a| a.key == Code::KeyC) {
-        return Err("El atajo de analizar no puede usar la tecla C".into());
+        return Err(tr!("El atajo de analizar no puede usar la tecla C", "The analyze shortcut can't use the C key"));
     }
     let lista: Vec<Shortcut> = [nuevos.cerrar, nuevos.principal, nuevos.ultimo, nuevos.analizar].into_iter().flatten().collect();
     for (i, a) in lista.iter().enumerate() {
         if lista[i + 1..].contains(a) {
-            return Err("Dos acciones no pueden usar el mismo atajo".into());
+            return Err(tr!("Dos acciones no pueden usar el mismo atajo", "Two actions can't use the same shortcut"));
         }
         if matches!(a.key, Code::KeyC) && a.mods == tauri_plugin_global_shortcut::Modifiers::CONTROL {
-            return Err("Ctrl+C es la copia del juego: no se puede usar como atajo".into());
+            return Err(tr!("Ctrl+C es la copia del juego: no se puede usar como atajo", "Ctrl+C is the game's own copy: it can't be used as a shortcut"));
         }
     }
     let estado = app.state::<Arc<Estado>>();
@@ -575,7 +576,7 @@ fn cambiar_atajos(app: &AppHandle, cerrar: &str, principal: &str, ultimo: &str, 
             for a in &anteriores {
                 let _ = gs.register(*a);
             }
-            return Err(format!("No se pudo usar {}: puede que otro programa ya lo use ({e})", a.into_string()));
+            return Err(tr!("No se pudo usar {}: puede que otro programa ya lo use ({e})", "Couldn't use {}: another program may already be using it ({e})", a.into_string()));
         }
     }
     *actuales = nuevos;
@@ -1255,18 +1256,34 @@ fn menu_bandeja(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     Menu::with_items(
         app,
         &[
-            &entrada("principal", "Abrir On my Path", include_bytes!("../icons/menu/abrir.png"))?,
-            &entrada("mostrar", "Mostrar el último item", include_bytes!("../icons/menu/ultimo.png"))?,
+            &entrada("principal", &tr!("Abrir On my Path", "Open On my Path"), include_bytes!("../icons/menu/abrir.png"))?,
+            &entrada("mostrar", &tr!("Mostrar el último item", "Show the last item"), include_bytes!("../icons/menu/ultimo.png"))?,
             &separador()?,
-            &entrada("vista-precio", "Precio", include_bytes!("../icons/menu/precio.png"))?,
-            &entrada("vista-crafteo", "Crafteo", include_bytes!("../icons/menu/crafteo.png"))?,
-            &entrada("vista-stash", "Stash", include_bytes!("../icons/menu/stash.png"))?,
-            &entrada("vista-mapas", "Mapas", include_bytes!("../icons/menu/mapas.png"))?,
+            &entrada("vista-precio", &tr!("Precio", "Price"), include_bytes!("../icons/menu/precio.png"))?,
+            &entrada("vista-crafteo", &tr!("Crafteo", "Craft"), include_bytes!("../icons/menu/crafteo.png"))?,
+            &entrada("vista-stash", &tr!("Stash", "Stash"), include_bytes!("../icons/menu/stash.png"))?,
+            &entrada("vista-mapas", &tr!("Mapas", "Maps"), include_bytes!("../icons/menu/mapas.png"))?,
             &separador()?,
-            &entrada("vista-ajustes", "Ajustes", include_bytes!("../icons/menu/ajustes.png"))?,
-            &entrada("salir", "Salir", include_bytes!("../icons/menu/salir.png"))?,
+            &entrada("vista-ajustes", &tr!("Ajustes", "Settings"), include_bytes!("../icons/menu/ajustes.png"))?,
+            &entrada("salir", &tr!("Salir", "Quit"), include_bytes!("../icons/menu/salir.png"))?,
         ],
     )
+}
+
+/// Idioma de la interfaz («es» o «en»): rehace el menú de la bandeja y cierra PoB2, que arranca con el nuevo.
+#[tauri::command]
+fn configurar_idioma(app: AppHandle, idioma: String) -> Result<(), String> {
+    if !idioma::fijar(&idioma) {
+        return Ok(());
+    }
+    if let Some(bandeja) = app.tray_by_id("bandeja") {
+        let menu = menu_bandeja(&app).map_err(|e| e.to_string())?;
+        bandeja.set_menu(Some(menu)).map_err(|e| e.to_string())?;
+    }
+    // En otro hilo: puede esperar a que acabe un cálculo en marcha.
+    let pob = app.state::<pob::Pob>().inner().clone();
+    thread::spawn(move || pob.cerrar());
+    Ok(())
 }
 
 #[tauri::command]
@@ -1278,7 +1295,7 @@ fn abrir_principal(app: AppHandle) {
 fn abrir_url(url: String) -> Result<(), String> {
     let permitida = ["https://www.pathofexile.com/trade2/", "https://poe.ninja/poe2/"];
     if !permitida.iter().any(|p| url.starts_with(p)) {
-        return Err("URL no permitida".into());
+        return Err(tr!("URL no permitida", "URL not allowed"));
     }
     sistema::abrir_en_navegador(&url);
     Ok(())
@@ -1464,6 +1481,7 @@ fn main() {
             ajustar_menu,
             configurar_atajos,
             configurar_captura,
+            configurar_idioma,
             abrir_capturas,
             ritual::ritual_icono,
             ritual::ritual_leer_cache,

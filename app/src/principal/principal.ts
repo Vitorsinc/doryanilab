@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { COMA, LOCAL, MILES, PCT, cambiarIdioma, esIdioma, fechaCorta, fechaLarga, opcionesIdioma, seguirIdioma, traducirPagina, tx } from '../i18n';
 import './principal.css';
 import './ui-moderna.css';
 import { iniciarUiModerna } from './ui-moderna';
@@ -67,11 +68,24 @@ import { iconoDeNinja } from '../plan-calculo';
 import { precioMoneda } from '../crafteo';
 import { crearPlanPrincipal } from './plan-principal';
 
+// Antes de que la interfaz lea o cambie nada de la página.
+traducirPagina();
+
 (function () {
+  // Idioma (compartido con el overlay): al cambiarlo se recargan las dos ventanas.
+  const selIdioma = document.getElementById("setting-idioma") as HTMLSelectElement | null;
+  if (selIdioma) {
+    selIdioma.innerHTML = opcionesIdioma();
+    selIdioma.addEventListener("change", () => {
+      if (esIdioma(selIdioma.value)) cambiarIdioma(selIdioma.value);
+    });
+  }
+  seguirIdioma();
+
   // Tema visual (compartido con el overlay).
   const selTema = document.getElementById("setting-theme") as HTMLSelectElement | null;
   if (selTema) {
-    selTema.innerHTML = TEMAS.map((t) => `<option value="${t.id}">${t.nombre} (${t.modo === "claro" ? "Claro" : "Oscuro"})</option>`).join("");
+    selTema.innerHTML = TEMAS.map((t) => `<option value="${t.id}">${t.nombre} (${t.modo === "claro" ? tx("Claro") : tx("Oscuro")})</option>`).join("");
     selTema.value = leerTema();
     selTema.addEventListener("change", () => {
       if (esTema(selTema.value)) guardarTema(selTema.value);
@@ -168,7 +182,7 @@ import { crearPlanPrincipal } from './plan-principal';
     }
   }, true);
 
-  const TITULO_ICONO_TRADE = "Icono disponible al buscar en el trade";
+  const TITULO_ICONO_TRADE = tx("Icono disponible al buscar en el trade");
 
   function urlIconoPermitida(url) {
     return typeof url === "string" && (
@@ -304,7 +318,7 @@ import { crearPlanPrincipal } from './plan-principal';
           const estCls = !m.tier && emp?.tier !== undefined ? " is-est" : "";
           const tierTitle = emp && tierVal !== undefined ? tituloTierEstimado(emp) : "";
           const kindHtml = mostrarKind && (kindVal === "P" || kindVal === "S")
-            ? `<span class="affix-kind" title="${kindVal === "P" ? "Prefijo" : "Sufijo"}${m.kind === kindVal ? "" : " estimado"}">${kindVal}</span>`
+            ? `<span class="affix-kind" title="${kindVal === "P" ? tx("Prefijo") : tx("Sufijo")}${m.kind === kindVal ? "" : tx(" estimado")}">${kindVal}</span>`
             : "";
           const badge = tierVal !== undefined
             ? `<span class="${tierCls}${estCls}"${tierTitle ? ` title="${escHtml(tierTitle)}"` : ""}>T${tierVal}</span>`
@@ -361,7 +375,7 @@ import { crearPlanPrincipal } from './plan-principal';
     if (/\bdiv(ine)?(\/h|\/mapa)?\b/i.test(str)) {
       return `<span class="price-inline"><span>${str}</span>${iconoDivisa("div", tamano)}</span>`;
     }
-    if (/\bex(alt(ados)?)?(\/h)?\b/i.test(str)) {
+    if (/\bex(alt(ados|ed)?)?(\/h)?\b/i.test(str)) {
       return `<span class="price-inline"><span>${str}</span>${iconoDivisa("ex", tamano)}</span>`;
     }
     if (/\bchaos\b/i.test(str)) {
@@ -392,9 +406,9 @@ import { crearPlanPrincipal } from './plan-principal';
      DATOS DE EJEMPLO (INICIO Y VISTAS AÚN NO CONECTADAS)
      ======================================================================= */
   let DIVISAS_TASAS = [
-    { from: "Divine Orb", to: "Exalted Orb", label: "1 div = 277,5 ex", sub: "Exalted Orb", delta: "+4,2%", dir: "good" },
-    { from: "Divine Orb", to: "Chaos Orb", label: "1 div = 19,2 chaos", sub: "Chaos Orb", delta: "-1,8%", dir: "bad" },
-    { from: "Mirror of Kalandra", to: "Divine Orb", label: "1 mirror = 1.303 div", sub: "Referencia liga", delta: "-6,4%", dir: "bad" }
+    { from: "Divine Orb", to: "Exalted Orb", label: tx("1 div = 277,5 ex"), sub: "Exalted Orb", delta: "+4,2%", dir: "good" },
+    { from: "Divine Orb", to: "Chaos Orb", label: tx("1 div = 19,2 chaos"), sub: "Chaos Orb", delta: "-1,8%", dir: "bad" },
+    { from: "Mirror of Kalandra", to: "Divine Orb", label: tx("1 mirror = 1.303 div"), sub: tx("Referencia liga"), delta: "-6,4%", dir: "bad" }
   ];
 
   const MERCADO_SUBIDAS = [
@@ -410,9 +424,9 @@ import { crearPlanPrincipal } from './plan-principal';
   ];
 
   const FAVORITOS = [
-    { name: "Omen of Whittling", icon: "Omen of Whittling", rarity: "currency", current: "0,92 div", target: "≤ 1,0 div", hit: true, status: "Por debajo del objetivo" },
-    { name: "Ingenuity", icon: "Ingenuity", rarity: "unique", current: "19,8 div", target: "≤ 18,0 div", hit: false, status: "A +1,8 div del objetivo" },
-    { name: "Greater Essence of Haste", icon: "Greater Essence of Haste", rarity: "currency", current: "18 ex", target: "≤ 20 ex", hit: true, status: "Por debajo del objetivo" }
+    { name: "Omen of Whittling", icon: "Omen of Whittling", rarity: "currency", current: tx("0,92 div"), target: tx("≤ 1,0 div"), hit: true, status: tx("Por debajo del objetivo") },
+    { name: "Ingenuity", icon: "Ingenuity", rarity: "unique", current: tx("19,8 div"), target: tx("≤ 18,0 div"), hit: false, status: tx("A +1,8 div del objetivo") },
+    { name: "Greater Essence of Haste", icon: "Greater Essence of Haste", rarity: "currency", current: "18 ex", target: "≤ 20 ex", hit: true, status: tx("Por debajo del objetivo") }
   ];
 
   const SAMPLE_ITEMS = [
@@ -424,25 +438,25 @@ import { crearPlanPrincipal } from './plan-principal';
       rarity: "rare",
       ilvl: 79,
       props: [
-        "Guantes · Calidad: +20%",
-        "Escudo de Energía: 68",
-        "Requiere Nivel 65, 58 Int · ilvl 79"
+        tx("Guantes · Calidad: +20%"),
+        tx("Escudo de Energía: 68"),
+        tx("Requiere Nivel 65, 58 Int · ilvl 79")
       ],
       implicit: null,
       mods: [
-        { text: "+54 al Escudo de Energía máximo", tier: 1, kind: "P" },
-        { text: "+82 a la Vida máxima", tier: 2, kind: "P" },
-        { text: "Añade 12 a 21 de Daño Físico a los Ataques", tier: 3, kind: "P" },
-        { text: "+12% de Velocidad de Ataque", tier: 2, kind: "S" },
-        { text: "+41% a la Resistencia al Rayo", tier: 2, kind: "S" },
-        { text: "+19% a la Resistencia al Frío", tier: 7, kind: "S" }
+        { text: tx("+54 al Escudo de Energía máximo"), tier: 1, kind: "P" },
+        { text: tx("+82 a la Vida máxima"), tier: 2, kind: "P" },
+        { text: tx("Añade 12 a 21 de Daño Físico a los Ataques"), tier: 3, kind: "P" },
+        { text: tx("+12% de Velocidad de Ataque"), tier: 2, kind: "S" },
+        { text: tx("+41% a la Resistencia al Rayo"), tier: 2, kind: "S" },
+        { text: tx("+19% a la Resistencia al Frío"), tier: 7, kind: "S" }
       ],
-      price: "1,8 – 2,4 div",
-      confidence: "Media",
+      price: tx("1,8 – 2,4 div"),
+      confidence: tx("Media"),
       confCls: "tag tag-warn",
       verdict: "Lateral",
-      verdictNote: "+3,1% DPS · +88 ES · -410 Evasión",
-      craftHint: "3/3 P · 3/3 S · T7 Frío objetivo de Whittling",
+      verdictNote: tx("+3,1% DPS · +88 ES · -410 Evasión"),
+      craftHint: tx("3/3 P · 3/3 S · T7 Frío objetivo de Whittling"),
       comparePreset: "gloves_sidegrade"
     },
     {
@@ -453,23 +467,23 @@ import { crearPlanPrincipal } from './plan-principal';
       rarity: "rare",
       ilvl: 81,
       props: [
-        "Anillo · Requiere Nivel 64 · ilvl 81"
+        tx("Anillo · Requiere Nivel 64 · ilvl 81")
       ],
-      implicit: "+23% a la Resistencia al Caos",
+      implicit: tx("+23% a la Resistencia al Caos"),
       mods: [
-        { text: "+74 a la Vida máxima", tier: 1, kind: "P" },
-        { text: "Añade 18 a 34 de Daño de Rayo a los Ataques", tier: 1, kind: "P" },
-        { text: "+52 al Maná máximo", tier: 3, kind: "P" },
-        { text: "+145 a la Puntuación de Evasión", tier: 2, kind: "S" },
-        { text: "+38% a la Resistencia al Frío", tier: 2, kind: "S" },
-        { text: "+24% a la Resistencia al Fuego", tier: 5, kind: "S" }
+        { text: tx("+74 a la Vida máxima"), tier: 1, kind: "P" },
+        { text: tx("Añade 18 a 34 de Daño de Rayo a los Ataques"), tier: 1, kind: "P" },
+        { text: tx("+52 al Maná máximo"), tier: 3, kind: "P" },
+        { text: tx("+145 a la Puntuación de Evasión"), tier: 2, kind: "S" },
+        { text: tx("+38% a la Resistencia al Frío"), tier: 2, kind: "S" },
+        { text: tx("+24% a la Resistencia al Fuego"), tier: 5, kind: "S" }
       ],
-      price: "3,4 – 4,2 div",
-      confidence: "Alta",
+      price: tx("3,4 – 4,2 div"),
+      confidence: tx("Alta"),
       confCls: "tag tag-good",
       verdict: "Mejora",
-      verdictNote: "+8,4% DPS · +64 Vida · cap Caos 75%",
-      craftHint: "3/3 P · 3/3 S · base lista para equipar",
+      verdictNote: tx("+8,4% DPS · +64 Vida · cap Caos 75%"),
+      craftHint: tx("3/3 P · 3/3 S · base lista para equipar"),
       comparePreset: "ring_upgrade"
     },
     {
@@ -480,24 +494,24 @@ import { crearPlanPrincipal } from './plan-principal';
       rarity: "rare",
       ilvl: 82,
       props: [
-        "Arco · Calidad: +20%",
-        "Daño Físico: 142–296 · DPS: 368",
-        "Dispara 1 flecha adicional · ilvl 82"
+        tx("Arco · Calidad: +20%"),
+        tx("Daño Físico: 142–296 · DPS: 368"),
+        tx("Dispara 1 flecha adicional · ilvl 82")
       ],
-      implicit: "Los ataques de arco disparan 1 flecha adicional",
+      implicit: tx("Los ataques de arco disparan 1 flecha adicional"),
       mods: [
-        { text: "156% de Daño Físico aumentado", tier: 2, kind: "P" },
-        { text: "Añade 24 a 45 de Daño Físico", tier: 2, kind: "P" },
-        { text: "+21% de Velocidad de Ataque", tier: 1, kind: "S" },
-        { text: "+3,8% a la Probabilidad de Golpe Crítico", tier: 2, kind: "S" },
-        { text: "+28 a la Destreza", tier: 4, kind: "S" }
+        { text: tx("156% de Daño Físico aumentado"), tier: 2, kind: "P" },
+        { text: tx("Añade 24 a 45 de Daño Físico"), tier: 2, kind: "P" },
+        { text: tx("+21% de Velocidad de Ataque"), tier: 1, kind: "S" },
+        { text: tx("+3,8% a la Probabilidad de Golpe Crítico"), tier: 2, kind: "S" },
+        { text: tx("+28 a la Destreza"), tier: 4, kind: "S" }
       ],
-      price: "6,5 – 7,8 div",
-      confidence: "Media",
+      price: tx("6,5 – 7,8 div"),
+      confidence: tx("Media"),
       confCls: "tag tag-warn",
       verdict: "Mejora",
-      verdictNote: "+14,2% DPS · 1 prefijo libre para Exalted",
-      craftHint: "2/3 P · 3/3 S · admite 1 Exalted Orb seguro",
+      verdictNote: tx("+14,2% DPS · 1 prefijo libre para Exalted"),
+      craftHint: tx("2/3 P · 3/3 S · admite 1 Exalted Orb seguro"),
       comparePreset: null
     },
     {
@@ -508,22 +522,22 @@ import { crearPlanPrincipal } from './plan-principal';
       rarity: "rare",
       ilvl: 77,
       props: [
-        "Botas · Escudo de Energía: 54",
-        "Requiere Nivel 62 · ilvl 77"
+        tx("Botas · Escudo de Energía: 54"),
+        tx("Requiere Nivel 62 · ilvl 77")
       ],
       implicit: null,
       mods: [
-        { text: "+20% de Velocidad de Movimiento", tier: 4, kind: "P" },
-        { text: "+48 a la Vida máxima", tier: 5, kind: "P" },
-        { text: "+31% a la Resistencia al Fuego", tier: 3, kind: "S" },
-        { text: "+19% a la Resistencia al Rayo", tier: 6, kind: "S" }
+        { text: tx("+20% de Velocidad de Movimiento"), tier: 4, kind: "P" },
+        { text: tx("+48 a la Vida máxima"), tier: 5, kind: "P" },
+        { text: tx("+31% a la Resistencia al Fuego"), tier: 3, kind: "S" },
+        { text: tx("+19% a la Resistencia al Rayo"), tier: 6, kind: "S" }
       ],
       price: "35 – 45 ex",
-      confidence: "Alta",
+      confidence: tx("Alta"),
       confCls: "tag tag-good",
       verdict: "Empeora",
-      verdictNote: "-10% Vel. Mov. · -62 Vida · -1.180 Evasión",
-      craftHint: "2/3 P · 2/3 S · no compensa invertir currency",
+      verdictNote: tx("-10% Vel. Mov. · -62 Vida · -1.180 Evasión"),
+      craftHint: tx("2/3 P · 2/3 S · no compensa invertir currency"),
       comparePreset: "boots_downgrade"
     },
     {
@@ -534,21 +548,21 @@ import { crearPlanPrincipal } from './plan-principal';
       rarity: "rare",
       ilvl: 80,
       props: [
-        "Anillo · Requiere Nivel 60 · ilvl 80"
+        tx("Anillo · Requiere Nivel 60 · ilvl 80")
       ],
-      implicit: "+10% a todas las Resistencias Elementales",
+      implicit: tx("+10% a todas las Resistencias Elementales"),
       mods: [
-        { text: "+28% de Daño Elemental con Ataques", tier: 2, kind: "P" },
-        { text: "+44 al Escudo de Energía máximo", tier: 2, kind: "P" },
-        { text: "+32 a la Inteligencia", tier: 2, kind: "S" },
-        { text: "+16% de Rareza de Objetos encontrados", tier: 3, kind: "S" }
+        { text: tx("+28% de Daño Elemental con Ataques"), tier: 2, kind: "P" },
+        { text: tx("+44 al Escudo de Energía máximo"), tier: 2, kind: "P" },
+        { text: tx("+32 a la Inteligencia"), tier: 2, kind: "S" },
+        { text: tx("+16% de Rareza de Objetos encontrados"), tier: 3, kind: "S" }
       ],
-      price: "1,1 – 1,5 div",
-      confidence: "Alta",
+      price: tx("1,1 – 1,5 div"),
+      confidence: tx("Alta"),
       confCls: "tag tag-good",
       verdict: "Incierto",
-      verdictNote: "+4,6% DPS · -42 Vida · Res. Rayo bajo cap",
-      craftHint: "2/3 P · 2/3 S · 2 huecos abiertos",
+      verdictNote: tx("+4,6% DPS · -42 Vida · Res. Rayo bajo cap"),
+      craftHint: tx("2/3 P · 2/3 S · 2 huecos abiertos"),
       comparePreset: "ring_uncertain"
     },
     {
@@ -559,74 +573,74 @@ import { crearPlanPrincipal } from './plan-principal';
       rarity: "unique",
       ilvl: 82,
       props: [
-        "Cinturón · Requiere Nivel 56 · ilvl 82"
+        tx("Cinturón · Requiere Nivel 56 · ilvl 82")
       ],
-      implicit: "El 20% de la recuperación de Frascos se aplica al instante",
+      implicit: tx("El 20% de la recuperación de Frascos se aplica al instante"),
       mods: [
-        { text: "+68% de bonificación ganada de los Anillos equipados", tier: 1, kind: "U" }
+        { text: tx("+68% de bonificación ganada de los Anillos equipados"), tier: 1, kind: "U" }
       ],
-      price: "18,5 – 21,0 div",
-      confidence: "Alta",
+      price: tx("18,5 – 21,0 div"),
+      confidence: tx("Alta"),
       confCls: "tag tag-good",
       verdict: "Mejora",
-      verdictNote: "+19,4% DPS al potenciar ambos anillos",
-      craftHint: "Único · Divine Orb re-rollea rango 40–80%",
+      verdictNote: tx("+19,4% DPS al potenciar ambos anillos"),
+      craftHint: tx("Único · Divine Orb re-rollea rango 40–80%"),
       comparePreset: null
     },
     {
       id: "lightning_arrow",
       time: "18:27",
-      name: "Lightning Arrow (Niv. 20 · 20%)",
-      base: "Gema de habilidad",
+      name: tx("Lightning Arrow (Niv. 20 · 20%)"),
+      base: tx("Gema de habilidad"),
       rarity: "gem",
       ilvl: 80,
       props: [
-        "Gema · Nivel 20 · Calidad +20% · 5 huecos"
+        tx("Gema · Nivel 20 · Calidad +20% · 5 huecos")
       ],
       implicit: null,
       mods: [
-        { text: "Dispara un rayo encadenado a 3 objetivos cercanos", tier: 1, kind: "G" }
+        { text: tx("Dispara un rayo encadenado a 3 objetivos cercanos"), tier: 1, kind: "G" }
       ],
-      price: "2,6 – 3,0 div",
-      confidence: "Alta",
+      price: tx("2,6 – 3,0 div"),
+      confidence: tx("Alta"),
       confCls: "tag tag-good",
       verdict: "Lateral",
-      verdictNote: "Mismo nivel y calidad que tu gema equipada",
-      craftHint: "Gema · solo corruptible con Vaal Orb",
+      verdictNote: tx("Mismo nivel y calidad que tu gema equipada"),
+      craftHint: tx("Gema · solo corruptible con Vaal Orb"),
       comparePreset: null
     },
     {
       id: "omen_whittling",
       time: "18:15",
       name: "Omen of Whittling",
-      base: "Presagio de Ritual",
+      base: tx("Presagio de Ritual"),
       rarity: "currency",
       ilvl: 80,
       props: [
-        "Currency / Omen · Se consume al usar Chaos Orb"
+        tx("Currency / Omen · Se consume al usar Chaos Orb")
       ],
       implicit: null,
       mods: [
-        { text: "Tu próximo Chaos Orb elimina el modificador de menor nivel", tier: 1, kind: "C" }
+        { text: tx("Tu próximo Chaos Orb elimina el modificador de menor nivel"), tier: 1, kind: "C" }
       ],
-      price: "0,9 – 1,0 div",
-      confidence: "Alta",
+      price: tx("0,9 – 1,0 div"),
+      confidence: tx("Alta"),
       confCls: "tag tag-good",
       verdict: "—",
-      verdictNote: "Consumible de crafteo (no equipable)",
-      craftHint: "Ideal sobre Doom Grip para quitar T7 Frío",
+      verdictNote: tx("Consumible de crafteo (no equipable)"),
+      craftHint: tx("Ideal sobre Doom Grip para quitar T7 Frío"),
       comparePreset: null
     }
   ];
 
   const TRADE_LISTINGS = [
-    { price: "1,8 div", seller: "Vex_Wraeclast", online: true, age: "hace 8 min", mods: ["ES 52", "Vida 78", "Vel. Atq 11%", "Res. Rayo 38%"], needsCold: false },
-    { price: "2,0 div", seller: "Kaelen_PoE2", online: true, age: "hace 19 min", mods: ["ES 56", "Vida 81", "Fís 11–19", "Vel. Atq 12%", "Res. Rayo 36%"], needsCold: false },
-    { price: "2,0 div", seller: "MorvathTrade", online: false, age: "hace 42 min", mods: ["ES 51", "Vida 84", "Vel. Atq 10%", "Res. Rayo 40%"], needsCold: false },
-    { price: "2,2 div", seller: "SeraDeadeye", online: true, age: "hace 1 h", mods: ["ES 55", "Vida 80", "Fís 12–20", "Vel. Atq 12%", "Res. Rayo 39%", "Res. Frío 18%"], needsCold: true },
-    { price: "2,3 div", seller: "Nox_Sanctum", online: true, age: "hace 2 h", mods: ["ES 58", "Vida 76", "Fís 10–19", "Vel. Atq 13%", "Res. Rayo 41%"], needsCold: false },
-    { price: "2,4 div", seller: "TalanCraft", online: true, age: "hace 3 h", mods: ["ES 54", "Vida 83", "Fís 13–21", "Vel. Atq 11%", "Res. Rayo 42%", "Res. Frío 22%"], needsCold: true },
-    { price: "2,5 div", seller: "Aurelia_ES", online: true, age: "hace 5 h", mods: ["ES 60", "Vida 79", "Fís 12–22", "Vel. Atq 12%", "Res. Rayo 40%", "Res. Frío 27%"], needsCold: true }
+    { price: tx("1,8 div"), seller: "Vex_Wraeclast", online: true, age: tx("hace 8 min"), mods: ["ES 52", tx("Vida 78"), tx("Vel. Atq 11%"), tx("Res. Rayo 38%")], needsCold: false },
+    { price: tx("2,0 div"), seller: "Kaelen_PoE2", online: true, age: tx("hace 19 min"), mods: ["ES 56", tx("Vida 81"), tx("Fís 11–19"), tx("Vel. Atq 12%"), tx("Res. Rayo 36%")], needsCold: false },
+    { price: tx("2,0 div"), seller: "MorvathTrade", online: false, age: tx("hace 42 min"), mods: ["ES 51", tx("Vida 84"), tx("Vel. Atq 10%"), tx("Res. Rayo 40%")], needsCold: false },
+    { price: tx("2,2 div"), seller: "SeraDeadeye", online: true, age: tx("hace 1 h"), mods: ["ES 55", tx("Vida 80"), tx("Fís 12–20"), tx("Vel. Atq 12%"), tx("Res. Rayo 39%"), tx("Res. Frío 18%")], needsCold: true },
+    { price: tx("2,3 div"), seller: "Nox_Sanctum", online: true, age: tx("hace 2 h"), mods: ["ES 58", tx("Vida 76"), tx("Fís 10–19"), tx("Vel. Atq 13%"), tx("Res. Rayo 41%")], needsCold: false },
+    { price: tx("2,4 div"), seller: "TalanCraft", online: true, age: tx("hace 3 h"), mods: ["ES 54", tx("Vida 83"), tx("Fís 13–21"), tx("Vel. Atq 11%"), tx("Res. Rayo 42%"), tx("Res. Frío 22%")], needsCold: true },
+    { price: tx("2,5 div"), seller: "Aurelia_ES", online: true, age: tx("hace 5 h"), mods: ["ES 60", tx("Vida 79"), tx("Fís 12–22"), tx("Vel. Atq 12%"), tx("Res. Rayo 40%"), tx("Res. Frío 27%")], needsCold: true }
   ];
 
   const COMPARE_PRESETS = {
@@ -634,43 +648,43 @@ import { crearPlanPrincipal } from './plan-principal';
       icon: "Amethyst Ring",
       verdict: "Mejora",
       verdictClass: "v-mejora",
-      headline: "Sol Band / Amethyst Ring — sustituye al Anillo derecho",
-      summary: "Aumenta el DPS efectivo en +8,4%, suma +64 de vida y cierra la resistencia al caos sin perder el cap de fuego ni rayo.",
+      headline: tx("Sol Band / Amethyst Ring — sustituye al Anillo derecho"),
+      summary: tx("Aumenta el DPS efectivo en +8,4%, suma +64 de vida y cierra la resistencia al caos sin perder el cap de fuego ni rayo."),
       columns: [
         {
-          title: "vs Anillo izquierdo",
+          title: tx("vs Anillo izquierdo"),
           equipped: "Dread Coil · Ruby Ring",
           equippedBase: "Ruby Ring",
           recommended: false,
           rows: [
             { stat: "DPS", delta: "+1,2% (+2.040)", dir: "good" },
-            { stat: "Vida", delta: "-18 (2.342)", dir: "bad" },
+            { stat: tx("Vida"), delta: "-18 (2.342)", dir: "bad" },
             { stat: "ES", delta: "0 (1.120)", dir: "flat" },
-            { stat: "Maná", delta: "-12 (688)", dir: "bad" },
-            { stat: "Res. Fuego", delta: "-32% (62% bajo cap)", dir: "bad" },
-            { stat: "Res. Frío", delta: "+12% (75% cap)", dir: "good" },
-            { stat: "Res. Rayo", delta: "0% (75% cap)", dir: "flat" },
-            { stat: "Res. Caos", delta: "+23% (75% cap)", dir: "good" },
-            { stat: "Armadura", delta: "-110 (1.420)", dir: "bad" },
-            { stat: "Evasión", delta: "+40 (14.280)", dir: "good" }
+            { stat: tx("Maná"), delta: "-12 (688)", dir: "bad" },
+            { stat: tx("Res. Fuego"), delta: tx("-32% (62% bajo cap)"), dir: "bad" },
+            { stat: tx("Res. Frío"), delta: "+12% (75% cap)", dir: "good" },
+            { stat: tx("Res. Rayo"), delta: "0% (75% cap)", dir: "flat" },
+            { stat: tx("Res. Caos"), delta: "+23% (75% cap)", dir: "good" },
+            { stat: tx("Armadura"), delta: "-110 (1.420)", dir: "bad" },
+            { stat: tx("Evasión"), delta: "+40 (14.280)", dir: "good" }
           ]
         },
         {
-          title: "vs Anillo derecho",
+          title: tx("vs Anillo derecho"),
           equipped: "Bramble Eye · Topaz Ring",
           equippedBase: "Topaz Ring",
           recommended: true,
           rows: [
             { stat: "DPS", delta: "+8,4% (+14.280)", dir: "good" },
-            { stat: "Vida", delta: "+64 (2.424)", dir: "good" },
+            { stat: tx("Vida"), delta: "+64 (2.424)", dir: "good" },
             { stat: "ES", delta: "+22 (1.142)", dir: "good" },
-            { stat: "Maná", delta: "+38 (738)", dir: "good" },
-            { stat: "Res. Fuego", delta: "+14% (75% cap)", dir: "good" },
-            { stat: "Res. Frío", delta: "+28% (75% cap)", dir: "good" },
-            { stat: "Res. Rayo", delta: "-18% (75% cap)", dir: "flat" },
-            { stat: "Res. Caos", delta: "+23% (75% cap)", dir: "good" },
-            { stat: "Armadura", delta: "0 (1.530)", dir: "flat" },
-            { stat: "Evasión", delta: "+145 (14.385)", dir: "good" }
+            { stat: tx("Maná"), delta: "+38 (738)", dir: "good" },
+            { stat: tx("Res. Fuego"), delta: "+14% (75% cap)", dir: "good" },
+            { stat: tx("Res. Frío"), delta: "+28% (75% cap)", dir: "good" },
+            { stat: tx("Res. Rayo"), delta: "-18% (75% cap)", dir: "flat" },
+            { stat: tx("Res. Caos"), delta: "+23% (75% cap)", dir: "good" },
+            { stat: tx("Armadura"), delta: "0 (1.530)", dir: "flat" },
+            { stat: tx("Evasión"), delta: "+145 (14.385)", dir: "good" }
           ]
         }
       ]
@@ -679,25 +693,25 @@ import { crearPlanPrincipal } from './plan-principal';
       icon: "Vaal Mitts",
       verdict: "Lateral",
       verdictClass: "v-lateral",
-      headline: "Doom Grip / Vaal Mitts — intercambio equilibrado",
-      summary: "Gana +3,1% de DPS y +88 de ES, pero reduce tu evasión y baja 11% la resistencia al frío (aún en cap).",
+      headline: tx("Doom Grip / Vaal Mitts — intercambio equilibrado"),
+      summary: tx("Gana +3,1% de DPS y +88 de ES, pero reduce tu evasión y baja 11% la resistencia al frío (aún en cap)."),
       columns: [
         {
-          title: "vs Guantes equipados",
+          title: tx("vs Guantes equipados"),
           equipped: "Gale Knuckle · Siphoning Mitts",
           equippedBase: "Siphoning Mitts",
           recommended: false,
           rows: [
             { stat: "DPS", delta: "+3,1% (+5.270)", dir: "good" },
-            { stat: "Vida", delta: "+14 (2.374)", dir: "good" },
+            { stat: tx("Vida"), delta: "+14 (2.374)", dir: "good" },
             { stat: "ES", delta: "+88 (1.208)", dir: "good" },
-            { stat: "Maná", delta: "-24 (676)", dir: "bad" },
-            { stat: "Res. Fuego", delta: "0% (75% cap)", dir: "flat" },
-            { stat: "Res. Frío", delta: "-11% (75% cap)", dir: "bad" },
-            { stat: "Res. Rayo", delta: "+19% (75% cap)", dir: "good" },
-            { stat: "Res. Caos", delta: "0% (52%)", dir: "flat" },
-            { stat: "Armadura", delta: "0 (1.530)", dir: "flat" },
-            { stat: "Evasión", delta: "-410 (13.830)", dir: "bad" }
+            { stat: tx("Maná"), delta: "-24 (676)", dir: "bad" },
+            { stat: tx("Res. Fuego"), delta: "0% (75% cap)", dir: "flat" },
+            { stat: tx("Res. Frío"), delta: "-11% (75% cap)", dir: "bad" },
+            { stat: tx("Res. Rayo"), delta: "+19% (75% cap)", dir: "good" },
+            { stat: tx("Res. Caos"), delta: "0% (52%)", dir: "flat" },
+            { stat: tx("Armadura"), delta: "0 (1.530)", dir: "flat" },
+            { stat: tx("Evasión"), delta: "-410 (13.830)", dir: "bad" }
           ]
         }
       ]
@@ -706,25 +720,25 @@ import { crearPlanPrincipal } from './plan-principal';
       icon: "Sekhema Sandals",
       verdict: "Empeora",
       verdictClass: "v-empeora",
-      headline: "Dread Treads / Sekhema Sandals — pérdida clara de supervivencia",
-      summary: "Pierdes 10% de velocidad de movimiento, -62 de vida y -1.180 de evasión sin aporte ofensivo.",
+      headline: tx("Dread Treads / Sekhema Sandals — pérdida clara de supervivencia"),
+      summary: tx("Pierdes 10% de velocidad de movimiento, -62 de vida y -1.180 de evasión sin aporte ofensivo."),
       columns: [
         {
-          title: "vs Botas equipadas",
+          title: tx("vs Botas equipadas"),
           equipped: "Storm Stride · Hunting Shoes",
           equippedBase: "Hunting Shoes",
           recommended: false,
           rows: [
             { stat: "DPS", delta: "-1,8% (-3.060)", dir: "bad" },
-            { stat: "Vida", delta: "-62 (2.298)", dir: "bad" },
+            { stat: tx("Vida"), delta: "-62 (2.298)", dir: "bad" },
             { stat: "ES", delta: "+54 (1.174)", dir: "good" },
-            { stat: "Maná", delta: "0 (700)", dir: "flat" },
-            { stat: "Res. Fuego", delta: "+6% (75% cap)", dir: "good" },
-            { stat: "Res. Frío", delta: "-26% (64% bajo cap)", dir: "bad" },
-            { stat: "Res. Rayo", delta: "-14% (75% cap)", dir: "bad" },
-            { stat: "Res. Caos", delta: "-19% (33%)", dir: "bad" },
-            { stat: "Armadura", delta: "0 (1.530)", dir: "flat" },
-            { stat: "Evasión", delta: "-1.180 (13.060)", dir: "bad" }
+            { stat: tx("Maná"), delta: "0 (700)", dir: "flat" },
+            { stat: tx("Res. Fuego"), delta: "+6% (75% cap)", dir: "good" },
+            { stat: tx("Res. Frío"), delta: tx("-26% (64% bajo cap)"), dir: "bad" },
+            { stat: tx("Res. Rayo"), delta: "-14% (75% cap)", dir: "bad" },
+            { stat: tx("Res. Caos"), delta: "-19% (33%)", dir: "bad" },
+            { stat: tx("Armadura"), delta: "0 (1.530)", dir: "flat" },
+            { stat: tx("Evasión"), delta: "-1.180 (13.060)", dir: "bad" }
           ]
         }
       ]
@@ -733,43 +747,43 @@ import { crearPlanPrincipal } from './plan-principal';
       icon: "Prismatic Ring",
       verdict: "Incierto",
       verdictClass: "v-incierto",
-      headline: "Mire Loop / Prismatic Ring — depende de reajustar resistencias",
-      summary: "Sube el DPS +4,6% y añade rareza de loot, pero quita vida plana y deja el atributo Destreza justo al límite del arco.",
+      headline: tx("Mire Loop / Prismatic Ring — depende de reajustar resistencias"),
+      summary: tx("Sube el DPS +4,6% y añade rareza de loot, pero quita vida plana y deja el atributo Destreza justo al límite del arco."),
       columns: [
         {
-          title: "vs Anillo izquierdo",
+          title: tx("vs Anillo izquierdo"),
           equipped: "Dread Coil · Ruby Ring",
           equippedBase: "Ruby Ring",
           recommended: false,
           rows: [
             { stat: "DPS", delta: "+2,1% (+3.570)", dir: "good" },
-            { stat: "Vida", delta: "-58 (2.302)", dir: "bad" },
+            { stat: tx("Vida"), delta: "-58 (2.302)", dir: "bad" },
             { stat: "ES", delta: "+66 (1.186)", dir: "good" },
-            { stat: "Maná", delta: "+16 (716)", dir: "good" },
-            { stat: "Res. Fuego", delta: "-24% (70% bajo cap)", dir: "bad" },
-            { stat: "Res. Frío", delta: "+10% (75% cap)", dir: "good" },
-            { stat: "Res. Rayo", delta: "+10% (75% cap)", dir: "good" },
-            { stat: "Res. Caos", delta: "0% (52%)", dir: "flat" },
-            { stat: "Armadura", delta: "-110 (1.420)", dir: "bad" },
-            { stat: "Evasión", delta: "-85 (14.155)", dir: "bad" }
+            { stat: tx("Maná"), delta: "+16 (716)", dir: "good" },
+            { stat: tx("Res. Fuego"), delta: tx("-24% (70% bajo cap)"), dir: "bad" },
+            { stat: tx("Res. Frío"), delta: "+10% (75% cap)", dir: "good" },
+            { stat: tx("Res. Rayo"), delta: "+10% (75% cap)", dir: "good" },
+            { stat: tx("Res. Caos"), delta: "0% (52%)", dir: "flat" },
+            { stat: tx("Armadura"), delta: "-110 (1.420)", dir: "bad" },
+            { stat: tx("Evasión"), delta: "-85 (14.155)", dir: "bad" }
           ]
         },
         {
-          title: "vs Anillo derecho",
+          title: tx("vs Anillo derecho"),
           equipped: "Bramble Eye · Topaz Ring",
           equippedBase: "Topaz Ring",
           recommended: true,
           rows: [
             { stat: "DPS", delta: "+4,6% (+7.820)", dir: "good" },
-            { stat: "Vida", delta: "-42 (2.318)", dir: "bad" },
+            { stat: tx("Vida"), delta: "-42 (2.318)", dir: "bad" },
             { stat: "ES", delta: "+66 (1.186)", dir: "good" },
-            { stat: "Maná", delta: "+22 (722)", dir: "good" },
-            { stat: "Res. Fuego", delta: "+10% (75% cap)", dir: "good" },
-            { stat: "Res. Frío", delta: "+10% (75% cap)", dir: "good" },
-            { stat: "Res. Rayo", delta: "-22% (72% bajo cap)", dir: "bad" },
-            { stat: "Res. Caos", delta: "0% (52%)", dir: "flat" },
-            { stat: "Armadura", delta: "0 (1.530)", dir: "flat" },
-            { stat: "Evasión", delta: "-30 (14.210)", dir: "bad" }
+            { stat: tx("Maná"), delta: "+22 (722)", dir: "good" },
+            { stat: tx("Res. Fuego"), delta: "+10% (75% cap)", dir: "good" },
+            { stat: tx("Res. Frío"), delta: "+10% (75% cap)", dir: "good" },
+            { stat: tx("Res. Rayo"), delta: tx("-22% (72% bajo cap)"), dir: "bad" },
+            { stat: tx("Res. Caos"), delta: "0% (52%)", dir: "flat" },
+            { stat: tx("Armadura"), delta: "0 (1.530)", dir: "flat" },
+            { stat: tx("Evasión"), delta: "-30 (14.210)", dir: "bad" }
           ]
         }
       ]
@@ -794,12 +808,12 @@ import { crearPlanPrincipal } from './plan-principal';
   ];
 
   const STASH_TABS = [
-    { id: "currency", name: "Currency", type: "Currency", value: 74.2, delta: "+6,4 div", captured: "hace 11 min" },
-    { id: "venta", name: "Venta — Raros", type: "Premium (comercio)", value: 38.5, delta: "+3,1 div", captured: "hace 18 min" },
-    { id: "mapas", name: "Waystones y Tablets", type: "Mapas", value: 24.8, delta: "+1,8 div", captured: "hace 25 min" },
-    { id: "esencias", name: "Esencias y Omens", type: "Esencia / Ritual", value: 19.4, delta: "+1,2 div", captured: "hace 41 min" },
-    { id: "breach", name: "Brecha y Delirium", type: "Fragmentos", value: 16.1, delta: "+2,1 div", captured: "hace 1 h" },
-    { id: "dump", name: "Quad — Dump", type: "Quad", value: 11.5, delta: "-0,4 div", captured: "hace 2 h" }
+    { id: "currency", name: "Currency", type: "Currency", value: 74.2, delta: tx("+6,4 div"), captured: tx("hace 11 min") },
+    { id: "venta", name: tx("Venta — Raros"), type: tx("Premium (comercio)"), value: 38.5, delta: tx("+3,1 div"), captured: tx("hace 18 min") },
+    { id: "mapas", name: tx("Waystones y Tablets"), type: tx("Mapas"), value: 24.8, delta: tx("+1,8 div"), captured: tx("hace 25 min") },
+    { id: "esencias", name: tx("Esencias y Omens"), type: tx("Esencia / Ritual"), value: 19.4, delta: tx("+1,2 div"), captured: tx("hace 41 min") },
+    { id: "breach", name: tx("Brecha y Delirium"), type: tx("Fragmentos"), value: 16.1, delta: tx("+2,1 div"), captured: tx("hace 1 h") },
+    { id: "dump", name: "Quad — Dump", type: "Quad", value: 11.5, delta: tx("-0,4 div"), captured: tx("hace 2 h") }
   ];
 
   const MAPS_LOG = [
@@ -878,15 +892,15 @@ import { crearPlanPrincipal } from './plan-principal';
   }
 
   function fmtComma(num, decimals = 1) {
-    return num.toFixed(decimals).replace(".", ",");
+    return num.toFixed(decimals).replace(".", COMA);
   }
 
   function fmtIntDots(num) {
-    return String(Math.round(num)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return String(Math.round(num)).replace(/\B(?=(\d{3})+(?!\d))/g, MILES);
   }
 
   function syncTradeRateUi() {
-    const txt = `${tradeUsedRequests}/20 peticiones`;
+    const txt = tx`${tradeUsedRequests}/20 peticiones`;
     const topEl = document.getElementById("trade-rate");
     if (topEl) topEl.textContent = txt;
   }
@@ -998,62 +1012,62 @@ import { crearPlanPrincipal } from './plan-principal';
     if (l.clave === "EffectiveMovementSpeedMod") {
       const sign = l.despues > 0 ? "+" : l.despues < 0 ? "−" : "";
       const dec = Math.abs(l.despues - Math.round(l.despues)) > 0.05 ? 1 : 0;
-      return `${sign}${Math.abs(l.despues).toFixed(dec).replace(".", ",")} %`;
+      return `${sign}${Math.abs(l.despues).toFixed(dec).replace(".", COMA)}${PCT}`;
     }
     if (l.unidad === "%") {
-      return `${Math.round(l.despues)} %`;
+      return `${Math.round(l.despues)}${PCT}`;
     }
     if (l.clave === "DPS" && Math.abs(l.despues) < 1000) {
-      return l.despues.toFixed(1).replace(".", ",");
+      return l.despues.toFixed(1).replace(".", COMA);
     }
     return fmtIntDots(l.despues);
   }
 
   function resumenMejoraCorto(mejora) {
     if (!mejora) {
-      return { tagTexto: "—", tagCls: "tag", detalleHtml: '<div class="c-muted">Comprobando Path of Building 2…</div>' };
+      return { tagTexto: "—", tagCls: "tag", detalleHtml: `<div class="c-muted">${tx`Comprobando Path of Building 2…`}</div>` };
     }
     switch (mejora.estado) {
       case "sin-pob":
         return {
-          tagTexto: "Sin PoB2",
+          tagTexto: tx("Sin PoB2"),
           tagCls: "tag",
-          detalleHtml: '<div class="c-muted">Instala Path of Building PoE2 para usar Upgrade.</div>',
+          detalleHtml: `<div class="c-muted">${tx`Instala Path of Building PoE2 para usar Upgrade.`}</div>`,
         };
       case "sin-build":
         return {
-          tagTexto: "Sin build",
+          tagTexto: tx("Sin build"),
           tagCls: "tag",
-          detalleHtml: '<div class="c-muted">Elige una build de PoB2 en Ajustes para comparar.</div>',
+          detalleHtml: `<div class="c-muted">${tx`Elige una build de PoB2 en Ajustes para comparar.`}</div>`,
         };
       case "basica": {
         const mejor = mejorHueco(mejora.huecos);
         if (!mejor) {
           return {
-            tagTexto: "Sin comparar",
+            tagTexto: tx("Sin comparar"),
             tagCls: "tag",
-            detalleHtml: '<div class="c-muted">Copia lo que llevas puesto y pulsa «Lo llevo puesto» para comparar con ello.</div>',
+            detalleHtml: `<div class="c-muted">${tx`Copia lo que llevas puesto y pulsa «Lo llevo puesto» para comparar con ello.`}</div>`,
           };
         }
         return {
           tagTexto: etiquetaBasica(mejor),
           tagCls: mejor.basico?.mismo ? "tag" : verdictTagClassReal(mejor.veredicto),
-          detalleHtml: `<div class="c-muted">Comparado con ${escHtml(mejor.actual || "")} (${escHtml(mejor.hueco)})</div>`,
+          detalleHtml: `<div class="c-muted">${tx`Comparado con ${escHtml(mejor.actual || "")} (${escHtml(mejor.hueco)})`}</div>`,
         };
       }
       case "sin-item":
-        return { tagTexto: "—", tagCls: "tag", detalleHtml: '<div class="c-muted">Copia un item equipable con ' + teclaAnalizar() + '.</div>' };
+        return { tagTexto: "—", tagCls: "tag", detalleHtml: `<div class="c-muted">${tx`Copia un item equipable con`} ` + teclaAnalizar() + '.</div>' };
       case "no-equipable":
         return {
-          tagTexto: "No equipable",
+          tagTexto: tx("No equipable"),
           tagCls: "tag",
-          detalleHtml: '<div class="c-muted">No aplicable a divisas, gemas, mapas ni tablets.</div>',
+          detalleHtml: `<div class="c-muted">${tx`No aplicable a divisas, gemas, mapas ni tablets.`}</div>`,
         };
       case "cargando":
         return {
-          tagTexto: "Calculando…",
+          tagTexto: tx("Calculando…"),
           tagCls: "tag",
-          detalleHtml: '<div class="trade-loading-state" style="font-size: var(--fs-sm);"><span class="trade-spinner" aria-hidden="true"></span><span>Calculando con PoB2…</span></div>',
+          detalleHtml: `<div class="trade-loading-state" style="font-size: var(--fs-sm);"><span class="trade-spinner" aria-hidden="true"></span><span>${tx`Calculando con PoB2…`}</span></div>`,
         };
       case "error":
         return {
@@ -1065,9 +1079,9 @@ import { crearPlanPrincipal } from './plan-principal';
         const best = mejorHueco(mejora.huecos);
         if (!best) {
           return {
-            tagTexto: "Sin hueco",
+            tagTexto: tx("Sin hueco"),
             tagCls: "tag",
-            detalleHtml: '<div class="c-muted">No encaja en ningún hueco de la build.</div>',
+            detalleHtml: `<div class="c-muted">${tx`No encaja en ningún hueco de la build.`}</div>`,
           };
         }
         const prefijo = mejora.huecos.length > 1 ? `<span class="c-muted">${escHtml(best.hueco)}:</span> ` : "";
@@ -1076,7 +1090,7 @@ import { crearPlanPrincipal } from './plan-principal';
               const cls = l.sentido === "mejor" ? "c-good" : "c-bad";
               return `<span class="home-mejora-item"><span class="c-muted">${escHtml(l.etiqueta)}</span> <strong class="${cls}">${escHtml(formatearValorLinea(l))}</strong></span>`;
             }).join("")}</div>`
-          : `<div class="c-muted">${prefijo}Sin cambios apreciables respecto a tu equipo.</div>`;
+          : `<div class="c-muted">${tx`${prefijo}Sin cambios apreciables respecto a tu equipo.`}</div>`;
         return {
           tagTexto: etiquetaVeredicto(best.veredicto),
           tagCls: verdictTagClassReal(best.veredicto),
@@ -1088,28 +1102,28 @@ import { crearPlanPrincipal } from './plan-principal';
 
   function resumenCrafteoCorto(estado) {
     if (!estado) {
-      return { tagTexto: "—", tagCls: "tag", detalleHtml: '<div class="c-muted">Comprobando Path of Building 2…</div>' };
+      return { tagTexto: "—", tagCls: "tag", detalleHtml: `<div class="c-muted">${tx`Comprobando Path of Building 2…`}</div>` };
     }
     switch (estado.estado) {
       case "sin-pob":
         return {
-          tagTexto: "Sin PoB2",
+          tagTexto: tx("Sin PoB2"),
           tagCls: "tag",
-          detalleHtml: '<div class="c-muted">Instala Path of Building PoE2 para ver tiers y probabilidades de crafteo.</div>',
+          detalleHtml: `<div class="c-muted">${tx`Instala Path of Building PoE2 para ver tiers y probabilidades de crafteo.`}</div>`,
         };
       case "sin-item":
-        return { tagTexto: "—", tagCls: "tag", detalleHtml: '<div class="c-muted">Copia un item equipable con ' + teclaAnalizar() + '.</div>' };
+        return { tagTexto: "—", tagCls: "tag", detalleHtml: `<div class="c-muted">${tx`Copia un item equipable con`} ` + teclaAnalizar() + '.</div>' };
       case "no-crafteable":
         return {
-          tagTexto: "No aplicable",
+          tagTexto: tx("No aplicable"),
           tagCls: "tag",
-          detalleHtml: '<div class="c-muted">Solo aplicable a items normales, mágicos o raros equipables.</div>',
+          detalleHtml: `<div class="c-muted">${tx`Solo aplicable a items normales, mágicos o raros equipables.`}</div>`,
         };
       case "cargando":
         return {
-          tagTexto: "Analizando…",
+          tagTexto: tx("Analizando…"),
           tagCls: "tag",
-          detalleHtml: '<div class="trade-loading-state" style="font-size: var(--fs-sm);"><span class="trade-spinner" aria-hidden="true"></span><span>Leyendo pool de mods en PoB2…</span></div>',
+          detalleHtml: `<div class="trade-loading-state" style="font-size: var(--fs-sm);"><span class="trade-spinner" aria-hidden="true"></span><span>${tx`Leyendo pool de mods en PoB2…`}</span></div>`,
         };
       case "error":
         return {
@@ -1122,9 +1136,9 @@ import { crearPlanPrincipal } from './plan-principal';
         const h = c.huecos;
         if (estado.item.corrupto) {
           return {
-            tagTexto: "Corrupto",
+            tagTexto: tx("Corrupto"),
             tagCls: "tag tag-bad",
-            detalleHtml: `<div class="c-muted">${escHtml(resumenHuecosTexto(h))} · No admite crafteo.</div>`,
+            detalleHtml: `<div class="c-muted">${tx`${escHtml(resumenHuecosTexto(h))} · No admite crafteo.`}</div>`,
           };
         }
         const libres = h.prefijosLibres + h.sufijosLibres;
@@ -1132,17 +1146,17 @@ import { crearPlanPrincipal } from './plan-principal';
         const tagCls = libres > 0 ? "tag tag-good" : "tag";
         const partes = [];
         if (estado.item.rareza === "Normal") {
-          partes.push("Base normal lista para esencia o transmutación");
+          partes.push(tx("Base normal lista para esencia o transmutación"));
         } else if (libres === 0) {
-          partes.push("Sin huecos libres (requiere Chaos Orb)");
+          partes.push(tx("Sin huecos libres (requiere Chaos Orb)"));
         } else {
           const detLibres = [];
-          if (h.prefijosLibres > 0) detLibres.push(`${h.prefijosLibres} ${h.prefijosLibres === 1 ? "prefijo libre" : "prefijos libres"}`);
-          if (h.sufijosLibres > 0) detLibres.push(`${h.sufijosLibres} ${h.sufijosLibres === 1 ? "sufijo libre" : "sufijos libres"}`);
+          if (h.prefijosLibres > 0) detLibres.push(`${h.prefijosLibres} ${h.prefijosLibres === 1 ? tx("prefijo libre") : tx("prefijos libres")}`);
+          if (h.sufijosLibres > 0) detLibres.push(`${h.sufijosLibres} ${h.sufijosLibres === 1 ? tx("sufijo libre") : tx("sufijos libres")}`);
           partes.push(detLibres.join(" · "));
         }
         const buenos = c.emparejados.filter((e) => e.tier !== undefined && e.tier <= 2).length;
-        if (buenos > 0) partes.push(`${buenos} ${buenos === 1 ? "mod T1–T2" : "mods T1–T2"}`);
+        if (buenos > 0) partes.push(`${buenos} ${buenos === 1 ? tx("mod T1–T2") : tx("mods T1–T2")}`);
         return {
           tagTexto,
           tagCls,
@@ -1200,7 +1214,7 @@ import { crearPlanPrincipal } from './plan-principal';
     const casilla = wrap.closest("tr")?.querySelector("[data-trade-filtro]");
     if (casilla) casilla.checked = Boolean(filtro.activo);
     if (mal) {
-      wrap.setAttribute("title", "El mínimo supera al máximo: se intercambian al buscar");
+      wrap.setAttribute("title", tx("El mínimo supera al máximo: se intercambian al buscar"));
     } else {
       wrap.removeAttribute("title");
     }
@@ -1305,14 +1319,14 @@ import { crearPlanPrincipal } from './plan-principal';
 
   function renderRealPriceInline(item, tamano = 18) {
     if (item.estadoPrecio === "cargando") {
-      return '<span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>Buscando precio…</span></span>';
+      return `<span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>${tx`Buscando precio…`}</span></span>`;
     }
     if (item.estadoPrecio === "listo") {
       return precioConIcono(item.precioTexto, tamano);
     }
     if (item.estadoPrecio === "trade-raro") {
       if (estaBuscandoTrade() && realTrade?.itemTexto === item.texto) {
-        return '<span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>Buscando en el trade…</span></span>';
+        return `<span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>${tx`Buscando en el trade…`}</span></span>`;
       }
       const tradeRes = resumenTradeActualParaItem(item);
       if (tradeRes && tradeRes.resumen.estimado !== undefined) {
@@ -1332,12 +1346,12 @@ import { crearPlanPrincipal } from './plan-principal';
       box.innerHTML = `
         <div class="home-card-body">
           <div class="empty-item-box">
-            <div style="color: var(--text-strong); font-weight: 600; margin-bottom: 4px;">Aún no has copiado ningún item</div>
-            <div>Pasa el ratón por un objeto en Path of Exile 2 y pulsa <span class="kbd">${teclaAnalizar()}</span> para verlo aquí y valorar su precio.</div>
+            <div style="color: var(--text-strong); font-weight: 600; margin-bottom: 4px;">${tx`Aún no has copiado ningún item`}</div>
+            <div>${tx`Pasa el ratón por un objeto en Path of Exile 2 y pulsa`} <span class="kbd">${teclaAnalizar()}</span> ${tx`para verlo aquí y valorar su precio.`}</div>
           </div>
           <div class="home-btn-row">
             <button type="button" class="btn-primary" id="home-btn-view-price">Price Check</button>
-            <button type="button" id="home-btn-search-trade" disabled title="Copia un item para buscar en el trade">Buscar</button>
+            <button type="button" id="home-btn-search-trade" disabled title="${tx`Copia un item para buscar en el trade`}">${tx`Buscar`}</button>
           </div>
         </div>
       `;
@@ -1353,9 +1367,9 @@ import { crearPlanPrincipal } from './plan-principal';
       ? item.mods.slice(0, 3).map((m) => `<div class="c-mod" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escHtml(m.text)}</div>`).join("")
       : item.ambientacion && item.ambientacion.length
         ? `<div class="item-flavour" style="text-align: left; padding: 0;">${escHtml(item.ambientacion.join(" "))}</div>`
-        : '<div class="c-muted">Sin mods equipables detectados.</div>';
+        : `<div class="c-muted">${tx`Sin mods equipables detectados.`}</div>`;
     const linkHtml = item.enlaceNinja
-      ? `<a class="ninja-link" id="home-ninja-link">Ver en poe.ninja</a>`
+      ? `<a class="ninja-link" id="home-ninja-link">${tx`Ver en poe.ninja`}</a>`
       : "";
     const mejoraResumen = resumenMejoraCorto(realMejora);
     const craftResumen = resumenCrafteoCorto(realCrafteo);
@@ -1365,13 +1379,13 @@ import { crearPlanPrincipal } from './plan-principal';
       ? (() => {
           const ev = mapaActual.evaluacion;
           const partes = [
-            ev.peligros ? `${ev.peligros} ${ev.peligros === 1 ? "peligro" : "peligros"}` : "",
-            ev.avisos ? `${ev.avisos} ${ev.avisos === 1 ? "aviso" : "avisos"}` : "",
-            ev.buenos ? `${ev.buenos} ${ev.buenos === 1 ? "bueno" : "buenos"}` : "",
-          ].filter(Boolean).join(" · ") || "Sin mods destacados";
+            ev.peligros ? `${ev.peligros} ${ev.peligros === 1 ? tx("peligro") : tx("peligros")}` : "",
+            ev.avisos ? `${ev.avisos} ${ev.avisos === 1 ? tx("aviso") : tx("avisos")}` : "",
+            ev.buenos ? `${ev.buenos} ${ev.buenos === 1 ? tx("bueno") : tx("buenos")}` : "",
+          ].filter(Boolean).join(" · ") || tx("Sin mods destacados");
           return `
             <div class="home-diff-row">
-              <span class="c-muted">Chequeo de mapa</span>
+              <span class="c-muted">${tx`Chequeo de mapa`}</span>
               <span class="${veredictoMapaTagCls(ev.veredicto)}">${escHtml(etiquetaVeredictoMapa(ev.veredicto))}</span>
             </div>
             <div class="c-muted num">${escHtml(partes)}</div>
@@ -1390,7 +1404,7 @@ import { crearPlanPrincipal } from './plan-principal';
               <div class="home-item-price num">${renderRealPriceInline(item, 18)}</div>
               ${item.precioTotal ? `<div class="c-currency num" style="font-size: var(--fs-sm); margin-top: 2px;">${escHtml(item.precioTotal)}</div>` : ""}
               <div style="margin-top: 4px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                ${(item.enlaceNinja && item.confianza === "poe.ninja") || item.confianza === "Trade oficial" ? "" : `<span class="${escHtml(item.confCls)}">${escHtml(item.confianza)}</span>`}
+                ${(item.enlaceNinja && item.confianza === "poe.ninja") || item.confianza === tx("Trade oficial") ? "" : `<span class="${escHtml(item.confCls)}">${escHtml(item.confianza)}</span>`}
                 ${linkHtml}
               </div>
             </div>
@@ -1418,9 +1432,9 @@ import { crearPlanPrincipal } from './plan-principal';
 
         <div class="home-btn-row">
           <button type="button" class="btn-primary" id="home-btn-view-price">Price Check</button>
-          <button type="button" id="home-btn-search-trade" ${buscando ? "disabled" : ""}>${buscando ? "Buscando…" : "Buscar"}</button>
+          <button type="button" id="home-btn-search-trade" ${buscando ? "disabled" : ""}>${buscando ? tx("Buscando…") : tx("Buscar")}</button>
           ${mapaActual
-            ? '<button type="button" id="home-btn-view-mapas" data-mapas-ir="chequeo">Ver en Mapas</button>'
+            ? `<button type="button" id="home-btn-view-mapas" data-mapas-ir="chequeo">${tx`Ver en Mapas`}</button>`
             : '<button type="button" id="home-btn-view-mejora">Upgrade</button><button type="button" id="home-btn-view-crafteo">Craft</button>'}
         </div>
       </div>
@@ -1471,7 +1485,7 @@ import { crearPlanPrincipal } from './plan-principal';
       priceEl.textContent = "—";
       verdictEl.textContent = "—";
       verdictEl.className = "tag";
-      cardEl.innerHTML = `<div class="empty-item-box">Aún no has copiado ningún item.<br>Pulsa <span class="kbd">${teclaAnalizar()}</span> sobre un item en PoE2.</div>`;
+      cardEl.innerHTML = `<div class="empty-item-box">${tx`Aún no has copiado ningún item.`}<br>${tx`Pulsa`} <span class="kbd">${teclaAnalizar()}</span> ${tx`sobre un item en PoE2.`}</div>`;
       renderHomeLastItemReal(null);
       return;
     }
@@ -1479,7 +1493,7 @@ import { crearPlanPrincipal } from './plan-principal';
     priceEl.innerHTML = renderRealPriceInline(item, 16);
     const mapaActual = mapaDeItemActual(item);
     if (mapaActual) {
-      verdictEl.textContent = `Mapa: ${etiquetaVeredictoMapa(mapaActual.evaluacion.veredicto)}`;
+      verdictEl.textContent = tx`Mapa: ${etiquetaVeredictoMapa(mapaActual.evaluacion.veredicto)}`;
       verdictEl.className = veredictoMapaTagCls(mapaActual.evaluacion.veredicto);
     } else {
       const mejoraResumen = resumenMejoraCorto(realMejora);
@@ -1495,7 +1509,7 @@ import { crearPlanPrincipal } from './plan-principal';
          <div class="poe-sep" aria-hidden="true"><span class="poe-sep-diamond"></span></div>`
       : "";
 
-    const bodyModsHtml = renderModsYAmbientacionReal(item, "Sin mods", false, false);
+    const bodyModsHtml = renderModsYAmbientacionReal(item, tx("Sin mods"), false, false);
     const statusHtml = renderEstadoFinalReal(item);
     const arte = rarezaDeArte(item.rareza);
 
@@ -1521,8 +1535,8 @@ import { crearPlanPrincipal } from './plan-principal';
     if (!esTauri || m?.estado !== "basica" || m.item.texto !== item.texto) return "";
     const mejor = mejorHueco(m.huecos);
     const con = !mejor
-      ? "Guarda aquí lo que llevas puesto para comparar con ello los demás items."
-      : mejor.basico?.mismo ? "Esta es la pieza que llevas puesta." : `Comparado con ${mejor.actual} (${mejor.hueco})`;
+      ? tx("Guarda aquí lo que llevas puesto para comparar con ello los demás items.")
+      : mejor.basico?.mismo ? tx("Esta es la pieza que llevas puesta.") : tx`Comparado con ${mejor.actual} (${mejor.hueco})`;
     return `<div class="equipar-bloque"><div class="c-muted">${escHtml(con)}</div>${botonesEquipar(m.item, leerEquipado())}</div>`;
   }
 
@@ -1532,7 +1546,7 @@ import { crearPlanPrincipal } from './plan-principal';
     const hueco = e.target.closest("[data-equipar]")?.getAttribute("data-equipar");
     if (hueco && realMejora?.item) {
       guardarPieza(hueco, realMejora.item.texto);
-      showToast(`Guardado en ${traducirHueco(hueco)}: ${nombrePieza(realMejora.item.texto)}`);
+      showToast(tx`Guardado en ${traducirHueco(hueco)}: ${nombrePieza(realMejora.item.texto)}`);
       return;
     }
     const quitar = e.target.closest("[data-quitar-pieza]")?.getAttribute("data-quitar-pieza");
@@ -1555,15 +1569,15 @@ import { crearPlanPrincipal } from './plan-principal';
     const sub = document.getElementById("mejora-view-sub");
     if (sub) {
       sub.textContent = conPob
-        ? "Simulación local con Path of Building 2 · Comparativa contra equipo actual"
-        : "Comparación básica con tu equipo guardado · Elige una build de PoB2 en Ajustes para ver el cambio en tu DPS y defensas";
+        ? tx("Simulación local con Path of Building 2 · Comparativa contra equipo actual")
+        : tx("Comparación básica con tu equipo guardado · Elige una build de PoB2 en Ajustes para ver el cambio en tu DPS y defensas");
     }
     if (conPob) return;
     const piezas = Object.entries(leerEquipado()).sort((a, b) => traducirHueco(a[0]).localeCompare(traducirHueco(b[0])));
-    panel.innerHTML = `<div class="panel-title"><span>Tu equipo guardado</span><span class="panel-title-right">${realMejora?.estado === "basica" ? botonesEquipar(realMejora.item, leerEquipado()) : ""}</span></div>${piezas.length
+    panel.innerHTML = `<div class="panel-title"><span>${tx`Tu equipo guardado`}</span><span class="panel-title-right">${realMejora?.estado === "basica" ? botonesEquipar(realMejora.item, leerEquipado()) : ""}</span></div>${piezas.length
       ? piezas.map(([h, texto]) => `<div class="home-list-row"><div class="home-list-main"><span class="c-muted" style="min-width: 92px;">${escHtml(traducirHueco(h))}</span><span>${escHtml(nombrePieza(texto))}</span></div>
-          <button type="button" class="btn-link" data-quitar-pieza="${escHtml(h)}" title="Quitar" aria-label="Quitar ${escHtml(traducirHueco(h))}">✕</button></div>`).join("")
-      : '<div class="c-muted">Aún no has guardado nada. Pulsa ' + teclaAnalizar() + ' en el juego sobre cada pieza que llevas y luego «Lo llevo puesto».</div>'}`;
+          <button type="button" class="btn-link" data-quitar-pieza="${escHtml(h)}" title="${tx`Quitar`}" aria-label="${tx`Quitar ${escHtml(traducirHueco(h))}`}">✕</button></div>`).join("")
+      : `<div class="c-muted">${tx`Aún no has guardado nada. Pulsa`} ` + teclaAnalizar() + ` ${tx`en el juego sobre cada pieza que llevas y luego «Lo llevo puesto».`}</div>`}`;
   }
 
   function renderPriceReal(item) {
@@ -1581,11 +1595,11 @@ import { crearPlanPrincipal } from './plan-principal';
 
     if (stratWrap) stratWrap.style.display = "none";
     if (sideMetrics) sideMetrics.style.display = "none";
-    if (btnRefresh) btnRefresh.textContent = "Volver a valorar";
+    if (btnRefresh) btnRefresh.textContent = tx("Volver a valorar");
     confBadge.hidden = false;
 
     // Sin buscar todavía: la fuente se dice una vez (en «Fuente:») y el aviso de «Buscar» queda solo en Ofertas.
-    const esSoloFuente = (c) => c === "poe.ninja" || c === "Trade oficial";
+    const esSoloFuente = (c) => c === "poe.ninja" || c === tx("Trade oficial");
     const sinFuente = (s) => String(s || "").replace(/\s*·\s*poe\.ninja\s*$/i, "");
     const pintarSinBuscar = () => {
       confBadge.textContent = item.confianza;
@@ -1593,26 +1607,26 @@ import { crearPlanPrincipal } from './plan-principal';
       confBadge.hidden = esSoloFuente(item.confianza);
       rangeVal.innerHTML = renderRealPriceInline(item, 18);
       const detalle = item.precioTotal || item.precioDetalle || "";
-      exaltVal.textContent = /^Pulsa «Buscar»/.test(detalle) ? "" : sinFuente(detalle);
+      exaltVal.textContent = detalle === tx("Pulsa «Buscar» para consultar ofertas comparables en el trade oficial.") ? "" : sinFuente(detalle);
       const fuente = esSoloFuente(item.confianza) ? item.confianza : sinFuente(item.precioDetalle);
-      explainEl.innerHTML = `<span><strong>Fuente:</strong> ${escHtml(fuente)}</span><span class="c-muted num">Copiado a las ${escHtml(item.hora)}</span>`;
+      explainEl.innerHTML = `<span><strong>${tx`Fuente:`}</strong> ${escHtml(fuente)}</span><span class="c-muted num">${tx`Copiado a las ${escHtml(item.hora)}`}</span>`;
     };
 
     if (!item) {
       if (card) {
         delete card.dataset.arte;
-        card.innerHTML = `<div class="empty-item-box" style="padding: 36px 16px;">Aún no has copiado ningún item.<br>Pulsa <span class="kbd">${teclaAnalizar()}</span> sobre un item en PoE2 para valorarlo.</div>`;
+        card.innerHTML = `<div class="empty-item-box" style="padding: 36px 16px;">${tx`Aún no has copiado ningún item.`}<br>${tx`Pulsa`} <span class="kbd">${teclaAnalizar()}</span> ${tx`sobre un item en PoE2 para valorarlo.`}</div>`;
       }
-      confBadge.textContent = "Sin item";
+      confBadge.textContent = tx("Sin item");
       confBadge.className = "tag";
       rangeVal.textContent = "—";
-      exaltVal.textContent = "Copia un item con " + teclaAnalizar() + " para consultar su precio en poe.ninja.";
-      explainEl.innerHTML = `<span><strong>Estado:</strong> esperando item copiado desde el juego.</span><span class="c-muted">Solo lectura</span>`;
+      exaltVal.textContent = tx("Copia un item con ") + teclaAnalizar() + tx(" para consultar su precio en poe.ninja.");
+      explainEl.innerHTML = `<span><strong>${tx`Estado:`}</strong> ${tx`esperando item copiado desde el juego.`}</span><span class="c-muted">${tx`Solo lectura`}</span>`;
       variantsWrap.style.display = "none";
       variantsWrap.innerHTML = "";
       btnOpen.disabled = true;
-      btnOpen.title = "Copia un item para buscar en el trade";
-      btnOpenLabel.textContent = "Buscar";
+      btnOpen.title = tx("Copia un item para buscar en el trade");
+      btnOpenLabel.textContent = tx("Buscar");
       return;
     }
 
@@ -1629,7 +1643,7 @@ import { crearPlanPrincipal } from './plan-principal';
     const bodyModsHtml = filtrosEnItem
       ? `<div class="item-filtros" id="price-item-filters">${renderFiltrosItemTrade(opcionesFiltrosTrade())}</div>${
           item.ambientacion?.length ? `<div class="poe-sep" aria-hidden="true"><span class="poe-sep-diamond"></span></div><div class="item-flavour">${item.ambientacion.map((l) => `<div>${escHtml(l)}</div>`).join("")}</div>` : ""}`
-      : renderModsYAmbientacionReal(item, "Sin mods equipables", true);
+      : renderModsYAmbientacionReal(item, tx("Sin mods equipables"), true);
     const statusHtml = renderEstadoFinalReal(item);
     const arte = rarezaDeArte(item.rareza);
 
@@ -1659,14 +1673,14 @@ import { crearPlanPrincipal } from './plan-principal';
 
     if (item.estadoPrecio === "trade-raro" || (!item.enlaceNinja && (buscando || tradeRes || tradeError))) {
       if (buscando) {
-        confBadge.textContent = "Buscando…";
+        confBadge.textContent = tx("Buscando…");
         confBadge.className = "tag";
-        rangeVal.innerHTML = '<span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>Buscando en el trade…</span></span>';
-        exaltVal.textContent = "Consultando ofertas en el trade oficial…";
-        explainEl.innerHTML = `<span><strong>Fuente:</strong> Trade oficial</span><span class="c-muted num">Copiado a las ${escHtml(item.hora)}</span>`;
+        rangeVal.innerHTML = `<span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>${tx`Buscando en el trade…`}</span></span>`;
+        exaltVal.textContent = tx("Consultando ofertas en el trade oficial…");
+        explainEl.innerHTML = `<span><strong>${tx`Fuente:`}</strong> ${tx`Trade oficial`}</span><span class="c-muted num">${tx`Copiado a las ${escHtml(item.hora)}`}</span>`;
         btnOpen.disabled = true;
-        btnOpen.title = "Buscando en el trade…";
-        btnOpenLabel.textContent = "Buscando…";
+        btnOpen.title = tx("Buscando en el trade…");
+        btnOpenLabel.textContent = tx("Buscando…");
       } else if (tradeRes) {
         const { busqueda, resumen, divisas } = tradeRes;
         const fmt = (v) => precioEn(divisas, v, resumen.moneda).texto;
@@ -1676,49 +1690,49 @@ import { crearPlanPrincipal } from './plan-principal';
           const { equivale } = precioEn(divisas, resumen.estimado, resumen.moneda);
           exaltVal.textContent = (equivale ? `≈ ${equivale} · ` : "") +
             (maxVal !== undefined && maxVal !== resumen.minimo
-              ? `desde ${fmt(resumen.minimo)} · rango ${fmt(resumen.minimo)} – ${fmt(maxVal)}`
-              : `desde ${fmt(resumen.minimo)}`);
+              ? tx`desde ${fmt(resumen.minimo)} · rango ${fmt(resumen.minimo)} – ${fmt(maxVal)}`
+              : tx`desde ${fmt(resumen.minimo)}`);
           if (sideMetrics) sideMetrics.style.display = "block";
           const medEl = document.getElementById("price-median-val");
           const cntEl = document.getElementById("price-count-val");
           if (medEl) medEl.innerHTML = precioConIcono(fmt(resumen.estimado), 16);
-          if (cntEl) cntEl.textContent = busqueda.total.toLocaleString("es-ES");
+          if (cntEl) cntEl.textContent = busqueda.total.toLocaleString(LOCAL);
           const confMap = {
-            alta: ["Confianza: Alta", "tag tag-good"],
-            media: ["Confianza: Media", "tag tag-warn"],
-            baja: ["Confianza: Baja", "tag tag-bad"],
+            alta: [tx("Confianza: Alta"), "tag tag-good"],
+            media: [tx("Confianza: Media"), "tag tag-warn"],
+            baja: [tx("Confianza: Baja"), "tag tag-bad"],
           };
-          const [cTxt, cCls] = confMap[resumen.confianza] || ["Trade oficial", "tag"];
+          const [cTxt, cCls] = confMap[resumen.confianza] || [tx("Trade oficial"), "tag"];
           confBadge.textContent = cTxt;
           confBadge.className = cCls;
         } else {
-          rangeVal.innerHTML = '<span class="c-muted" style="font-family: var(--font-body); font-variant: normal; font-size: var(--fs-md);">Sin ofertas comparables</span>';
+          rangeVal.innerHTML = `<span class="c-muted" style="font-family: var(--font-body); font-variant: normal; font-size: var(--fs-md);">${tx`Sin ofertas comparables`}</span>`;
           exaltVal.textContent = busqueda.total
-            ? "Hay ofertas pero sin precio convertible."
+            ? tx("Hay ofertas pero sin precio convertible.")
             : realTrade?.ajustes?.modoPrecio === "amplio"
-              ? "No hay ofertas parecidas: prueba con menos mods o mínimos más bajos."
-              : "No hay ofertas parecidas: prueba el modo Amplio o con menos mods.";
-          confBadge.textContent = `${busqueda.total.toLocaleString("es-ES")} ofertas`;
+              ? tx("No hay ofertas parecidas: prueba con menos mods o mínimos más bajos.")
+              : tx("No hay ofertas parecidas: prueba el modo Amplio o con menos mods.");
+          confBadge.textContent = tx`${busqueda.total.toLocaleString(LOCAL)} ofertas`;
           confBadge.className = "tag";
         }
-        explainEl.innerHTML = `<span><strong>Fuente:</strong> Trade oficial</span><span class="c-muted num">Copiado a las ${escHtml(item.hora)}</span>`;
+        explainEl.innerHTML = `<span><strong>${tx`Fuente:`}</strong> ${tx`Trade oficial`}</span><span class="c-muted num">${tx`Copiado a las ${escHtml(item.hora)}`}</span>`;
         btnOpen.disabled = false;
-        btnOpen.title = "Abrir resultados en pathofexile.com/trade2";
-        btnOpenLabel.textContent = "Abrir en el trade";
+        btnOpen.title = tx("Abrir resultados en pathofexile.com/trade2");
+        btnOpenLabel.textContent = tx("Abrir en el trade");
       } else if (tradeError) {
         confBadge.textContent = "Error";
         confBadge.className = "tag tag-bad";
-        rangeVal.innerHTML = '<span class="c-bad" style="font-family: var(--font-body); font-variant: normal; font-size: var(--fs-md); font-weight: 600;">Error al buscar</span>';
+        rangeVal.innerHTML = `<span class="c-bad" style="font-family: var(--font-body); font-variant: normal; font-size: var(--fs-md); font-weight: 600;">${tx`Error al buscar`}</span>`;
         exaltVal.textContent = tradeError;
-        explainEl.innerHTML = `<span><strong>Fuente:</strong> Trade oficial</span><span class="c-muted num">Copiado a las ${escHtml(item.hora)}</span>`;
+        explainEl.innerHTML = `<span><strong>${tx`Fuente:`}</strong> ${tx`Trade oficial`}</span><span class="c-muted num">${tx`Copiado a las ${escHtml(item.hora)}`}</span>`;
         btnOpen.disabled = false;
-        btnOpen.title = "Volver a buscar en el trade oficial";
-        btnOpenLabel.textContent = "Buscar";
+        btnOpen.title = tx("Volver a buscar en el trade oficial");
+        btnOpenLabel.textContent = tx("Buscar");
       } else {
         pintarSinBuscar();
         btnOpen.disabled = false;
-        btnOpen.title = "Buscar ofertas en el trade oficial";
-        btnOpenLabel.textContent = "Buscar";
+        btnOpen.title = tx("Buscar ofertas en el trade oficial");
+        btnOpenLabel.textContent = tx("Buscar");
       }
       variantsWrap.style.display = "none";
       variantsWrap.innerHTML = "";
@@ -1730,7 +1744,7 @@ import { crearPlanPrincipal } from './plan-principal';
     if (item.variantes && item.variantes.length) {
       variantsWrap.style.display = "block";
       variantsWrap.innerHTML = `
-        <div class="panel-title" style="margin-bottom: 6px;"><span>Otras variantes en poe.ninja</span></div>
+        <div class="panel-title" style="margin-bottom: 6px;"><span>${tx`Otras variantes en poe.ninja`}</span></div>
         <table class="poe-table">
           <tbody>
             ${item.variantes.map((v) => `<tr><td class="c-muted">${escHtml(v.etiqueta)}</td><td class="ta-r num c-rare">${precioConIcono(v.precio, 15)}</td></tr>`).join("")}
@@ -1744,12 +1758,12 @@ import { crearPlanPrincipal } from './plan-principal';
 
     if (item.enlaceNinja) {
       btnOpen.disabled = false;
-      btnOpen.title = "Abrir en poe.ninja";
-      btnOpenLabel.textContent = "Ver en poe.ninja";
+      btnOpen.title = tx("Abrir en poe.ninja");
+      btnOpenLabel.textContent = tx("Ver en poe.ninja");
     } else {
       btnOpen.disabled = buscando;
-      btnOpen.title = buscando ? "Buscando en el trade…" : "Buscar ofertas en el trade oficial";
-      btnOpenLabel.textContent = buscando ? "Buscando…" : "Buscar";
+      btnOpen.title = buscando ? tx("Buscando en el trade…") : tx("Buscar ofertas en el trade oficial");
+      btnOpenLabel.textContent = buscando ? tx("Buscando…") : tx("Buscar");
     }
   }
 
@@ -1764,7 +1778,7 @@ import { crearPlanPrincipal } from './plan-principal';
     const headerHtml = renderCabeceraItem(item.name, item.base, item.ilvl, item.rarity, arte, true, false);
     const iconHtml = icono(itemIconName(item), 64);
     const priceHtml = precioConIcono(item.price, 18);
-    const confText = item.confidence || "Media";
+    const confText = item.confidence || tx("Media");
     const confCls = item.confCls || "tag tag-warn";
 
     box.innerHTML = `
@@ -1775,7 +1789,7 @@ import { crearPlanPrincipal } from './plan-principal';
             ${iconHtml}
             <div style="min-width: 0; flex: 1;">
               <div class="home-item-price num">${priceHtml}</div>
-              <div style="margin-top: 4px;"><span class="${confCls}">Confianza: ${escHtml(confText)}</span></div>
+              <div style="margin-top: 4px;"><span class="${confCls}">${tx`Confianza: ${escHtml(confText)}`}</span></div>
             </div>
           </div>
           <div class="poe-sep" aria-hidden="true"><span class="poe-sep-diamond"></span></div>
@@ -1784,15 +1798,15 @@ import { crearPlanPrincipal } from './plan-principal';
         <div class="home-diff-box">
           <div class="home-diff-row">
             <span class="c-muted">Upgrade (PoB2)</span>
-            <span class="${verdictTagClass(item.verdict)}">${escHtml(item.verdict)}</span>
+            <span class="${verdictTagClass(item.verdict)}">${escHtml(tx(item.verdict))}</span>
           </div>
-          <div style="color: var(--text-main);">${escHtml(item.verdictNote || "Simulación local lista con tu build activa.")}</div>
-          <div class="c-muted">Crafteo: ${escHtml(item.craftHint || "Abre Craft para ver afijos y ruta.")}</div>
+          <div style="color: var(--text-main);">${escHtml(item.verdictNote || tx("Simulación local lista con tu build activa."))}</div>
+          <div class="c-muted">${tx`Crafteo: ${escHtml(item.craftHint || tx("Abre Craft para ver afijos y ruta."))}`}</div>
         </div>
 
         <div class="home-btn-row">
           <button type="button" class="btn-primary" id="home-btn-view-price">Price Check</button>
-          <button type="button" id="home-btn-search-trade">Buscar</button>
+          <button type="button" id="home-btn-search-trade">${tx`Buscar`}</button>
         </div>
       </div>
     `;
@@ -1844,7 +1858,7 @@ import { crearPlanPrincipal } from './plan-principal';
       c.setAttribute("stroke-width", "1.5");
       c.style.cursor = "pointer";
       c.addEventListener("mouseenter", () => {
-        readout.textContent = `Día ${p.day} · ${fmtComma(p.val)} div`;
+        readout.textContent = tx`Día ${p.day} · ${fmtComma(p.val)} div`;
       });
       pointsG.appendChild(c);
 
@@ -1881,7 +1895,7 @@ import { crearPlanPrincipal } from './plan-principal';
     const container = document.getElementById("home-rates-list");
     if (!container) return;
     if (!DIVISAS_TASAS.length) {
-      container.innerHTML = '<div class="empty-item-box">Sin datos de divisas disponibles.</div>';
+      container.innerHTML = `<div class="empty-item-box">${tx`Sin datos de divisas disponibles.`}</div>`;
       return;
     }
     container.innerHTML = DIVISAS_TASAS.map((r) => {
@@ -1927,7 +1941,7 @@ import { crearPlanPrincipal } from './plan-principal';
         ? `<span class="item-slot" style="width:32px;height:32px"><img src="${escHtml(url)}" alt="" loading="lazy" width="26" height="26"></span>`
         : `<span class="item-slot is-empty" style="width:32px;height:32px"></span>`;
       const nombre = p.enlace
-        ? `<a class="home-list-name" data-url="${escHtml(p.enlace)}" title="Ver en poe.ninja" style="cursor:pointer">${escHtml(p.nombre)}</a>`
+        ? `<a class="home-list-name" data-url="${escHtml(p.enlace)}" title="${tx`Ver en poe.ninja`}" style="cursor:pointer">${escHtml(p.nombre)}</a>`
         : `<div class="home-list-name">${escHtml(p.nombre)}</div>`;
       return `<div class="home-list-row">
           <div class="home-list-main">${ico}
@@ -1938,7 +1952,7 @@ import { crearPlanPrincipal } from './plan-principal';
           <div class="home-list-right num ${cls}" style="font-weight: 700;">${escHtml(formatearCambio(p.serie.cambio))}</div>
         </div>`;
     };
-    const vacio = '<div class="c-muted" style="font-size: var(--fs-sm); padding: 8px 0;">Sin datos suficientes en poe.ninja.</div>';
+    const vacio = `<div class="c-muted" style="font-size: var(--fs-sm); padding: 8px 0;">${tx`Sin datos suficientes en poe.ninja.`}</div>`;
     const up = document.getElementById("home-movers-up");
     const down = document.getElementById("home-movers-down");
     if (up) up.innerHTML = subidas.map((p) => fila(p, "c-good")).join("") || vacio;
@@ -1947,7 +1961,7 @@ import { crearPlanPrincipal } from './plan-principal';
     document.getElementById("movers-down-demo-tag")?.remove();
     for (const id of ["movers-up-source", "movers-down-source"]) {
       const el = document.getElementById(id);
-      if (el) el.textContent = `poe.ninja · liga ${n.liga} · cambio de 7 días (mín. ${formatearEnPrimaria(0.05)} y 10 ofertas)`;
+      if (el) el.textContent = tx`poe.ninja · liga ${n.liga} · cambio de 7 días (mín. ${formatearEnPrimaria(0.05)} y 10 ofertas)`;
     }
   }
 
@@ -1985,7 +1999,7 @@ import { crearPlanPrincipal } from './plan-principal';
               <div class="c-muted num">${precioConIcono(`${fmtComma(m.valueDiv, m.valueDiv >= 100 ? 0 : 2)} div`, 16)}</div>
             </div>
           </div>
-          <div class="home-list-right num ${dirCls}" style="font-weight: 700;">${escHtml(m.change7d)}</div>
+          <div class="home-list-right num ${dirCls}" style="font-weight: 700;">${escHtml(m.change7d.replace(",", COMA))}</div>
         </div>
       `).join("");
     };
@@ -2011,33 +2025,33 @@ import { crearPlanPrincipal } from './plan-principal';
       }
     }
     if (!lista.length) {
-      container.innerHTML = `<div class="c-muted" style="padding: 8px 0;">Sin favoritos. Pulsa «+ Añadir favorito» para vigilar el precio de una currency o un único.</div>`;
+      container.innerHTML = `<div class="c-muted" style="padding: 8px 0;">${tx`Sin favoritos. Pulsa «+ Añadir favorito» para vigilar el precio de una currency o un único.`}</div>`;
       return;
     }
     container.innerHTML = lista.map((f, i) => {
       const est = n ? evaluarFavorito(f, n) : { favorito: f, alcanzado: false };
       const objetivoTxt = `≤ ${redondear(f.cantidad)} ${abreviar(f.divisa)}`;
-      let estado = "Sin precio en poe.ninja";
+      let estado = tx("Sin precio en poe.ninja");
       if (est.actual !== undefined && est.objetivo !== undefined) {
-        estado = est.alcanzado ? "En el objetivo" : `A +${formatearEnPrimaria(est.actual - est.objetivo)}`;
-      } else if (!n) estado = "Cargando precios…";
+        estado = est.alcanzado ? tx("En el objetivo") : `A +${formatearEnPrimaria(est.actual - est.objetivo)}`;
+      } else if (!n) estado = tx("Cargando precios…");
       const url = urlIconoPermitida(est.precio?.icono);
       const ico = url
         ? `<span class="item-slot" style="width:32px;height:32px"><img src="${escHtml(url)}" alt="" loading="lazy" width="26" height="26"></span>`
         : icono(f.nombre, 32);
       const nombre = est.precio?.enlace
-        ? `<a class="home-list-name" data-url="${escHtml(est.precio.enlace)}" title="Ver en poe.ninja" style="cursor:pointer">${escHtml(f.nombre)}</a>`
+        ? `<a class="home-list-name" data-url="${escHtml(est.precio.enlace)}" title="${tx`Ver en poe.ninja`}" style="cursor:pointer">${escHtml(f.nombre)}</a>`
         : `<div class="home-list-name">${escHtml(f.nombre)}</div>`;
       const actual = est.actual !== undefined ? precioConIcono(formatearEnPrimaria(est.actual), 15) : "—";
       return `<div class="home-list-row ${est.alcanzado ? "is-hit" : ""}">
           <div class="home-list-main">${ico}
             <div style="min-width: 0;">${nombre}
-              <div class="c-muted num">Actual ${actual} · Obj. ${escHtml(objetivoTxt)}</div>
+              <div class="c-muted num">${tx`Actual ${actual} · Obj. ${escHtml(objetivoTxt)}`}</div>
             </div>
           </div>
           <div class="home-list-right">
             <span class="tag ${est.alcanzado ? "tag-good" : ""}">${escHtml(estado)}</span>
-            <button type="button" class="btn-link" data-fav-quitar="${i}" title="Quitar favorito" aria-label="Quitar ${escHtml(f.nombre)}">✕</button>
+            <button type="button" class="btn-link" data-fav-quitar="${i}" title="${tx`Quitar favorito`}" aria-label="${tx`Quitar ${escHtml(f.nombre)}`}">✕</button>
           </div>
         </div>`;
     }).join("");
@@ -2048,7 +2062,7 @@ import { crearPlanPrincipal } from './plan-principal';
         const est = evaluarFavorito(f, n);
         if (est.alcanzado && !favAvisados.has(k)) {
           favAvisados.add(k);
-          showToast(`${f.nombre} está en tu precio objetivo`);
+          showToast(tx`${f.nombre} está en tu precio objetivo`);
         } else if (!est.alcanzado) favAvisados.delete(k);
       }
     }
@@ -2064,7 +2078,7 @@ import { crearPlanPrincipal } from './plan-principal';
           ${icono(f.icon, 32)}
           <div style="min-width: 0;">
             <div class="home-list-name ${rarityColorClass(f.rarity)}">${escHtml(f.name)}</div>
-            <div class="c-muted num">Actual ${precioConIcono(f.current, 15)} · Obj. ${escHtml(f.target)}</div>
+            <div class="c-muted num">${tx`Actual ${precioConIcono(f.current, 15)} · Obj. ${escHtml(f.target)}`}</div>
           </div>
         </div>
         <div class="home-list-right">
@@ -2085,27 +2099,27 @@ import { crearPlanPrincipal } from './plan-principal';
   document.getElementById("fav-add-form").addEventListener("submit", (e) => {
     e.preventDefault();
     const itemName = document.getElementById("fav-item-select").value.trim();
-    const targetRaw = document.getElementById("fav-target-input").value.trim() || "1,0 div";
+    const targetRaw = document.getElementById("fav-target-input").value.trim() || tx("1,0 div");
     if (esTauri) {
       const obj = parsearObjetivo(targetRaw);
-      if (!itemName) { showToast("Escribe el nombre del item"); return; }
-      if (!obj) { showToast("Precio no válido: usa por ejemplo 0,6 div o 25 ex"); return; }
+      if (!itemName) { showToast(tx("Escribe el nombre del item")); return; }
+      if (!obj) { showToast(tx("Precio no válido: usa por ejemplo 0,6 div o 25 ex")); return; }
       const lista = leerFavoritos().filter((f) => f.nombre.toLowerCase() !== itemName.toLowerCase());
       lista.unshift({ nombre: itemName, ...obj });
       guardarFavoritos(lista.slice(0, 12));
       renderHomeFavoritesReal();
       document.getElementById("fav-add-form").classList.remove("is-open");
       document.getElementById("fav-item-select").value = "";
-      showToast("Favorito añadido: " + itemName + " (≤ " + targetRaw + ")");
+      showToast(tx("Favorito añadido: ") + itemName + " (≤ " + targetRaw + ")");
       return;
     }
     const refPrices = {
-      "Omen of Dextral Erasure": { cur: "0,68 div", rarity: "currency" },
+      "Omen of Dextral Erasure": { cur: tx("0,68 div"), rarity: "currency" },
       "Orb of Annulment": { cur: "22 ex", rarity: "currency" },
-      "Dualstring Bow": { cur: "2,1 div", rarity: "rare" },
+      "Dualstring Bow": { cur: tx("2,1 div"), rarity: "rare" },
       "Mirror of Kalandra": { cur: "685 div", rarity: "currency" }
     };
-    const ref = refPrices[itemName] || { cur: "1,0 div", rarity: "currency" };
+    const ref = refPrices[itemName] || { cur: tx("1,0 div"), rarity: "currency" };
     FAVORITOS.unshift({
       name: itemName,
       icon: itemName,
@@ -2113,12 +2127,12 @@ import { crearPlanPrincipal } from './plan-principal';
       current: ref.cur,
       target: "≤ " + targetRaw,
       hit: false,
-      status: "Vigilando precio"
+      status: tx("Vigilando precio")
     });
     if (FAVORITOS.length > 4) FAVORITOS.pop();
     renderHomeFavorites();
     document.getElementById("fav-add-form").classList.remove("is-open");
-    showToast("Favorito añadido: " + itemName + " (≤ " + targetRaw + ")");
+    showToast(tx("Favorito añadido: ") + itemName + " (≤ " + targetRaw + ")");
   });
 
   /* -----------------------------------------------------------------------
@@ -2139,25 +2153,25 @@ import { crearPlanPrincipal } from './plan-principal';
   function renderAvisosPob() {
     if (!esTauri) return;
     const est = realEstadoPob;
-    if (!est) return pill("footer-pob", "warn", "PoB2: comprobando…");
-    if (!est.instalado) return pill("footer-pob", "warn", "Sin PoB2 · comparación básica con lo equipado");
+    if (!est) return pill("footer-pob", "warn", tx("PoB2: comprobando…"));
+    if (!est.instalado) return pill("footer-pob", "warn", tx("Sin PoB2 · comparación básica con lo equipado"));
     const build = realInfoBuild?.nombre || nombreBuildDesdeRuta(realBuildPob, est.builds);
     const ver = est.version ? ` ${escHtml(est.version)}` : "";
     pill("footer-pob", build ? "ok" : "warn", build
       ? `<strong>PoB2${ver}</strong> · build ${escHtml(build)}`
-      : `<strong>PoB2${ver}</strong> · sin build (elígela en Ajustes)`);
+      : `<strong>PoB2${ver}</strong> ${tx`· sin build (elígela en Ajustes)`}`);
   }
   async function renderAvisoTrade() {
     if (!esTauri || document.hidden) return;
     try {
       const l = await invoke("trade_limites");
       if (l.bloqueado > 0) {
-        pill("footer-trade", "mal", `Trade: <strong class="num">en pausa ${l.bloqueado} s</strong> por el límite de GGG`);
+        pill("footer-trade", "mal", `Trade: <strong class="num">${tx`en pausa ${l.bloqueado} s`}</strong> ${tx`por el límite de GGG`}`);
       } else if (l.restantes == null) {
         document.getElementById("footer-trade").hidden = true; // nada que contar hasta la primera búsqueda
       } else {
         const nivel = l.restantes === 0 ? "mal" : l.restantes <= Math.ceil(l.maximo / 4) ? "warn" : "ok";
-        pill("footer-trade", nivel, `Trade: <strong class="num">${l.restantes}/${l.maximo}</strong> búsquedas libres`);
+        pill("footer-trade", nivel, `Trade: <strong class="num">${l.restantes}/${l.maximo}</strong> ${tx`búsquedas libres`}`);
       }
     } catch {
       /* sin núcleo: se deja como esté */
@@ -2166,33 +2180,33 @@ import { crearPlanPrincipal } from './plan-principal';
   function renderAvisoActualizacion() {
     const nueva = actualizacionDisponible?.version;
     const descargando = descargaActualizacion !== null;
-    const progreso = descargando ? `Descargando ${escHtml(nueva)}… ${descargaActualizacion} %` : "";
+    const progreso = descargando ? tx`Descargando ${escHtml(nueva)}… ${descargaActualizacion} %` : "";
 
-    const alDia = esTauri && !nueva && estadoActualizacion === "comprobada" ? " · al día" : "";
+    const alDia = esTauri && !nueva && estadoActualizacion === "comprobada" ? tx(" · al día") : "";
     document.getElementById("footer-version").innerHTML = `On my Path <strong>${escHtml(versionApp)}</strong>${
       descargando ? ` · ${progreso}`
-        : nueva ? ` · <button type="button" class="btn-link" id="footer-update">${escHtml(nueva)} disponible</button>`
+        : nueva ? ` · <button type="button" class="btn-link" id="footer-update">${tx`${escHtml(nueva)} disponible`}</button>`
           : alDia}`;
 
     const estado = document.getElementById("ajustes-update-estado");
-    if (!esTauri) estado.textContent = `Versión ${versionApp} · vista previa web`;
+    if (!esTauri) estado.textContent = tx`Versión ${versionApp} · vista previa web`;
     else if (descargando) estado.innerHTML = progreso;
-    else if (nueva) estado.innerHTML = `Tienes la ${escHtml(versionApp)} · <strong class="c-rare">${escHtml(nueva)} disponible</strong>`;
-    else if (estadoActualizacion === "comprobando") estado.textContent = `Versión ${versionApp} · comprobando…`;
-    else if (estadoActualizacion === "error") estado.textContent = `Versión ${versionApp} · no se pudo comprobar, revisa la conexión`;
-    else estado.textContent = `Versión ${versionApp} · al día (comprobado a las ${ultimaComprobacion})`;
+    else if (nueva) estado.innerHTML = `${tx`Tienes la ${escHtml(versionApp)} ·`} <strong class="c-rare">${tx`${escHtml(nueva)} disponible`}</strong>`;
+    else if (estadoActualizacion === "comprobando") estado.textContent = tx`Versión ${versionApp} · comprobando…`;
+    else if (estadoActualizacion === "error") estado.textContent = tx`Versión ${versionApp} · no se pudo comprobar, revisa la conexión`;
+    else estado.textContent = tx`Versión ${versionApp} · al día (comprobado a las ${ultimaComprobacion})`;
 
     if (esTauri) {
       const btn = document.getElementById("btn-ajustes-update");
-      btn.textContent = nueva ? "Descargar e instalar" : "Comprobar actualizaciones";
+      btn.textContent = nueva ? tx("Descargar e instalar") : tx("Comprobar actualizaciones");
       btn.disabled = descargando || (!nueva && estadoActualizacion === "comprobando");
     }
 
     const aviso = document.getElementById("aviso-actualizacion");
     aviso.hidden = !nueva || (!descargando && avisoPospuesto === nueva);
     document.getElementById("aviso-actualizacion-texto").innerHTML = descargando
-      ? `${progreso}<br><span class="c-muted">La app se reiniciará sola al terminar.</span>`
-      : `Hay una versión nueva: <strong>On my Path ${escHtml(nueva)}</strong><br><span class="c-muted">Tienes la ${escHtml(versionApp)}.</span>`;
+      ? `${progreso}<br><span class="c-muted">${tx`La app se reiniciará sola al terminar.`}</span>`
+      : `${tx`Hay una versión nueva:`} <strong>${tx`On my Path ${escHtml(nueva)}`}</strong><br><span class="c-muted">${tx`Tienes la ${escHtml(versionApp)}.`}</span>`;
     document.getElementById("aviso-actualizacion-botones").hidden = descargando;
   }
   async function comprobarActualizacionPrincipal(manual) {
@@ -2204,11 +2218,11 @@ import { crearPlanPrincipal } from './plan-principal';
       ultimaComprobacion = new Date().toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
       if (manual) {
         avisoPospuesto = "";
-        if (!actualizacionDisponible) showToast("Tienes la última versión.");
+        if (!actualizacionDisponible) showToast(tx("Tienes la última versión."));
       }
     } catch (e) {
       estadoActualizacion = "error";
-      if (manual) showToast(`No se pudo comprobar: ${String(e)}`);
+      if (manual) showToast(tx`No se pudo comprobar: ${String(e)}`);
     }
     renderAvisoActualizacion();
   }
@@ -2221,7 +2235,7 @@ import { crearPlanPrincipal } from './plan-principal';
     } catch (e) {
       descargaActualizacion = null;
       renderAvisoActualizacion();
-      showToast(`No se pudo instalar: ${String(e)}`);
+      showToast(tx`No se pudo instalar: ${String(e)}`);
     }
   }
   if (esTauri) {
@@ -2257,13 +2271,13 @@ import { crearPlanPrincipal } from './plan-principal';
     const activo = casillaArranque.checked;
     if (!esTauri) {
       casillaArranque.checked = false;
-      return showToast("Solo disponible en la aplicación de escritorio.");
+      return showToast(tx("Solo disponible en la aplicación de escritorio."));
     }
     try {
       await invoke("configurar_arranque", { activo });
-      showToast(activo ? "On my Path arrancará con Windows" : "On my Path ya no arrancará con Windows");
+      showToast(activo ? tx("On my Path arrancará con Windows") : tx("On my Path ya no arrancará con Windows"));
     } catch (e) {
-      showToast(`No se pudo cambiar el arranque: ${String(e)}`);
+      showToast(tx`No se pudo cambiar el arranque: ${String(e)}`);
     }
     await leerArranque();
   });
@@ -2271,7 +2285,7 @@ import { crearPlanPrincipal } from './plan-principal';
   void leerArranque();
 
   document.getElementById("btn-ajustes-update").addEventListener("click", () => {
-    if (!esTauri) return showToast("Solo disponible en la aplicación de escritorio.");
+    if (!esTauri) return showToast(tx("Solo disponible en la aplicación de escritorio."));
     if (actualizacionDisponible) void instalarActualizacionPrincipal();
     else void comprobarActualizacionPrincipal(true);
   });
@@ -2295,7 +2309,7 @@ import { crearPlanPrincipal } from './plan-principal';
     document.getElementById("rail-price").innerHTML = precioConIcono(item.price, 16);
 
     const verdictEl = document.getElementById("rail-verdict");
-    verdictEl.textContent = item.verdict;
+    verdictEl.textContent = tx(item.verdict);
     verdictEl.className = verdictTagClass(item.verdict);
 
     const implicitHtml = item.implicit
@@ -2338,7 +2352,7 @@ import { crearPlanPrincipal } from './plan-principal';
     const item = SAMPLE_ITEMS[currentItemIndex];
     renderRightRail(item);
     renderPriceItemCard(item);
-    showToast("Ctrl+C simulado: " + item.name + " (" + item.base + ")");
+    showToast(tx("Ctrl+C simulado: ") + item.name + " (" + item.base + ")");
   });
 
   document.querySelectorAll("[data-jump]").forEach((btn) => {
@@ -2370,13 +2384,13 @@ import { crearPlanPrincipal } from './plan-principal';
     const activeKeys = chips.filter((c) => c.getAttribute("aria-pressed") === "true").map((c) => c.dataset.filter);
     const relaxedNames = [];
     const labelMap = {
-      es: "escudo de energía",
-      life: "vida máxima",
-      phys: "daño físico",
-      as: "velocidad de ataque",
-      lres: "resistencia al rayo",
-      cres: "resistencia al frío",
-      ilvl: "nivel de objeto"
+      es: tx("escudo de energía"),
+      life: tx("vida máxima"),
+      phys: tx("daño físico"),
+      as: tx("velocidad de ataque"),
+      lres: tx("resistencia al rayo"),
+      cres: tx("resistencia al frío"),
+      ilvl: tx("nivel de objeto")
     };
     chips.forEach((c) => {
       const pressed = c.getAttribute("aria-pressed") === "true";
@@ -2386,16 +2400,16 @@ import { crearPlanPrincipal } from './plan-principal';
 
     const strictness = activeKeys.length;
     const coldActive = activeKeys.includes("cres");
-    let minDiv = 1.8, maxDiv = 2.4, count = 23, conf = "Media", confCls = "tag tag-warn";
+    let minDiv = 1.8, maxDiv = 2.4, count = 23, conf = tx("Media"), confCls = "tag tag-warn";
 
     if (strictness >= 7) {
-      minDiv = 2.1; maxDiv = 2.7; count = 7; conf = "Baja"; confCls = "tag tag-bad";
+      minDiv = 2.1; maxDiv = 2.7; count = 7; conf = tx("Baja"); confCls = "tag tag-bad";
     } else if (strictness === 6 && !coldActive) {
-      minDiv = 1.8; maxDiv = 2.4; count = 23; conf = "Media"; confCls = "tag tag-warn";
+      minDiv = 1.8; maxDiv = 2.4; count = 23; conf = tx("Media"); confCls = "tag tag-warn";
     } else if (strictness >= 4) {
-      minDiv = 1.5; maxDiv = 2.1; count = 41; conf = "Alta"; confCls = "tag tag-good";
+      minDiv = 1.5; maxDiv = 2.1; count = 41; conf = tx("Alta"); confCls = "tag tag-good";
     } else {
-      minDiv = 1.0; maxDiv = 1.7; count = 86; conf = "Alta"; confCls = "tag tag-good";
+      minDiv = 1.0; maxDiv = 1.7; count = 86; conf = tx("Alta"); confCls = "tag tag-good";
     }
 
     const median = (minDiv + maxDiv) / 2;
@@ -2404,19 +2418,19 @@ import { crearPlanPrincipal } from './plan-principal';
 
     if (!esTauri) {
       document.getElementById("price-range-val").innerHTML = precioConIcono(`${fmtComma(minDiv)} – ${fmtComma(maxDiv)} divine`, 18);
-      document.getElementById("price-exalt-val").innerHTML = precioConIcono(`≈ ${fmtIntDots(minDiv * DIV_TO_EX)} – ${fmtIntDots(maxDiv * DIV_TO_EX)} exaltados`, 16);
+      document.getElementById("price-exalt-val").innerHTML = precioConIcono(tx`≈ ${fmtIntDots(minDiv * DIV_TO_EX)} – ${fmtIntDots(maxDiv * DIV_TO_EX)} exaltados`, 16);
       document.getElementById("price-median-val").innerHTML = precioConIcono(`${fmtComma(median)} div`, 16);
       document.getElementById("price-count-val").textContent = String(count);
 
       const confBadge = document.getElementById("price-conf-badge");
-      confBadge.textContent = "Confianza: " + conf;
+      confBadge.textContent = tx("Confianza: ") + conf;
       confBadge.className = confCls;
 
       const relaxedText = relaxedNames.length === 0
-        ? "sin filtros relajados (búsqueda exacta)"
-        : `se relajó ${relaxedNames.length} ${relaxedNames.length === 1 ? "filtro" : "filtros"}: ${relaxedNames.join(", ")}`;
+        ? tx("sin filtros relajados (búsqueda exacta)")
+        : tx`se relajó ${relaxedNames.length} ${relaxedNames.length === 1 ? tx("filtro") : tx("filtros")}: ${relaxedNames.join(", ")}`;
       document.getElementById("price-conf-explain").innerHTML =
-        `<span><strong>Motivo:</strong> ${count} anuncios comparables; ${relaxedText}.</span><span class="c-muted">Actualizado hace 12 s</span>`;
+        `<span><strong>${tx`Motivo:`}</strong> ${tx`${count} anuncios comparables; ${relaxedText}.`}</span><span class="c-muted">${tx`Actualizado hace 12 s`}</span>`;
 
       document.getElementById("strat-fast").innerHTML = precioConIcono(`${fmtComma(minDiv)} div`, 16);
       document.getElementById("strat-list").innerHTML = precioConIcono(`${fmtComma(listPrice)} div`, 16);
@@ -2448,9 +2462,9 @@ import { crearPlanPrincipal } from './plan-principal';
     const list = document.getElementById("strat-list").textContent.trim();
     const wait = document.getElementById("strat-wait").textContent.trim();
     const map = {
-      vender: { h: `Recomendación: Vender ya a ${precioConIcono(fast, 16)}`, d: "Prioriza liquidez inmediata por debajo de la mediana" },
-      listar: { h: `Recomendación: Listar a ${precioConIcono(list, 16)}`, d: "Equilibrio entre liquidez y margen de beneficio" },
-      esperar: { h: `Recomendación: Esperar a ${precioConIcono(wait, 16)}`, d: "Para jugadores sin prisa; menor rotación" }
+      vender: { h: tx`Recomendación: Vender ya a ${precioConIcono(fast, 16)}`, d: tx("Prioriza liquidez inmediata por debajo de la mediana") },
+      listar: { h: tx`Recomendación: Listar a ${precioConIcono(list, 16)}`, d: tx("Equilibrio entre liquidez y margen de beneficio") },
+      esperar: { h: tx`Recomendación: Esperar a ${precioConIcono(wait, 16)}`, d: tx("Para jugadores sin prisa; menor rotación") }
     };
     document.getElementById("price-rec-heading").innerHTML = map[strategy].h;
     document.getElementById("price-rec-detail").textContent = map[strategy].d;
@@ -2487,7 +2501,7 @@ import { crearPlanPrincipal } from './plan-principal';
       void controladorReal?.buscarEnTrade();
       return;
     }
-    showToast("En el programa real abre pathofexile.com/trade2 con los filtros activos.");
+    showToast(tx("En el programa real abre pathofexile.com/trade2 con los filtros activos."));
   });
 
   document.getElementById("btn-refresh-price").addEventListener("click", () => {
@@ -2497,7 +2511,7 @@ import { crearPlanPrincipal } from './plan-principal';
     }
     tradeUsedRequests = tradeUsedRequests >= 20 ? 1 : tradeUsedRequests + 1;
     syncTradeRateUi();
-    showToast("Consulta refrescada (simulado · " + tradeUsedRequests + "/20 peticiones).");
+    showToast(tx("Consulta refrescada (simulado · ") + tradeUsedRequests + tx("/20 peticiones)."));
   });
 
   /* =======================================================================
@@ -2516,7 +2530,7 @@ import { crearPlanPrincipal } from './plan-principal';
     }
 
     const badge = document.getElementById("verdict-badge");
-    badge.textContent = data.verdict;
+    badge.textContent = tx(data.verdict);
     badge.className = "verdict-word " + data.verdictClass;
 
     document.getElementById("verdict-headline").textContent = data.headline;
@@ -2549,14 +2563,14 @@ import { crearPlanPrincipal } from './plan-principal';
           <div class="panel compare-card ${col.recommended ? "is-recommended" : ""}">
             <div class="panel-title">
               <span>${escHtml(col.title)}</span>
-              ${col.recommended ? '<span class="tag tag-good">Conviene sustituir</span>' : `<span class="c-muted" style="font-family: var(--font-body); font-variant: normal; font-size: var(--fs-sm);">${eqChip}</span>`}
+              ${col.recommended ? `<span class="tag tag-good">${tx`Conviene sustituir`}</span>` : `<span class="c-muted" style="font-family: var(--font-body); font-variant: normal; font-size: var(--fs-sm);">${eqChip}</span>`}
             </div>
-            ${col.recommended ? `<div class="c-muted" style="font-size: var(--fs-sm); margin: -4px 0 8px 0;">Equipado: ${eqChip}</div>` : ""}
+            ${col.recommended ? `<div class="c-muted" style="font-size: var(--fs-sm); margin: -4px 0 8px 0;">${tx`Equipado: ${eqChip}`}</div>` : ""}
             <table class="poe-table">
               <thead>
                 <tr>
-                  <th>Estadística</th>
-                  <th class="ta-r">Cambio estimado</th>
+                  <th>${tx`Estadística`}</th>
+                  <th class="ta-r">${tx`Cambio estimado`}</th>
                 </tr>
               </thead>
               <tbody>${rowsHtml}</tbody>
@@ -2587,12 +2601,12 @@ import { crearPlanPrincipal } from './plan-principal';
     const nombreBuildActivo =
       realInfoBuild?.nombre ||
       nombreBuildDesdeRuta(realBuildPob, realEstadoPob?.builds) ||
-      "Ninguna";
+      tx("Ninguna");
     if (buildNote) buildNote.textContent = nombreBuildActivo;
     if (buildMeta) {
       const partesMeta = [
         realInfoBuild?.ascendencia || realInfoBuild?.clase || "",
-        realInfoBuild?.nivel ? `Nivel ${realInfoBuild.nivel}` : "",
+        realInfoBuild?.nivel ? tx`Nivel ${realInfoBuild.nivel}` : "",
       ].filter(Boolean);
       buildMeta.textContent = partesMeta.length ? `${partesMeta.join(" · ")} · Path of Building PoE2` : "Path of Building PoE2 (local)";
     }
@@ -2601,13 +2615,13 @@ import { crearPlanPrincipal } from './plan-principal';
     const m = realMejora;
     if (!m || m.estado === "sin-pob") {
       if (iconWrap) iconWrap.innerHTML = iconoItemReal(null, 64);
-      badge.textContent = m ? "Sin PoB2" : "Cargando…";
+      badge.textContent = m ? tx("Sin PoB2") : tx("Cargando…");
       badge.className = "verdict-word v-igual";
       setPips(null);
-      headline.textContent = m ? "Path of Building PoE2 no detectado" : "Comprobando instalación de PoB2…";
+      headline.textContent = m ? tx("Path of Building PoE2 no detectado") : tx("Comprobando instalación de PoB2…");
       summary.textContent = m
-        ? "Instala Path of Building PoE2 para usar Upgrade."
-        : "Leyendo la lista de builds locales.";
+        ? tx("Instala Path of Building PoE2 para usar Upgrade.")
+        : tx("Leyendo la lista de builds locales.");
       grid.classList.add("single-col");
       grid.innerHTML = `<div class="panel empty-item-box">${escHtml(summary.textContent)}</div>`;
       return;
@@ -2615,15 +2629,15 @@ import { crearPlanPrincipal } from './plan-principal';
 
     if (m.estado === "sin-build") {
       if (iconWrap) iconWrap.innerHTML = iconoItemReal(realCurrentItem, 64);
-      badge.textContent = "Sin build";
+      badge.textContent = tx("Sin build");
       badge.className = "verdict-word v-igual";
       setPips(null);
-      headline.textContent = "Elige una build de Path of Building 2";
-      summary.textContent = "Selecciona tu build activa en Ajustes para comparar automáticamente cada item que copies con " + teclaAnalizar() + ".";
+      headline.textContent = tx("Elige una build de Path of Building 2");
+      summary.textContent = tx("Selecciona tu build activa en Ajustes para comparar automáticamente cada item que copies con ") + teclaAnalizar() + ".";
       grid.classList.add("single-col");
       grid.innerHTML = `<div class="panel empty-item-box">
-        <div style="margin-bottom: 10px;">No hay ninguna build de PoB2 seleccionada.</div>
-        <button type="button" class="btn-primary" id="mejora-btn-ir-ajustes">Elegir build en Ajustes</button>
+        <div style="margin-bottom: 10px;">${tx`No hay ninguna build de PoB2 seleccionada.`}</div>
+        <button type="button" class="btn-primary" id="mejora-btn-ir-ajustes">${tx`Elegir build en Ajustes`}</button>
       </div>`;
       document.getElementById("mejora-btn-ir-ajustes")?.addEventListener("click", () => { switchView("ajustes"); uiModerna?.activarSubtabAjustes("pob"); });
       return;
@@ -2631,13 +2645,13 @@ import { crearPlanPrincipal } from './plan-principal';
 
     if (m.estado === "sin-item") {
       if (iconWrap) iconWrap.innerHTML = iconoItemReal(null, 64);
-      badge.textContent = "Sin item";
+      badge.textContent = tx("Sin item");
       badge.className = "verdict-word v-igual";
       setPips(null);
-      headline.textContent = "Aún no has copiado ningún item";
-      summary.textContent = "Pasa el ratón por un objeto equipable en Path of Exile 2 y pulsa " + teclaAnalizar() + " para compararlo con lo que llevas.";
+      headline.textContent = tx("Aún no has copiado ningún item");
+      summary.textContent = tx("Pasa el ratón por un objeto equipable en Path of Exile 2 y pulsa ") + teclaAnalizar() + tx(" para compararlo con lo que llevas.");
       grid.classList.add("single-col");
-      grid.innerHTML = `<div class="panel empty-item-box">Pulsa <span class="kbd">${teclaAnalizar()}</span> sobre un arma, armadura o accesorio en PoE2.</div>`;
+      grid.innerHTML = `<div class="panel empty-item-box">${tx`Pulsa`} <span class="kbd">${teclaAnalizar()}</span> ${tx`sobre un arma, armadura o accesorio en PoE2.`}</div>`;
       return;
     }
 
@@ -2647,24 +2661,24 @@ import { crearPlanPrincipal } from './plan-principal';
     if (iconWrap) iconWrap.innerHTML = iconoItemReal(realCurrentItem || m.item, 64);
 
     if (m.estado === "no-equipable") {
-      badge.textContent = "No equipable";
+      badge.textContent = tx("No equipable");
       badge.className = "verdict-word v-igual";
       setPips(null);
       headline.textContent = tituloItem;
-      summary.textContent = "Solo se comparan objetos equipables (armas, armaduras, anillos, amuletos, cinturones). No aplica a divisas, gemas, mapas, waystones ni tablets.";
+      summary.textContent = tx("Solo se comparan objetos equipables (armas, armaduras, anillos, amuletos, cinturones). No aplica a divisas, gemas, mapas, waystones ni tablets.");
       grid.classList.add("single-col");
-      grid.innerHTML = `<div class="panel empty-item-box">Este objeto no se puede equipar.</div>`;
+      grid.innerHTML = `<div class="panel empty-item-box">${tx`Este objeto no se puede equipar.`}</div>`;
       return;
     }
 
     if (m.estado === "cargando") {
-      badge.textContent = "Calculando…";
+      badge.textContent = tx("Calculando…");
       badge.className = "verdict-word v-igual";
       setPips(null);
       headline.textContent = tituloItem;
-      summary.textContent = `Calculando con PoB2 sobre «${m.buildNombre}»…`;
+      summary.textContent = tx`Calculando con PoB2 sobre «${m.buildNombre}»…`;
       grid.classList.add("single-col");
-      grid.innerHTML = `<div class="panel empty-item-box"><span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>Calculando con PoB2…</span></span></div>`;
+      grid.innerHTML = `<div class="panel empty-item-box"><span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>${tx`Calculando con PoB2…`}</span></span></div>`;
       return;
     }
 
@@ -2681,19 +2695,19 @@ import { crearPlanPrincipal } from './plan-principal';
 
     if (m.estado === "basica") {
       const mejor = mejorHueco(m.huecos);
-      badge.textContent = mejor ? etiquetaBasica(mejor) : "Sin comparar";
+      badge.textContent = mejor ? etiquetaBasica(mejor) : tx("Sin comparar");
       badge.className = "verdict-word " + (mejor && !mejor.basico?.mismo ? verdictClassReal(mejor.veredicto) : "v-igual");
       setPips(null);
       headline.textContent = tituloItem;
       summary.textContent = mejor
-        ? "Mods que suben y bajan frente a lo que llevas. No calcula el DPS ni las defensas de tu personaje."
-        : "Copia en el juego lo que llevas puesto y guárdalo: los demás items se compararán con ello.";
+        ? tx("Mods que suben y bajan frente a lo que llevas. No calcula el DPS ni las defensas de tu personaje.")
+        : tx("Copia en el juego lo que llevas puesto y guárdalo: los demás items se compararán con ello.");
       grid.classList.toggle("single-col", m.huecos.length < 2);
       grid.innerHTML = m.huecos.map((h) => `
           <div class="panel compare-card">
-            <div class="panel-title"><span>Frente a ${escHtml(h.hueco)}</span><span class="${h.basico?.mismo ? "tag" : verdictTagClassReal(h.veredicto)}">${escHtml(etiquetaBasica(h))}</span></div>
-            <div class="c-muted" style="font-size: var(--fs-sm); margin: -4px 0 8px 0;">Equipado: ${escHtml(h.actual || "")}</div>
-            ${h.lineas.length ? `<table class="poe-table"><thead><tr><th>Del item</th><th class="ta-r">Cambio</th></tr></thead><tbody>${h.lineas.map((l) =>
+            <div class="panel-title"><span>${tx`Frente a ${escHtml(h.hueco)}`}</span><span class="${h.basico?.mismo ? "tag" : verdictTagClassReal(h.veredicto)}">${escHtml(etiquetaBasica(h))}</span></div>
+            <div class="c-muted" style="font-size: var(--fs-sm); margin: -4px 0 8px 0;">${tx`Equipado: ${escHtml(h.actual || "")}`}</div>
+            ${h.lineas.length ? `<table class="poe-table"><thead><tr><th>${tx`Del item`}</th><th class="ta-r">${tx`Cambio`}</th></tr></thead><tbody>${h.lineas.map((l) =>
               `<tr><td>${escHtml(l.etiqueta)}</td><td class="ta-r num ${l.sentido === "mejor" ? "c-good" : "c-bad"}" style="font-weight: 600;">${escHtml(formatearValorLinea(l))}</td></tr>`).join("")}</tbody></table>` : ""}
             <div class="basica-mods">${modsComparadosHtml(m.item, h.modsActual || [], h.nImplicitosActual)}</div>
           </div>`).join("");
@@ -2703,13 +2717,13 @@ import { crearPlanPrincipal } from './plan-principal';
     // Estado: 'listo'
     const huecos = m.huecos;
     if (!huecos.length) {
-      badge.textContent = "Sin hueco";
+      badge.textContent = tx("Sin hueco");
       badge.className = "verdict-word v-igual";
       setPips(null);
       headline.textContent = tituloItem;
-      summary.textContent = "PoB2 no ha encontrado ningún hueco principal donde equipar este item.";
+      summary.textContent = tx("PoB2 no ha encontrado ningún hueco principal donde equipar este item.");
       grid.classList.add("single-col");
-      grid.innerHTML = `<div class="panel empty-item-box">No encaja en ningún hueco principal de la build.</div>`;
+      grid.innerHTML = `<div class="panel empty-item-box">${tx`No encaja en ningún hueco principal de la build.`}</div>`;
       return;
     }
 
@@ -2719,11 +2733,11 @@ import { crearPlanPrincipal } from './plan-principal';
     badge.className = "verdict-word " + verdictClassReal(best.veredicto);
     setPips(etiquetaGlobal);
 
-    const sufijoHueco = huecos.length > 1 && best.veredicto === "mejora" ? ` — conviene en ${best.hueco}` : "";
+    const sufijoHueco = huecos.length > 1 && best.veredicto === "mejora" ? ` ${tx`— conviene en ${best.hueco}`}` : "";
     headline.textContent = `${tituloItem}${sufijoHueco}`;
     summary.textContent = best.lineas.length
       ? best.lineas.slice(0, 4).map((l) => `${l.etiqueta} ${formatearValorLinea(l)}`).join(" · ")
-      : "Sin cambios apreciables respecto a tu equipo actual.";
+      : tx("Sin cambios apreciables respecto a tu equipo actual.");
 
     grid.classList.toggle("single-col", huecos.length === 1);
     grid.innerHTML = huecos
@@ -2742,25 +2756,25 @@ import { crearPlanPrincipal } from './plan-principal';
                 `;
               })
               .join("")
-          : '<tr><td colspan="3" class="ta-c c-muted" style="padding: 14px;">Sin cambios apreciables</td></tr>';
+          : `<tr><td colspan="3" class="ta-c c-muted" style="padding: 14px;">${tx`Sin cambios apreciables`}</td></tr>`;
 
         const actualSub = h.actual
-          ? `<div class="c-muted" style="font-size: var(--fs-sm); margin: -4px 0 8px 0;">Equipado: ${escHtml(h.actual)}</div>`
+          ? `<div class="c-muted" style="font-size: var(--fs-sm); margin: -4px 0 8px 0;">${tx`Equipado: ${escHtml(h.actual)}`}</div>`
           : "";
 
         return `
           <div class="panel compare-card ${recomendado ? "is-recommended" : ""}">
             <div class="panel-title">
-              <span>Frente a ${escHtml(h.hueco)}</span>
+              <span>${tx`Frente a ${escHtml(h.hueco)}`}</span>
               ${huecos.length > 1 ? `<span class="${verdictTagClassReal(h.veredicto)}">${escHtml(etiquetaVeredicto(h.veredicto))}</span>` : ""}
             </div>
             ${actualSub}
             <table class="poe-table">
               <thead>
                 <tr>
-                  <th>Estadística</th>
-                  <th class="ta-r">Cambio</th>
-                  <th class="ta-r">Después</th>
+                  <th>${tx`Estadística`}</th>
+                  <th class="ta-r">${tx`Cambio`}</th>
+                  <th class="ta-r">${tx`Después`}</th>
                 </tr>
               </thead>
               <tbody>${rowsHtml}</tbody>
@@ -2779,19 +2793,19 @@ import { crearPlanPrincipal } from './plan-principal';
 
     if (statusEl) {
       if (!realEstadoPob) {
-        statusEl.textContent = "Comprobando instalación de PoB2…";
+        statusEl.textContent = tx("Comprobando instalación de PoB2…");
       } else if (!realEstadoPob.instalado) {
-        statusEl.textContent = "PoB2 no detectado (es opcional): los items se comparan con tu equipo guardado";
+        statusEl.textContent = tx("PoB2 no detectado (es opcional): los items se comparan con tu equipo guardado");
       } else {
         const n = builds.length;
-        statusEl.textContent = `Path of Building PoE2 detectado · ${n} ${n === 1 ? "build" : "builds"}`;
+        statusEl.textContent = tx`Path of Building PoE2 detectado · ${n} ${n === 1 ? "build" : "builds"}`;
       }
     }
 
     if (select) {
       const faltaActual = Boolean(realBuildPob) && !builds.some((b) => b.ruta === realBuildPob);
       const opts = [
-        `<option value="">Ninguna</option>`,
+        `<option value="">${tx`Ninguna`}</option>`,
         ...(faltaActual ? [`<option value="${escHtml(realBuildPob)}">${escHtml(nombreBuildDesdeRuta(realBuildPob))}</option>`] : []),
         ...builds.map((b) => `<option value="${escHtml(b.ruta)}">${escHtml(b.nombre)}</option>`),
       ];
@@ -2802,12 +2816,12 @@ import { crearPlanPrincipal } from './plan-principal';
     if (desc) {
       const guardada = builds.find((b) => b.ruta === realBuildPob)?.modificada;
       const cuando = guardada
-        ? ` Guardada en PoB2 el ${new Date(guardada * 1000).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.`
+        ? ` ${tx`Guardada en PoB2 el ${new Date(guardada * 1000).toLocaleString(LOCAL, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.`}`
         : "";
-      desc.textContent = `Se usa automáticamente en «Upgrade». Si la guardas de nuevo en PoB2, se actualiza sola cada 2 minutos.${cuando}`;
+      desc.textContent = tx`Se usa automáticamente en «Upgrade». Si la guardas de nuevo en PoB2, se actualiza sola cada 2 minutos.${cuando}`;
     }
 
-    const nombreVisible = realInfoBuild?.nombre || nombreBuildDesdeRuta(realBuildPob, builds) || "Ninguna";
+    const nombreVisible = realInfoBuild?.nombre || nombreBuildDesdeRuta(realBuildPob, builds) || tx("Ninguna");
     const pobNote = document.getElementById("pob-build-note");
     if (pobNote) pobNote.textContent = nombreVisible;
     document.querySelectorAll("[data-bind-pob-build]").forEach((el) => {
@@ -2825,7 +2839,7 @@ import { crearPlanPrincipal } from './plan-principal';
     if (!esTauri) return;
     document.getElementById("char-demo-tag")?.remove();
     const cuenta = String(realStash?.cuentaPoe || "").trim();
-    const nombre = cuenta.replace(/#\d+$/, "") || "Exiliado";
+    const nombre = cuenta.replace(/#\d+$/, "") || tx("Exiliado");
     const titulo = document.getElementById("heading-inicio");
     if (titulo) titulo.textContent = nombre;
     const iniciales = document.getElementById("char-initials");
@@ -2834,7 +2848,7 @@ import { crearPlanPrincipal } from './plan-principal';
     const claseTag = document.getElementById("char-class-tag");
     if (claseTag) {
       const clase = realInfoBuild?.ascendencia || realInfoBuild?.clase || "";
-      const nivel = realInfoBuild?.nivel ? `Nivel ${realInfoBuild.nivel}` : "";
+      const nivel = realInfoBuild?.nivel ? tx`Nivel ${realInfoBuild.nivel}` : "";
       const texto = [clase, nivel].filter(Boolean).join(" · ");
       claseTag.textContent = texto;
       claseTag.hidden = !texto;
@@ -2842,8 +2856,8 @@ import { crearPlanPrincipal } from './plan-principal';
     const fuente = document.getElementById("char-source");
     if (fuente) {
       fuente.innerHTML = cuenta
-        ? `Cuenta: <strong>${escHtml(cuenta)}</strong>`
-        : `Cuenta: <strong>sin indicar</strong> (ponla en Patrimonio)`;
+        ? `${tx`Cuenta:`} <strong>${escHtml(cuenta)}</strong>`
+        : `${tx`Cuenta:`} <strong>${tx`sin indicar`}</strong> ${tx`(ponla en Patrimonio)`}`;
     }
   }
 
@@ -2905,7 +2919,7 @@ import { crearPlanPrincipal } from './plan-principal';
     const resumen = sesionRust ? resumirSesion(sesionRust) : null;
     const nota = $("home-session-note");
     if (!resumen) {
-      $("home-session-title").textContent = "Sesión actual";
+      $("home-session-title").textContent = tx("Sesión actual");
       $("home-session-duration").textContent = "—";
       $("home-session-maps-share").hidden = true;
       $("home-session-bar").innerHTML = "";
@@ -2915,36 +2929,36 @@ import { crearPlanPrincipal } from './plan-principal';
       $("home-session-rate").textContent = "—";
       if (nota) {
         nota.hidden = false;
-        nota.textContent = sesionRust?.archivo ? "Aún no hay actividad en el registro del juego." : "No se encontró logs/Client.txt de Path of Exile 2.";
+        nota.textContent = sesionRust?.archivo ? tx("Aún no hay actividad en el registro del juego.") : tx("No se encontró logs/Client.txt de Path of Exile 2.");
       }
       return;
     }
-    $("home-session-title").textContent = resumen.enCurso ? "Sesión actual" : "Última sesión";
+    $("home-session-title").textContent = resumen.enCurso ? tx("Sesión actual") : tx("Última sesión");
     const hInicio = new Date(resumen.inicioMs).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
-    $("home-session-label").textContent = `Duración · desde las ${hInicio}`;
+    $("home-session-label").textContent = tx`Duración · desde las ${hInicio}`;
     $("home-session-duration").textContent = formatearDuracion(resumen.totalS);
     const total = Math.max(1, resumen.totalS);
     const pct = (s) => Math.round((s / total) * 100);
     const share = $("home-session-maps-share");
     share.hidden = false;
-    share.textContent = `${pct(resumen.porTipo.mapas)} % en mapas`;
+    share.textContent = tx`${pct(resumen.porTipo.mapas)} % en mapas`;
     const tramos = [
-      ["seg-maps", "Mapas", resumen.porTipo.mapas],
-      ["seg-hideout", "Escondite", resumen.porTipo.escondite],
-      ["seg-town", "Ciudad", resumen.porTipo.ciudad],
-      ["seg-campaign", "Campaña y otros", resumen.porTipo.campana + resumen.porTipo.otros],
+      ["seg-maps", tx("Mapas"), resumen.porTipo.mapas],
+      ["seg-hideout", tx("Escondite"), resumen.porTipo.escondite],
+      ["seg-town", tx("Ciudad"), resumen.porTipo.ciudad],
+      ["seg-campaign", tx("Campaña y otros"), resumen.porTipo.campana + resumen.porTipo.otros],
     ].filter(([, , seg], i) => i < 3 || seg >= 60);
     const bar = $("home-session-bar");
     bar.hidden = false;
     bar.innerHTML = tramos
       .map(([cls, nombre, seg]) => `<span class="${cls}" style="width: ${(seg / total) * 100}%;" title="${nombre}: ${formatearDuracion(seg)} (${pct(seg)}%)"></span>`)
       .join("");
-    bar.setAttribute("aria-label", "Distribución de tiempo: " + tramos.map(([, n, seg]) => `${pct(seg)}% ${n.toLowerCase()}`).join(", "));
+    bar.setAttribute("aria-label", tx("Distribución de tiempo: ") + tramos.map(([, n, seg]) => `${pct(seg)}% ${n.toLowerCase()}`).join(", "));
     $("home-session-legend").innerHTML = tramos
       .map(([cls, nombre, seg]) => `<div class="legend-item">
         <div class="legend-head"><span class="legend-swatch ${cls}"></span><span>${nombre}</span></div>
         <div class="num" style="color: var(--text-strong); font-weight: 600;">${formatearDuracion(seg)}</div>
-        <div class="c-muted num">${pct(seg)} %</div></div>`)
+        <div class="c-muted num">${pct(seg)}${PCT}</div></div>`)
       .join("");
 
     const lectura = lecturaPatrimonioActual();
@@ -2970,10 +2984,10 @@ import { crearPlanPrincipal } from './plan-principal';
     }
     if (nota) {
       nota.hidden = false;
-      const muertes = resumen.muertes ? ` · ${resumen.muertes} ${resumen.muertes === 1 ? "muerte" : "muertes"}` : "";
+      const muertes = resumen.muertes ? ` · ${resumen.muertes} ${resumen.muertes === 1 ? tx("muerte") : tx("muertes")}` : "";
       const base = ben.valor === null
-        ? "Beneficio: pulsa «Actualizar» en Patrimonio al empezar y otra vez después; se compara el valor de tus pestañas públicas."
-        : "Beneficio estimado: diferencia de Patrimonio (pestañas públicas) desde la primera lectura de esta sesión.";
+        ? tx("Beneficio: pulsa «Actualizar» en Patrimonio al empezar y otra vez después; se compara el valor de tus pestañas públicas.")
+        : tx("Beneficio estimado: diferencia de Patrimonio (pestañas públicas) desde la primera lectura de esta sesión.");
       nota.textContent = `${resumen.mapas} ${resumen.mapas === 1 ? "mapa" : "mapas"}${muertes} · ${base}`;
     }
   }
@@ -2996,14 +3010,14 @@ import { crearPlanPrincipal } from './plan-principal';
     const mmss = (seg) => `${Math.floor(seg / 60)}m ${String(Math.round(seg % 60)).padStart(2, "0")}s`;
     const celda = (label, valor, cls = "") => `<div class="home-kpi-cell"><div class="kpi-label">${label}</div><div class="home-kpi-val num ${cls}">${valor}</div></div>`;
     kpis.innerHTML = [
-      celda("Completados", String(n)),
-      celda("Mapas / hora", horas >= 0.1 ? fmtComma(n / horas, 1) : "—"),
-      celda("Tiempo medio", n ? mmss(tEnMapas / n) : "—"),
-      celda("Muertes", String(muertes), muertes ? "c-bad" : ""),
-      celda("Benef. medio", ben.valor !== null && n ? precioConIcono(`${ben.valor >= 0 ? "+" : "−"}${formatearEnPrimaria(Math.abs(ben.valor) / n)}`) : "—", ben.valor !== null && ben.valor < 0 ? "c-bad" : "c-good"),
+      celda(tx("Completados"), String(n)),
+      celda(tx("Mapas / hora"), horas >= 0.1 ? fmtComma(n / horas, 1) : "—"),
+      celda(tx("Tiempo medio"), n ? mmss(tEnMapas / n) : "—"),
+      celda(tx("Muertes"), String(muertes), muertes ? "c-bad" : ""),
+      celda(tx("Benef. medio"), ben.valor !== null && n ? precioConIcono(`${ben.valor >= 0 ? "+" : "−"}${formatearEnPrimaria(Math.abs(ben.valor) / n)}`) : "—", ben.valor !== null && ben.valor < 0 ? "c-bad" : "c-good"),
     ].join("");
     const thTier = document.getElementById("home-maps-th-tier");
-    if (thTier) thTier.textContent = "Nivel";
+    if (thTier) thTier.textContent = tx("Nivel");
     document.getElementById("home-maps-th-tablet")?.remove();
     const ultimos = mapas.slice(-3).reverse();
     body.innerHTML = ultimos.length
@@ -3014,7 +3028,7 @@ import { crearPlanPrincipal } from './plan-principal';
           <td class="ta-c num ${m.muertes ? "c-bad" : ""}">${m.muertes}</td>
           <td class="ta-r c-muted">—</td>
         </tr>`).join("")
-      : `<tr><td colspan="5" class="ta-c c-muted" style="padding: 12px;">${sesionRust?.archivo ? "Aún no has entrado en ningún mapa en esta sesión." : "No se encontró logs/Client.txt."}</td></tr>`;
+      : `<tr><td colspan="5" class="ta-c c-muted" style="padding: 12px;">${sesionRust?.archivo ? tx("Aún no has entrado en ningún mapa en esta sesión.") : tx("No se encontró logs/Client.txt.")}</td></tr>`;
   }
 
   async function refrescarSesion() {
@@ -3039,9 +3053,9 @@ import { crearPlanPrincipal } from './plan-principal';
   // mientras la ventana está visible; el texto sale en el idioma del juego.
   function tipoZona(area) {
     const a = String(area || "").toLowerCase();
-    if (a.startsWith("hideout")) return "Escondite";
-    if (a.includes("town")) return "Ciudad";
-    if (a.startsWith("map")) return "Mapa";
+    if (a.startsWith("hideout")) return tx("Escondite");
+    if (a.includes("town")) return tx("Ciudad");
+    if (a.startsWith("map")) return tx("Mapa");
     return "";
   }
   async function refrescarZona() {
@@ -3053,16 +3067,16 @@ import { crearPlanPrincipal } from './plan-principal';
       if (!z) {
         tag.hidden = false;
         tag.className = "tag tag-est";
-        tag.textContent = res?.archivo ? "Zona: sin datos aún" : "Zona: Client.txt no encontrado";
-        tag.title = res?.archivo || "Busca en las carpetas de instalación de PoE2 (Steam y cliente independiente)";
+        tag.textContent = res?.archivo ? tx("Zona: sin datos aún") : tx("Zona: Client.txt no encontrado");
+        tag.title = res?.archivo || tx("Busca en las carpetas de instalación de PoE2 (Steam y cliente independiente)");
         return;
       }
       const tipo = tipoZona(z.area);
-      const nivel = z.nivel && tipo !== "Escondite" && tipo !== "Ciudad" ? ` · Nv ${z.nivel}` : "";
+      const nivel = z.nivel && tipo !== tx("Escondite") && tipo !== tx("Ciudad") ? ` ${tx`· Nv ${z.nivel}`}` : "";
       tag.hidden = false;
-      tag.className = tipo === "Escondite" || tipo === "Ciudad" ? "tag tag-good" : "tag";
-      tag.innerHTML = `<span class="status-dot ${tipo === "Escondite" || tipo === "Ciudad" ? "dot-ok" : "dot-warn"}" aria-hidden="true"></span>Zona: ${escHtml(z.nombre)}${escHtml(nivel)}`;
-      tag.title = `${tipo ? tipo + " · " : ""}desde ${z.hora} (Client.txt)`;
+      tag.className = tipo === tx("Escondite") || tipo === tx("Ciudad") ? "tag tag-good" : "tag";
+      tag.innerHTML = `<span class="status-dot ${tipo === tx("Escondite") || tipo === tx("Ciudad") ? "dot-ok" : "dot-warn"}" aria-hidden="true"></span>${tx`Zona: ${escHtml(z.nombre)}${escHtml(nivel)}`}`;
+      tag.title = tx`${tipo ? tipo + " · " : ""}desde ${z.hora} (Client.txt)`;
     } catch {
       tag.hidden = true;
     }
@@ -3093,57 +3107,57 @@ import { crearPlanPrincipal } from './plan-principal';
     if (craftOpenAffix) {
       sufCount.textContent = "2/3";
       sufPips.innerHTML = '<span class="slot-pip is-filled"></span><span class="slot-pip is-filled"></span><span class="slot-pip"></span>';
-      note.textContent = "Simulación con 1 sufijo libre (2/3): puedes aplicar Exalted Orb directamente sin arriesgar mods existentes.";
+      note.textContent = tx("Simulación con 1 sufijo libre (2/3): puedes aplicar Exalted Orb directamente sin arriesgar mods existentes.");
       t7Row.style.opacity = "0.4";
-      toggleBtn.textContent = "Volver a estado actual (3/3)";
+      toggleBtn.textContent = tx("Volver a estado actual (3/3)");
     } else {
       sufCount.textContent = "3/3";
       sufPips.innerHTML = '<span class="slot-pip is-filled"></span><span class="slot-pip is-filled"></span><span class="slot-pip is-filled"></span>';
-      note.textContent = "Item completo (3/3): sin huecos libres para Exalted Orb. Requiere abrir hueco o usar Omen of Whittling + Chaos.";
+      note.textContent = tx("Item completo (3/3): sin huecos libres para Exalted Orb. Requiere abrir hueco o usar Omen of Whittling + Chaos.");
       t7Row.style.opacity = "1";
-      toggleBtn.textContent = "Simular 1 sufijo libre (3/3 → 2/3)";
+      toggleBtn.textContent = tx("Simular 1 sufijo libre (3/3 → 2/3)");
     }
 
     const rows = [
       {
         icons: ["Exalted Orb"],
         name: "Exalted Orb",
-        effect: craftOpenAffix ? "Añade 1 sufijo aleatorio al hueco libre" : "Bloqueado (3/3 afijos llenos · requiere hueco libre)",
-        prob: craftOpenAffix ? '21,5% resistencia T1–T3 <span class="tag tag-est">estimado</span>' : '— <span class="c-muted">(0% en 3/3)</span>',
-        risk: craftOpenAffix ? '<span class="c-good">Ninguno</span>' : '<span class="c-muted">No aplicable</span>',
+        effect: craftOpenAffix ? tx("Añade 1 sufijo aleatorio al hueco libre") : tx("Bloqueado (3/3 afijos llenos · requiere hueco libre)"),
+        prob: craftOpenAffix ? `${tx`21,5% resistencia T1–T3`} <span class="tag tag-est">${tx`estimado`}</span>` : `— <span class="c-muted">${tx`(0% en 3/3)`}</span>`,
+        risk: craftOpenAffix ? `<span class="c-good">${tx`Ninguno`}</span>` : `<span class="c-muted">${tx`No aplicable`}</span>`,
         cost: "1 ex"
       },
       {
         icons: ["Chaos Orb"],
         name: "Chaos Orb",
-        effect: "Elimina 1 mod aleatorio y añade 1 mod nuevo",
-        prob: '9,4% mejorar sufijo <span class="tag tag-est">estimado</span>',
-        risk: '<span class="c-bad">Alto (83% borrar T1–T3)</span>',
+        effect: tx("Elimina 1 mod aleatorio y añade 1 mod nuevo"),
+        prob: `${tx`9,4% mejorar sufijo`} <span class="tag tag-est">${tx`estimado`}</span>`,
+        risk: `<span class="c-bad">${tx`Alto (83% borrar T1–T3)`}</span>`,
         cost: "4 ex"
       },
       {
         icons: ["Greater Essence of Haste"],
         name: "Greater Essence of Haste",
-        effect: "Sobre base mágica: garantiza Velocidad de Ataque al subir a raro",
-        prob: '100% Vel. Atq · 24% buen prefijo <span class="tag tag-est">estimado</span>',
-        risk: '<span class="c-good">Bajo (requiere base nueva)</span>',
+        effect: tx("Sobre base mágica: garantiza Velocidad de Ataque al subir a raro"),
+        prob: `${tx`100% Vel. Atq · 24% buen prefijo`} <span class="tag tag-est">${tx`estimado`}</span>`,
+        risk: `<span class="c-good">${tx`Bajo (requiere base nueva)`}</span>`,
         cost: "18 ex"
       },
       {
         icons: ["Omen of Whittling", "Chaos Orb"],
         name: "Omen of Whittling + Chaos",
-        effect: "Elimina siempre el mod de menor nivel (T7 Res. Frío) y añade otro",
-        prob: '31,0% sufijo útil T1–T3 <span class="tag tag-est">estimado</span>',
-        risk: '<span class="c-good">Muy bajo (protege T1–T3)</span>',
-        cost: "0,93 div"
+        effect: tx("Elimina siempre el mod de menor nivel (T7 Res. Frío) y añade otro"),
+        prob: `${tx`31,0% sufijo útil T1–T3`} <span class="tag tag-est">${tx`estimado`}</span>`,
+        risk: `<span class="c-good">${tx`Muy bajo (protege T1–T3)`}</span>`,
+        cost: tx("0,93 div")
       },
       {
         icons: ["Omen of Dextral Erasure", "Orb of Annulment"],
         name: "Omen of Dextral Erasure + Annul",
-        effect: "Elimina únicamente 1 sufijo aleatorio (1/3 quitar T7)",
-        prob: '33,3% abrir hueco seguro',
-        risk: '<span class="c-bad">Alto (66,7% borrar Vel. Atq o Rayo)</span>',
-        cost: "0,68 div"
+        effect: tx("Elimina únicamente 1 sufijo aleatorio (1/3 quitar T7)"),
+        prob: tx('33,3% abrir hueco seguro'),
+        risk: `<span class="c-bad">${tx`Alto (66,7% borrar Vel. Atq o Rayo)`}</span>`,
+        cost: tx("0,68 div")
       }
     ];
 
@@ -3188,24 +3202,24 @@ import { crearPlanPrincipal } from './plan-principal';
 
     const deltaEl = document.getElementById("craft-delta-cost");
     if (diff >= 0) {
-      deltaEl.innerHTML = precioConIcono(`Ahorro de ~${fmtComma(diff)} div`, 16);
+      deltaEl.innerHTML = precioConIcono(tx`Ahorro de ~${fmtComma(diff)} div`, 16);
       deltaEl.className = "c-good num";
       document.getElementById("craft-verdict-note").textContent =
-        "Con los objetivos elegidos compensa craftear paso a paso. Pesos de afijos marcados como «estimado».";
+        tx("Con los objetivos elegidos compensa craftear paso a paso. Pesos de afijos marcados como «estimado».");
     } else {
-      deltaEl.innerHTML = precioConIcono(`Más caro por ~${fmtComma(Math.abs(diff))} div`, 16);
+      deltaEl.innerHTML = precioConIcono(tx`Más caro por ~${fmtComma(Math.abs(diff))} div`, 16);
       deltaEl.className = "c-bad num";
       document.getElementById("craft-verdict-note").textContent =
-        "Con 4 mods estrictos la varianza dispara el coste: sale mejor comprarlo hecho por ~3,9 div en el trade.";
+        tx("Con 4 mods estrictos la varianza dispara el coste: sale mejor comprarlo hecho por ~3,9 div en el trade.");
     }
 
     const steps = [
-      "Parte de una base mágica Vaal Mitts ilvl 79+ con T1–T2 Escudo de Energía (Transmutation + Augmentation).",
-      "Aplica Greater Essence of Haste → sube a raro garantizando Velocidad de Ataque sin perder el prefijo.",
-      "Si sale un afijo de bajo tier (T6–T8) usa Omen of Whittling + Chaos Orb; si sale buen roll, rellena con Exalted Orb (hasta 2 veces).",
+      tx("Parte de una base mágica Vaal Mitts ilvl 79+ con T1–T2 Escudo de Energía (Transmutation + Augmentation)."),
+      tx("Aplica Greater Essence of Haste → sube a raro garantizando Velocidad de Ataque sin perder el prefijo."),
+      tx("Si sale un afijo de bajo tier (T6–T8) usa Omen of Whittling + Chaos Orb; si sale buen roll, rellena con Exalted Orb (hasta 2 veces)."),
       count >= 4
-        ? "Para forzar un 4.º mod (Vida T1–T2) sería necesario encadenar Omen of Sinistral Erasure; valora parar y vender el resultado intermedio."
-        : "Detente en cuanto consigas 1 resistencia T2+ útil o vende la pieza intermedia por 1,5–2,0 div para recuperar inversión."
+        ? tx("Para forzar un 4.º mod (Vida T1–T2) sería necesario encadenar Omen of Sinistral Erasure; valora parar y vender el resultado intermedio.")
+        : tx("Detente en cuanto consigas 1 resistencia T2+ útil o vende la pieza intermedia por 1,5–2,0 div para recuperar inversión.")
     ];
 
     document.getElementById("craft-steps-list").innerHTML = steps
@@ -3244,21 +3258,21 @@ import { crearPlanPrincipal } from './plan-principal';
     if (f.nota && f.prob <= 0) return f.nota;
     switch (f.metodo) {
       case "exalted":
-        return "Añade 1 modificador aleatorio a un hueco libre";
+        return tx("Añade 1 modificador aleatorio a un hueco libre");
       case "chaos":
-        return "Quita 1 mod explícito no fracturado al azar y añade 1 nuevo";
+        return tx("Quita 1 mod explícito no fracturado al azar y añade 1 nuevo");
       case "regal":
-        return "Convierte el item mágico en raro y añade 1 modificador";
+        return tx("Convierte el item mágico en raro y añade 1 modificador");
       case "augmentation":
-        return "Añade 1 modificador al hueco libre del item mágico";
+        return tx("Añade 1 modificador al hueco libre del item mágico");
       case "transmutation":
-        return "Convierte la base normal en mágica con 1 modificador";
+        return tx("Convierte la base normal en mágica con 1 modificador");
       case "alchemy":
-        return "Convierte la base normal en rara con 4 modificadores";
+        return tx("Convierte la base normal en rara con 4 modificadores");
       case "essence":
         return f.aplicable
-          ? `Garantiza el mod objetivo (T${f.tierEsencia ?? 1}) sobre este item${esEsenciaDeRaro(f.nombre) ? " y quita otro al azar" : ""}`
-          : `Garantiza T${f.tierEsencia ?? 1} sobre un item ${esEsenciaDeRaro(f.nombre) ? "raro" : "mágico"}`;
+          ? tx`Garantiza el mod objetivo (T${f.tierEsencia ?? 1}) sobre este item${esEsenciaDeRaro(f.nombre) ? tx(" y quita otro al azar") : ""}`
+          : tx`Garantiza T${f.tierEsencia ?? 1} sobre un item ${esEsenciaDeRaro(f.nombre) ? tx("raro") : tx("mágico")}`;
       default:
         return "";
     }
@@ -3271,7 +3285,7 @@ import { crearPlanPrincipal } from './plan-principal';
       basesPedidas = true;
       Promise.all([controladorReal.listarBases(), controladorReal.versionBases()]).then(([bases, version]) => selectorBase.cargar(bases, version)).catch((e) => {
         basesPedidas = false;
-        console.warn("No se pudieron cargar las bases:", e);
+        console.warn(tx("No se pudieron cargar las bases:"), e);
       });
     }
 
@@ -3298,15 +3312,15 @@ import { crearPlanPrincipal } from './plan-principal';
     if (currHead) {
       currHead.innerHTML = `
         <tr>
-          <th>Método</th>
-          <th>Efecto</th>
-          <th class="ta-r">Prob. por intento</th>
-          <th class="ta-r">Intentos esperados</th>
-          <th class="ta-r">Coste esperado</th>
+          <th>${tx`Método`}</th>
+          <th>${tx`Efecto`}</th>
+          <th class="ta-r">${tx`Prob. por intento`}</th>
+          <th class="ta-r">${tx`Intentos esperados`}</th>
+          <th class="ta-r">${tx`Coste esperado`}</th>
         </tr>
       `;
     }
-    if (currTag) currTag.textContent = "Estimado (mismo peso por mod)";
+    if (currTag) currTag.textContent = tx("Estimado (mismo peso por mod)");
     if (estNoteEl) {
       estNoteEl.style.display = "block";
       estNoteEl.textContent = NOTA_ESTIMACION;
@@ -3324,23 +3338,23 @@ import { crearPlanPrincipal } from './plan-principal';
       if (prePips) prePips.innerHTML = "";
       if (sufCount) sufCount.textContent = "—";
       if (sufPips) sufPips.innerHTML = "";
-      if (modsTitle) modsTitle.textContent = "Mods actuales";
+      if (modsTitle) modsTitle.textContent = tx("Mods actuales");
       if (modsSub) modsSub.textContent = "";
       if (modsBody) modsBody.innerHTML = `<tr><td colspan="5" class="ta-c c-muted" style="padding: 16px;">${cuerpoMods}</td></tr>`;
       if (controlsEl) {
         controlsEl.style.display = "none";
         controlsEl.innerHTML = "";
       }
-      if (currTitle) currTitle.textContent = "Probabilidades por método";
+      if (currTitle) currTitle.textContent = tx("Probabilidades por método");
       if (currBody) currBody.innerHTML = `<tr><td colspan="5" class="ta-c c-muted" style="padding: 16px;">${cuerpoCurr}</td></tr>`;
     };
 
     if (!est || est.estado === "sin-pob") {
       const msg = est
-        ? "Para un item copiado instala Path of Building PoE2; o elige una base arriba."
-        : "Comprobando instalación de Path of Building PoE2…";
+        ? tx("Para un item copiado instala Path of Building PoE2; o elige una base arriba.")
+        : tx("Comprobando instalación de Path of Building PoE2…");
       ponerEstadoSimple(
-        est ? "Path of Building PoE2 no detectado" : "Cargando…",
+        est ? tx("Path of Building PoE2 no detectado") : tx("Cargando…"),
         msg,
         escHtml(msg),
         escHtml(msg),
@@ -3350,10 +3364,10 @@ import { crearPlanPrincipal } from './plan-principal';
 
     if (est.estado === "sin-item") {
       ponerEstadoSimple(
-        "Aún no has copiado ningún item",
-        "Pasa el ratón por un objeto Normal, Mágico o Raro en Path of Exile 2 y pulsa " + teclaAnalizar() + ". También puedes elegir una base arriba.",
-        'Pulsa <span class="kbd">' + teclaAnalizar() + '</span> sobre un item equipable en PoE2.',
-        "Copia un item para simular probabilidades de crafteo.",
+        tx("Aún no has copiado ningún item"),
+        tx("Pasa el ratón por un objeto Normal, Mágico o Raro en Path of Exile 2 y pulsa ") + teclaAnalizar() + tx(". También puedes elegir una base arriba."),
+        `${tx`Pulsa`} <span class="kbd">` + teclaAnalizar() + `</span> ${tx`sobre un item equipable en PoE2.`}`,
+        tx("Copia un item para simular probabilidades de crafteo."),
       );
       return;
     }
@@ -3365,17 +3379,17 @@ import { crearPlanPrincipal } from './plan-principal';
     if (est.estado === "no-crafteable") {
       ponerEstadoSimple(
         tituloItem,
-        "Craft solo aplica a items equipables de rareza Normal, Mágico o Raro.",
-        "Los únicos, divisas, gemas, mapas y tablets no tienen pool de afijos crafteables.",
-        "No aplicable a este tipo de objeto.",
+        tx("Craft solo aplica a items equipables de rareza Normal, Mágico o Raro."),
+        tx("Los únicos, divisas, gemas, mapas y tablets no tienen pool de afijos crafteables."),
+        tx("No aplicable a este tipo de objeto."),
         itemVisual,
       );
       return;
     }
 
     if (est.estado === "cargando") {
-      const sp = '<span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>Consultando pool de mods en PoB2…</span></span>';
-      ponerEstadoSimple(tituloItem, "Leyendo pool de afijos y esencias aplicables…", sp, sp, itemVisual);
+      const sp = `<span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>${tx`Consultando pool de mods en PoB2…`}</span></span>`;
+      ponerEstadoSimple(tituloItem, tx("Leyendo pool de afijos y esencias aplicables…"), sp, sp, itemVisual);
       return;
     }
 
@@ -3399,27 +3413,27 @@ import { crearPlanPrincipal } from './plan-principal';
     if (iconEl) iconEl.innerHTML = iconoItemReal(itemVisual, 48);
     if (titleEl) {
       titleEl.style.color = rarityVar;
-      const meta = [c.modsPob.tipo, ilvl ? `ilvl ${ilvl}` : "", it.corrupto ? "Corrupto" : ""].filter(Boolean).join(" · ");
+      const meta = [c.modsPob.tipo, ilvl ? `ilvl ${ilvl}` : "", it.corrupto ? tx("Corrupto") : ""].filter(Boolean).join(" · ");
       titleEl.innerHTML = `${escHtml(tituloItem)} <span class="c-muted" style="font-family: var(--font-body); font-variant: normal;">(${escHtml(meta)})</span>`;
     }
 
     if (noteEl) {
       if (it.corrupto) {
-        noteEl.textContent = "Item corrupto: no admite orbs ni esencias.";
+        noteEl.textContent = tx("Item corrupto: no admite orbs ni esencias.");
       } else if (it.rareza === "Normal") {
-        noteEl.textContent = "Base normal: admite Esencia directa, Transmutation o Alchemy.";
+        noteEl.textContent = tx("Base normal: admite Esencia directa, Transmutation o Alchemy.");
       } else if (it.rareza === "Magic") {
         const libres = h.prefijosLibres + h.sufijosLibres;
         noteEl.textContent = libres > 0
-          ? "Item mágico con hueco libre: admite Orb of Augmentation, Regal Orb o Esencia."
-          : "Item mágico completo (1/1 P · 1/1 S): admite Regal Orb o Esencia para subir a raro.";
+          ? tx("Item mágico con hueco libre: admite Orb of Augmentation, Regal Orb o Esencia.")
+          : tx("Item mágico completo (1/1 P · 1/1 S): admite Regal Orb o Esencia para subir a raro.");
       } else if (h.prefijosLibres === 0 && h.sufijosLibres === 0) {
-        noteEl.textContent = `Item raro completo (${h.maxPrefijos}/${h.maxPrefijos} P · ${h.maxSufijos}/${h.maxSufijos} S): sin huecos para Exalted Orb; requiere Chaos Orb o abrir hueco.`;
+        noteEl.textContent = tx`Item raro completo (${h.maxPrefijos}/${h.maxPrefijos} P · ${h.maxSufijos}/${h.maxSufijos} S): sin huecos para Exalted Orb; requiere Chaos Orb o abrir hueco.`;
       } else {
         const partes = [];
-        if (h.prefijosLibres > 0) partes.push(`${h.prefijosLibres} ${h.prefijosLibres === 1 ? "prefijo libre" : "prefijos libres"}`);
-        if (h.sufijosLibres > 0) partes.push(`${h.sufijosLibres} ${h.sufijosLibres === 1 ? "sufijo libre" : "sufijos libres"}`);
-        noteEl.textContent = `Huecos disponibles para Exalted Orb: ${partes.join(" y ")}.`;
+        if (h.prefijosLibres > 0) partes.push(`${h.prefijosLibres} ${h.prefijosLibres === 1 ? tx("prefijo libre") : tx("prefijos libres")}`);
+        if (h.sufijosLibres > 0) partes.push(`${h.sufijosLibres} ${h.sufijosLibres === 1 ? tx("sufijo libre") : tx("sufijos libres")}`);
+        noteEl.textContent = tx`Huecos disponibles para Exalted Orb: ${partes.join(tx(" y "))}.`;
       }
     }
 
@@ -3428,22 +3442,22 @@ import { crearPlanPrincipal } from './plan-principal';
     if (sufCount) sufCount.textContent = `${h.sufijosOcupados}/${h.maxSufijos}`;
     if (sufPips) sufPips.innerHTML = renderPipsCraft(h.sufijosOcupados, h.maxSufijos);
 
-    if (modsTitle) modsTitle.textContent = ilvl ? `Mods actuales y techo de ilvl ${ilvl}` : "Mods actuales";
+    if (modsTitle) modsTitle.textContent = ilvl ? tx`Mods actuales y techo de ilvl ${ilvl}` : tx("Mods actuales");
     if (modsSub) {
       const tieneAvanzado = c.emparejados.some((e) => e.tierEstimado === false);
       modsSub.textContent = tieneAvanzado
-        ? "Tiers de copia avanzada (Ctrl+Alt+C) combinados con rangos de PoB2"
-        : "Tiers estimados a partir de los rangos de PoB2 (copia con Ctrl+Alt+C para ver el tier exacto del juego)";
+        ? tx("Tiers de copia avanzada (Ctrl+Alt+C) combinados con rangos de PoB2")
+        : tx("Tiers estimados a partir de los rangos de PoB2 (copia con Ctrl+Alt+C para ver el tier exacto del juego)");
     }
 
     if (modsBody) {
       if (c.emparejados.length === 0) {
-        modsBody.innerHTML = '<tr><td colspan="5" class="ta-c c-muted" style="padding: 14px;">Este item no tiene modificadores explícitos.</td></tr>';
+        modsBody.innerHTML = `<tr><td colspan="5" class="ta-c c-muted" style="padding: 14px;">${tx`Este item no tiene modificadores explícitos.`}</td></tr>`;
       } else {
         modsBody.innerHTML = c.emparejados
           .map((e) => {
-            const tipoTxt = e.afijo === "prefix" ? "Prefijo" : e.afijo === "suffix" ? "Sufijo" : "—";
-            const fractTag = e.mod.tipo === "fractured" ? ' <span class="tag tag-warn">Fracturado</span>' : "";
+            const tipoTxt = e.afijo === "prefix" ? tx("Prefijo") : e.afijo === "suffix" ? tx("Sufijo") : "—";
+            const fractTag = e.mod.tipo === "fractured" ? ` <span class="tag tag-warn">${tx`Fracturado`}</span>` : "";
             const tierCls = e.tier === 1 ? "tier-badge tier-1" : (e.totalTiers && e.tier >= Math.max(5, e.totalTiers - 1)) ? "tier-badge tier-low" : "tier-badge";
             const estCls = e.tierEstimado ? " is-est" : "";
             const title = tituloTierEstimado(e);
@@ -3452,8 +3466,8 @@ import { crearPlanPrincipal } from './plan-principal';
               : '<span class="c-muted">—</span>';
             const rangoTxt = formatearRangos(e.rangos) || "—";
             const posiblesHtml = e.totalTiers
-              ? `T1–T${e.totalTiers}${e.tier === 1 ? ' <span class="c-good">(máximo)</span>' : ""}`
-              : '<span class="c-muted">No encontrado en el pool</span>';
+              ? `T1–T${e.totalTiers}${e.tier === 1 ? ` <span class="c-good">${tx`(máximo)`}</span>` : ""}`
+              : `<span class="c-muted">${tx`No encontrado en el pool`}</span>`;
             return `
               <tr>
                 <td class="c-muted">${tipoTxt}</td>
@@ -3469,7 +3483,7 @@ import { crearPlanPrincipal } from './plan-principal';
     }
 
     const grupos = gruposDisponibles(c);
-    if (currTitle) currTitle.textContent = "Probabilidad y coste esperado por método";
+    if (currTitle) currTitle.textContent = tx("Probabilidad y coste esperado por método");
 
     if (grupos.length === 0) {
       if (controlsEl) {
@@ -3477,7 +3491,7 @@ import { crearPlanPrincipal } from './plan-principal';
         controlsEl.innerHTML = "";
       }
       if (currBody) {
-        currBody.innerHTML = '<tr><td colspan="5" class="ta-c c-muted" style="padding: 14px;">No hay mods disponibles en el pool para este item.</td></tr>';
+        currBody.innerHTML = `<tr><td colspan="5" class="ta-c c-muted" style="padding: 14px;">${tx`No hay mods disponibles en el pool para este item.`}</td></tr>`;
       }
       return;
     }
@@ -3492,10 +3506,10 @@ import { crearPlanPrincipal } from './plan-principal';
       const sufijos = grupos.filter((g) => g.tipo === "Suffix");
       const optsGrupo = [
         prefijos.length
-          ? `<optgroup label="Prefijos">${prefijos.map((g) => `<option value="${escHtml(g.grupo)}" ${g.grupo === elegido.grupo ? "selected" : ""}>${escHtml(g.etiqueta)}</option>`).join("")}</optgroup>`
+          ? `<optgroup label="${tx`Prefijos`}">${prefijos.map((g) => `<option value="${escHtml(g.grupo)}" ${g.grupo === elegido.grupo ? "selected" : ""}>${escHtml(g.etiqueta)}</option>`).join("")}</optgroup>`
           : "",
         sufijos.length
-          ? `<optgroup label="Sufijos">${sufijos.map((g) => `<option value="${escHtml(g.grupo)}" ${g.grupo === elegido.grupo ? "selected" : ""}>${escHtml(g.etiqueta)}</option>`).join("")}</optgroup>`
+          ? `<optgroup label="${tx`Sufijos`}">${sufijos.map((g) => `<option value="${escHtml(g.grupo)}" ${g.grupo === elegido.grupo ? "selected" : ""}>${escHtml(g.etiqueta)}</option>`).join("")}</optgroup>`
           : "",
       ].join("");
       const optsTier = elegido.tiers
@@ -3510,11 +3524,11 @@ import { crearPlanPrincipal } from './plan-principal';
       controlsEl.style.display = "grid";
       controlsEl.innerHTML = `
         <label class="craft-control-field">
-          <span>Mod objetivo</span>
+          <span>${tx`Mod objetivo`}</span>
           <select id="craft-real-grupo">${optsGrupo}</select>
         </label>
         <label class="craft-control-field">
-          <span>Tier mínimo</span>
+          <span>${tx`Tier mínimo`}</span>
           <select id="craft-real-tier">${optsTier}</select>
         </label>
       `;
@@ -3533,13 +3547,13 @@ import { crearPlanPrincipal } from './plan-principal';
 
     if (currBody) {
       if (it.corrupto) {
-        currBody.innerHTML = '<tr><td colspan="5" class="ta-c c-bad" style="padding: 14px;">Item corrupto: no admite crafteo.</td></tr>';
+        currBody.innerHTML = `<tr><td colspan="5" class="ta-c c-bad" style="padding: 14px;">${tx`Item corrupto: no admite crafteo.`}</td></tr>`;
         return;
       }
       const probs = probabilidades(c, { grupo: elegido.grupo, tierMinimo: tierMin, tipo: elegido.tipo });
       const filas = metodosVisiblesParaRareza(evaluarCostes(probs, controladorReal?.obtenerNinja()), it.rareza);
       if (filas.length === 0) {
-        currBody.innerHTML = '<tr><td colspan="5" class="ta-c c-muted" style="padding: 14px;">No hay esencia directa para este mod en una base normal; usa Orb of Transmutation o Orb of Alchemy.</td></tr>';
+        currBody.innerHTML = `<tr><td colspan="5" class="ta-c c-muted" style="padding: 14px;">${tx`No hay esencia directa para este mod en una base normal; usa Orb of Transmutation o Orb of Alchemy.`}</td></tr>`;
         return;
       }
       currBody.innerHTML = filas
@@ -3618,7 +3632,7 @@ import { crearPlanPrincipal } from './plan-principal';
       circle.setAttribute("stroke-width", "1.6");
       circle.style.cursor = "pointer";
       circle.addEventListener("mouseenter", () => {
-        readout.textContent = `Día ${p.day} · ${fmtComma(p.val)} div (+${fmtComma(p.delta)} div)`;
+        readout.textContent = tx`Día ${p.day} · ${fmtComma(p.val)} div (+${fmtComma(p.delta)} div)`;
       });
       pointsG.appendChild(circle);
 
@@ -3657,25 +3671,21 @@ import { crearPlanPrincipal } from './plan-principal';
   function triggerStashCapture() {
     if (esTauri) return;
     const tab = STASH_TABS.find((t) => t.id === selectedStashId) || STASH_TABS[0];
-    tab.captured = "hace unos segundos";
+    tab.captured = tx("hace unos segundos");
     renderStashTabs();
-    showToast(`Pestaña «${tab.name}» (datos de ejemplo).`);
+    showToast(tx`Pestaña «${tab.name}» (datos de ejemplo).`);
   }
 
   document.getElementById("btn-capture-stash").addEventListener("click", triggerStashCapture);
 
   function formatearFechaCortaStash(iso) {
     if (!iso || typeof iso !== "string") return "";
-    const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (!m) return iso;
-    return `${m[3]}/${m[2]}`;
+    return fechaCorta(iso);
   }
 
   function formatearFechaLargaStash(iso) {
     if (!iso || typeof iso !== "string") return "";
-    const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (!m) return iso;
-    return `${m[3]}/${m[2]}/${m[1]}`;
+    return fechaLarga(iso);
   }
 
   function divisaPrimariaActual() {
@@ -3736,11 +3746,11 @@ import { crearPlanPrincipal } from './plan-principal';
     if (historico.length === 0) {
       totalEl.textContent = "—";
       deltaEl.className = "tag";
-      deltaEl.textContent = "Sin lecturas";
+      deltaEl.textContent = tx("Sin lecturas");
       subEl.textContent = ligaTrade
-        ? `${ligaTrade} · Lee una pestaña del stash en el juego o pulsa «Actualizar» en Patrimonio.`
-        : "Lee una pestaña del stash en el juego o pulsa «Actualizar» en Patrimonio.";
-      chartBox.innerHTML = '<div class="empty-item-box" style="padding: 16px 8px;">El gráfico aparecerá tras tu primera lectura.</div>';
+        ? tx`${ligaTrade} · Lee una pestaña del stash en el juego o pulsa «Actualizar» en Patrimonio.`
+        : tx("Lee una pestaña del stash en el juego o pulsa «Actualizar» en Patrimonio.");
+      chartBox.innerHTML = `<div class="empty-item-box" style="padding: 16px 8px;">${tx`El gráfico aparecerá tras tu primera lectura.`}</div>`;
       return;
     }
 
@@ -3759,24 +3769,24 @@ import { crearPlanPrincipal } from './plan-principal';
       deltaEl.innerHTML = precioConIcono(`${diffTxt}${pctTxt}`, 15);
     } else {
       deltaEl.className = "tag num";
-      deltaEl.textContent = "1 día registrado";
+      deltaEl.textContent = tx("1 día registrado");
     }
 
-    const partesSub = [`Última lectura: ${formatearFechaLargaStash(ultimo.fecha)}`];
+    const partesSub = [tx`Última lectura: ${formatearFechaLargaStash(ultimo.fecha)}`];
     if (ligaTrade) partesSub.push(ligaTrade);
     if (realStash?.valoracion) {
       const nTabs = realStash.valoracion.pestañas.length;
-      partesSub.push(`${nTabs} ${nTabs === 1 ? "pestaña" : "pestañas"}`);
+      partesSub.push(`${nTabs} ${nTabs === 1 ? tx("pestaña") : tx("pestañas")}`);
     }
     subEl.textContent = partesSub.join(" · ");
 
     const serie = serieHistoricoStash(historico);
     const prim = abreviar(divisaPrimariaActual());
-    const etiqueta = `${historico.length} ${historico.length === 1 ? "día" : "días"} · ${redondear(ultimo.total)} ${prim}`;
+    const etiqueta = `${historico.length} ${historico.length === 1 ? tx("día") : tx("días")} · ${redondear(ultimo.total)} ${prim}`;
     const spark = serie ? svgSparkline(serie, etiqueta, 320, 76) : "";
     const readout = historico.length >= 2
-      ? `Histórico (${historico.length} días): ${redondear(historico[0].total)} → ${redondear(ultimo.total)} ${prim}`
-      : `Registro del ${formatearFechaCortaStash(ultimo.fecha)}: ${redondear(ultimo.total)} ${prim}`;
+      ? tx`Histórico (${historico.length} días): ${redondear(historico[0].total)} → ${redondear(ultimo.total)} ${prim}`
+      : tx`Registro del ${formatearFechaCortaStash(ultimo.fecha)}: ${redondear(ultimo.total)} ${prim}`;
 
     chartBox.innerHTML = `
       <div class="home-wealth-spark">${spark}</div>
@@ -3786,12 +3796,12 @@ import { crearPlanPrincipal } from './plan-principal';
 
   function textoPendientesStash(val) {
     const dudosos = val.pestañas.reduce((s, p) => s + (p.captura?.dudosos ?? 0), 0);
-    return (dudosos > 0 ? ` · ${dudosos} «?» sin contar` : "") + (val.sinValorar > 0 ? ` · ${val.sinValorar} sin precio` : "");
+    return (dudosos > 0 ? ` ${tx`· ${dudosos} «?» sin contar`}` : "") + (val.sinValorar > 0 ? ` ${tx`· ${val.sinValorar} sin precio`}` : "");
   }
 
   function haceTiempoStash(iso) {
     const edad = haceCuanto(iso);
-    return edad === "ahora" ? "ahora" : `hace ${edad}`;
+    return edad === tx("ahora") ? tx("ahora") : tx`hace ${edad}`;
   }
 
   /** Precio de una unidad (muchas valen mucho menos de 1 div: se enseña en la moneda menor). */
@@ -3804,21 +3814,21 @@ import { crearPlanPrincipal } from './plan-principal';
     const { id, falta } = it.casilla;
     const pideNombre = falta.includes("nombre");
     const pideCantidad = falta.includes("cantidad");
-    const conocido = it.nombre === "Objeto sin identificar" ? "" : it.nombre;
+    const conocido = it.nombre === tx("Objeto sin identificar") ? "" : it.nombre;
     const [x, y] = id.split(",").map(Number);
-    const lugar = `hueco ${x < 330 ? "de la izquierda" : x < 550 ? "del centro" : "de la derecha"}, ${y < 450 ? "arriba" : y < 720 ? "a media altura" : "abajo"}`;
+    const lugar = tx`hueco ${x < 330 ? tx("de la izquierda") : x < 550 ? tx("del centro") : tx("de la derecha")}, ${y < 450 ? tx("arriba") : y < 720 ? tx("a media altura") : tx("abajo")}`;
     return `
       <tr>
         <td colspan="3">
           <form class="stash-corregir" data-casilla="${escHtml(id)}">
             <span class="tag tag-warn">?</span>
             ${pideNombre
-              ? `<input type="text" name="nombre" list="stash-nombres" value="${escHtml(conocido)}" placeholder="¿Qué objeto es?" aria-label="Objeto" required>`
+              ? `<input type="text" name="nombre" list="stash-nombres" value="${escHtml(conocido)}" placeholder="${tx`¿Qué objeto es?`}" aria-label="${tx`Objeto`}" required>`
               : `<strong>${escHtml(it.nombre)}</strong>`}
             ${pideCantidad
-              ? '<input type="number" name="cantidad" min="1" step="1" placeholder="Cantidad" aria-label="Cantidad" required>'
-              : `<span class="num">× ${it.cantidad.toLocaleString("es-ES")}</span>`}
-            <button type="submit">${pideNombre && conocido ? "Confirmar" : "Guardar"}</button>
+              ? `<input type="number" name="cantidad" min="1" step="1" placeholder="${tx`Cantidad`}" aria-label="${tx`Cantidad`}" required>`
+              : `<span class="num">× ${it.cantidad.toLocaleString(LOCAL)}</span>`}
+            <button type="submit">${pideNombre && conocido ? tx("Confirmar") : tx("Guardar")}</button>
             <span class="stash-item-base">${escHtml(lugar)}</span>
           </form>
         </td>
@@ -3853,9 +3863,9 @@ import { crearPlanPrincipal } from './plan-principal';
       cuentaPoe: "",
       historico: [],
     };
-    const ligaTrade = st.ligaTrade || "Sin liga";
+    const ligaTrade = st.ligaTrade || tx("Sin liga");
     if (subView) {
-      subView.textContent = `Pestañas leídas en el juego y pestañas públicas del trade · Liga ${ligaTrade}`;
+      subView.textContent = tx`Pestañas leídas en el juego y pestañas públicas del trade · Liga ${ligaTrade}`;
     }
 
     if (inputEl && document.activeElement !== inputEl && inputEl.value !== (st.cuentaPoe || "")) {
@@ -3868,10 +3878,10 @@ import { crearPlanPrincipal } from './plan-principal';
       if (leyendo) {
         const l = st.progreso?.leidos ?? 0;
         const t = st.progreso?.total ?? 0;
-        const label = t > 0 ? `Leyendo ${l}/${t}…` : "Buscando listados…";
+        const label = t > 0 ? tx`Leyendo ${l}/${t}…` : tx("Buscando listados…");
         btnEl.innerHTML = `<span class="trade-spinner" aria-hidden="true"></span><span>${escHtml(label)}</span>`;
       } else {
-        btnEl.textContent = "Actualizar";
+        btnEl.textContent = tx("Actualizar");
       }
     }
     if (inputEl) inputEl.disabled = leyendo;
@@ -3903,18 +3913,18 @@ import { crearPlanPrincipal } from './plan-principal';
         const l = st.progreso?.leidos ?? 0;
         const t = st.progreso?.total ?? 0;
         countEl.className = "tag tag-warn num";
-        countEl.textContent = t > 0 ? `Leyendo ${l}/${t}…` : "Consultando trade…";
+        countEl.textContent = t > 0 ? tx`Leyendo ${l}/${t}…` : tx("Consultando trade…");
       } else if (val) {
         const nItems = val.items.length;
         const nTabs = val.pestañas.length;
         countEl.className = "tag tag-good num";
-        countEl.textContent = `${nItems} ${nItems === 1 ? "item" : "items"} · ${nTabs} ${nTabs === 1 ? "pestaña" : "pestañas"}`;
+        countEl.textContent = `${nItems} ${nItems === 1 ? "item" : "items"} · ${nTabs} ${nTabs === 1 ? tx("pestaña") : tx("pestañas")}`;
       } else if (historico.length > 0) {
         countEl.className = "tag num";
-        countEl.textContent = `Último histórico (${formatearFechaCortaStash(historico[historico.length - 1].fecha)})`;
+        countEl.textContent = tx`Último histórico (${formatearFechaCortaStash(historico[historico.length - 1].fecha)})`;
       } else {
         countEl.className = "tag";
-        countEl.textContent = "Sin lectura";
+        countEl.textContent = tx("Sin lectura");
       }
     }
 
@@ -3923,17 +3933,17 @@ import { crearPlanPrincipal } from './plan-principal';
         const l = st.progreso?.leidos ?? 0;
         const t = st.progreso?.total ?? 0;
         statusEl.textContent = t > 0
-          ? `Leyendo listados públicos en lotes de 10 (${l}/${t}) respetando los límites de GGG…`
-          : `Consultando listados públicos de ${st.cuentaPoe} en ${ligaTrade}…`;
+          ? tx`Leyendo listados públicos en lotes de 10 (${l}/${t}) respetando los límites de GGG…`
+          : tx`Consultando listados públicos de ${st.cuentaPoe} en ${ligaTrade}…`;
       } else if (val && st.actualizado) {
-        statusEl.textContent = `Actualizado a las ${st.actualizado}${textoPendientesStash(val)}`;
+        statusEl.textContent = tx`Actualizado a las ${st.actualizado}${textoPendientesStash(val)}`;
       } else if (val) {
-        statusEl.textContent = `Últimas lecturas guardadas${textoPendientesStash(val)}`;
+        statusEl.textContent = tx`Últimas lecturas guardadas${textoPendientesStash(val)}`;
       } else if (historico.length > 0) {
         const ult = historico[historico.length - 1];
-        statusEl.textContent = `Mostrando último total guardado (${formatearFechaLargaStash(ult.fecha)}). Pulsa «Actualizar» para ver el desglose por pestaña.`;
+        statusEl.textContent = tx`Mostrando último total guardado (${formatearFechaLargaStash(ult.fecha)}). Pulsa «Actualizar» para ver el desglose por pestaña.`;
       } else {
-        statusEl.textContent = "Abre una pestaña del stash en el juego, o introduce tu cuenta (Nombre#1234) y pulsa «Actualizar».";
+        statusEl.textContent = tx("Abre una pestaña del stash en el juego, o introduce tu cuenta (Nombre#1234) y pulsa «Actualizar».");
       }
     }
 
@@ -3958,8 +3968,8 @@ import { crearPlanPrincipal } from './plan-principal';
     if (sparkEl && chartReadoutEl && datesEl) {
       const serie = serieHistoricoStash(historico);
       if (!serie) {
-        chartReadoutEl.textContent = "Sin histórico en esta liga";
-        sparkEl.innerHTML = '<div class="empty-item-box">Lee una pestaña o pulsa «Actualizar» para registrar el primer punto.</div>';
+        chartReadoutEl.textContent = tx("Sin histórico en esta liga");
+        sparkEl.innerHTML = `<div class="empty-item-box">${tx`Lee una pestaña o pulsa «Actualizar» para registrar el primer punto.`}</div>`;
         datesEl.innerHTML = "";
       } else {
         const primero = historico[0];
@@ -3967,7 +3977,7 @@ import { crearPlanPrincipal } from './plan-principal';
         const primAbr = abreviar(divisaPrimariaActual());
         const cambioTxt = historico.length >= 2 ? ` (${formatearCambio(serie.cambio)})` : "";
         chartReadoutEl.textContent = historico.length >= 2
-          ? `${historico.length} días · ${redondear(primero.total)} → ${redondear(ultimo.total)} ${primAbr}${cambioTxt}`
+          ? tx`${historico.length} días · ${redondear(primero.total)} → ${redondear(ultimo.total)} ${primAbr}${cambioTxt}`
           : `${formatearFechaLargaStash(ultimo.fecha)} · ${redondear(ultimo.total)} ${primAbr}`;
         sparkEl.innerHTML = svgSparkline(serie, chartReadoutEl.textContent, 720, 112);
 
@@ -3988,20 +3998,20 @@ import { crearPlanPrincipal } from './plan-principal';
     if (!tabsBodyEl || !itemsBodyEl) return;
 
     if (!val) {
-      if (tabsSubEl) tabsSubEl.textContent = "Abre una pestaña en el juego o pulsa «Actualizar»";
-      tabsBodyEl.innerHTML = '<tr><td colspan="3" class="ta-c c-muted" style="padding: 18px;">Todavía no hay ninguna pestaña leída.</td></tr>';
-      if (itemsTitleEl) itemsTitleEl.textContent = "Items de la pestaña";
+      if (tabsSubEl) tabsSubEl.textContent = tx("Abre una pestaña en el juego o pulsa «Actualizar»");
+      tabsBodyEl.innerHTML = `<tr><td colspan="3" class="ta-c c-muted" style="padding: 18px;">${tx`Todavía no hay ninguna pestaña leída.`}</td></tr>`;
+      if (itemsTitleEl) itemsTitleEl.textContent = tx("Items de la pestaña");
       if (itemsSubEl) itemsSubEl.textContent = "";
-      itemsBodyEl.innerHTML = '<tr><td colspan="3" class="ta-c c-muted" style="padding: 18px;">Aquí aparecerán los items de la pestaña seleccionada.</td></tr>';
+      itemsBodyEl.innerHTML = `<tr><td colspan="3" class="ta-c c-muted" style="padding: 18px;">${tx`Aquí aparecerán los items de la pestaña seleccionada.`}</td></tr>`;
       return;
     }
 
     if (val.pestañas.length === 0) {
-      if (tabsSubEl) tabsSubEl.textContent = "0 listados con precio";
-      tabsBodyEl.innerHTML = `<tr><td colspan="3" class="ta-c c-muted" style="padding: 18px;">No se encontraron items con precio en pestañas públicas para «${escHtml(st.cuentaPoe)}» en ${escHtml(ligaTrade)}.</td></tr>`;
-      if (itemsTitleEl) itemsTitleEl.textContent = "Items de la pestaña";
+      if (tabsSubEl) tabsSubEl.textContent = tx("0 listados con precio");
+      tabsBodyEl.innerHTML = `<tr><td colspan="3" class="ta-c c-muted" style="padding: 18px;">${tx`No se encontraron items con precio en pestañas públicas para «${escHtml(st.cuentaPoe)}» en ${escHtml(ligaTrade)}.`}</td></tr>`;
+      if (itemsTitleEl) itemsTitleEl.textContent = tx("Items de la pestaña");
       if (itemsSubEl) itemsSubEl.textContent = "";
-      itemsBodyEl.innerHTML = '<tr><td colspan="3" class="ta-c c-muted" style="padding: 18px;">Sin items que mostrar.</td></tr>';
+      itemsBodyEl.innerHTML = `<tr><td colspan="3" class="ta-c c-muted" style="padding: 18px;">${tx`Sin items que mostrar.`}</td></tr>`;
       return;
     }
 
@@ -4012,15 +4022,15 @@ import { crearPlanPrincipal } from './plan-principal';
     }
 
     if (tabsSubEl) {
-      tabsSubEl.textContent = `${val.pestañas.length} ${val.pestañas.length === 1 ? "pestaña" : "pestañas"} · ordenadas por valor`;
+      tabsSubEl.textContent = tx`${val.pestañas.length} ${val.pestañas.length === 1 ? tx("pestaña") : tx("pestañas")} · ordenadas por valor`;
     }
 
     tabsBodyEl.innerHTML = val.pestañas
       .map((p, idx) => {
         const activa = claveTab(p) === selectedRealStashTab;
         const detalle = p.captura
-          ? `<div class="stash-item-base">Leída en el juego ${escHtml(haceTiempoStash(p.captura.fecha))}${p.captura.dudosos ? ` · ${p.captura.dudosos} «?»` : ""}${p.captura.publica ? ` · sin lo que ya vendes en «${escHtml(p.captura.publica)}»` : ""}</div>`
-          : '<div class="stash-item-base">Pública</div>';
+          ? `<div class="stash-item-base">${tx`Leída en el juego ${escHtml(haceTiempoStash(p.captura.fecha))}${p.captura.dudosos ? tx` · ${p.captura.dudosos} «?»` : ""}${p.captura.publica ? ` ${tx`· sin lo que ya vendes en «${escHtml(p.captura.publica)}»`}` : ""}`}</div>`
+          : `<div class="stash-item-base">${tx`Pública`}</div>`;
         const valorHtml = p.valor > 0
           ? precioConIcono(formatearEnPrimaria(p.valor), 16)
           : '<span class="c-muted">—</span>';
@@ -4046,15 +4056,15 @@ import { crearPlanPrincipal } from './plan-principal';
     });
 
     const pestanaActiva = val.pestañas.find((p) => claveTab(p) === selectedRealStashTab) || val.pestañas[0];
-    if (itemsTitleEl) itemsTitleEl.textContent = `Pestaña: ${pestanaActiva.nombre}`;
+    if (itemsTitleEl) itemsTitleEl.textContent = tx`Pestaña: ${pestanaActiva.nombre}`;
     if (itemsSubEl) {
       const n = pestanaActiva.items.length;
       itemsSubEl.textContent = `${n} ${n === 1 ? "item" : "items"} · ${formatearEnPrimaria(pestanaActiva.valor)}`;
       if (pestanaActiva.captura) {
         const quitar = document.createElement("button");
         quitar.type = "button";
-        quitar.textContent = "Quitar lectura";
-        quitar.title = "Deja de contar esta pestaña hasta que la vuelvas a leer";
+        quitar.textContent = tx("Quitar lectura");
+        quitar.title = tx("Deja de contar esta pestaña hasta que la vuelvas a leer");
         quitar.style.marginLeft = "8px";
         quitar.addEventListener("click", () => controladorReal?.quitarCapturaStash(pestanaActiva.captura.id));
         itemsSubEl.append(quitar);
@@ -4078,7 +4088,7 @@ import { crearPlanPrincipal } from './plan-principal';
           ? `<div class="stash-item-base">${escHtml(it.base)}</div>`
           : "";
         const edad = it.indexado ? haceCuanto(it.indexado) : "";
-        const edadTexto = edad === "ahora" ? "ahora" : `hace ${edad}`;
+        const edadTexto = edad === tx("ahora") ? tx("ahora") : tx`hace ${edad}`;
         const subPrecio = it.cantidad > 1 && it.valorPrimaria !== undefined
           ? `<div class="stash-item-base num">Total: ${escHtml(formatearEnPrimaria(it.valorPrimaria))}</div>`
           : (edad && edad !== "—" ? `<div class="stash-item-base num">${escHtml(edadTexto)}</div>` : "");
@@ -4095,7 +4105,7 @@ import { crearPlanPrincipal } from './plan-principal';
             </td>
             <td class="ta-r num">${it.casilla?.aproximada ? "≈ " : ""}${it.cantidad}</td>
             <td class="ta-r num c-rare" style="font-weight: 600;">
-              ${it.casilla ? (it.valorPrimaria === undefined ? '<span class="c-muted">sin precio</span>' : escHtml(precioUnidadStash(it))) : precioListadoHtml(it.precio, 16)}
+              ${it.casilla ? (it.valorPrimaria === undefined ? `<span class="c-muted">${tx`sin precio`}</span>` : escHtml(precioUnidadStash(it))) : precioListadoHtml(it.precio, 16)}
               ${subPrecio}
             </td>
           </tr>
@@ -4150,7 +4160,7 @@ import { crearPlanPrincipal } from './plan-principal';
     if (!container) return;
     const lista = patronesEvitables();
     const activos = new Set(mapasPeligroActual);
-    if (countEl) countEl.textContent = `${activos.size}/${lista.length} activos`;
+    if (countEl) countEl.textContent = tx`${activos.size}/${lista.length} activos`;
 
     container.innerHTML = lista
       .map((p) => {
@@ -4208,20 +4218,20 @@ import { crearPlanPrincipal } from './plan-principal';
     }
 
     if (!itemMapa || !infoMapa || !evMapa) {
-      if (titleEl) titleEl.textContent = "Último waystone / tablet copiado";
-      verdictEl.textContent = "Sin mapa";
+      if (titleEl) titleEl.textContent = tx("Último waystone / tablet copiado");
+      verdictEl.textContent = tx("Sin mapa");
       verdictEl.className = "tag";
       bodyEl.innerHTML = `
         <div class="empty-item-box" style="padding: 20px 14px;">
-          <div style="color: var(--text-strong); font-weight: 600; margin-bottom: 4px;">Aún no has copiado ningún waystone ni tablet</div>
-          <div>Pasa el ratón por un Waystone o Precursor Tablet en Path of Exile 2 y pulsa <span class="kbd">${teclaAnalizar()}</span> para evaluar sus mods aquí y en el overlay.</div>
+          <div style="color: var(--text-strong); font-weight: 600; margin-bottom: 4px;">${tx`Aún no has copiado ningún waystone ni tablet`}</div>
+          <div>${tx`Pasa el ratón por un Waystone o Precursor Tablet en Path of Exile 2 y pulsa`} <span class="kbd">${teclaAnalizar()}</span> ${tx`para evaluar sus mods aquí y en el overlay.`}</div>
         </div>
       `;
       return;
     }
 
     if (titleEl) {
-      titleEl.textContent = infoMapa.tipo === "tablet" ? "Último tablet copiado" : "Último waystone copiado";
+      titleEl.textContent = infoMapa.tipo === "tablet" ? tx("Último tablet copiado") : tx("Último waystone copiado");
     }
     verdictEl.textContent = etiquetaVeredictoMapa(evMapa.veredicto);
     verdictEl.className = veredictoMapaTagCls(evMapa.veredicto);
@@ -4232,12 +4242,12 @@ import { crearPlanPrincipal } from './plan-principal';
       evMapa.peligros ? `${evMapa.peligros} ${evMapa.peligros === 1 ? "peligro" : "peligros"}` : "",
       evMapa.avisos ? `${evMapa.avisos} ${evMapa.avisos === 1 ? "aviso" : "avisos"}` : "",
       evMapa.buenos ? `${evMapa.buenos} ${evMapa.buenos === 1 ? "bueno" : "buenos"}` : "",
-    ].filter(Boolean).join(" · ") || "Sin mods destacados";
+    ].filter(Boolean).join(" · ") || tx("Sin mods destacados");
     const metaExtras = [
       resumenPartes,
-      itemMapa.corrupto ? "Corrupto" : "",
-      itemMapa.sinIdentificar ? "Sin identificar" : "",
-      horaMapa ? `Copiado a las ${horaMapa}` : "",
+      itemMapa.corrupto ? tx("Corrupto") : "",
+      itemMapa.sinIdentificar ? tx("Sin identificar") : "",
+      horaMapa ? tx`Copiado a las ${horaMapa}` : "",
     ].filter(Boolean).join(" · ");
 
     const cifras = formatearPropiedadesMapa(infoMapa);
@@ -4252,7 +4262,7 @@ import { crearPlanPrincipal } from './plan-principal';
           const tag = m.patrones[0] ? `<span class="mapas-mod-tag">${escHtml(m.patrones[0].etiqueta)}</span>` : "";
           return `<div class="mapas-mod-item is-${m.nivel}"><span>${escHtml(m.texto)}</span>${tag}</div>`;
         }).join("")}</div>`
-      : `<div class="empty-item-box" style="padding: 12px;">${itemMapa.sinIdentificar ? "Mapa sin identificar: identifícalo para revisar sus mods." : "Sin mods de mapa."}</div>`;
+      : `<div class="empty-item-box" style="padding: 12px;">${itemMapa.sinIdentificar ? tx("Mapa sin identificar: identifícalo para revisar sus mods.") : tx("Sin mods de mapa.")}</div>`;
 
     bodyEl.innerHTML = `
       <div class="mapas-check-head">
@@ -4269,12 +4279,12 @@ import { crearPlanPrincipal } from './plan-principal';
 
   document.getElementById("btn-reset-mapas-vista")?.addEventListener("click", () => {
     actualizarMapasPeligroUi(idsPeligroPorDefecto());
-    showToast("Mods de mapa a evitar restablecidos por defecto.");
+    showToast(tx("Mods de mapa a evitar restablecidos por defecto."));
   });
 
   document.getElementById("btn-reset-mapas-ajustes")?.addEventListener("click", () => {
     actualizarMapasPeligroUi(idsPeligroPorDefecto());
-    showToast("Mods de mapa a evitar restablecidos por defecto.");
+    showToast(tx("Mods de mapa a evitar restablecidos por defecto."));
   });
 
   /* Vista Mapas con datos reales: Client.txt (mapas, tiempos, muertes) + Patrimonio (beneficio). */
@@ -4293,7 +4303,7 @@ import { crearPlanPrincipal } from './plan-principal';
     const signo = (v) => `${v >= 0 ? "+" : "−"}${formatearEnPrimaria(Math.abs(v))}`;
     const fuente = document.getElementById("mapas-fuente");
     if (fuente) {
-      fuente.textContent = sesionRust?.archivo ? "" : "No se encontró logs/Client.txt de Path of Exile 2.";
+      fuente.textContent = sesionRust?.archivo ? "" : tx("No se encontró logs/Client.txt de Path of Exile 2.");
       // Sin aviso que dar, la franja sobra (el título ya está en la pestaña).
       fuente.parentElement.hidden = !fuente.textContent;
     }
@@ -4302,28 +4312,28 @@ import { crearPlanPrincipal } from './plan-principal';
     if (kpis) {
       const panel = (label, valor, cls, sub, estilo = "") =>
         `<div class="panel"><div class="kpi-label">${label}</div><div class="kpi-val num ${cls}" style="${estilo}">${valor}</div><div class="c-muted num" style="font-size: var(--fs-sm);">${sub}</div></div>`;
-      const sinBen = "Fija «Mi cuenta» en Patrimonio para medirlo";
+      const sinBen = tx("Fija «Mi cuenta» en Patrimonio para medirlo");
       const porHora = ben.valor !== null && horas >= 0.1 ? ben.valor / horas : null;
       const rapido = mapas.filter((m) => m.segundos >= 30).sort((a, b) => a.segundos - b.segundos)[0];
       kpis.innerHTML = [
-        panel("Beneficio por hora", porHora !== null ? precioConIcono(`${signo(porHora)}/h`) : "—", porHora !== null && porHora < 0 ? "c-bad" : "c-good",
-          porHora !== null ? `${mapas.length} mapas · ${fmtComma(horas, 1)} h de sesión` : sinBen),
-        panel("Beneficio de la sesión", ben.valor !== null ? precioConIcono(signo(ben.valor)) : "—", ben.valor !== null && ben.valor < 0 ? "c-bad" : "c-rare",
-          resumen ? `${formatearDuracion(resumen.totalS)} · ${resumen.muertes} muerte${resumen.muertes === 1 ? "" : "s"}${resumen.enCurso ? " · en curso" : ""}` : "Sin sesión en el registro"),
-        panel("Mapa más rápido", rapido ? escHtml(rapido.nombre) : "—", "c-good",
-          rapido ? `${mmss(rapido.segundos)} · nivel ${rapido.nivel}${rapido.muertes ? ` · ${rapido.muertes} muerte${rapido.muertes === 1 ? "" : "s"}` : ""}` : "Aún sin mapas en esta sesión",
+        panel(tx("Beneficio por hora"), porHora !== null ? precioConIcono(`${signo(porHora)}/h`) : "—", porHora !== null && porHora < 0 ? "c-bad" : "c-good",
+          porHora !== null ? tx`${mapas.length} mapas · ${fmtComma(horas, 1)} h de sesión` : sinBen),
+        panel(tx("Beneficio de la sesión"), ben.valor !== null ? precioConIcono(signo(ben.valor)) : "—", ben.valor !== null && ben.valor < 0 ? "c-bad" : "c-rare",
+          resumen ? tx`${formatearDuracion(resumen.totalS)} · ${resumen.muertes} muerte${resumen.muertes === 1 ? "" : "s"}${resumen.enCurso ? tx(" · en curso") : ""}` : tx("Sin sesión en el registro")),
+        panel(tx("Mapa más rápido"), rapido ? escHtml(rapido.nombre) : "—", "c-good",
+          rapido ? tx`${mmss(rapido.segundos)} · nivel ${rapido.nivel}${rapido.muertes ? ` ${tx`· ${rapido.muertes} muerte${rapido.muertes === 1 ? "" : "s"}`}` : ""}` : tx("Aún sin mapas en esta sesión"),
           "font-size: var(--fs-md); margin-top: 8px;"),
       ].join("");
     }
 
     // En lugar de Tablets (el registro no las recoge), reparto del tiempo de la sesión por tipo de zona.
     const titulo = document.getElementById("mapas-reparto-titulo");
-    if (titulo) titulo.textContent = "En qué se fue el tiempo de la sesión";
+    if (titulo) titulo.textContent = tx("En qué se fue el tiempo de la sesión");
     const der = document.getElementById("mapas-reparto-derecha");
     if (der) der.innerHTML = "";
     const reparto = document.getElementById("mapas-reparto");
     if (reparto) {
-      const tipos = [["mapas", "Mapas"], ["escondite", "Escondite"], ["ciudad", "Ciudades"], ["campana", "Campaña"], ["otros", "Otros"]];
+      const tipos = [["mapas", tx("Mapas")], ["escondite", tx("Escondite")], ["ciudad", tx("Ciudades")], ["campana", tx("Campaña")], ["otros", tx("Otros")]];
       const total = resumen ? Math.max(1, resumen.totalS) : 1;
       const filas = resumen ? tipos.filter(([k]) => (resumen.porTipo[k] ?? 0) > 0) : [];
       const mayor = filas.length ? filas.reduce((a, b) => (resumen.porTipo[b[0]] > resumen.porTipo[a[0]] ? b : a))[0] : "";
@@ -4333,19 +4343,19 @@ import { crearPlanPrincipal } from './plan-principal';
             return `<div class="tablet-card ${k === mayor ? "is-best" : ""}">
                 <strong style="color: var(--text-strong);">${nombre}</strong>
                 <div class="num" style="margin-top: 4px; font-weight: 600;">${escHtml(formatearDuracion(s))}</div>
-                <div class="c-muted num">${Math.round((s / total) * 100)} % de la sesión</div>
+                <div class="c-muted num">${tx`${Math.round((s / total) * 100)} % de la sesión`}</div>
               </div>`;
           }).join("")
-        : `<div class="c-muted" style="padding: 8px 0;">Sin actividad registrada en esta sesión.</div>`;
+        : `<div class="c-muted" style="padding: 8px 0;">${tx`Sin actividad registrada en esta sesión.`}</div>`;
     }
 
     const head = document.getElementById("maps-table-head");
-    if (head) head.innerHTML = `<tr><th>Mapa</th><th>Nivel</th><th>Entrada</th><th class="ta-r">Tiempo</th><th class="ta-c">Muertes</th></tr>`;
+    if (head) head.innerHTML = `<tr><th>${tx`Mapa`}</th><th>${tx`Nivel`}</th><th>${tx`Entrada`}</th><th class="ta-r">${tx`Tiempo`}</th><th class="ta-c">${tx`Muertes`}</th></tr>`;
     const filtros = document.getElementById("mapas-filtros");
     if (filtros) {
       const conMuertes = mapas.filter((m) => m.muertes > 0).length;
       const boton = (k, txt) => `<button type="button" class="${filtroMapasReal === k ? "is-active" : ""}" data-map-filter="${k}">${txt}</button>`;
-      filtros.innerHTML = boton("all", `Todos (${mapas.length})`) + boton("limpios", `Sin muertes (${mapas.length - conMuertes})`) + boton("muertes", `Con muertes (${conMuertes})`);
+      filtros.innerHTML = boton("all", tx`Todos (${mapas.length})`) + boton("limpios", tx`Sin muertes (${mapas.length - conMuertes})`) + boton("muertes", tx`Con muertes (${conMuertes})`);
     }
     const lista = mapas
       .filter((m) => (filtroMapasReal === "limpios" ? m.muertes === 0 : filtroMapasReal === "muertes" ? m.muertes > 0 : true))
@@ -4360,7 +4370,7 @@ import { crearPlanPrincipal } from './plan-principal';
             <td class="ta-r num">${mmss(m.segundos)}</td>
             <td class="ta-c num ${m.muertes ? "c-bad" : "c-muted"}">${m.muertes}</td>
           </tr>`).join("")
-        : `<tr><td colspan="5" class="ta-c c-muted" style="padding: 12px;">${sesionRust?.archivo ? "Aún no has entrado en ningún mapa en esta sesión." : "No se encontró logs/Client.txt."}</td></tr>`;
+        : `<tr><td colspan="5" class="ta-c c-muted" style="padding: 12px;">${sesionRust?.archivo ? tx("Aún no has entrado en ningún mapa en esta sesión.") : tx("No se encontró logs/Client.txt.")}</td></tr>`;
     }
   }
 
@@ -4416,36 +4426,36 @@ import { crearPlanPrincipal } from './plan-principal';
 
   const HISTORY_TRADE_RESULTS = {
     doom_grip: {
-      min: 2.0, max: 2.6, unit: "div", count: 19, conf: "Media", confCls: "tag tag-warn",
-      reason: "19 anuncios comparables; se relajó 1 filtro: resistencia al frío."
+      min: 2.0, max: 2.6, unit: "div", count: 19, conf: tx("Media"), confCls: "tag tag-warn",
+      reason: tx("19 anuncios comparables; se relajó 1 filtro: resistencia al frío.")
     },
     sol_band: {
-      min: 3.7, max: 4.5, unit: "div", count: 16, conf: "Alta", confCls: "tag tag-good",
-      reason: "16 anuncios comparables con Vida T1, Daño de Rayo T1 y Res. Caos implícita."
+      min: 3.7, max: 4.5, unit: "div", count: 16, conf: tx("Alta"), confCls: "tag tag-good",
+      reason: tx("16 anuncios comparables con Vida T1, Daño de Rayo T1 y Res. Caos implícita.")
     },
     whispering_edge: {
-      min: 6.1, max: 7.3, unit: "div", count: 11, conf: "Media", confCls: "tag tag-warn",
-      reason: "11 arcos Dualstring comparables (~350+ DPS, Vel. Ataque T1 y Crítico)."
+      min: 6.1, max: 7.3, unit: "div", count: 11, conf: tx("Media"), confCls: "tag tag-warn",
+      reason: tx("11 arcos Dualstring comparables (~350+ DPS, Vel. Ataque T1 y Crítico).")
     },
     dread_treads: {
-      min: 30, max: 40, unit: "ex", count: 54, conf: "Alta", confCls: "tag tag-good",
-      reason: "54 botas comparables con 20% Vel. Movimiento y doble resistencia."
+      min: 30, max: 40, unit: "ex", count: 54, conf: tx("Alta"), confCls: "tag tag-good",
+      reason: tx("54 botas comparables con 20% Vel. Movimiento y doble resistencia.")
     },
     mire_loop: {
-      min: 1.1, max: 1.5, unit: "div", count: 28, conf: "Alta", confCls: "tag tag-good",
-      reason: "28 anillos prismáticos comparables con Daño Elemental T2 y ES T2."
+      min: 1.1, max: 1.5, unit: "div", count: 28, conf: tx("Alta"), confCls: "tag tag-good",
+      reason: tx("28 anillos prismáticos comparables con Daño Elemental T2 y ES T2.")
     },
     ingenuity: {
-      min: 19.2, max: 22.0, unit: "div", count: 14, conf: "Alta", confCls: "tag tag-good",
-      reason: "14 anuncios de Ingenuity con bonificación de anillos entre 66% y 70%."
+      min: 19.2, max: 22.0, unit: "div", count: 14, conf: tx("Alta"), confCls: "tag tag-good",
+      reason: tx("14 anuncios de Ingenuity con bonificación de anillos entre 66% y 70%.")
     },
     lightning_arrow: {
-      min: 2.6, max: 3.0, unit: "div", count: 37, conf: "Alta", confCls: "tag tag-good",
-      reason: "37 gemas Lightning Arrow nivel 20, calidad 20% y 5 huecos."
+      min: 2.6, max: 3.0, unit: "div", count: 37, conf: tx("Alta"), confCls: "tag tag-good",
+      reason: tx("37 gemas Lightning Arrow nivel 20, calidad 20% y 5 huecos.")
     },
     omen_whittling: {
-      min: 1.0, max: 1.1, unit: "div", count: 62, conf: "Alta", confCls: "tag tag-good",
-      reason: "62 ofertas activas de Omen of Whittling en la liga actual."
+      min: 1.0, max: 1.1, unit: "div", count: 62, conf: tx("Alta"), confCls: "tag tag-good",
+      reason: tx("62 ofertas activas de Omen of Whittling en la liga actual.")
     }
   };
 
@@ -4460,7 +4470,7 @@ import { crearPlanPrincipal } from './plan-principal';
       .map((m) => {
         const tierCls = m.tier === 1 ? "tier-badge tier-1" : m.tier >= 6 ? "tier-badge tier-low" : "tier-badge";
         const meta = m.kind === "P" || m.kind === "S"
-          ? `<span class="affix-kind" title="${m.kind === "P" ? "Prefijo" : "Sufijo"}">${m.kind}</span><span class="${tierCls}">T${m.tier}</span>`
+          ? `<span class="affix-kind" title="${m.kind === "P" ? tx("Prefijo") : tx("Sufijo")}">${m.kind}</span><span class="${tierCls}">T${m.tier}</span>`
           : "";
         return `<li class="mod-row"><span>${escHtml(m.text)}</span><span class="mod-meta">${meta}</span></li>`;
       })
@@ -4484,11 +4494,11 @@ import { crearPlanPrincipal } from './plan-principal';
 
   function buildSimulatedListings(item, res) {
     const sellers = [
-      { seller: "Vex_Wraeclast", online: true, age: "hace 4 min", frac: 0 },
-      { seller: "Kaelen_PoE2", online: true, age: "hace 16 min", frac: 0.25 },
-      { seller: "SeraDeadeye", online: true, age: "hace 38 min", frac: 0.5 },
-      { seller: "Nox_Sanctum", online: false, age: "hace 1 h", frac: 0.75 },
-      { seller: "TalanCraft", online: true, age: "hace 2 h", frac: 1 }
+      { seller: "Vex_Wraeclast", online: true, age: tx("hace 4 min"), frac: 0 },
+      { seller: "Kaelen_PoE2", online: true, age: tx("hace 16 min"), frac: 0.25 },
+      { seller: "SeraDeadeye", online: true, age: tx("hace 38 min"), frac: 0.5 },
+      { seller: "Nox_Sanctum", online: false, age: tx("hace 1 h"), frac: 0.75 },
+      { seller: "TalanCraft", online: true, age: tx("hace 2 h"), frac: 1 }
     ];
     const modTags = item.mods.slice(0, 4).map((m) => (m.text.length > 34 ? m.text.slice(0, 33) + "…" : m.text));
     return sellers.map((s) => {
@@ -4524,28 +4534,28 @@ import { crearPlanPrincipal } from './plan-principal';
     syncTradeRateUi();
 
     const confBadge = document.getElementById("price-conf-badge");
-    confBadge.textContent = "Consultando…";
+    confBadge.textContent = tx("Consultando…");
     confBadge.className = "tag";
 
     document.getElementById("price-range-val").innerHTML =
-      '<span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>Buscando en el trade…</span></span>';
-    document.getElementById("price-exalt-val").textContent = "Consultando anuncios comparables…";
+      `<span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>${tx`Buscando en el trade…`}</span></span>`;
+    document.getElementById("price-exalt-val").textContent = tx("Consultando anuncios comparables…");
     document.getElementById("price-median-val").textContent = "—";
     document.getElementById("price-count-val").textContent = "—";
     document.getElementById("price-conf-explain").innerHTML =
-      '<span class="trade-loading-state" style="font-size: var(--fs-sm);"><span class="trade-spinner" aria-hidden="true"></span><span>Buscando en el trade…</span></span><span class="c-muted">1 petición</span>';
+      `<span class="trade-loading-state" style="font-size: var(--fs-sm);"><span class="trade-spinner" aria-hidden="true"></span><span>${tx`Buscando en el trade…`}</span></span><span class="c-muted">${tx`1 petición`}</span>`;
     document.getElementById("strat-fast").textContent = "—";
     document.getElementById("strat-list").textContent = "—";
     document.getElementById("strat-wait").textContent = "—";
-    document.getElementById("price-rec-heading").textContent = "Recomendación: calculando…";
-    document.getElementById("price-rec-detail").textContent = "Esperando respuesta del mercado";
+    document.getElementById("price-rec-heading").textContent = tx("Recomendación: calculando…");
+    document.getElementById("price-rec-detail").textContent = tx("Esperando respuesta del mercado");
     document.getElementById("trade-listings-body").innerHTML =
-      '<tr><td colspan="4" class="ta-c c-muted" style="padding: 18px;"><span class="trade-loading-state" style="font-size: var(--fs-sm);"><span class="trade-spinner" aria-hidden="true"></span><span>Buscando en el trade…</span></span></td></tr>';
+      `<tr><td colspan="4" class="ta-c c-muted" style="padding: 18px;"><span class="trade-loading-state" style="font-size: var(--fs-sm);"><span class="trade-spinner" aria-hidden="true"></span><span>${tx`Buscando en el trade…`}</span></span></td></tr>`;
 
     historyTradeTimer = setTimeout(() => {
       const res = HISTORY_TRADE_RESULTS[item.id] || {
-        min: 1.5, max: 2.0, unit: "div", count: 15, conf: "Media", confCls: "tag tag-warn",
-        reason: "15 anuncios comparables en la liga actual."
+        min: 1.5, max: 2.0, unit: "div", count: 15, conf: tx("Media"), confCls: "tag tag-warn",
+        reason: tx("15 anuncios comparables en la liga actual.")
       };
       const now = new Date();
       const hh = String(now.getHours()).padStart(2, "0");
@@ -4556,7 +4566,7 @@ import { crearPlanPrincipal } from './plan-principal';
         : `${Math.round(res.min)} – ${Math.round(res.max)} ex`;
       const priceChanged = newCompact !== item.price;
       const prevNoteHtml = priceChanged
-        ? `<span class="price-prev-note">Antes: ${escHtml(item.price)}</span>`
+        ? `<span class="price-prev-note">${tx`Antes: ${escHtml(item.price)}`}</span>`
         : "";
 
       let rangeText, exaltText, medianText, fastText, listText, waitText;
@@ -4565,7 +4575,7 @@ import { crearPlanPrincipal } from './plan-principal';
         const listPrice = Math.round((median + 0.1) * 10) / 10;
         const waitPrice = Math.round((res.max + 0.1) * 10) / 10;
         rangeText = `${fmtComma(res.min)} – ${fmtComma(res.max)} divine`;
-        exaltText = `≈ ${fmtIntDots(res.min * DIV_TO_EX)} – ${fmtIntDots(res.max * DIV_TO_EX)} exaltados`;
+        exaltText = tx`≈ ${fmtIntDots(res.min * DIV_TO_EX)} – ${fmtIntDots(res.max * DIV_TO_EX)} exaltados`;
         medianText = `${fmtComma(median)} div`;
         fastText = `${fmtComma(res.min)} div`;
         listText = `${fmtComma(listPrice)} div`;
@@ -4574,7 +4584,7 @@ import { crearPlanPrincipal } from './plan-principal';
         const median = Math.round((res.min + res.max) / 2);
         const listPrice = median + 2;
         const waitPrice = Math.round(res.max) + 3;
-        rangeText = `${Math.round(res.min)} – ${Math.round(res.max)} exaltados`;
+        rangeText = tx`${Math.round(res.min)} – ${Math.round(res.max)} exaltados`;
         exaltText = `≈ ${fmtComma(res.min / DIV_TO_EX, 2)} – ${fmtComma(res.max / DIV_TO_EX, 2)} divine`;
         medianText = `${median} ex`;
         fastText = `${Math.round(res.min)} ex`;
@@ -4587,11 +4597,11 @@ import { crearPlanPrincipal } from './plan-principal';
       document.getElementById("price-median-val").innerHTML = precioConIcono(medianText, 16);
       document.getElementById("price-count-val").textContent = String(res.count);
 
-      confBadge.textContent = "Confianza: " + res.conf;
+      confBadge.textContent = tx("Confianza: ") + res.conf;
       confBadge.className = res.confCls;
 
       document.getElementById("price-conf-explain").innerHTML =
-        `<span><strong>Motivo:</strong> ${escHtml(res.reason)}</span><span class="c-muted num">Actualizado ahora (${hh}:${mm})</span>`;
+        `<span><strong>${tx`Motivo:`}</strong> ${escHtml(res.reason)}</span><span class="c-muted num">${tx`Actualizado ahora (${hh}:${mm})`}</span>`;
 
       document.getElementById("strat-fast").innerHTML = precioConIcono(fastText, 16);
       document.getElementById("strat-list").innerHTML = precioConIcono(listText, 16);
@@ -4609,7 +4619,7 @@ import { crearPlanPrincipal } from './plan-principal';
     if (!tbody) return;
 
     if (realHistory.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="6" class="ta-c c-muted" style="padding: 24px;">Aún no has copiado ningún item</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="6" class="ta-c c-muted" style="padding: 24px;">${tx`Aún no has copiado ningún item`}</td></tr>`;
       return;
     }
 
@@ -4624,7 +4634,7 @@ import { crearPlanPrincipal } from './plan-principal';
       });
 
     if (filtered.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="6" class="ta-c c-muted" style="padding: 18px;">No hay coincidencias en el historial.</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="6" class="ta-c c-muted" style="padding: 18px;">${tx`No hay coincidencias en el historial.`}</td></tr>`;
       return;
     }
 
@@ -4648,12 +4658,12 @@ import { crearPlanPrincipal } from './plan-principal';
             <td class="ta-r num c-rare">${priceHtml}</td>
             <td class="ta-c">${entry.veredicto ? `<span class="${verdictTagClass(etiquetaVeredicto(entry.veredicto))}">${escHtml(etiquetaVeredicto(entry.veredicto))}</span>` : '<span class="c-muted">—</span>'}</td>
             <td class="ta-r">
-              <button type="button" class="btn-trade-row" data-real-trade-idx="${idx}" ${buscando ? "disabled" : ""} title="Buscar en el trade" aria-label="Buscar ${escHtml(entry.nombre)} en el trade">
+              <button type="button" class="btn-trade-row" data-real-trade-idx="${idx}" ${buscando ? "disabled" : ""} title="${tx`Buscar en el trade`}" aria-label="${tx`Buscar ${escHtml(entry.nombre)} en el trade`}">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
                   <circle cx="10.5" cy="10.5" r="6.5"/>
                   <path d="M15.5 15.5L20 20"/>
                 </svg>
-                <span>Buscar trade</span>
+                <span>${tx`Buscar trade`}</span>
               </button>
             </td>
           </tr>
@@ -4699,7 +4709,7 @@ import { crearPlanPrincipal } from './plan-principal';
 
     const tbody = document.getElementById("history-table-body");
     if (filtered.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="6" class="ta-c c-muted" style="padding: 18px;">No hay coincidencias en el historial de ejemplo.</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="6" class="ta-c c-muted" style="padding: 18px;">${tx`No hay coincidencias en el historial de ejemplo.`}</td></tr>`;
       return;
     }
 
@@ -4718,14 +4728,14 @@ import { crearPlanPrincipal } from './plan-principal';
             </td>
             <td class="c-muted">${escHtml(item.base)} · ilvl ${item.ilvl}</td>
             <td class="ta-r num c-rare">${precioConIcono(item.price, 16)}</td>
-            <td class="ta-c"><span class="${verdictTagClass(item.verdict)}">${escHtml(item.verdict)}</span></td>
+            <td class="ta-c"><span class="${verdictTagClass(item.verdict)}">${escHtml(tx(item.verdict))}</span></td>
             <td class="ta-r">
-              <button type="button" class="btn-trade-row" data-trade-search="${item.id}" aria-label="Buscar ${safeName} en el trade" title="Buscar en el trade">
+              <button type="button" class="btn-trade-row" data-trade-search="${item.id}" aria-label="${tx`Buscar ${safeName} en el trade`}" title="${tx`Buscar en el trade`}">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
                   <circle cx="10.5" cy="10.5" r="6.5"/>
                   <path d="M15.5 15.5L20 20"/>
                 </svg>
-                <span>Buscar trade</span>
+                <span>${tx`Buscar trade`}</span>
               </button>
             </td>
           </tr>
@@ -4740,7 +4750,7 @@ import { crearPlanPrincipal } from './plan-principal';
           currentItemIndex = idx;
           renderRightRail(SAMPLE_ITEMS[idx]);
           renderHistory();
-          showToast("Item cargado en el panel derecho: " + SAMPLE_ITEMS[idx].name);
+          showToast(tx("Item cargado en el panel derecho: ") + SAMPLE_ITEMS[idx].name);
         }
       });
     });
@@ -4793,13 +4803,13 @@ import { crearPlanPrincipal } from './plan-principal';
   document.getElementById("topbar-league").addEventListener("change", (e) => {
     if (esTauri) return;
     syncLeague(e.target.value);
-    showToast("Liga cambiada a " + e.target.value);
+    showToast(tx("Liga cambiada a ") + e.target.value);
   });
 
   document.getElementById("setting-league").addEventListener("change", (e) => {
     if (esTauri) return;
     syncLeague(e.target.value);
-    showToast("Liga cambiada a " + e.target.value);
+    showToast(tx("Liga cambiada a ") + e.target.value);
   });
 
   // Divisa por defecto de los price check (compartida con el overlay).
@@ -4807,7 +4817,7 @@ import { crearPlanPrincipal } from './plan-principal';
   const selEstado = document.getElementById("setting-estado");
   const selTolerancia = document.getElementById("setting-tolerancia");
   selEstado.innerHTML = ESTADOS_TRADE.map(([v, t]) => `<option value="${v}">${escHtml(t)}</option>`).join("");
-  selTolerancia.innerHTML = [0, 0.05, 0.1, 0.2, 0.3].map((t) => `<option value="${t}">−${t * 100} %</option>`).join("");
+  selTolerancia.innerHTML = [0, 0.05, 0.1, 0.2, 0.3].map((t) => `<option value="${t}">−${t * 100}${PCT}</option>`).join("");
   const pintarDivisaDefecto = () => {
     const a = leerAjustesTrade();
     selDivisa.value = a.divisa;
@@ -4837,8 +4847,8 @@ import { crearPlanPrincipal } from './plan-principal';
 
   const opacitySlider = document.getElementById("setting-opacity");
   const pintarOpacidad = (val) => {
-    document.getElementById("setting-opacity-val").textContent = val + " %";
-    document.getElementById("preview-op-text").textContent = val + " %";
+    document.getElementById("setting-opacity-val").textContent = val + PCT;
+    document.getElementById("preview-op-text").textContent = val + PCT;
     document.getElementById("overlay-preview").style.backgroundColor = `rgba(20, 15, 10, ${(val / 100).toFixed(2)})`;
   };
   // Opacidad real del overlay: se guarda en sus ajustes («ajustes».opacidad, 0,4–1) y el overlay la aplica al momento.
@@ -4870,8 +4880,8 @@ import { crearPlanPrincipal } from './plan-principal';
     if (chkLecturaLibro) chkLecturaLibro.checked = guardados.lecturaLibroAutomatica === true;
     if (descLecturaLibro) {
       const comboCaptura = leerAtajos(guardados).atajoCaptura;
-      const teclaCaptura = comboCaptura ? formatearAtajo(comboCaptura) : "el atajo de captura";
-      descLecturaLibro.textContent = `Sin marcar: pulsa ${teclaCaptura} con el libro abierto. Solo lee la pantalla.`;
+      const teclaCaptura = comboCaptura ? formatearAtajo(comboCaptura) : tx("el atajo de captura");
+      descLecturaLibro.textContent = tx`Sin marcar: pulsa ${teclaCaptura} con el libro abierto. Solo lee la pantalla.`;
     }
   };
   pintarLecturaLibro();
@@ -4897,8 +4907,8 @@ import { crearPlanPrincipal } from './plan-principal';
     if (chkLecturaRitual) chkLecturaRitual.checked = guardados.lecturaRitualAutomatica === true;
     if (descLecturaRitual) {
       const comboCaptura = leerAtajos(guardados).atajoCaptura;
-      const teclaCaptura = comboCaptura ? formatearAtajo(comboCaptura) : "el atajo de captura";
-      descLecturaRitual.textContent = `Sin marcar: pulsa ${teclaCaptura} con el altar abierto. Solo lee la pantalla.`;
+      const teclaCaptura = comboCaptura ? formatearAtajo(comboCaptura) : tx("el atajo de captura");
+      descLecturaRitual.textContent = tx`Sin marcar: pulsa ${teclaCaptura} con el altar abierto. Solo lee la pantalla.`;
     }
   };
   pintarLecturaRitual();
@@ -4916,7 +4926,7 @@ import { crearPlanPrincipal } from './plan-principal';
   const pintarLecturaStash = () => {
     const guardados = leerAjustesOverlay();
     const comboCaptura = leerAtajos(guardados).atajoCaptura;
-    const teclaCaptura = comboCaptura ? formatearAtajo(comboCaptura) : "el atajo de captura";
+    const teclaCaptura = comboCaptura ? formatearAtajo(comboCaptura) : tx("el atajo de captura");
     for (const chk of chksLecturaStash) chk.checked = guardados.lecturaStashAutomatica === true;
     document.querySelectorAll("[data-tecla-captura]").forEach((el) => { el.textContent = teclaCaptura; });
   };
@@ -4955,8 +4965,8 @@ import { crearPlanPrincipal } from './plan-principal';
     if (esTauri) {
       const ruta = e.target.value;
       void controladorReal?.seleccionarBuildPob(ruta);
-      const nombre = nombreBuildDesdeRuta(ruta, realEstadoPob?.builds) || "Ninguna";
-      showToast(ruta ? `Build de PoB2: ${nombre}` : "Build de PoB2 desactivada.");
+      const nombre = nombreBuildDesdeRuta(ruta, realEstadoPob?.builds) || tx("Ninguna");
+      showToast(ruta ? tx`Build de PoB2: ${nombre}` : tx("Build de PoB2 desactivada."));
       return;
     }
     document.getElementById("pob-build-note").textContent = e.target.value;
@@ -4966,7 +4976,7 @@ import { crearPlanPrincipal } from './plan-principal';
     const palabras = String(e.target.value).replace(/\(.*$/, "").trim().split(/\s+/);
     const detectada = palabras.find((p) => claseDeAscendencia(p)) || "Deadeye";
     aplicarFondoClase(detectada);
-    showToast("Build activa de PoB2 actualizada.");
+    showToast(tx("Build activa de PoB2 actualizada."));
   });
 
   document.getElementById("btn-rescan-pob").addEventListener("click", () => {
@@ -4974,21 +4984,21 @@ import { crearPlanPrincipal } from './plan-principal';
       const boton = document.getElementById("btn-rescan-pob");
       if (!controladorReal || boton.disabled) return;
       boton.disabled = true;
-      boton.textContent = "Actualizando…";
+      boton.textContent = tx("Actualizando…");
       controladorReal.actualizarPob().then((est) => {
         if (!est.instalado) {
-          showToast("No se encontró Path of Building PoE2 instalado.");
+          showToast(tx("No se encontró Path of Building PoE2 instalado."));
         } else {
           const n = est.builds.length;
-          showToast(`Datos de PoB2 actualizados: ${n} ${n === 1 ? "build" : "builds"}.`);
+          showToast(tx`Datos de PoB2 actualizados: ${n} ${n === 1 ? "build" : "builds"}.`);
         }
-      }).catch((e) => showToast(`No se pudo actualizar PoB2: ${e}`)).finally(() => {
+      }).catch((e) => showToast(tx`No se pudo actualizar PoB2: ${e}`)).finally(() => {
         boton.disabled = false;
-        boton.textContent = "Actualizar datos";
+        boton.textContent = tx("Actualizar datos");
       });
       return;
     }
-    showToast("Integración con Path of Building 2 prevista en una fase posterior.");
+    showToast(tx("Integración con Path of Building 2 prevista en una fase posterior."));
   });
 
   // Atajo F8 solo en vista previa web
@@ -5037,11 +5047,11 @@ import { crearPlanPrincipal } from './plan-principal';
     const setLeague = document.getElementById("setting-league");
     if (topLeague) {
       topLeague.disabled = true;
-      topLeague.title = "La liga se configura desde los ajustes del overlay";
+      topLeague.title = tx("La liga se configura desde los ajustes del overlay");
     }
     if (setLeague) {
       setLeague.disabled = true;
-      setLeague.title = "La liga se configura desde los ajustes del overlay";
+      setLeague.title = tx("La liga se configura desde los ajustes del overlay");
     }
 
     const simBtn = document.getElementById("btn-sim-ctrlc");
@@ -5050,8 +5060,8 @@ import { crearPlanPrincipal } from './plan-principal';
     document.getElementById("btn-abrir-capturas")?.addEventListener("click", () => {
       void invoke("abrir_capturas").catch((e) => showToast(String(e)));
     });
-    void listen("captura-guardada", () => showToast("Captura guardada"));
-    void listen("captura-error", (ev) => showToast(`No se pudo capturar: ${ev.payload}`));
+    void listen("captura-guardada", () => showToast(tx("Captura guardada")));
+    void listen("captura-error", (ev) => showToast(tx`No se pudo capturar: ${ev.payload}`));
 
     // Quitar etiquetas «Datos de ejemplo» y controles de ejemplo donde ya hay datos reales de PoB2 y Stash.
     document.getElementById("mejora-demo-tag")?.remove();
@@ -5096,13 +5106,13 @@ import { crearPlanPrincipal } from './plan-principal';
       });
     }
     const craftSub = document.getElementById("crafteo-view-sub");
-    if (craftSub) craftSub.textContent = "Tiers estimados y probabilidades locales con Path of Building 2 · Precios de poe.ninja";
+    if (craftSub) craftSub.textContent = tx("Tiers estimados y probabilidades locales con Path of Building 2 · Precios de poe.ninja");
 
     // La escala de cuatro niveles repetía el veredicto que ya se ve en grande.
     document.getElementById("verdict-scale")?.remove();
 
     const ratesStatus = document.getElementById("home-rates-status");
-    if (ratesStatus) ratesStatus.textContent = "poe.ninja · cargando…";
+    if (ratesStatus) ratesStatus.textContent = tx("poe.ninja · cargando…");
 
     renderCharBannerReal();
     renderRightRailReal(null);
@@ -5242,7 +5252,7 @@ import { crearPlanPrincipal } from './plan-principal';
           void navigator.clipboard.writeText(w).then(() => {
             realTradeWhisperCopiado = idx;
             renderTradeReal();
-            showToast("Whisper copiado al portapapeles");
+            showToast(tx("Whisper copiado al portapapeles"));
             setTimeout(() => {
               if (realTradeWhisperCopiado === idx) {
                 realTradeWhisperCopiado = null;
@@ -5272,7 +5282,7 @@ import { crearPlanPrincipal } from './plan-principal';
         void navigator.clipboard.writeText(texto).then(() => {
           realTradeSeleccionCopiada = true;
           renderTradeReal();
-          showToast("Selección copiada al portapapeles");
+          showToast(tx("Selección copiada al portapapeles"));
           setTimeout(() => {
             if (realTradeSeleccionCopiada) {
               realTradeSeleccionCopiada = false;
@@ -5413,9 +5423,9 @@ import { crearPlanPrincipal } from './plan-principal';
     }).then((ctrl) => {
       controladorReal = ctrl;
     }).catch((err) => {
-      console.error("Error al iniciar datos reales:", err);
+      console.error(tx("Error al iniciar datos reales:"), err);
       const rs = document.getElementById("home-rates-status");
-      if (rs) rs.textContent = "poe.ninja · sin conexión";
+      if (rs) rs.textContent = tx("poe.ninja · sin conexión");
     });
   } else {
     // Modo vista previa web (npm run web:dev abriendo /principal.html): solo datos de ejemplo.

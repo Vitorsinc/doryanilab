@@ -1,5 +1,6 @@
 // Vista interactiva del emulador de crafteo para la ventana principal.
 // Pinta el item virtual, los botones de orbes, el selector de omen, Deshacer/Reiniciar y el gasto acumulado.
+import { LOCAL, tx } from '../i18n';
 import './emulador-vista.css';
 import { maxAfijosPorLado, type RespuestaModsPob } from '../crafteo';
 import {
@@ -47,8 +48,8 @@ const esc = (s: unknown): string =>
 
 const ETIQUETA_RAREZA: Record<RarezaEmulador, string> = {
   Normal: 'Normal',
-  Magic: 'Mágico',
-  Rare: 'Raro',
+  Magic: tx('Mágico'),
+  Rare: tx('Raro'),
 };
 
 const CLASE_RAREZA: Record<RarezaEmulador, string> = {
@@ -75,7 +76,7 @@ const GRUPOS_OMEN: ReadonlyArray<{ familia: FamiliaOrbe; etiqueta: string }> = [
 ];
 
 function formatearPrecioDefecto(valor: number): string {
-  return (Number.isFinite(valor) ? valor : 0).toLocaleString('es-ES', {
+  return (Number.isFinite(valor) ? valor : 0).toLocaleString(LOCAL, {
     maximumFractionDigits: 2,
   });
 }
@@ -100,7 +101,7 @@ function renderListaMods(
           .map((m) => {
             const { tier, total } = tierDeMod(pool, m, nivelItem);
             const t1 = tier === 1 ? ' is-t1' : '';
-            const detalle = `T${tier} de ${total} · nivel ${m.nivel}`;
+            const detalle = tx`T${tier} de ${total} · nivel ${m.nivel}`;
             const lineasHtml = m.lineas
               .map((l) => `<span>${esc(l)}</span>`)
               .join('');
@@ -132,13 +133,13 @@ function renderItemHtml(modsPob: RespuestaModsPob, estado: EstadoEmulador): stri
       <div class="emu-item-base">${esc(modsPob.base)}</div>
       <div class="emu-item-meta">
         <span>${esc(ETIQUETA_RAREZA[estado.rareza])}</span>
-        <span>iLvl ${esc(String(estado.nivelItem))}</span>
+        <span>${tx`iLvl ${esc(String(estado.nivelItem))}`}</span>
         <span>${estado.mods.length}/${max * 2} mods</span>
       </div>
     </div>
     <div class="emu-afijos">
-      ${renderListaMods(prefijos, 'Prefijos', 'Sin prefijos', max, modsPob.pool, estado.nivelItem)}
-      ${renderListaMods(sufijos, 'Sufijos', 'Sin sufijos', max, modsPob.pool, estado.nivelItem)}
+      ${renderListaMods(prefijos, tx('Prefijos'), tx('Sin prefijos'), max, modsPob.pool, estado.nivelItem)}
+      ${renderListaMods(sufijos, tx('Sufijos'), tx('Sin sufijos'), max, modsPob.pool, estado.nivelItem)}
     </div>
   </div>`;
 }
@@ -159,11 +160,11 @@ function renderSelectorOmen(omenActivo: string, icono?: IconoMoneda): string {
     : '';
 
   return `<label class="emu-omen-campo">
-    <span>Omen activo (opcional)</span>
+    <span>${tx`Omen activo (opcional)`}</span>
     <span class="emu-omen-fila">
       ${iconoHtml}
       <select data-emu="omen">
-        <option value=""${omenActivo ? '' : ' selected'}>Sin omen</option>
+        <option value=""${omenActivo ? '' : ' selected'}>${tx`Sin omen`}</option>
         ${optgroups}
       </select>
     </span>
@@ -183,7 +184,7 @@ function renderBotonOrbe(
   const precio = datos.precio?.(info.nombre);
 
   const partesTitle = [info.nombre];
-  if (info.nivelMinimo > 0) partesTitle.push(`nivel mín. ${info.nivelMinimo}`);
+  if (info.nivelMinimo > 0) partesTitle.push(tx`nivel mín. ${info.nivelMinimo}`);
   if (omen) partesTitle.push(`+ ${omen}`);
   if (precio !== undefined) partesTitle.push(formatear(precio));
 
@@ -227,9 +228,9 @@ function renderGastoHtml(datos: DatosVistaEmulador): string {
   if (entradas.length === 0) {
     return `<div class="emu-gasto">
       <div class="emu-gasto-cab">
-        <span class="emu-subtitulo">Gasto acumulado</span>
+        <span class="emu-subtitulo">${tx`Gasto acumulado`}</span>
       </div>
-      <div class="emu-gasto-nota">Sin gasto todavía.</div>
+      <div class="emu-gasto-nota">${tx`Sin gasto todavía.`}</div>
     </div>`;
   }
 
@@ -274,12 +275,12 @@ function renderGastoHtml(datos: DatosVistaEmulador): string {
 
   const notaSinPrecio =
     conPrecio > 0 && sinPrecio > 0
-      ? `<div class="emu-gasto-nota">Sin precio conocido para ${sinPrecio === 1 ? '1 moneda' : `${sinPrecio} monedas`}.</div>`
+      ? `<div class="emu-gasto-nota">${tx`Sin precio conocido para ${sinPrecio === 1 ? tx('1 moneda') : tx`${sinPrecio} monedas`}.`}</div>`
       : '';
 
   return `<div class="emu-gasto">
     <div class="emu-gasto-cab">
-      <span class="emu-subtitulo">Gasto acumulado</span>
+      <span class="emu-subtitulo">${tx`Gasto acumulado`}</span>
       ${totalHtml}
     </div>
     <ul class="emu-gasto-lista">${listaHtml}</ul>
@@ -292,9 +293,9 @@ export function emuladorHtml(datos: DatosVistaEmulador): string {
   if (!datos.mods || !datos.estado) {
     return `<div class="emu-panel">
       <div class="emu-cabecera">
-        <h3 class="emu-titulo">Emulador de crafteo</h3>
+        <h3 class="emu-titulo">${tx`Emulador de crafteo`}</h3>
       </div>
-      <div class="emu-vacio">Copia un item o elige una base para simular crafteos con orbes y omens.</div>
+      <div class="emu-vacio">${tx`Copia un item o elige una base para simular crafteos con orbes y omens.`}</div>
     </div>`;
   }
 
@@ -312,10 +313,10 @@ export function emuladorHtml(datos: DatosVistaEmulador): string {
 
   return `<div class="emu-panel">
     <div class="emu-cabecera">
-      <h3 class="emu-titulo">Emulador de crafteo</h3>
+      <h3 class="emu-titulo">${tx`Emulador de crafteo`}</h3>
       <div class="emu-acciones-cab">
-        <button type="button" data-emu="deshacer"${puedeDeshacer ? '' : ' disabled'}>Deshacer</button>
-        <button type="button" data-emu="reiniciar"${puedeReiniciar ? '' : ' disabled'}>Reiniciar</button>
+        <button type="button" data-emu="deshacer"${puedeDeshacer ? '' : ' disabled'}>${tx`Deshacer`}</button>
+        <button type="button" data-emu="reiniciar"${puedeReiniciar ? '' : ' disabled'}>${tx`Reiniciar`}</button>
       </div>
     </div>
     <div class="emu-grid">

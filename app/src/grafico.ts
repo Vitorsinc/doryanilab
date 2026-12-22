@@ -1,4 +1,5 @@
 // Gráfico de línea (sparkline) para la evolución reciente de un precio. Funciones puras, sin dependencias.
+import { LOCAL, PCT } from './i18n';
 
 export interface Serie {
   /** Cambio porcentual acumulado de cada día respecto al inicio de la ventana (7 días en poe.ninja). */
@@ -47,7 +48,7 @@ export function tendencia(cambio: number): 'sube' | 'baja' | 'igual' {
 /** "+12,3 %" / "-4,5 %" con coma decimal. */
 export function formatearCambio(cambio: number): string {
   const n = Math.abs(cambio) >= 100 ? Math.round(cambio) : Number(cambio.toFixed(1));
-  return `${n > 0 ? '+' : ''}${n.toLocaleString('es-ES')} %`;
+  return `${n > 0 ? '+' : ''}${n.toLocaleString(LOCAL)}${PCT}`;
 }
 
 /** Precio relativo de cada punto respecto al precio actual (el último punto de la serie = precio actual). */

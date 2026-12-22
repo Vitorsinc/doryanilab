@@ -1,6 +1,7 @@
 // Lógica pura del emulador de crafteo de Path of Exile 2 (sin DOM ni dependencias de Tauri).
 // Permite aplicar orbes y omens uno a uno sobre un item virtual con resultados aleatorios
 // proporcionales al peso de cada mod del pool y deshacer pasos anteriores.
+import { tx } from './i18n';
 import { maxAfijosPorLado, type ModPob, type TipoAfijoPob } from './crafteo';
 
 export type RarezaEmulador = 'Normal' | 'Magic' | 'Rare';
@@ -71,74 +72,74 @@ export const OMENS_EMULADOR: readonly InfoOmenEmulador[] = [
     familia: 'exalted',
     efecto: 'sinistral',
     lado: 'Prefix',
-    descripcion: 'Exalted solo añade prefijo',
+    descripcion: tx('Exalted solo añade prefijo'),
   },
   {
     nombre: 'Omen of Dextral Exaltation',
     familia: 'exalted',
     efecto: 'dextral',
     lado: 'Suffix',
-    descripcion: 'Exalted solo añade sufijo',
+    descripcion: tx('Exalted solo añade sufijo'),
   },
   {
     nombre: 'Omen of Greater Exaltation',
     familia: 'exalted',
     efecto: 'greater',
-    descripcion: 'Exalted añade 2 mods',
+    descripcion: tx('Exalted añade 2 mods'),
   },
   {
     nombre: 'Omen of Sinistral Erasure',
     familia: 'chaos',
     efecto: 'sinistral',
     lado: 'Prefix',
-    descripcion: 'Chaos solo quita prefijo',
+    descripcion: tx('Chaos solo quita prefijo'),
   },
   {
     nombre: 'Omen of Dextral Erasure',
     familia: 'chaos',
     efecto: 'dextral',
     lado: 'Suffix',
-    descripcion: 'Chaos solo quita sufijo',
+    descripcion: tx('Chaos solo quita sufijo'),
   },
   {
     nombre: 'Omen of Whittling',
     familia: 'chaos',
     efecto: 'whittling',
-    descripcion: 'Chaos quita el mod de menor nivel',
+    descripcion: tx('Chaos quita el mod de menor nivel'),
   },
   {
     nombre: 'Omen of Sinistral Annulment',
     familia: 'annulment',
     efecto: 'sinistral',
     lado: 'Prefix',
-    descripcion: 'Annulment solo quita prefijo',
+    descripcion: tx('Annulment solo quita prefijo'),
   },
   {
     nombre: 'Omen of Dextral Annulment',
     familia: 'annulment',
     efecto: 'dextral',
     lado: 'Suffix',
-    descripcion: 'Annulment solo quita sufijo',
+    descripcion: tx('Annulment solo quita sufijo'),
   },
   {
     nombre: 'Omen of Greater Annulment',
     familia: 'annulment',
     efecto: 'greater',
-    descripcion: 'Annulment quita 2 mods',
+    descripcion: tx('Annulment quita 2 mods'),
   },
   {
     nombre: 'Omen of Sinistral Coronation',
     familia: 'regal',
     efecto: 'sinistral',
     lado: 'Prefix',
-    descripcion: 'Regal solo añade prefijo',
+    descripcion: tx('Regal solo añade prefijo'),
   },
   {
     nombre: 'Omen of Dextral Coronation',
     familia: 'regal',
     efecto: 'dextral',
     lado: 'Suffix',
-    descripcion: 'Regal solo añade sufijo',
+    descripcion: tx('Regal solo añade sufijo'),
   },
 ];
 
@@ -300,18 +301,18 @@ function removiblesDeChaos(
   mods: readonly ModEmulado[],
   omen?: InfoOmenEmulador,
 ): { lista: ModEmulado[]; error?: string } {
-  if (mods.length === 0) return { lista: [], error: 'El item no tiene mods para quitar' };
+  if (mods.length === 0) return { lista: [], error: tx('El item no tiene mods para quitar') };
   if (omen?.efecto === 'sinistral') {
     const prefijos = mods.filter((m) => m.tipo === 'Prefix');
     return prefijos.length > 0
       ? { lista: prefijos }
-      : { lista: [], error: 'El item no tiene prefijos para quitar' };
+      : { lista: [], error: tx('El item no tiene prefijos para quitar') };
   }
   if (omen?.efecto === 'dextral') {
     const sufijos = mods.filter((m) => m.tipo === 'Suffix');
     return sufijos.length > 0
       ? { lista: sufijos }
-      : { lista: [], error: 'El item no tiene sufijos para quitar' };
+      : { lista: [], error: tx('El item no tiene sufijos para quitar') };
   }
   if (omen?.efecto === 'whittling') {
     let minNivel = Infinity;
@@ -332,17 +333,17 @@ function errorSinCandidatos(
 ): string {
   const max = maxAfijosPorLado(rareza, tipo);
   const { prefijos, sufijos } = contarLados(mods);
-  if (lado === 'Prefix' && prefijos >= max) return 'No quedan huecos de prefijo libres';
-  if (lado === 'Suffix' && sufijos >= max) return 'No quedan huecos de sufijo libres';
+  if (lado === 'Prefix' && prefijos >= max) return tx('No quedan huecos de prefijo libres');
+  if (lado === 'Suffix' && sufijos >= max) return tx('No quedan huecos de sufijo libres');
   if (prefijos >= max && sufijos >= max) {
     return rareza === 'Magic'
-      ? 'El item mágico ya tiene el máximo de mods'
-      : 'El item raro ya tiene el máximo de mods';
+      ? tx('El item mágico ya tiene el máximo de mods')
+      : tx('El item raro ya tiene el máximo de mods');
   }
   if (nivelMinimo > nivelItem) {
-    return `El nivel del item (${nivelItem}) es inferior al mínimo del orbe (${nivelMinimo})`;
+    return tx`El nivel del item (${nivelItem}) es inferior al mínimo del orbe (${nivelMinimo})`;
   }
-  return 'No hay mods disponibles en el pool para añadir';
+  return tx('No hay mods disponibles en el pool para añadir');
 }
 
 function construirEstadoNuevo(
@@ -383,15 +384,15 @@ export function aplicar(
   azar: () => number = Math.random,
 ): ResultadoAplicar {
   const infoMoneda = MAPA_MONEDAS.get(moneda);
-  if (!infoMoneda) return { error: `Moneda no reconocida: ${moneda}` };
+  if (!infoMoneda) return { error: tx`Moneda no reconocida: ${moneda}` };
 
   const omenLimpio = omen?.trim() || undefined;
   let infoOmen: InfoOmenEmulador | undefined;
   if (omenLimpio) {
     infoOmen = MAPA_OMENS.get(omenLimpio);
-    if (!infoOmen) return { error: `Omen no reconocido: ${omenLimpio}` };
+    if (!infoOmen) return { error: tx`Omen no reconocido: ${omenLimpio}` };
     if (infoOmen.familia !== infoMoneda.familia) {
-      return { error: `${omenLimpio} no se puede usar con ${moneda}` };
+      return { error: tx`${omenLimpio} no se puede usar con ${moneda}` };
     }
   }
 
@@ -399,7 +400,7 @@ export function aplicar(
 
   if (familia === 'transmutation') {
     if (estado.rareza !== 'Normal') {
-      return { error: `${moneda} solo se puede usar en items normales` };
+      return { error: tx`${moneda} solo se puede usar en items normales` };
     }
     const cands = candidatosParaAnadir([], 'Magic', estado, pool, nivelMinimo);
     if (cands.length === 0) {
@@ -411,7 +412,7 @@ export function aplicar(
 
   if (familia === 'augmentation') {
     if (estado.rareza !== 'Magic') {
-      return { error: `${moneda} solo se puede usar en items mágicos` };
+      return { error: tx`${moneda} solo se puede usar en items mágicos` };
     }
     const cands = candidatosParaAnadir(estado.mods, 'Magic', estado, pool, nivelMinimo);
     if (cands.length === 0) {
@@ -423,7 +424,7 @@ export function aplicar(
 
   if (familia === 'regal') {
     if (estado.rareza !== 'Magic') {
-      return { error: `${moneda} solo se puede usar en items mágicos` };
+      return { error: tx`${moneda} solo se puede usar en items mágicos` };
     }
     const lado = infoOmen?.lado;
     const cands = candidatosParaAnadir(estado.mods, 'Rare', estado, pool, nivelMinimo, lado);
@@ -436,11 +437,11 @@ export function aplicar(
 
   if (familia === 'exalted') {
     if (estado.rareza !== 'Rare') {
-      return { error: `${moneda} solo se puede usar en items raros` };
+      return { error: tx`${moneda} solo se puede usar en items raros` };
     }
     if (infoOmen?.efecto === 'greater') {
       if (estado.mods.length > 2 * maxAfijosPorLado('Rare', estado.tipo) - 2) {
-        return { error: 'Se necesitan al menos 2 huecos libres para Omen of Greater Exaltation' };
+        return { error: tx('Se necesitan al menos 2 huecos libres para Omen of Greater Exaltation') };
       }
       const cands1 = candidatosParaAnadir(estado.mods, 'Rare', estado, pool, nivelMinimo);
       if (cands1.length === 0) {
@@ -450,7 +451,7 @@ export function aplicar(
       const tras1 = [...estado.mods, mod1];
       const cands2 = candidatosParaAnadir(tras1, 'Rare', estado, pool, nivelMinimo);
       if (cands2.length === 0) {
-        return { error: 'No hay suficientes mods disponibles para añadir 2 con Omen of Greater Exaltation' };
+        return { error: tx('No hay suficientes mods disponibles para añadir 2 con Omen of Greater Exaltation') };
       }
       const mod2 = elegirPonderado(cands2, azar);
       return construirEstadoNuevo(estado, 'Rare', [...tras1, mod2], moneda, omenLimpio);
@@ -467,11 +468,11 @@ export function aplicar(
 
   if (familia === 'chaos') {
     if (estado.rareza !== 'Rare') {
-      return { error: `${moneda} solo se puede usar en items raros` };
+      return { error: tx`${moneda} solo se puede usar en items raros` };
     }
     const { lista: removibles, error } = removiblesDeChaos(estado.mods, infoOmen);
     if (error || removibles.length === 0) {
-      return { error: error ?? 'El item no tiene mods para quitar' };
+      return { error: error ?? tx('El item no tiene mods para quitar') };
     }
     const quitado = removibles.length === 1 ? removibles[0] : elegirUniforme(removibles, azar);
     const restantes = quitarMod(estado.mods, quitado);
@@ -485,7 +486,7 @@ export function aplicar(
 
   if (familia === 'alchemy') {
     if (estado.rareza !== 'Normal' && estado.rareza !== 'Magic') {
-      return { error: 'Orb of Alchemy solo se puede usar en items normales o mágicos' };
+      return { error: tx('Orb of Alchemy solo se puede usar en items normales o mágicos') };
     }
     const modsNuevos: ModEmulado[] = [];
     for (let i = 0; i < 4; i++) {
@@ -494,18 +495,18 @@ export function aplicar(
       modsNuevos.push(elegirPonderado(cands, azar));
     }
     if (modsNuevos.length === 0) {
-      return { error: 'No hay mods disponibles en el pool para añadir' };
+      return { error: tx('No hay mods disponibles en el pool para añadir') };
     }
     return construirEstadoNuevo(estado, 'Rare', modsNuevos, moneda, omenLimpio);
   }
 
   // familia === 'annulment'
   if (estado.rareza !== 'Magic' && estado.rareza !== 'Rare') {
-    return { error: 'Orb of Annulment solo se puede usar en items mágicos o raros' };
+    return { error: tx('Orb of Annulment solo se puede usar en items mágicos o raros') };
   }
   if (infoOmen?.efecto === 'greater') {
     if (estado.mods.length < 2) {
-      return { error: 'Se necesitan al menos 2 mods para Omen of Greater Annulment' };
+      return { error: tx('Se necesitan al menos 2 mods para Omen of Greater Annulment') };
     }
     const q1 = elegirUniforme(estado.mods, azar);
     const tras1 = quitarMod(estado.mods, q1);
@@ -514,18 +515,18 @@ export function aplicar(
   }
   if (infoOmen?.efecto === 'sinistral') {
     const prefijos = estado.mods.filter((m) => m.tipo === 'Prefix');
-    if (prefijos.length === 0) return { error: 'El item no tiene prefijos para quitar' };
+    if (prefijos.length === 0) return { error: tx('El item no tiene prefijos para quitar') };
     const q = elegirUniforme(prefijos, azar);
     return construirEstadoNuevo(estado, estado.rareza, quitarMod(estado.mods, q), moneda, omenLimpio);
   }
   if (infoOmen?.efecto === 'dextral') {
     const sufijos = estado.mods.filter((m) => m.tipo === 'Suffix');
-    if (sufijos.length === 0) return { error: 'El item no tiene sufijos para quitar' };
+    if (sufijos.length === 0) return { error: tx('El item no tiene sufijos para quitar') };
     const q = elegirUniforme(sufijos, azar);
     return construirEstadoNuevo(estado, estado.rareza, quitarMod(estado.mods, q), moneda, omenLimpio);
   }
   if (estado.mods.length === 0) {
-    return { error: 'El item no tiene mods para quitar' };
+    return { error: tx('El item no tiene mods para quitar') };
   }
   const quitado = elegirUniforme(estado.mods, azar);
   return construirEstadoNuevo(estado, estado.rareza, quitarMod(estado.mods, quitado), moneda, omenLimpio);

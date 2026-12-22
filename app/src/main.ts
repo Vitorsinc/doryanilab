@@ -1,5 +1,6 @@
 // Interfaz del overlay. Recibe el texto del item desde el núcleo (evento "item-copiado"),
 // lo analiza, busca el precio y lo pinta con el estilo de los tooltips de PoE2.
+import { IDIOMA, LOCAL, PCT, cambiarIdioma, esIdioma, opcionesIdioma, seguirIdioma, tx } from './i18n';
 import './estilo.css';
 import './derivados.css';
 import './propiedades.css';
@@ -146,23 +147,23 @@ const POR_DEFECTO: Ajustes = {
 
 type EstadoTrade = 'available' | 'securable' | 'onlineleague' | 'online' | 'any';
 const ESTADOS_TRADE: Array<[EstadoTrade, string]> = [
-  ['available', 'Compra inmediata y en persona'],
-  ['securable', 'Compra inmediata'],
-  ['onlineleague', 'En persona (conectado en la liga)'],
-  ['online', 'En persona (conectado)'],
-  ['any', 'Cualquiera'],
+  ['available', tx('Compra inmediata y en persona')],
+  ['securable', tx('Compra inmediata')],
+  ['onlineleague', tx('En persona (conectado en la liga)')],
+  ['online', tx('En persona (conectado)')],
+  ['any', tx('Cualquiera')],
 ];
 const ESTADOS_CORTOS: Record<EstadoTrade, string> = {
-  available: 'Inmediata y en persona',
-  securable: 'Compra inmediata',
-  onlineleague: 'En persona (liga)',
-  online: 'En persona',
-  any: 'Cualquiera',
+  available: tx('Inmediata y en persona'),
+  securable: tx('Compra inmediata'),
+  onlineleague: tx('En persona (liga)'),
+  online: tx('En persona'),
+  any: tx('Cualquiera'),
 };
 // Ids de /api/trade2/data/filters (trade_filters.price e indexed), comprobados 2026-12-19. [valor, corto, largo]
 const DIVISAS_TRADE: Array<[string, string, string]> = [
   ['', 'Exalted equiv.', 'Exalted Orb Equivalent'],
-  ['exalted_divine', 'Exalted o Divine', 'Exalted or Divine Orbs'],
+  ['exalted_divine', tx('Exalted o Divine'), 'Exalted or Divine Orbs'],
   ['exalted', 'Exalted Orb', 'Exalted Orb'],
   ['chaos', 'Chaos Orb', 'Chaos Orb'],
   ['divine', 'Divine Orb', 'Divine Orb'],
@@ -175,20 +176,20 @@ const DIVISAS_TRADE: Array<[string, string, string]> = [
   ['mirror', 'Mirror', 'Mirror of Kalandra'],
 ];
 const TIEMPOS_TRADE: Array<[string, string, string]> = [
-  ['', 'Cualquiera', 'Cualquiera'],
-  ['1hour', '1 hora', '1 hora'],
-  ['3hours', '3 horas', '3 horas'],
-  ['12hours', '12 horas', '12 horas'],
-  ['1day', '1 día', '1 día'],
-  ['3days', '3 días', '3 días'],
-  ['1week', '1 semana', '1 semana'],
-  ['2weeks', '2 semanas', '2 semanas'],
-  ['1month', '1 mes', '1 mes'],
-  ['2months', '2 meses', '2 meses'],
+  ['', tx('Cualquiera'), tx('Cualquiera')],
+  ['1hour', tx('1 hora'), tx('1 hora')],
+  ['3hours', tx('3 horas'), tx('3 horas')],
+  ['12hours', tx('12 horas'), tx('12 horas')],
+  ['1day', tx('1 día'), tx('1 día')],
+  ['3days', tx('3 días'), tx('3 días')],
+  ['1week', tx('1 semana'), tx('1 semana')],
+  ['2weeks', tx('2 semanas'), tx('2 semanas')],
+  ['1month', tx('1 mes'), tx('1 mes')],
+  ['2months', tx('2 meses'), tx('2 meses')],
 ];
 const MODOS_PRECIO: Array<[ModoPrecio, string, string]> = [
-  ['rapido', 'Rápido', 'Mínimos sugeridos: ofertas más parecidas a tu item'],
-  ['amplio', 'Amplio (−10 %)', 'Baja un 10 % cada mínimo sugerido: más ofertas. No cambia los que escribiste a mano'],
+  ['rapido', tx('Rápido'), tx('Mínimos sugeridos: ofertas más parecidas a tu item')],
+  ['amplio', tx('Amplio (−10 %)'), tx('Baja un 10 % cada mínimo sugerido: más ofertas. No cambia los que escribiste a mano')],
 ];
 
 const esTauri = '__TAURI_INTERNALS__' in window;
@@ -250,6 +251,9 @@ let seqRuneshape = 0; // descarta respuestas de capturas anteriores de Expedici�
 const app = document.getElementById('app')!;
 aplicarArteRarezas();
 // Tema y fuente elegidos en Ajustes (compartidos con la ventana principal); si se cambian allí, se repinta aquí.
+document.documentElement.lang = IDIOMA;
+seguirIdioma();
+if (esTauri) void invoke('configurar_idioma', { idioma: IDIOMA }).catch(() => {});
 iniciarTema(() => pintar());
 iniciarFuente(() => pintar());
 let version = '0.2.0';
@@ -309,7 +313,7 @@ async function revisarPob() {
 
 /** Botón «Actualizar PoB2»: relee la build aunque no parezca haber cambiado. */
 async function actualizarPob() {
-  actualizandoPob = 'Actualizando…';
+  actualizandoPob = tx('Actualizando…');
   pintar();
   try {
     await invoke('pob_reiniciar');
@@ -317,9 +321,9 @@ async function actualizarPob() {
     if (usaPob()) await invoke('pob_build', { build: ajustes.buildPob });
     void emit('pob-actualizado', 'overlay').catch(() => {});
     if (item && esEquipableParaPob(item)) void calcularMejora(item);
-    actualizandoPob = estadoPob?.instalado ? 'Actualizado ✓' : 'PoB2 no detectado';
+    actualizandoPob = estadoPob?.instalado ? tx('Actualizado ✓') : tx('PoB2 no detectado');
   } catch (e) {
-    actualizandoPob = `Error: ${String(e)}`;
+    actualizandoPob = tx`Error: ${String(e)}`;
   }
   pintar();
   setTimeout(() => { actualizandoPob = ''; if (vista === 'ajustes') pintar(); }, 4000);
@@ -482,7 +486,7 @@ async function procesarRuneshape(captura: CapturaTexto) {
         return {
           ...cajas[i],
           // «?» = no se ha entendido la fila; si se ha leído bien pero poe.ninja no da su precio, se dice.
-          texto: f.premio.tipo === 'desconocido' ? '?' : 'sin precio',
+          texto: f.premio.tipo === 'desconocido' ? '?' : tx('sin precio'),
           estado: 'desconocido',
           mejor: false,
         };
@@ -647,7 +651,7 @@ async function procesarRitualResuelto(res: ResultadoRitualRust) {
           y: Math.round(res.alto * 0.25),
           ancho: Math.round(res.alto * 0.58),
           alto: Math.round(res.alto * 0.05),
-          texto: 'Preparando Ritual…',
+          texto: tx('Preparando Ritual…'),
           estado: 'cargando',
           mejor: false,
           modo: 'celda',
@@ -671,7 +675,7 @@ async function procesarStash(lectura: LecturaStash) {
   const mio = ++seqRuneshape;
   const { ancho, alto } = lectura;
   if (!ninja?.todosLosExchange().length) {
-    emitirEtiquetas({ ancho, alto, etiquetas: [etiquetaDePanel(lectura, `${lectura.nombre}: buscando precios…`, 'cargando')] });
+    emitirEtiquetas({ ancho, alto, etiquetas: [etiquetaDePanel(lectura, tx`${lectura.nombre}: buscando precios…`, 'cargando')] });
   }
   await prepararLigas();
   // Se guarda aunque ya haya otra lectura en marcha: puede ser de otra pestaña.
@@ -679,7 +683,7 @@ async function procesarStash(lectura: LecturaStash) {
   await ninja!.cargarExchange();
   if (mio !== seqRuneshape) return;
   if (!ninja!.todosLosExchange().length) {
-    emitirEtiquetas({ ancho, alto, etiquetas: [etiquetaDePanel(lectura, `${lectura.nombre}: poe.ninja no responde`, 'desconocido')] });
+    emitirEtiquetas({ ancho, alto, etiquetas: [etiquetaDePanel(lectura, tx`${lectura.nombre}: poe.ninja no responde`, 'desconocido')] });
     ninja = undefined; // para volver a intentarlo en la próxima lectura
     return;
   }
@@ -745,11 +749,11 @@ async function crearFiltros(it: Item): Promise<Filtro[]> {
 function cabecera(): string {
   if (!item) {
     return `<div class="top" data-tauri-drag-region><h1>On my Path</h1><div class="sub">${
-      textoCrudo ? 'El portapapeles no contiene un item de PoE2' : `Pasa el ratón por un item y pulsa ${esc(teclaAnalizar())}`
+      textoCrudo ? tx('El portapapeles no contiene un item de PoE2') : tx`Pasa el ratón por un item y pulsa ${esc(teclaAnalizar())}`
     }</div></div>`;
   }
   const clase = { Normal: 'normal', Magic: 'magic', Rare: 'rare', Unique: 'unique', Currency: 'currency', Gem: 'gem' }[item.rareza as string] ?? '';
-  const rarezas: Record<string, string> = { Normal: 'Normal', Magic: 'Mágico', Rare: 'Raro', Unique: 'Único', Currency: 'Divisa', Gem: 'Gema' };
+  const rarezas: Record<string, string> = { Normal: 'Normal', Magic: tx('Mágico'), Rare: tx('Raro'), Unique: tx('Único'), Currency: tx('Divisa'), Gem: tx('Gema') };
   const requerido = leerPropiedades(textoCrudo).nivelRequerido;
   const conTrade = valoracion !== 'cargando' && 'tipo' in valoracion && valoracion.tipo === 'trade';
   const elegibleBase = conTrade && puedeElegirBase(item);
@@ -771,8 +775,8 @@ function cabecera(): string {
             'alternar-rareza',
             usarRarezaItem,
             usarRarezaItem
-              ? `Filtrando solo rareza ${rarezas[item.rareza]} (clic para buscar cualquier no-único)`
-              : `Clic para filtrar solo rareza ${rarezas[item.rareza]}`,
+              ? tx`Filtrando solo rareza ${rarezas[item.rareza]} (clic para buscar cualquier no-único)`
+              : tx`Clic para filtrar solo rareza ${rarezas[item.rareza]}`,
           )
         : esc(rarezas[item.rareza]),
     );
@@ -785,8 +789,8 @@ function cabecera(): string {
             'alternar-categoria',
             catActiva,
             catActiva
-              ? `Filtrando por tipo ${item.clase} (clic para buscar en cualquier tipo)`
-              : `Clic para filtrar por tipo ${item.clase}`,
+              ? tx`Filtrando por tipo ${item.clase} (clic para buscar en cualquier tipo)`
+              : tx`Clic para filtrar por tipo ${item.clase}`,
           )
         : esc(item.clase),
     );
@@ -795,34 +799,34 @@ function cabecera(): string {
     partesSub.push(
       iIlvl >= 0
         ? chipSub(
-            `iLvl ${item.nivelItem}`,
+            tx`iLvl ${item.nivelItem}`,
             'alternar-filtro',
             filtros[iIlvl].activo,
-            `Filtrar por Item Level ≥ ${filtros[iIlvl].min ?? item.nivelItem}`,
+            tx`Filtrar por Item Level ≥ ${filtros[iIlvl].min ?? item.nivelItem}`,
             ` data-idx="${iIlvl}"`,
           )
-        : esc(`iLvl ${item.nivelItem}`),
+        : esc(tx`iLvl ${item.nivelItem}`),
     );
   }
   if (requerido) {
     partesSub.push(
       iReqLvl >= 0
         ? chipSub(
-            `Requiere nivel ${requerido}`,
+            tx`Requiere nivel ${requerido}`,
             'alternar-filtro',
             filtros[iReqLvl].activo,
-            `Filtrar por nivel requerido ≤ ${filtros[iReqLvl].max ?? requerido}`,
+            tx`Filtrar por nivel requerido ≤ ${filtros[iReqLvl].max ?? requerido}`,
             ` data-idx="${iReqLvl}"`,
           )
-        : esc(`Requiere nivel ${requerido}`),
+        : esc(tx`Requiere nivel ${requerido}`),
     );
   }
-  if (item.corrupto) partesSub.push('corrupto');
+  if (item.corrupto) partesSub.push(tx('corrupto'));
   const subHtml = partesSub.join(' <span class="cab-sub-sep">·</span> ');
 
   const ayudaBase = baseActiva
-    ? `Filtrando solo ofertas de ${item.base} (clic para quitar)`
-    : `Clic para filtrar solo ofertas de ${item.base}`;
+    ? tx`Filtrando solo ofertas de ${item.base} (clic para quitar)`
+    : tx`Clic para filtrar solo ofertas de ${item.base}`;
   const tieneSegundaLinea = Boolean(item.base && item.base !== item.nombre);
   const titulo = !tieneSegundaLinea && elegibleBase
     ? `<h1><button type="button" class="cab-base-btn${baseActiva ? ' is-active' : ''}" data-accion="alternar-base" aria-pressed="${baseActiva}" title="${esc(ayudaBase)}">${esc(item.nombre || 'Item')}</button></h1>`
@@ -869,7 +873,7 @@ function badgeMejoraOverlay(): string {
   if (!item) return '';
   if (usaPob()) {
     if (mejora === 'cargando') return '<span class="ov-tab-badge">…</span>';
-    if (mejora && 'error' in mejora) return '<span class="ov-tab-badge is-sym v-empeora" title="Error de PoB2">✕</span>';
+    if (mejora && 'error' in mejora) return `<span class="ov-tab-badge is-sym v-empeora" title="${tx`Error de PoB2`}">✕</span>`;
     if (Array.isArray(mejora) && mejora.length) {
       const m = mejorHueco(mejora)!;
       return `<span class="ov-tab-badge is-sym v-${m.veredicto}" title="${esc(etiquetaVeredicto(m.veredicto))}">${simboloVeredictoOverlay(m.veredicto)}</span>`;
@@ -879,7 +883,7 @@ function badgeMejoraOverlay(): string {
   if (Array.isArray(mejora)) {
     const m = mejorHueco(mejora);
     if (!m) return '';
-    if (m.basico?.mismo) return '<span class="ov-tab-badge is-sym" title="Equipado">=</span>';
+    if (m.basico?.mismo) return `<span class="ov-tab-badge is-sym" title="${tx`Equipado`}">=</span>`;
     return `<span class="ov-tab-badge is-sym v-${m.veredicto}" title="${esc(etiquetaBasica(m))}">${simboloVeredictoOverlay(m.veredicto)}</span>`;
   }
   return '';
@@ -904,7 +908,7 @@ function barraTabsOverlay(disponibles: readonly TabOverlay[], activa: TabOverlay
   const conCrafteo = tieneAccesoCrafteoOverlay();
   if (disponibles.length <= 1 && !conCrafteo) return '';
   const defs: Record<TabOverlay, { etiqueta: string; badge: () => string }> = {
-    mapa: { etiqueta: 'Mapa', badge: badgeMapaOverlay },
+    mapa: { etiqueta: tx('Mapa'), badge: badgeMapaOverlay },
     trade: { etiqueta: 'Price Check', badge: badgeTradeOverlay },
     mejora: { etiqueta: 'Upgrade', badge: badgeMejoraOverlay },
   };
@@ -917,9 +921,9 @@ function barraTabsOverlay(disponibles: readonly TabOverlay[], activa: TabOverlay
     ? ` · ${resumenHuecosTexto(crafteo.huecos)}`
     : '';
   const accesoCraft = conCrafteo
-    ? `<button type="button" class="ov-tab-link" data-accion="crafteo" title="Abrir Craft con este item${esc(resumenCraft)}"><span>Craft</span>${badgeCrafteoOverlay()}<span class="ov-tab-arrow" aria-hidden="true">›</span></button>`
+    ? `<button type="button" class="ov-tab-link" data-accion="crafteo" title="${tx`Abrir Craft con este item${esc(resumenCraft)}`}"><span>Craft</span>${badgeCrafteoOverlay()}<span class="ov-tab-arrow" aria-hidden="true">›</span></button>`
     : '';
-  return `<div class="ov-tabs" role="tablist" aria-label="Vistas del item">${tabsHtml}${accesoCraft}</div>`;
+  return `<div class="ov-tabs" role="tablist" aria-label="${tx`Vistas del item`}">${tabsHtml}${accesoCraft}</div>`;
 }
 
 /** Sección «Mapa» para Waystones y Precursor Tablets: veredicto, cifras y mods coloreados. */
@@ -929,9 +933,9 @@ function seccionMapa(): string {
   const ev = evaluarMapa(mapa, PATRONES_MAPA_DEFECTO, ajustes.mapasPeligro);
   const cifras = formatearPropiedadesMapa(mapa);
   const resumenPartes = [
-    ev.peligros ? `${ev.peligros} ${ev.peligros === 1 ? 'peligro' : 'peligros'}` : '',
-    ev.avisos ? `${ev.avisos} ${ev.avisos === 1 ? 'aviso' : 'avisos'}` : '',
-    ev.buenos ? `${ev.buenos} ${ev.buenos === 1 ? 'bueno' : 'buenos'}` : '',
+    ev.peligros ? `${ev.peligros} ${ev.peligros === 1 ? tx('peligro') : tx('peligros')}` : '',
+    ev.avisos ? `${ev.avisos} ${ev.avisos === 1 ? tx('aviso') : tx('avisos')}` : '',
+    ev.buenos ? `${ev.buenos} ${ev.buenos === 1 ? tx('bueno') : tx('buenos')}` : '',
   ].filter(Boolean).join(' · ');
   const cifrasHtml = cifras.length
     ? `<div class="mapa-cifras">${cifras.map((c) => `<span class="mapa-cifra"><span class="mapa-cifra-etq">${esc(c.etiqueta)}</span><span class="mapa-cifra-val">${esc(c.valor)}</span></span>`).join('')}</div>`
@@ -941,11 +945,11 @@ function seccionMapa(): string {
       const tag = m.patrones[0] ? `<span class="mapa-tag">${esc(m.patrones[0].etiqueta)}</span>` : '';
       return `<div class="mapa-mod n-${m.nivel}"><span class="mapa-mod-txt">${esc(m.texto)}</span>${tag}</div>`;
     }).join('')}</div>`
-    : `<div class="mapa-vacio">${item.sinIdentificar ? 'Sin identificar: identifica el mapa para ver sus mods.' : 'Sin mods de mapa.'}</div>`;
+    : `<div class="mapa-vacio">${item.sinIdentificar ? tx('Sin identificar: identifica el mapa para ver sus mods.') : tx('Sin mods de mapa.')}</div>`;
   return `<div class="sec mapa">
     <div class="mapa-cab">
       <div class="mapa-titulo">
-        <h2>${mapa.tipo === 'tablet' ? 'Tablet' : 'Mapa'}</h2>
+        <h2>${mapa.tipo === 'tablet' ? 'Tablet' : tx('Mapa')}</h2>
         ${resumenPartes ? `<span class="mapa-conteos">${esc(resumenPartes)}</span>` : ''}
       </div>
       <span class="mapa-veredicto v-${ev.veredicto}">${esc(etiquetaVeredictoMapa(ev.veredicto))}</span>
@@ -985,10 +989,10 @@ function propiedadesHtml(): string {
 function vistaMejoraOverlay(): string {
   if (!item) return '';
   if (usaPob()) {
-    if (mejora === 'cargando') return `<div class="sec"><div class="cargando">Calculando impacto en tu build de PoB2…</div></div>`;
+    if (mejora === 'cargando') return `<div class="sec"><div class="cargando">${tx`Calculando impacto en tu build de PoB2…`}</div></div>`;
     if (mejora && 'error' in mejora) return `<div class="sec"><div class="error">${esc(mejora.error)}</div></div>`;
     if (!Array.isArray(mejora) || mejora.length === 0) {
-      return `<div class="sec"><div class="nota">Este item no encaja en ningún hueco de la build activa.</div></div>`;
+      return `<div class="sec"><div class="nota">${tx`Este item no encaja en ningún hueco de la build activa.`}</div></div>`;
     }
     return `<div class="sec ov-mejora-vista">${detalleMejora()}</div>`;
   }
@@ -1004,18 +1008,18 @@ function vistaMejoraOverlay(): string {
           `<div class="mejora-linea ${l.sentido}"><span class="mejora-etq">${esc(l.etiqueta)}</span><span class="mejora-val">${esc(formatearValorLinea(l))}</span></div>`).join('')}</div>
         ${modsComparadosHtml(actual, h.modsActual ?? [], h.nImplicitosActual)}`}
       </div>`).join('')
-    : '<div class="nota">Copia lo que llevas puesto y guárdalo aquí: los demás items se compararán con ello.</div>';
+    : `<div class="nota">${tx`Copia lo que llevas puesto y guárdalo aquí: los demás items se compararán con ello.`}</div>`;
   return `<div class="sec ov-mejora-vista">
     <div class="mejora-cols">${cols}</div>
     ${botonesEquipar(actual, leerEquipado())}
-    <div class="ov-mejora-nota">Para ver el cambio exacto de DPS y defensas, elige tu build de PoB2 en Ajustes.</div>
+    <div class="ov-mejora-nota">${tx`Para ver el cambio exacto de DPS y defensas, elige tu build de PoB2 en Ajustes.`}</div>
   </div>`;
 }
 
 /** Sin PoB2 y sin pieza guardada para ese hueco: se dice a la vista qué falta para poder comparar. */
 function avisoSinEquipado(): string {
   if (usaPob() || !item || !Array.isArray(mejora) || mejora.length || !huecosPosibles(item).length) return '';
-  return `<div class="sin-equipado"><div>Para comparar, analiza con <b>${esc(teclaAnalizar())}</b> la pieza que llevas puesta. Si esta es la que llevas:</div>
+  return `<div class="sin-equipado"><div>${tx`Para comparar, analiza con`} <b>${esc(teclaAnalizar())}</b> ${tx`la pieza que llevas puesta. Si esta es la que llevas:`}</div>
     ${botonesEquipar(item, leerEquipado())}</div>`;
 }
 
@@ -1027,9 +1031,9 @@ function detalleMejora(): string {
     const sobran = h.lineas.length - 6;
     const filas = visibles.length
       ? visibles.map((l) => `<div class="mejora-linea ${l.sentido}"><span class="mejora-etq">${esc(l.etiqueta)}</span><span class="mejora-val">${esc(formatearValorLinea(l))}</span></div>`).join('')
-      : `<div class="mejora-vacio">Sin cambios apreciables</div>`;
+      : `<div class="mejora-vacio">${tx`Sin cambios apreciables`}</div>`;
     const botonMas = sobran > 0
-      ? `<button type="button" class="mejora-mas" data-mejora-mas="${idx}">${expandido ? '▾ ver menos' : `▸ ver ${sobran} más`}</button>`
+      ? `<button type="button" class="mejora-mas" data-mejora-mas="${idx}">${expandido ? tx('▾ ver menos') : tx`▸ ver ${sobran} más`}</button>`
       : '';
     const actualHtml = h.actual ? `<div class="mejora-actual" title="${esc(h.actual)}">${esc(h.actual)}</div>` : '';
     return `<div class="mejora-col">
@@ -1051,11 +1055,11 @@ function tendenciaHtml(p: PrecioNinja): string {
   if (!s) return '';
   const fmt = (v: number) => precioEn(ninja!.divisas, v, monedaPreferida(ajustes.divisa)).texto;
   const precios = preciosDeSerie(s, p.valor);
-  const rango = precios.length ? ` · mín ${fmt(Math.min(...precios))} · máx ${fmt(Math.max(...precios))}` : '';
-  const etiqueta = `Últimos 7 días: ${formatearCambio(s.cambio)}${rango}`;
+  const rango = precios.length ? ` ${tx`· mín ${fmt(Math.min(...precios))} · máx ${fmt(Math.max(...precios))}`}` : '';
+  const etiqueta = tx`Últimos 7 días: ${formatearCambio(s.cambio)}${rango}`;
   const flecha = ({ sube: '▲', baja: '▼', igual: '■' })[tendencia(s.cambio)];
   return `<div class="tendencia ${tendencia(s.cambio)}" title="${esc(etiqueta)}">${svgSparkline(s, etiqueta)}
-    <span class="cambio">${flecha} ${formatearCambio(s.cambio)}</span><span class="ventana">7 días</span></div>`;
+    <span class="cambio">${flecha} ${formatearCambio(s.cambio)}</span><span class="ventana">${tx`7 días`}</span></div>`;
 }
 
 /** Formatea un valor de poe.ninja en la moneda natural (div/ex) junto con su icono real de divisa. */
@@ -1082,16 +1086,16 @@ function bandaNinjaUnico(variantes: PrecioNinja[]): string {
   let tend = '';
   if (s) {
     const precios = preciosDeSerie(s, p.valor);
-    const rango = precios.length ? ` · mín ${fmt(Math.min(...precios))} · máx ${fmt(Math.max(...precios))}` : '';
-    const etq = `Últimos 7 días: ${formatearCambio(s.cambio)}${rango}`;
+    const rango = precios.length ? ` ${tx`· mín ${fmt(Math.min(...precios))} · máx ${fmt(Math.max(...precios))}`}` : '';
+    const etq = tx`Últimos 7 días: ${formatearCambio(s.cambio)}${rango}`;
     const dir = tendencia(s.cambio);
     const flecha = ({ sube: '▲', baja: '▼', igual: '■' })[dir];
     tend = `<span class="ov-ninja-tend ${dir}" title="${esc(etq)}">${svgSparkline(s, etq)}<span>${flecha} ${formatearCambio(s.cambio)}</span></span>`;
   }
   const otras = variantes.slice(1, 3)
-    .map((o) => `${o.variante ?? o.base ?? 'variante'}: ${fmt(o.valor)}`)
+    .map((o) => `${o.variante ?? o.base ?? tx('variante')}: ${fmt(o.valor)}`)
     .join(' · ');
-  const ofertasTxt = p.ofertas ? `${p.ofertas.toLocaleString('es-ES')} of.` : '';
+  const ofertasTxt = p.ofertas ? tx`${p.ofertas.toLocaleString(LOCAL)} of.` : '';
   return `<div class="ov-ninja-bar"${otras ? ` title="${esc(otras)}"` : ''}>
     <span class="ov-ninja-izq">
       <span class="ov-ninja-etq">poe.ninja</span>
@@ -1108,19 +1112,19 @@ function bandaNinjaUnico(variantes: PrecioNinja[]): string {
 function seccionPrecio(): string {
   if (!item) return '';
   const fmt = (v: number) => precioEn(ninja!.divisas, v, monedaPreferida(ajustes.divisa)).texto;
-  if (valoracion === 'cargando') return `<div class="sec"><div class="cargando">Buscando precio…</div></div>`;
+  if (valoracion === 'cargando') return `<div class="sec"><div class="cargando">${tx`Buscando precio…`}</div></div>`;
   if ('error' in valoracion) return `<div class="sec"><div class="error">${esc(valoracion.error)}</div></div>`;
   const v = valoracion;
   switch (v.tipo) {
     case 'sin-precio':
-      return `<div class="sec"><h2>Precio</h2><div class="nota">${esc(v.motivo)}</div></div>`;
+      return `<div class="sec"><h2>${tx`Precio`}</h2><div class="nota">${esc(v.motivo)}</div></div>`;
     case 'exchange':
-      return `<div class="sec"><h2>Precio · poe.ninja</h2>
-        <div class="precio"><b>${precioNinjaHtml(v.precio.valor)}</b><span class="rango">cada uno</span></div>
+      return `<div class="sec"><h2>${tx`Precio · poe.ninja`}</h2>
+        <div class="precio"><b>${precioNinjaHtml(v.precio.valor)}</b><span class="rango">${tx`cada uno`}</span></div>
         ${tendenciaHtml(v.precio)}
-        ${v.total ? `<div class="nota">Pila de ${item.cantidad?.toLocaleString('es-ES')}: <i>${fmt(v.total)}</i></div>` : ''}
-        <div class="nota">${esc(v.precio.tipo)} · <a data-url="${esc(v.precio.enlace)}">ver en poe.ninja</a></div>
-        <div class="acciones"><button data-accion="a-trade">Ver ofertas en el trade</button></div></div>`;
+        ${v.total ? `<div class="nota">${tx`Pila de ${item.cantidad?.toLocaleString(LOCAL)}:`} <i>${fmt(v.total)}</i></div>` : ''}
+        <div class="nota">${esc(v.precio.tipo)} · <a data-url="${esc(v.precio.enlace)}">${tx`ver en poe.ninja`}</a></div>
+        <div class="acciones"><button data-accion="a-trade">${tx`Ver ofertas en el trade`}</button></div></div>`;
     case 'unico':
       return `${bandaNinjaUnico(v.variantes)}${seccionTrade()}`;
     case 'trade':
@@ -1137,12 +1141,12 @@ function filaFiltro(f: Filtro, i: number, contenido?: string): string {
   const tierVal = f.mod.tier ?? emp?.tier;
   const codigo = etiquetaAfijoTier(afijoTipo, tierVal);
   const titulos = [
-    afijoTipo ? `${afijoTipo === 'prefix' ? 'Prefijo' : 'Sufijo'}${f.mod.afijo ? '' : ' estimado'}` : '',
+    afijoTipo ? `${afijoTipo === 'prefix' ? tx('Prefijo') : tx('Sufijo')}${f.mod.afijo ? '' : tx(' estimado')}` : '',
     emp && tierVal !== undefined ? tituloTierEstimado(emp) : '',
   ].filter(Boolean).join(' · ');
   let colIzq = '';
   if (f.derivado) {
-    colIzq = `<span class="sigma" title="${f.derivado === 'info' ? 'Calculado (solo información)' : 'Mod derivado: total calculado'}">${f.derivado === 'contador' ? '#' : 'Σ'}</span>`;
+    colIzq = `<span class="sigma" title="${f.derivado === 'info' ? tx('Calculado (solo información)') : tx('Mod derivado: total calculado')}">${f.derivado === 'contador' ? '#' : 'Σ'}</span>`;
   } else if (codigo) {
     const cls = `mod-codigo${afijoTipo ? ` ${afijoTipo}` : ''}${tierVal === 1 ? ' t1' : ''}`;
     colIzq = `<span class="${cls}"${titulos ? ` title="${esc(titulos)}"` : ''}>${esc(codigo)}</span>`;
@@ -1158,7 +1162,7 @@ function filaFiltro(f: Filtro, i: number, contenido?: string): string {
 /** Selector Rápido / Amplio estilo PoE2 con rombos (◈ / ◇): cambia los mínimos sugeridos no editados a mano. */
 function selectorModo(): string {
   if (!filtros.some((f) => f.minBase !== undefined)) return '';
-  return `<div class="modo-precio-wrap"><div class="modo-precio" role="radiogroup" aria-label="Mínimos de la búsqueda">${MODOS_PRECIO.map(([m, t, ayuda]) =>
+  return `<div class="modo-precio-wrap"><div class="modo-precio" role="radiogroup" aria-label="${tx`Mínimos de la búsqueda`}">${MODOS_PRECIO.map(([m, t, ayuda]) =>
     `<label title="${esc(ayuda)}"><input type="radio" name="modo-precio" data-modo="${m}" ${ajustes.modoPrecio === m ? 'checked' : ''}><span class="modo-rombo" aria-hidden="true"></span><span>${esc(t)}</span></label>`).join('')}</div></div>`;
 }
 
@@ -1194,9 +1198,9 @@ function desplegable(id: MenuTrade, etiqueta: string, opciones: Array<[string, s
 function barraTrade(): string {
   const estados = ESTADOS_TRADE.map(([v, t]): [string, string, string] => [v, ESTADOS_CORTOS[v], t]);
   const partes = [
-    desplegable('divisa', 'Divisa', DIVISAS_TRADE, divisaItem ?? ajustes.divisa, iconosDivisa),
-    desplegable('estado', 'Ofertas', estados, ajustes.estado),
-    desplegable('tiempo', 'Listado', TIEMPOS_TRADE, ajustes.tiempo),
+    desplegable('divisa', tx('Divisa'), DIVISAS_TRADE, divisaItem ?? ajustes.divisa, iconosDivisa),
+    desplegable('estado', tx('Ofertas'), estados, ajustes.estado),
+    desplegable('tiempo', tx('Listado'), TIEMPOS_TRADE, ajustes.tiempo),
   ];
   return `<div class="barra-trade">
     <div class="barra-desplegables">${partes.join('')}</div>
@@ -1212,13 +1216,13 @@ function seccionTrade(): string {
   const nDerivados = filtros.filter((f) => f.derivado).length;
   const nActivos = filtros.filter((f) => f.derivado && f.activo).length;
   const plegable = nDerivados
-    ? `<button type="button" class="plegar" data-accion="derivados" aria-expanded="${verDerivados}">${verDerivados ? '▾ Ocultar mods derivados' : `▸ Mostrar ${nDerivados} ${nDerivados === 1 ? 'mod derivado' : 'mods derivados'}`}${nActivos ? ` · ${nActivos} activo${nActivos > 1 ? 's' : ''}` : ''}</button>
+    ? `<button type="button" class="plegar" data-accion="derivados" aria-expanded="${verDerivados}">${verDerivados ? tx('▾ Ocultar mods derivados') : tx`▸ Mostrar ${nDerivados} ${nDerivados === 1 ? tx('mod derivado') : tx('mods derivados')}`}${nActivos ? ` ${tx`· ${nActivos} activo${nActivos > 1 ? 's' : ''}`}` : ''}</button>
        ${verDerivados ? `<table class="derivados">${derivados}</table>` : ''}`
     : '';
   const filas = propias;
 
   let resultado = '';
-  if (busqueda === 'buscando') resultado = `<div class="cargando">Buscando en el trade…</div>`;
+  if (busqueda === 'buscando') resultado = `<div class="cargando">${tx`Buscando en el trade…`}</div>`;
   else if (busqueda && 'error' in busqueda) resultado = `<div class="error">${esc(busqueda.error)}</div>`;
   else if (busqueda) {
     const r = resumirOfertas(busqueda.ofertas, ninja!.divisas);
@@ -1226,22 +1230,22 @@ function seccionTrade(): string {
     const equivale = r.estimado !== undefined ? precioEn(ninja!.divisas, r.estimado, r.moneda).equivale : undefined;
     const resumen = r.estimado !== undefined
       ? `<div class="resumen-trade">
-           <span class="precio-mini"><b>${fmt(r.estimado)}</b><span class="rango">${equivale ? `≈ ${equivale} · ` : ''}desde ${fmt(r.minimo!)}</span></span>
-           <span class="nota-mini">${busqueda.total.toLocaleString('es-ES')} ofertas · <a data-url="${esc(busqueda.enlace)}">abrir trade</a></span>
+           <span class="precio-mini"><b>${fmt(r.estimado)}</b><span class="rango">${tx`${equivale ? `≈ ${equivale} · ` : ''}desde ${fmt(r.minimo!)}`}</span></span>
+           <span class="nota-mini">${tx`${busqueda.total.toLocaleString(LOCAL)} ofertas ·`} <a data-url="${esc(busqueda.enlace)}">${tx`abrir trade`}</a></span>
          </div>`
-      : `<div class="nota">${busqueda.total ? 'Hay ofertas pero sin precio convertible.' : (ajustes.modoPrecio === 'amplio' ? 'No hay ofertas parecidas: prueba con menos mods o mínimos más bajos.' : 'No hay ofertas parecidas: prueba el modo Amplio o con menos mods.')} <a data-url="${esc(busqueda.enlace)}">abrir en el trade</a></div>`;
+      : `<div class="nota">${busqueda.total ? tx('Hay ofertas pero sin precio convertible.') : (ajustes.modoPrecio === 'amplio' ? tx('No hay ofertas parecidas: prueba con menos mods o mínimos más bajos.') : tx('No hay ofertas parecidas: prueba el modo Amplio o con menos mods.'))} <a data-url="${esc(busqueda.enlace)}">${tx`abrir en el trade`}</a></div>`;
     resultado = `${resumen}${listaOfertas(busqueda.ofertas)}`;
   }
 
   return `<div class="sec">
-    ${filas ? `<table>${filas}</table>` : `<div class="nota">Sin mods para filtrar: se buscará por tipo de objeto.</div>`}
+    ${filas ? `<table>${filas}</table>` : `<div class="nota">${tx`Sin mods para filtrar: se buscará por tipo de objeto.`}</div>`}
     ${perdidosHtml(item.mods.map((m) => m.texto), referenciaEquipado(Array.isArray(mejora) ? mejora : null), contarImplicitos(item.mods))}
     ${item.fracturado ? '<div class="marca-fracturado">Fractured Item</div>' : ''}
     ${plegable}
     ${plegableProp}
     ${barraTrade()}
     ${selectorModo()}
-    <div class="acciones"><button data-accion="buscar" ${busqueda === 'buscando' ? 'disabled' : ''}>Buscar</button></div>
+    <div class="acciones"><button data-accion="buscar" ${busqueda === 'buscando' ? 'disabled' : ''}>${tx`Buscar`}</button></div>
     ${resultado ? `<div style="margin-top:8px">${resultado}</div>` : ''}</div>`;
 }
 
@@ -1270,11 +1274,11 @@ function barraSeleccion(ofertas: Oferta[]): string {
   const fmt = (v: number) => precioEn(ninja!.divisas, v, r.moneda).texto;
   const equivale = r.mediana !== undefined ? precioEn(ninja.divisas, r.mediana, r.moneda).equivale : undefined;
   const precios = r.mediana !== undefined
-    ? `<span>mediana <b>${fmt(r.mediana)}</b>${equivale ? ` ≈ ${equivale}` : ''}</span><span class="dim">${fmt(r.minimo!)}${r.maximo !== r.minimo ? ` – ${fmt(r.maximo!)}` : ''}</span>`
-    : '<span class="dim">sin precio convertible</span>';
-  return `<div class="barra-seleccion"><span><b>${r.cantidad}</b> ${r.cantidad === 1 ? 'seleccionada' : 'seleccionadas'}</span>${precios}
-    <span class="acc"><button type="button" data-accion="copiar-seleccion">${seleccionCopiada ? '✓ Copiado' : 'Copiar'}</button>
-    <button type="button" data-accion="limpiar-seleccion">Limpiar</button></span></div>`;
+    ? `<span>${tx`mediana`} <b>${fmt(r.mediana)}</b>${equivale ? ` ≈ ${equivale}` : ''}</span><span class="dim">${fmt(r.minimo!)}${r.maximo !== r.minimo ? ` – ${fmt(r.maximo!)}` : ''}</span>`
+    : `<span class="dim">${tx`sin precio convertible`}</span>`;
+  return `<div class="barra-seleccion"><span><b>${r.cantidad}</b> ${r.cantidad === 1 ? tx('seleccionada') : tx('seleccionadas')}</span>${precios}
+    <span class="acc"><button type="button" data-accion="copiar-seleccion">${seleccionCopiada ? tx('✓ Copiado') : tx('Copiar')}</button>
+    <button type="button" data-accion="limpiar-seleccion">${tx`Limpiar`}</button></span></div>`;
 }
 
 // ---------- Tarjeta lateral del objeto (ojo) ----------
@@ -1313,7 +1317,7 @@ function mostrarTooltip(idx: number) {
   const implicitos = mods.slice(0, n).map((m, i) => linea(m, i)).join('');
   const explicitos = mods.slice(n).map((m, i) => linea(m, i + n)).join('');
   const icono = urlIconoSegura(o.icono);
-  const datos = [o.baseItem && o.baseItem !== o.nombreItem ? esc(o.baseItem) : '', o.ilvl ? `iLvl ${o.ilvl}` : '', o.corrupto ? 'Corrupto' : '', o.sinIdentificar ? 'Sin identificar' : '']
+  const datos = [o.baseItem && o.baseItem !== o.nombreItem ? esc(o.baseItem) : '', o.ilvl ? tx`iLvl ${o.ilvl}` : '', o.corrupto ? tx('Corrupto') : '', o.sinIdentificar ? tx('Sin identificar') : '']
     .filter(Boolean).join(' · ');
   const aciertos = coinc.filter(Boolean).length;
   const el = tarjeta ?? document.createElement('div');
@@ -1321,9 +1325,9 @@ function mostrarTooltip(idx: number) {
   el.innerHTML = `<div class="tip-cab">${icono ? `<img src="${esc(icono)}" alt="" draggable="false">` : ''}
     <div><div class="tip-nombre">${esc(o.nombreItem ?? o.baseItem ?? 'Item')}</div>${datos ? `<div class="tip-datos">${datos}</div>` : ''}</div></div>
     ${implicitos}${implicitos && explicitos ? '<div class="tip-sep"></div>' : ''}${explicitos}
-    ${!implicitos && !explicitos ? '<div class="dim">Sin mods</div>' : ''}
+    ${!implicitos && !explicitos ? `<div class="dim">${tx`Sin mods`}</div>` : ''}
     ${faltanEnOfertaHtml(mods, misMods, undefined, n, nMios)}
-    ${buscados.length ? `<div class="tip-pie">${aciertos} de ${buscados.length} mods buscados</div>` : ''}`;
+    ${buscados.length ? `<div class="tip-pie">${tx`${aciertos} de ${buscados.length} mods buscados`}</div>` : ''}`;
   if (!tarjeta) { document.body.appendChild(el); tarjeta = el; }
   if (!esTauri) { document.body.classList.add('lat-der'); return; }
   const mio = ++pedido;
@@ -1341,14 +1345,14 @@ function listaOfertas(ofertas: Oferta[]): string {
     const pila = o.cantidadPila ? `<span class="tag pila">×${o.cantidadPila}</span>` : '';
     const badges = [
       o.ilvl ? `<span class="ilvl">i${o.ilvl}</span>` : '',
-      o.corrupto ? `<span class="tag corrupto" title="Corrupto">C</span>` : '',
-      o.sinIdentificar ? `<span class="tag sin-id" title="Sin identificar">?</span>` : '',
+      o.corrupto ? `<span class="tag corrupto" title="${tx`Corrupto`}">C</span>` : '',
+      o.sinIdentificar ? `<span class="tag sin-id" title="${tx`Sin identificar`}">?</span>` : '',
     ].filter(Boolean).join(' ');
     const estado = o.estado ?? 'online';
-    const estadoTitulo = { online: 'Conectado', afk: 'AFK', dnd: 'No molestar', offline: 'Desconectado' }[estado];
+    const estadoTitulo = { online: tx('Conectado'), afk: 'AFK', dnd: tx('No molestar'), offline: tx('Desconectado') }[estado];
     // Los mods se ven con el ojo (tarjeta al pasar el ratón); la fila ya no se despliega.
     const whisper = o.whisper
-      ? `<span class="whisper" data-whisper="${i}" title="${whisperCopiado === i ? 'Whisper copiado' : 'Copiar whisper'}">${whisperCopiado === i ? '✓' : '✉'}</span>`
+      ? `<span class="whisper" data-whisper="${i}" title="${whisperCopiado === i ? tx('Whisper copiado') : tx('Copiar whisper')}">${whisperCopiado === i ? '✓' : '✉'}</span>`
       : '';
 
     return `<tr class="oferta-fila click ${sel ? 'seleccionada' : ''}" data-oferta="${i}" aria-selected="${sel}">
@@ -1356,13 +1360,13 @@ function listaOfertas(ofertas: Oferta[]): string {
       <td class="col-info">${badges || '<span class="dim">—</span>'}</td>
       <td class="col-hace r">${esc(haceCuanto(o.hace))}</td>
       <td class="col-vendedor" title="${esc(o.vendedor ?? '')}"><span class="punto ${estado}" title="${estadoTitulo}"></span><span class="vendedor-txt">${esc(o.vendedor ?? '—')}</span></td>
-      <td class="col-ojo">${whisper}<span class="ojo" data-ojo="${i}" title="Ver el objeto">${OJO}</span></td>
+      <td class="col-ojo">${whisper}<span class="ojo" data-ojo="${i}" title="${tx`Ver el objeto`}">${OJO}</span></td>
     </tr>`;
   }).join('');
 
   return `${barraSeleccion(ofertas)}<div class="resultados">
     <table class="tabla-ofertas">
-      <thead><tr><th>Precio</th><th>Item</th><th class="r">Hace</th><th>Vendedor</th><th class="col-ojo"></th></tr></thead>
+      <thead><tr><th>${tx`Precio`}</th><th>Item</th><th class="r">${tx`Hace`}</th><th>${tx`Vendedor`}</th><th class="col-ojo"></th></tr></thead>
       <tbody>${filas}</tbody>
     </table>
   </div>`;
@@ -1375,63 +1379,64 @@ function seccionAjustes(): string {
   const faltaBuildActual = Boolean(ajustes.buildPob) && !buildsPob.some((b) => b.ruta === ajustes.buildPob);
   const nombreFallback = ajustes.buildPob.split(/[/\\]/).pop()?.replace(/\.xml$/i, '') ?? ajustes.buildPob;
   const opcionesPob = [
-    `<option value="" ${!ajustes.buildPob ? 'selected' : ''}>Ninguna</option>`,
+    `<option value="" ${!ajustes.buildPob ? 'selected' : ''}>${tx`Ninguna`}</option>`,
     ...(faltaBuildActual ? [`<option value="${esc(ajustes.buildPob)}" selected>${esc(nombreFallback)}</option>`] : []),
     ...buildsPob.map((b) => `<option value="${esc(b.ruta)}" ${b.ruta === ajustes.buildPob ? 'selected' : ''}>${esc(b.nombre)}</option>`),
   ].join('');
   const notaPob = estadoPob && !estadoPob.instalado
-    ? `<div class="nota mejora-nota">PoB2 no detectado (es opcional): los items se comparan con lo que guardes con «Lo llevo puesto»</div>`
+    ? `<div class="nota mejora-nota">${tx`PoB2 no detectado (es opcional): los items se comparan con lo que guardes con «Lo llevo puesto»`}</div>`
     : '';
   const check = (k: keyof Ajustes, txt: string) => `<label>${txt}<input type="checkbox" data-ajuste="${k}" ${ajustes[k] ? 'checked' : ''}></label>`;
   const patronesMapa = patronesEvitables();
   const activosMapa = new Set(ajustes.mapasPeligro);
-  const tabsHtml = `<div class="ov-aj-tabs" role="tablist" aria-label="Secciones de ajustes">${TABS_AJUSTES_OVERLAY.map((t) =>
+  const tabsHtml = `<div class="ov-aj-tabs" role="tablist" aria-label="${tx`Secciones de ajustes`}">${TABS_AJUSTES_OVERLAY.map((t) =>
     `<button type="button" class="ov-tab${tabAjustes === t.id ? ' activo' : ''}" role="tab" aria-selected="${tabAjustes === t.id}" data-ov-aj-tab="${t.id}">${t.etiqueta}</button>`).join('')}</div>`;
 
   let bloque = '';
   if (tabAjustes === 'general') {
     const comboCaptura = leerAtajos(ajustes as unknown as Record<string, unknown>).atajoCaptura;
-    const teclaCaptura = comboCaptura ? formatearAtajo(comboCaptura) : 'el atajo de captura';
+    const teclaCaptura = comboCaptura ? formatearAtajo(comboCaptura) : tx('el atajo de captura');
     bloque = `<div class="ajustes-bloque">
-      <label>Build de PoB2<select data-ajuste="buildPob">${opcionesPob}</select></label>
+      <label>${tx`Build de PoB2`}<select data-ajuste="buildPob">${opcionesPob}</select></label>
       ${notaPob}
-      <label>Tema<select data-tema-sel>
-        ${TEMAS.map((t) => `<option value="${t.id}" ${leerTema() === t.id ? 'selected' : ''}>${t.nombre} (${t.modo === 'claro' ? 'Claro' : 'Oscuro'})</option>`).join('')}</select></label>
-      <label>Fuente<select data-fuente-sel>
+      <label>${tx`Idioma`}<select data-idioma-sel>${opcionesIdioma()}</select></label>
+      <label>${tx`Tema`}<select data-tema-sel>
+        ${TEMAS.map((t) => `<option value="${t.id}" ${leerTema() === t.id ? 'selected' : ''}>${t.nombre} (${t.modo === 'claro' ? tx('Claro') : tx('Oscuro')})</option>`).join('')}</select></label>
+      <label>${tx`Fuente`}<select data-fuente-sel>
         ${FUENTES.map((f) => `<option value="${f.id}" ${leerFuente() === f.id ? 'selected' : ''}>${f.nombre}</option>`).join('')}</select></label>
-      <label>Opacidad del fondo <input type="range" min="0.4" max="1" step="0.02" value="${ajustes.opacidad}" data-ajuste="opacidad"></label>
-      ${check('soloJuego', 'Solo con el juego activo')}
-      ${check('fijado', 'Mantener el panel abierto al mover el ratón')}
-      ${check('tomarFoco', 'El panel toma el foco (si los clics no funcionan)')}
-      ${check('lecturaLibroAutomatica', 'Leer Expedición automáticamente')}
-      <div class="nota mejora-nota" style="text-align:left">Sin marcar: pulsa ${esc(teclaCaptura)} con el libro abierto. Solo lee la pantalla.</div>
-      ${check('lecturaRitualAutomatica', 'Leer Ritual automáticamente (Beta)')}
-      <div class="nota mejora-nota" style="text-align:left">Sin marcar: pulsa ${esc(teclaCaptura)} con el altar abierto. Solo lee la pantalla.</div>
-      ${check('lecturaStashAutomatica', 'Leer stash automáticamente (Beta)')}
-      <div class="nota mejora-nota" style="text-align:left">Currency y pestañas especiales. Sin marcar: pulsa ${esc(teclaCaptura)} con la pestaña abierta. Solo lee la pantalla.</div>
-      <div class="nota">Arrastra por la cabecera para mover el panel; se recuerda por monitor</div>
+      <label>${tx`Opacidad del fondo`} <input type="range" min="0.4" max="1" step="0.02" value="${ajustes.opacidad}" data-ajuste="opacidad"></label>
+      ${check('soloJuego', tx('Solo con el juego activo'))}
+      ${check('fijado', tx('Mantener el panel abierto al mover el ratón'))}
+      ${check('tomarFoco', tx('El panel toma el foco (si los clics no funcionan)'))}
+      ${check('lecturaLibroAutomatica', tx('Leer Expedición automáticamente'))}
+      <div class="nota mejora-nota" style="text-align:left">${tx`Sin marcar: pulsa ${esc(teclaCaptura)} con el libro abierto. Solo lee la pantalla.`}</div>
+      ${check('lecturaRitualAutomatica', tx('Leer Ritual automáticamente (Beta)'))}
+      <div class="nota mejora-nota" style="text-align:left">${tx`Sin marcar: pulsa ${esc(teclaCaptura)} con el altar abierto. Solo lee la pantalla.`}</div>
+      ${check('lecturaStashAutomatica', tx('Leer stash automáticamente (Beta)'))}
+      <div class="nota mejora-nota" style="text-align:left">${tx`Currency y pestañas especiales. Sin marcar: pulsa ${esc(teclaCaptura)} con la pestaña abierta. Solo lee la pantalla.`}</div>
+      <div class="nota">${tx`Arrastra por la cabecera para mover el panel; se recuerda por monitor`}</div>
       <div class="acciones">
-        <button data-accion="restablecer-posicion">Restablecer posición</button>
-        <button data-accion="buscar-actualizacion">Actualizaciones</button>
-        <button data-accion="actualizar-pob" title="Vuelve a leer la build de PoB2. Se hace solo cada 2 minutos si la guardas en PoB2" ${actualizandoPob ? 'disabled' : ''}>${esc(actualizandoPob || 'Actualizar PoB2')}</button>
+        <button data-accion="restablecer-posicion">${tx`Restablecer posición`}</button>
+        <button data-accion="buscar-actualizacion">${tx`Actualizaciones`}</button>
+        <button data-accion="actualizar-pob" title="${tx`Vuelve a leer la build de PoB2. Se hace solo cada 2 minutos si la guardas en PoB2`}" ${actualizandoPob ? 'disabled' : ''}>${esc(actualizandoPob || tx('Actualizar PoB2'))}</button>
       </div>
     </div>`;
   } else if (tabAjustes === 'trade') {
     bloque = `<div class="ajustes-bloque">
-      <label>Liga (poe.ninja)<select data-ajuste="ligaNinja">${opcionesNinja || `<option>${esc(ajustes.ligaNinja || 'sin conexión')}</option>`}</select></label>
-      <label>Liga (trade)<select data-ajuste="ligaTrade">${opcionesTrade || `<option>${esc(ajustes.ligaTrade || 'sin conexión')}</option>`}</select></label>
-      <label title="Con la que se busca y se muestran los precios. En cada item la puedes cambiar sin tocar este ajuste">Divisa por defecto<select data-ajuste="divisa">
+      <label>${tx`Liga (poe.ninja)`}<select data-ajuste="ligaNinja">${opcionesNinja || `<option>${esc(ajustes.ligaNinja || tx('sin conexión'))}</option>`}</select></label>
+      <label>${tx`Liga (trade)`}<select data-ajuste="ligaTrade">${opcionesTrade || `<option>${esc(ajustes.ligaTrade || tx('sin conexión'))}</option>`}</select></label>
+      <label title="${tx`Con la que se busca y se muestran los precios. En cada item la puedes cambiar sin tocar este ajuste`}">${tx`Divisa por defecto`}<select data-ajuste="divisa">
         ${DIVISAS_TRADE.map(([v, , t]) => `<option value="${v}" ${ajustes.divisa === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-      <label>Ofertas del trade<select data-ajuste="estado">
+      <label>${tx`Ofertas del trade`}<select data-ajuste="estado">
         ${ESTADOS_TRADE.map(([v, t]) => `<option value="${v}" ${ajustes.estado === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-      <label>Margen de los mods<select data-ajuste="tolerancia">
-        ${[0, 0.05, 0.1, 0.2, 0.3].map((t) => `<option value="${t}" ${t === ajustes.tolerancia ? 'selected' : ''}>−${t * 100} %</option>`).join('')}</select></label>
+      <label>${tx`Margen de los mods`}<select data-ajuste="tolerancia">
+        ${[0, 0.05, 0.1, 0.2, 0.3].map((t) => `<option value="${t}" ${t === ajustes.tolerancia ? 'selected' : ''}>−${t * 100}${PCT}</option>`).join('')}</select></label>
     </div>`;
   } else if (tabAjustes === 'mapas') {
     bloque = `<div class="ajustes-bloque">
       <div class="mapa-checks-pie">
-        <span>Mods a evitar (${activosMapa.size}/${patronesMapa.length})</span>
-        <button type="button" data-accion="reset-mapas-peligro">Por defecto</button>
+        <span>${tx`Mods a evitar (${activosMapa.size}/${patronesMapa.length})`}</span>
+        <button type="button" data-accion="reset-mapas-peligro">${tx`Por defecto`}</button>
       </div>
       <div class="mapa-checks">${patronesMapa.map((p) =>
         `<label class="mapa-check"><span class="mapa-check-izq"><input type="checkbox" data-mapa-peligro="${esc(p.id)}" ${activosMapa.has(p.id) ? 'checked' : ''}><span>${esc(p.etiqueta)}</span></span><span class="mapa-check-cat">${esc(p.categoria)}</span></label>`,
@@ -1440,36 +1445,36 @@ function seccionAjustes(): string {
   } else {
     bloque = `<div class="ajustes-bloque">
       ${atajosHtml()}
-      <div class="acciones"><button data-accion="ver-texto">${verTexto ? 'Ocultar' : 'Ver'} texto copiado</button></div>
-      ${verTexto ? `<pre class="crudo">${esc(textoCrudo || '(vacío)')}</pre>` : ''}
+      <div class="acciones"><button data-accion="ver-texto">${tx`${verTexto ? tx('Ocultar') : tx('Ver')} texto copiado`}</button></div>
+      ${verTexto ? `<pre class="crudo">${esc(textoCrudo || tx('(vacío)'))}</pre>` : ''}
     </div>`;
   }
 
-  return `<div class="top" data-tauri-drag-region><h1>Ajustes</h1><div class="sub">On my Path ${esc(version)}</div></div>
+  return `<div class="top" data-tauri-drag-region><h1>${tx`Ajustes`}</h1><div class="sub">${tx`On my Path ${esc(version)}`}</div></div>
     ${tabsHtml}
     <div class="sec ajustes">
       ${bloque}
-      <div class="acciones"><button data-accion="volver">Volver al item</button></div>
+      <div class="acciones"><button data-accion="volver">${tx`Volver al item`}</button></div>
     </div>`;
 }
 
 function avisoActualizacion(): string {
   const a = actualizacion;
-  if (a.progreso !== undefined) return `<div class="aviso">Descargando la versión ${esc(a.version)}… ${a.progreso} %</div>`;
-  if (a.version) return `<div class="aviso">Hay una versión nueva: <b>${esc(a.version)}</b> <button data-accion="actualizar">Instalar</button></div>`;
+  if (a.progreso !== undefined) return `<div class="aviso">${tx`Descargando la versión ${esc(a.version)}… ${a.progreso} %`}</div>`;
+  if (a.version) return `<div class="aviso">${tx`Hay una versión nueva:`} <b>${esc(a.version)}</b> <button data-accion="actualizar">${tx`Instalar`}</button></div>`;
   if (a.mensaje && vista === 'ajustes') return `<div class="aviso">${esc(a.mensaje)}</div>`;
   return '';
 }
 
 async function comprobarActualizacion() {
   if (!esTauri) return;
-  actualizacion = { mensaje: 'Buscando actualizaciones…' };
+  actualizacion = { mensaje: tx('Buscando actualizaciones…') };
   pintar();
   try {
     const d = await invoke<{ version: string } | null>('comprobar_actualizacion');
-    actualizacion = d ? { version: d.version } : { mensaje: 'Tienes la última versión.' };
+    actualizacion = d ? { version: d.version } : { mensaje: tx('Tienes la última versión.') };
   } catch (e) {
-    actualizacion = { mensaje: `No se pudo comprobar: ${String(e)}` };
+    actualizacion = { mensaje: tx`No se pudo comprobar: ${String(e)}` };
   }
   pintar();
 }
@@ -1480,7 +1485,7 @@ async function instalarActualizacion() {
   try {
     await invoke('instalar_actualizacion'); // la app se reinicia sola al terminar
   } catch (e) {
-    actualizacion = { mensaje: `No se pudo actualizar: ${String(e)}` };
+    actualizacion = { mensaje: tx`No se pudo actualizar: ${String(e)}` };
     pintar();
   }
 }
@@ -1490,8 +1495,8 @@ function atajosHtml(): string {
   const a = leerAtajos(ajustes as unknown as Record<string, unknown>);
   const filas = ACCIONES_ATAJO.map(({ clave, etiqueta }) =>
     `<div class="fila-atajo"><span class="kbd">${esc(formatearAtajo(a[clave]))}</span> ${esc(etiqueta)}</div>`).join('');
-  return `<div class="atajos-ov"><div class="nota">Atajos de teclado</div>${filas}
-    <div class="acciones"><button data-accion="principal">Editar en la ventana principal</button></div></div>`;
+  return `<div class="atajos-ov"><div class="nota">${tx`Atajos de teclado`}</div>${filas}
+    <div class="acciones"><button data-accion="principal">${tx`Editar en la ventana principal`}</button></div></div>`;
 }
 
 function pintar() {
@@ -1529,12 +1534,12 @@ function pintarPanel() {
     cuerpo = `${avisoSinEquipado()}${planOverlay.html()}${propiedadesHtml()}${seccionPrecio()}`;
   }
   app.innerHTML = `<div class="ov">${cab}<div class="ov-cuerpo">${cuerpo}</div>${avisoActualizacion()}
-    <div class="foot"><span>${esc(teclaAnalizar())} sobre un item · ${esc(formatearAtajo(leerAtajos(ajustes as unknown as Record<string, unknown>).atajoCerrar))} cierra</span>
+    <div class="foot"><span>${tx`${esc(teclaAnalizar())} sobre un item · ${esc(formatearAtajo(leerAtajos(ajustes as unknown as Record<string, unknown>).atajoCerrar))} cierra`}</span>
       <span class="iconos">
-        <button data-accion="principal" title="Abrir la ventana principal" aria-label="Abrir la ventana principal">${ICO_OV_PRINCIPAL}</button>
-        <button data-accion="fijar" class="${ajustes.fijado ? 'on' : ''}" title="${ajustes.fijado ? 'Fijado: no se oculta al mover el ratón' : 'Sin fijar: se oculta al apartar el ratón'}" aria-label="Fijar panel">${ICO_OV_FIJAR}</button>
-        <button data-accion="ajustes" class="${vista === 'ajustes' ? 'on' : ''}" title="Ajustes" aria-label="Ajustes">${ICO_OV_AJUSTES}</button>
-        <button data-accion="cerrar" title="Ocultar" aria-label="Ocultar">${ICO_OV_CERRAR}</button>
+        <button data-accion="principal" title="${tx`Abrir la ventana principal`}" aria-label="${tx`Abrir la ventana principal`}">${ICO_OV_PRINCIPAL}</button>
+        <button data-accion="fijar" class="${ajustes.fijado ? 'on' : ''}" title="${ajustes.fijado ? tx('Fijado: no se oculta al mover el ratón') : tx('Sin fijar: se oculta al apartar el ratón')}" aria-label="${tx`Fijar panel`}">${ICO_OV_FIJAR}</button>
+        <button data-accion="ajustes" class="${vista === 'ajustes' ? 'on' : ''}" title="${tx`Ajustes`}" aria-label="${tx`Ajustes`}">${ICO_OV_AJUSTES}</button>
+        <button data-accion="cerrar" title="${tx`Ocultar`}" aria-label="${tx`Ocultar`}">${ICO_OV_CERRAR}</button>
       </span></div></div>`;
   colocarMenu();
 }
@@ -1774,6 +1779,10 @@ iniciarLimites(app, esTauri ? (activo) => invoke('usar_teclado', { activo }) : u
 
 app.addEventListener('change', (e) => {
   const el = e.target as HTMLInputElement;
+  if (el.hasAttribute('data-idioma-sel')) {
+    if (esIdioma(el.value)) cambiarIdioma(el.value);
+    return;
+  }
   if (el.hasAttribute('data-tema-sel')) {
     if (esTema(el.value)) guardarTema(el.value);
     return;
