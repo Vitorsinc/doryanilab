@@ -48,7 +48,7 @@ import {
 } from './crafteo';
 import { cargarIconos, iconosCargados, urlIconoSegura } from './iconos';
 import { crearPlanOverlay } from './plan-overlay';
-import { peticionDeOferta, sePuedeCraftear } from './item-visto';
+import { CLAVE_COPIA, peticionDeOferta, sePuedeCraftear } from './item-visto';
 import { CLAVE_PLAN } from './planificador';
 import {
   esMapa,
@@ -63,7 +63,8 @@ import {
 } from './mapas';
 import {
   esEquipableParaPob,
-  etiquetaVeredicto,
+  conHuecoElegido,
+  etiquetaHueco,
   mejorHueco,
   marcaPropiedad,
   marcasEquipado,
@@ -71,6 +72,7 @@ import {
   referenciaEquipado,
   formatearValorLinea,
   resumirMejora,
+  selectorHuecoHtml,
   cambiosPob,
   REVISAR_POB_MS,
   type EstadoPob,
@@ -257,6 +259,8 @@ let menuAbierto: MenuTrade | null = null; // desplegable abierto en la barra del
 let estadoPob: EstadoPob | null = null;
 let actualizandoPob = ''; // texto del botón «Actualizar PoB2» mientras trabaja o acaba de terminar
 let mejora: ResumenHuecoMejora[] | 'cargando' | { error: string } | null = null;
+/** Hueco con el que el usuario quiere comparar el item actual; null, el que decida la app. */
+let huecoElegido: string | null = null;
 let seqMejora = 0; // descarta respuestas de pob_delta de items anteriores
 let huecosExpandidos = new Set<number>(); // columnas de «¿Me mejora?» con "ver N más" desplegado
 let crafteo: EstadoCrafteo | 'cargando' | { error: string } | null = null;
@@ -355,7 +359,7 @@ function usaPob(): boolean {
 
 /** Comparación básica (sin PoB2) con las piezas guardadas con «Lo llevo puesto». */
 function mejoraBasica(actual: Item | null): ResumenHuecoMejora[] | null {
-  return actual && huecosPosibles(actual).length ? compararBasica(actual, leerEquipado()) : null;
+  return actual && huecosPosibles(actual).length ? conHuecoElegido(compararBasica(actual, leerEquipado()), huecoElegido) : null;
 }
 
 let seqOfertas = 0;
@@ -368,9 +372,13 @@ async function calcularOfertasPob(): Promise<void> {
   if (!usaPob() || !esEquipableParaPob(actual) || !b || typeof b !== 'object' || !('ofertas' in b) || !b.ofertas.length) return;
   ofertasPob = { estado: 'calculando', mejoras: null };
   pintar();
+  if (mejora === 'cargando') return; // falta saber con qué hueco se compara: calcularMejora vuelve a llamar
+  // Las ofertas se miden en el mismo hueco que el item: si no, cada una saldría contra el set de armas más flojo.
+  const ref = Array.isArray(mejora) ? mejorHueco(mejora) : undefined;
+  const huecos = ref ? [ref.huecoOriginal] : null;
   const vigente = () => mio === seqOfertas && item === actual && busqueda === b;
   try {
-    const mejoras = await calcularOfertas(b.ofertas, (texto) => invoke<RespuestaDeltaPob>('pob_delta_trade', { build: ajustes.buildPob, texto }), vigente);
+    const mejoras = await calcularOfertas(b.ofertas, (texto) => invoke<RespuestaDeltaPob>('pob_delta_trade', { build: ajustes.buildPob, texto, huecos }), vigente);
     if (!mejoras) return;
     ofertasPob = { estado: 'listo', mejoras };
   } catch (e) {
@@ -393,7 +401,7 @@ async function calcularMejora(actual: Item | null) {
   try {
     const resp = await invoke<RespuestaDeltaPob>('pob_delta', { build: ajustes.buildPob, texto: actual!.texto });
     if (mio !== seqMejora || item !== actual) return;
-    mejora = resumirMejora(resp);
+    mejora = conHuecoElegido(resumirMejora(resp, actual), huecoElegido);
   } catch (e) {
     if (mio !== seqMejora || item !== actual) return;
     mejora = { error: String(e) };
@@ -449,6 +457,7 @@ async function procesar(texto: string) {
   menuAbierto = null;
   filtros = [];
   valoracion = 'cargando';
+  huecoElegido = null;
   seqMejora++;
   huecosExpandidos = new Set();
   const debeMejora = usaPob() && esEquipableParaPob(item);
@@ -998,7 +1007,7 @@ function badgeMejoraOverlay(): string {
     if (mejora && 'error' in mejora) return `<span class="ov-tab-badge is-sym v-empeora" title="${tx`Error de PoB2`}">✕</span>`;
     if (Array.isArray(mejora) && mejora.length) {
       const m = mejorHueco(mejora)!;
-      return `<span class="ov-tab-badge is-sym v-${m.veredicto}" title="${esc(etiquetaVeredicto(m.veredicto))}">${simboloVeredictoOverlay(m.veredicto)}</span>`;
+      return `<span class="ov-tab-badge is-sym v-${m.veredicto}" title="${esc(etiquetaHueco(m))}">${simboloVeredictoOverlay(m.veredicto)}</span>`;
     }
     return '';
   }
@@ -1116,7 +1125,7 @@ function vistaMejoraOverlay(): string {
     if (!Array.isArray(mejora) || mejora.length === 0) {
       return `<div class="sec"><div class="nota">${tx`Este item no encaja en ningún hueco de la build activa.`}</div></div>`;
     }
-    return `<div class="sec ov-mejora-vista">${detalleMejora()}</div>`;
+    return `<div class="sec ov-mejora-vista">${selectorHuecoHtml(mejora)}${detalleMejora()}</div>`;
   }
   const actual = item;
   const cols = Array.isArray(mejora) && mejora.length
@@ -1132,6 +1141,7 @@ function vistaMejoraOverlay(): string {
       </div>`).join('')
     : `<div class="nota">${tx`Copia lo que llevas puesto y guárdalo aquí: los demás items se compararán con ello.`}</div>`;
   return `<div class="sec ov-mejora-vista">
+    ${selectorHuecoHtml(Array.isArray(mejora) ? mejora : null)}
     <div class="mejora-cols">${cols}</div>
     ${botonesEquipar(actual, leerEquipado())}
     <div class="ov-mejora-nota">${tx`Para ver el cambio exacto de DPS y defensas, elige tu build de PoB2 en Ajustes.`}</div>
@@ -1161,7 +1171,7 @@ function detalleMejora(): string {
     return `<div class="mejora-col">
       <div class="mejora-col-cab">
         <span class="mejora-hueco">${esc(h.hueco)}</span>
-        <span class="mejora-badge is-sym v-${h.veredicto}" title="${esc(etiquetaVeredicto(h.veredicto))}" aria-label="${esc(etiquetaVeredicto(h.veredicto))}">${simboloVeredictoOverlay(h.veredicto)}</span>
+        <span class="mejora-badge is-sym v-${h.veredicto}" title="${esc(etiquetaHueco(h))}" aria-label="${esc(etiquetaHueco(h))}">${simboloVeredictoOverlay(h.veredicto)}</span>
       </div>
       ${actualHtml}
       <div class="mejora-lineas">${filas}</div>
@@ -1369,6 +1379,7 @@ function seccionTrade(bajoBuscar = ''): string {
 
   return `<div class="sec">
     ${filas ? `<table>${filas}</table>` : `<div class="nota">${tx`Sin mods para filtrar: se buscará por tipo de objeto.`}</div>`}
+    ${selectorHuecoHtml(Array.isArray(mejora) ? mejora : null)}
     ${perdidosHtml(item.mods.map((m) => m.texto), referenciaEquipado(Array.isArray(mejora) ? mejora : null), contarImplicitos(item.mods))}
     ${item.fracturado ? '<div class="marca-fracturado">Fractured Item</div>' : ''}
     ${plegable}
@@ -1786,6 +1797,14 @@ app.addEventListener('click', (e) => {
     if (huecosExpandidos.has(idx)) huecosExpandidos.delete(idx); else huecosExpandidos.add(idx);
     return pintar();
   }
+  const compararCon = el.closest('[data-comparar-con]')?.getAttribute('data-comparar-con');
+  if (compararCon && Array.isArray(mejora)) {
+    huecoElegido = compararCon;
+    mejora = conHuecoElegido(mejora, huecoElegido);
+    pintar();
+    if (usaPob()) void calcularOfertasPob();
+    return;
+  }
   const hueco = el.closest('[data-equipar]')?.getAttribute('data-equipar');
   if (hueco && item) return guardarPieza(hueco, item.texto);
   const url = el.closest('[data-url]')?.getAttribute('data-url');
@@ -1797,7 +1816,7 @@ app.addEventListener('click', (e) => {
     const o = busqueda && typeof busqueda === 'object' && 'ofertas' in busqueda ? busqueda.ofertas[Number(craftear)] : undefined;
     const visto = o && peticionDeOferta(o);
     if (!visto) return;
-    // Como «Crafteo ›», pero con la oferta para el planificador.
+    // Como «Crafteo ›», pero con la oferta para «Copiar un item».
     localStorage.setItem('onmypath.irA', JSON.stringify({ vista: 'crafteo', t: Date.now(), visto }));
     if (esTauri) void invoke('abrir_principal');
     return;
@@ -2096,7 +2115,7 @@ async function arrancar() {
     if (ajustes.buildPob) void invoke('pob_build', { build: ajustes.buildPob }).catch(() => {});
     window.addEventListener('storage', (ev) => {
       // Plan cambiado en la ventana principal: se recalcula para el item que se esté mirando.
-      if (ev.key === CLAVE_PLAN) void planOverlay.actualizar(crafteo && typeof crafteo === 'object' && 'emparejados' in crafteo ? crafteo : null);
+      if (ev.key === CLAVE_PLAN || ev.key === CLAVE_COPIA) void planOverlay.actualizar(crafteo && typeof crafteo === 'object' && 'emparejados' in crafteo ? crafteo : null);
       if (ev.key !== 'ajustes') return;
       try {
         const nuevos = JSON.parse(ev.newValue ?? '{}') as Partial<Ajustes>;

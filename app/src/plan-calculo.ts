@@ -16,7 +16,7 @@ export function coincidePlan(plan: PlanGuardado | null, c: EstadoCrafteo): plan 
   return !!plan && plan.objetivos.length > 0 && plan.base === c.modsPob.base && plan.clase === c.item.clase;
 }
 
-export function peticionPlan(crafteo: EstadoCrafteo, plan: PlanGuardado, ninja: Precios): PeticionPlan {
+export function peticionPlan(crafteo: EstadoCrafteo, plan: PlanGuardado, ninja: Precios, extra: Pick<PeticionPlan, 'simulaciones' | 'esfuerzo' | 'fases'> = {}): PeticionPlan {
   const precios: Record<string, number> = {};
   for (const nombre of monedasDelPlan(crafteo.modsPob, crafteo.item.clase)) {
     const precio = precioMoneda(nombre, ninja);
@@ -24,7 +24,7 @@ export function peticionPlan(crafteo: EstadoCrafteo, plan: PlanGuardado, ninja: 
   }
   // El precio de la base se guarda en exaltados: la divisa primaria cambia según la liga.
   const precioBase = ninja.divisas.aPrimaria(plan.precioBaseEx, 'exalted') ?? plan.precioBaseEx / 300;
-  return { crafteo, objetivos: plan.objetivos, evitar: plan.evitar, precios, precioBase };
+  return { crafteo, objetivos: plan.objetivos, evitar: plan.evitar, precios, precioBase, ...extra };
 }
 
 /** Calculadora de un solo plan a la vez: pedir otro cancela el anterior, cuya promesa no llega a resolverse. */
@@ -33,7 +33,7 @@ export function crearCalculadora(): (p: PeticionPlan) => Promise<ResultadoPlan |
   return (p) => {
     hilo?.terminate();
     if (typeof Worker === 'undefined') {
-      return Promise.resolve(planificar(p.crafteo, p.objetivos, { precio: (n) => p.precios[n], precioBase: p.precioBase, evitar: p.evitar, simulaciones: p.simulaciones }));
+      return Promise.resolve(planificar(p.crafteo, p.objetivos, { precio: (n) => p.precios[n], precioBase: p.precioBase, evitar: p.evitar, simulaciones: p.simulaciones, esfuerzo: p.esfuerzo, fases: p.fases }));
     }
     const nuevo = (hilo = new Worker(new URL('./plan.worker.ts', import.meta.url), { type: 'module', name: IDIOMA }));
     return new Promise((resolver) => {

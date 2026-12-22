@@ -39,7 +39,7 @@ import {
 } from '../mapas';
 import { equipoDeBuild } from '../pob-codigo';
 import { botonesEquipar, etiquetaBasica, guardarEquipado, guardarPieza, leerEquipado, modsComparadosHtml, nombrePieza } from '../equipado';
-import { traducirHueco, etiquetaVeredicto, formatearValorLinea, marcaPropiedad, marcasEquipado, mejorHueco, perdidosHtml, referenciaEquipado } from '../mejora';
+import { traducirHueco, etiquetaHueco, etiquetaVeredicto, huecoMasFavorable, selectorHuecoHtml, formatearValorLinea, marcaPropiedad, marcasEquipado, mejorHueco, perdidosHtml, referenciaEquipado } from '../mejora';
 import { abreviar, precioEn, redondear } from '../ninja';
 import { evaluarFavorito, guardarFavoritos, leerFavoritos, parsearObjetivo } from '../favoritos';
 import { iniciarLimites } from '../limites';
@@ -66,8 +66,8 @@ import { crearBuscarMejora } from './buscar-mejora-vista';
 import { reiniciarLimiteMejora } from '../buscar-mejora';
 import { crearExchange } from './exchange-vista';
 import { crearGuardados } from './guardados-vista';
-import { crearVisto } from './visto-vista';
-import { peticionDeOferta, planDeVisto, type PeticionVisto } from '../item-visto';
+import { crearCopia } from './copia-principal';
+import { peticionDeOferta, type PeticionVisto } from '../item-visto';
 import { crearRecetas } from './recetas-vista';
 import { crearSelectorBase } from './base-vista';
 import { crearEmulador } from './emulador-vista';
@@ -299,10 +299,18 @@ traducirPagina();
   }
 
   // Flechas ▲/▼ frente al item equipado: solo si «¿Me mejora?» ya calculó este mismo item.
-  function referenciaEquipadoReal(item) {
+  function huecosDeMejora(item) {
     if (!esTauri || !item || (realMejora?.estado !== "listo" && realMejora?.estado !== "basica")) return undefined;
     if (realMejora.item !== item && realMejora.item?.texto !== item.texto) return undefined;
-    return referenciaEquipado(realMejora.huecos);
+    return realMejora.huecos;
+  }
+
+  function referenciaEquipadoReal(item) {
+    return referenciaEquipado(huecosDeMejora(item));
+  }
+
+  function selectorHuecoReal(item) {
+    return selectorHuecoHtml(huecosDeMejora(item));
   }
 
   /** Diferencia de un implícito con lo equipado; si el mismo mod está también en los explícitos, la suma va allí. */
@@ -870,7 +878,7 @@ traducirPagina();
   let huecoEmulador = null;
   let recetas = null;
   let guardados = null;
-  let vistoVista = null;
+  let copia = null;
   /** Item visto en el overlay antes de que la ventana terminara de cargar. */
   let vistoPendiente: PeticionVisto | null = null;
   let exchange = null;
@@ -940,22 +948,16 @@ traducirPagina();
   const workspaceEl = document.getElementById("workspace");
   let uiModerna = null;
 
-  /** Pone en el planificador los mods de un item visto, sobre una base limpia. Devuelve el error, si lo hay. */
-  async function craftearVisto(peticion: PeticionVisto): Promise<string | undefined> {
+  /** Lleva un item visto a «Copiar un item». */
+  async function craftearVisto(peticion: PeticionVisto): Promise<void> {
     if (!controladorReal) {
       vistoPendiente = peticion;
-      return undefined;
+      return;
     }
-    const r = await planDeVisto(peticion);
-    if ("error" in r) {
-      showToast(r.error);
-      return r.error;
-    }
-    guardarPlan(r.plan);
-    controladorReal.usarBase(r.texto);
+    const error = await copia?.copiar(peticion);
+    if (error) return showToast(error);
     switchView("crafteo");
-    document.querySelector<HTMLElement>('#craft-subtabs [data-craft-tab="planificador"]')?.click();
-    return undefined;
+    document.querySelector<HTMLElement>('#craft-subtabs [data-craft-tab="copiar"]')?.click();
   }
   const craftearOferta = (o) => {
     const peticion = o && peticionDeOferta(o);
@@ -1164,7 +1166,7 @@ traducirPagina();
             }).join("")}</div>`
           : `<div class="c-muted">${tx`${prefijo}Sin cambios apreciables respecto a tu equipo.`}</div>`;
         return {
-          tagTexto: etiquetaVeredicto(best.veredicto),
+          tagTexto: etiquetaHueco(best),
           tagCls: verdictTagClassReal(best.veredicto),
           detalleHtml: lineasHtml,
         };
@@ -1315,6 +1317,7 @@ traducirPagina();
       enlaceWeb: st?.enlaceWeb,
       crafteo: crafteoListo,
       equipado: referenciaEquipadoReal(st?.item),
+      selectorHueco: selectorHuecoReal(st?.item),
     };
   }
 
@@ -1381,6 +1384,7 @@ traducirPagina();
       enlaceWeb: st.enlaceWeb,
       crafteo: crafteoListo,
       equipado: referenciaEquipadoReal(st.item),
+      selectorHueco: selectorHuecoReal(st.item),
       filtrosEnItem: enItem,
     });
 
@@ -1621,6 +1625,8 @@ traducirPagina();
   // «Lo llevo puesto» y quitar una pieza guardada (tarjeta de Precio y vista ¿Me mejora?).
   document.addEventListener("click", (e) => {
     if (!esTauri || !(e.target instanceof Element)) return;
+    const compararCon = e.target.closest("[data-comparar-con]")?.getAttribute("data-comparar-con");
+    if (compararCon) return void controladorReal?.elegirHueco(compararCon);
     const hueco = e.target.closest("[data-equipar]")?.getAttribute("data-equipar");
     if (hueco && realMejora?.item) {
       guardarPieza(hueco, realMejora.item.texto);
@@ -2887,7 +2893,7 @@ traducirPagina();
         ? tx("Mods que suben y bajan frente a lo que llevas. No calcula el DPS ni las defensas de tu personaje.")
         : tx("Copia en el juego lo que llevas puesto y guárdalo: los demás items se compararán con ello.");
       grid.classList.toggle("single-col", m.huecos.length < 2);
-      grid.innerHTML = m.huecos.map((h) => `
+      grid.innerHTML = selectorHuecoHtml(m.huecos) + m.huecos.map((h) => `
           <div class="panel compare-card">
             <div class="panel-title"><span>${tx`Frente a ${escHtml(h.hueco)}`}</span><span class="${h.basico?.mismo ? "tag" : verdictTagClassReal(h.veredicto)}">${escHtml(etiquetaBasica(h))}</span></div>
             <div class="c-muted" style="font-size: var(--fs-sm); margin: -4px 0 8px 0;">${tx`Equipado: ${escHtml(h.actual || "")}`}</div>
@@ -2912,21 +2918,23 @@ traducirPagina();
     }
 
     const best = mejorHueco(huecos);
-    const etiquetaGlobal = etiquetaVeredicto(best.veredicto);
+    const etiquetaGlobal = etiquetaHueco(best);
+    // Si ya va puesto, no se propone moverlo de hueco.
+    const conviene = huecos.length > 1 && !huecos.some((h) => h.propio) ? huecoMasFavorable(huecos) : undefined;
     badge.textContent = etiquetaGlobal;
     badge.className = "verdict-word " + verdictClassReal(best.veredicto);
     setPips(etiquetaGlobal);
 
-    const sufijoHueco = huecos.length > 1 && best.veredicto === "mejora" ? ` ${tx`— conviene en ${best.hueco}`}` : "";
+    const sufijoHueco = conviene?.veredicto === "mejora" ? ` ${tx`— conviene en ${conviene.hueco}`}` : "";
     headline.textContent = `${tituloItem}${sufijoHueco}`;
     summary.textContent = best.lineas.length
       ? best.lineas.slice(0, 4).map((l) => `${l.etiqueta} ${formatearValorLinea(l)}`).join(" · ")
       : tx("Sin cambios apreciables respecto a tu equipo actual.");
 
     grid.classList.toggle("single-col", huecos.length === 1);
-    grid.innerHTML = huecos
+    grid.innerHTML = selectorHuecoHtml(huecos) + huecos
       .map((h) => {
-        const recomendado = huecos.length > 1 && h === best && h.veredicto === "mejora";
+        const recomendado = h === conviene && h.veredicto === "mejora";
         const rowsHtml = h.lineas.length
           ? h.lineas
               .map((l) => {
@@ -2950,7 +2958,7 @@ traducirPagina();
           <div class="panel compare-card ${recomendado ? "is-recommended" : ""}">
             <div class="panel-title">
               <span>${tx`Frente a ${escHtml(h.hueco)}`}</span>
-              ${huecos.length > 1 ? `<span class="${verdictTagClassReal(h.veredicto)}">${escHtml(etiquetaVeredicto(h.veredicto))}</span>` : ""}
+              ${huecos.length > 1 ? `<span class="${verdictTagClassReal(h.veredicto)}">${escHtml(etiquetaHueco(h))}</span>` : ""}
             </div>
             ${actualSub}
             <table class="poe-table">
@@ -5590,6 +5598,7 @@ traducirPagina();
     document.getElementById("craft-subtabs")?.addEventListener("click", (e) => {
       const tab = e.target instanceof Element ? e.target.closest("[data-craft-tab]")?.getAttribute("data-craft-tab") : null;
       if (tab === "guardados") guardados.pintar();
+      if (tab === "copiar") copia.abrir();
       if (tab === "instilling" || tab === "forja") void recetas.abrir();
     });
     exchange = crearExchange(document.getElementById("price-exchange-panel"), {
@@ -5610,24 +5619,27 @@ traducirPagina();
       abrirEnlace: (url) => void controladorReal?.abrirUrl(url),
       craftear: craftearOferta,
     });
-    vistoVista = crearVisto(document.getElementById("craft-visto"), { actual: () => realCurrentItem, craftear: craftearVisto });
+    const depCraft = {
+      ninja: async () => {
+        await controladorReal?.asegurarPreciosCrafteo();
+        return controladorReal?.obtenerNinja();
+      },
+      buscarHecho: (objetivo) => controladorReal.buscarHecho(objetivo),
+      existencias: () => controladorReal?.existenciasStash(),
+      comprarMaterial: (moneda, cantidad) => {
+        switchView("precio");
+        exchange?.comprar(moneda, cantidad);
+        document.getElementById("price-exchange-panel")?.scrollIntoView({ block: "start" });
+      },
+      abrirEnlace: (url) => void controladorReal?.abrirUrl(url),
+    };
+    copia = crearCopia(document.getElementById("craft-copiar"), depCraft);
     // El planificador real sustituye al de ejemplo y queda oculto hasta que haya un item crafteable.
     const plannerGrid = document.getElementById("craft-planner-grid");
     if (plannerGrid) {
       plannerGrid.hidden = true;
       planPrincipal = crearPlanPrincipal(plannerGrid, {
-        ninja: async () => {
-          await controladorReal?.asegurarPreciosCrafteo();
-          return controladorReal?.obtenerNinja();
-        },
-        buscarHecho: (objetivo) => controladorReal.buscarHecho(objetivo),
-        existencias: () => controladorReal?.existenciasStash(),
-        comprarMaterial: (moneda, cantidad) => {
-          switchView("precio");
-          exchange?.comprar(moneda, cantidad);
-          document.getElementById("price-exchange-panel")?.scrollIntoView({ block: "start" });
-        },
-        abrirEnlace: (url) => void controladorReal?.abrirUrl(url),
+        ...depCraft,
         alCambiar: () => renderRightRailReal(realCurrentItem),
       });
     }
@@ -5826,7 +5838,7 @@ traducirPagina();
       },
       alCambiarItem(item) {
         realCurrentItem = item;
-        vistoVista?.actualizar();
+        copia?.ponerUltimo(item);
         // El aviso de Mapas en el menú solo se enseña mientras el item activo es un waystone o una tablet.
         document.body.dataset.itemMapa = esMapa(item) ? "1" : "";
         renderRightRailReal(item);
@@ -5858,6 +5870,7 @@ traducirPagina();
       alCambiarCrafteo(crafteo) {
         realCrafteo = crafteo;
         planPrincipal?.mostrar(crafteo.estado === "listo" ? crafteo.crafteo : null);
+        copia?.mostrar(crafteo.estado === "listo" ? crafteo.crafteo : null);
         const modsEmulador = crafteo.estado === "listo" ? crafteo.crafteo.modsPob : null;
         if (huecoEmulador) huecoEmulador.hidden = !modsEmulador;
         emulador?.mostrar(modsEmulador);
@@ -5901,6 +5914,7 @@ traducirPagina();
         renderHomeWealthReal();
         renderStashReal();
         planPrincipal?.actualizarStash();
+        copia?.actualizarStash();
       },
       alCambiarMapa(estado) {
         realMapa = estado;

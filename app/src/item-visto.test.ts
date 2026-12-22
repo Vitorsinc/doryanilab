@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { modsDeBase } from './bases';
-import { leerVisto, peticionDeOferta, planDeVisto, sePuedeCraftear } from './item-visto';
+import { guardarCopia, leerCopia, leerVisto, peticionDeOferta, planDeVisto, sePuedeCraftear } from './item-visto';
 import { poolCompleto } from './crafteo';
 import { parsearItem } from './item';
-import { leerPlan, tiersObjetivo } from './planificador';
+import { tiersObjetivo } from './planificador';
 import { nombresAfijos, textoParaPob, type Oferta } from './trade';
 
 const API = {
@@ -21,10 +21,10 @@ const ok = async (o: Oferta) => {
 
 describe('craftear uno igual', () => {
   it('pasa los mods de una oferta a objetivos sobre una base limpia de su nivel', async () => {
-    const { plan, texto } = await ok(oferta());
+    const { plan, texto, nombre, precio, fuera } = await ok(oferta());
     expect(parsearItem(texto)).toMatchObject({ rareza: 'Normal', base: 'Sapphire Ring', clase: 'Rings', nivelItem: 80, mods: [] });
     expect(plan.objetivos.map((o) => `${o.tipo}:${o.grupo}`).sort()).toEqual(['Prefix:IncreasedLife', 'Suffix:FireResistance', 'Suffix:LightningResistance']);
-    expect(plan.visto).toEqual({ nombre: 'Doom Loop', precio: { cantidad: 2, divisa: 'divine' }, fuera: ['7% increased Nonsense'] });
+    expect({ nombre, precio, fuera }).toEqual({ nombre: 'Doom Loop', precio: { cantidad: 2, divisa: 'divine' }, fuera: ['7% increased Nonsense'] });
   });
 
   it('el peor tier de cada objetivo es el que lleva el item', async () => {
@@ -62,8 +62,12 @@ describe('craftear uno igual', () => {
     expect(await planDeVisto({ texto: 'hola' })).toHaveProperty('error');
   });
 
-  it('el plan guardado conserva de dónde salió', async () => {
-    const { plan } = await ok(oferta());
-    expect(leerPlan({ getItem: () => JSON.stringify(plan) })).toEqual(plan);
+  it('la copia guardada conserva de dónde salió y descarta lo que no tiene su forma', async () => {
+    const copia = { ...(await ok(oferta())), esfuerzo: 0.01 };
+    const guardado = new Map<string, string>();
+    guardarCopia(copia, { setItem: (k, v) => void guardado.set(k, v), removeItem: (k) => void guardado.delete(k) });
+    expect(leerCopia({ getItem: (k) => guardado.get(k) ?? null })).toEqual(copia);
+    expect(leerCopia({ getItem: () => '{"plan":{"base":"X","objetivos":[]},"texto":"","nombre":"Y"}' })).toBeNull();
+    expect(leerCopia({ getItem: () => 'roto' })).toBeNull();
   });
 });

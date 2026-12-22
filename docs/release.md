@@ -18,7 +18,7 @@ Novedades de la 0.5.3:
 - Craft: guarda varios crafteos con nombre.
 - Craft: compara el item del emulador, y el que copias, con lo que llevas puesto; con PoB2, también tu DPS y defensas.
 - Price Check: compra al por mayor en el trade.
-- Craft: ⚒ en una oferta del trade (o pegar un item) busca la ruta más barata para craftear uno igual y la compara con su precio.
+- Craft › Copiar un item: ⚒ en una oferta (o pegar un item) enseña por fases cómo craftear uno igual, el siguiente orbe y si sale mejor comprarlo.
 - Craft: qué materiales del plan tienes en el stash y cuáles te faltan, con botón para comprarlos.
 - Arreglado: algunos planes de Craft daban un coste más bajo del real y no elegían la mejor ruta.
 - Well of Souls (Beta): tier de cada opción, con F8 o en automático.

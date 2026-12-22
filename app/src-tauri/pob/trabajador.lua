@@ -261,6 +261,24 @@ local function huecosValidos(item)
   return huecos
 end
 
+-- Pieza de la otra mano que habría que quitarse para llevar un arma a dos manos en `hueco`. Nada si PoB2 deja llevar las
+-- dos cosas (carcaj, Giant's Blood…).
+local function otraManoQueSale(item, hueco)
+  local otro = hueco:find("^Weapon 1") and hueco:gsub("^Weapon 1", "Weapon 2")
+  local info = otro and build.data.weaponTypeInfo[item.base.type]
+  if not info or info.oneHand then return end
+  local itemsTab = build.itemsTab
+  local _, pieza = piezaDe(otro)
+  if not pieza then return end
+  -- Se le pregunta a PoB2 con el arma ya puesta, sin tocar la build.
+  local antes = itemsTab.items[-1]
+  itemsTab.items[-1] = item
+  local ok, cabe = pcall(itemsTab.IsItemValidForSlot, itemsTab, pieza, otro,
+    setmetatable({ [hueco] = { selItemId = -1 } }, { __index = itemsTab.activeItemSet }))
+  itemsTab.items[-1] = antes
+  if ok and not cabe then return pieza end
+end
+
 -- Texto de los mods del item equipado (implícitos, runas, explícitos) para compararlos con el analizado.
 local function lineasItem(item)
   local lineas = {}
@@ -290,6 +308,7 @@ local function propiedadesItem(item)
   local function add(etiqueta, valor)
     props[#props + 1] = { etiqueta = etiqueta, valor = valor, tipo = "normal" }
   end
+  if (item.base.weapon or item.base.armour) and (item.quality or 0) > 0 then add("Quality", "+" .. item.quality .. "%") end
   local ad = item.armourData
   if type(ad) == "table" then
     if type(ad.Armour) == "number" and ad.Armour > 0 then add("Armour", tostring(math.floor(ad.Armour + 0.5))) end
@@ -301,8 +320,8 @@ local function propiedadesItem(item)
   local wd = type(item.weaponData) == "table" and item.weaponData[1] or nil
   if type(wd) == "table" then
     if type(wd.TotalDPS) == "number" and wd.TotalDPS > 0 then add("DPS", string.format("%.1f", wd.TotalDPS)) end
-    if type(wd.PhysicalDPS) == "number" and wd.PhysicalDPS > 0 then add("pDPS", string.format("%.1f", wd.PhysicalDPS)) end
-    if type(wd.ElementalDPS) == "number" and wd.ElementalDPS > 0 then add("eDPS", string.format("%.1f", wd.ElementalDPS)) end
+    if type(wd.PhysicalDPS) == "number" and wd.PhysicalDPS > 0 then add("Physical DPS", string.format("%.1f", wd.PhysicalDPS)) end
+    if type(wd.ElementalDPS) == "number" and wd.ElementalDPS > 0 then add("Elemental DPS", string.format("%.1f", wd.ElementalDPS)) end
     if type(wd.CritChance) == "number" and wd.CritChance > 0 then add("Critical Hit Chance", string.format("%.2f%%", wd.CritChance)) end
     if type(wd.AttackRate) == "number" and wd.AttackRate > 0 then add("Attacks per Second", string.format("%.2f", wd.AttackRate)) end
     if type(wd.ReloadTime) == "number" and wd.ReloadTime > 0 then add("Reload Time", string.format("%.2fs", wd.ReloadTime)) end
@@ -314,6 +333,29 @@ local function propiedadesItem(item)
     end
   end
   return props
+end
+
+-- Lo que se pierde al cambiar dos piezas por una: los mods de las dos (primero los que no son explícitos) y sus
+-- propiedades. Con dos armas, las del arma son la media, porque los ataques alternan de mano.
+local function sumarPieza(mods, nImp, props, otra)
+  local suyos, n = lineasItem(otra)
+  local juntos = {}
+  for i = 1, nImp do juntos[#juntos + 1] = mods[i] end
+  for i = 1, n do juntos[#juntos + 1] = suyos[i] end
+  for i = nImp + 1, #mods do juntos[#juntos + 1] = mods[i] end
+  for i = n + 1, #suyos do juntos[#juntos + 1] = suyos[i] end
+  for _, p in ipairs(propiedadesItem(otra)) do
+    local igual
+    for _, q in ipairs(props) do if q.etiqueta == p.etiqueta and p.etiqueta ~= "Grants Skill" then igual = q end end
+    local mas, a, resto = (igual and igual.valor or ""):match("^(%+?)([%d%.]+)(.*)$")
+    local b = p.valor:match("^%+?([%d%.]+)")
+    if a and b then
+      igual.valor = mas .. string.format(a:find("%.") and "%.2f" or "%.0f", (tonumber(a) + tonumber(b)) / 2) .. resto
+    else
+      props[#props + 1] = p
+    end
+  end
+  return juntos, nImp + n, props
 end
 
 local function leerItem(texto)
@@ -377,16 +419,21 @@ local function delta(peticion)
     local nuevo = peticion.craft and itemCraft(peticion.craft, actual) or peticion.oferta and itemOferta(peticion.texto, nombre) or item
     local despues = ctx.en(function() return ctx.calc({ repSlotName = nombre, repItem = nuevo }) end)
     local mods_act, n_imp = nil, nil
+    local props = actual and propiedadesItem(actual) or nil
     if actual then mods_act, n_imp = lineasItem(actual) end
+    local otra = otraManoQueSale(item, nombre)
+    if otra then mods_act, n_imp, props = sumarPieza(mods_act or {}, n_imp or 0, props or {}, otra) end
     huecos[#huecos + 1] = {
       hueco = nombre,
       set = slot and slot.weaponSet or nil,
       base = copiarStats(ctx.base, ctx.sinDps),
       habilidad = ctx.habilidad,
-      actual = actual and actual.name or nil,
+      actual = actual and otra and actual.name .. " + " .. otra.name or (actual or otra or {}).name,
+      dosManos = otra and true or nil,
+      mismoTipo = actual and actual.type == item.type or nil,
       mods = mods_act,
       nImplicitos = n_imp,
-      propiedades = actual and propiedadesItem(actual) or nil,
+      propiedades = props,
       despues = copiarStats(despues, ctx.sinDps),
     }
   end

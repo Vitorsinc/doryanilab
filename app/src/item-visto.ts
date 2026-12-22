@@ -1,10 +1,10 @@
-// «Craftear uno igual»: convierte un item visto (una oferta del trade o un texto pegado) en un plan del planificador,
+// «Copiar un item»: convierte un item visto (una oferta del trade o un texto pegado) en un plan de crafteo,
 // con sus mods como objetivos y partiendo de una base limpia.
 import { claseDeBase, listarBasesIncluidas, modsDeBase, textoDeBase } from './bases';
 import { afijosDistintos, analizarCrafteo, compilarLineaModPob, maxAfijosPorLado, poolCompleto, type ModPob, type RespuestaModsPob } from './crafteo';
 import { tx } from './i18n';
 import { leerMod, parsearItem, type Item, type Mod } from './item';
-import { MAX_OBJETIVOS, tiersObjetivo, type ObjetivoPlan, type PlanGuardado } from './planificador';
+import { MAX_OBJETIVOS, tiersObjetivo, validarPlan, type ObjetivoPlan, type PlanGuardado } from './planificador';
 import type { Oferta } from './trade';
 
 export interface ItemVisto {
@@ -19,7 +19,7 @@ export interface ItemVisto {
   precio?: { cantidad: number; divisa: string };
 }
 
-/** Lo que se pasa de una ventana a otra (o de la tabla de ofertas al planificador). */
+/** Lo que se pasa de una ventana a otra (o de la tabla de ofertas a «Copiar un item»). */
 export interface PeticionVisto {
   texto: string;
   afijos?: Record<string, string[]>;
@@ -111,10 +111,45 @@ export function objetivosDeMods(v: Pick<ItemVisto, 'explicitos' | 'afijos'>, bas
   return { objetivos, fuera };
 }
 
-export type PlanVisto = { plan: PlanGuardado; texto: string } | { error: string };
+/** El item que se está copiando: el plan, el texto de la base limpia de la que parte y de dónde salió. */
+export interface Copia {
+  texto: string;
+  plan: PlanGuardado;
+  nombre: string;
+  /** Lo que pedían por él. */
+  precio?: { cantidad: number; divisa: string };
+  /** Líneas que no se han podido usar. */
+  fuera?: string[];
+  /** Con la ruta de menos trabajo: lo que cuenta de más cada orbe, en la divisa primaria (ver `planificar`). */
+  esfuerzo?: number;
+}
+
+export const CLAVE_COPIA = 'onmypath.copia';
+
+export function leerCopia(storage: Pick<Storage, 'getItem'> = localStorage): Copia | null {
+  try {
+    const c = JSON.parse(storage.getItem(CLAVE_COPIA) ?? 'null') as Copia | null;
+    const plan = validarPlan(c?.plan);
+    if (!c || !plan?.objetivos.length || typeof c.texto !== 'string' || typeof c.nombre !== 'string') return null;
+    const { precio, fuera, esfuerzo } = c;
+    return {
+      texto: c.texto, plan, nombre: c.nombre,
+      ...(precio && precio.cantidad > 0 && typeof precio.divisa === 'string' ? { precio: { cantidad: precio.cantidad, divisa: precio.divisa } } : {}),
+      ...(Array.isArray(fuera) && fuera.length ? { fuera: fuera.filter((x) => typeof x === 'string') } : {}),
+      ...(typeof esfuerzo === 'number' && esfuerzo > 0 ? { esfuerzo } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function guardarCopia(c: Copia | null, storage: Pick<Storage, 'setItem' | 'removeItem'> = localStorage): void {
+  if (c?.plan.objetivos.length) storage.setItem(CLAVE_COPIA, JSON.stringify(c));
+  else storage.removeItem(CLAVE_COPIA);
+}
 
 /** El plan para craftear uno igual y el texto de la base limpia de la que parte. */
-export async function planDeVisto(p: PeticionVisto, precioBaseEx = 1): Promise<PlanVisto> {
+export async function planDeVisto(p: PeticionVisto, precioBaseEx = 1): Promise<Copia | { error: string }> {
   const v = leerVisto(p);
   if (!v) return { error: tx('No es el texto de un item, o no está en inglés.') };
   if (v.rareza !== 'Rare' && v.rareza !== 'Magic') return { error: tx('Solo se puede craftear uno igual si es mágico o raro.') };
@@ -128,9 +163,7 @@ export async function planDeVisto(p: PeticionVisto, precioBaseEx = 1): Promise<P
   if (!objetivos.length) return { error: tx('No se ha reconocido ningún mod de ese item.') };
   return {
     texto,
-    plan: {
-      base: base.base, clase, objetivos, precioBaseEx,
-      visto: { nombre: v.nombre, ...(v.precio ? { precio: v.precio } : {}), ...(fuera.length ? { fuera } : {}) },
-    },
+    plan: { base: base.base, clase, objetivos, precioBaseEx },
+    nombre: v.nombre, ...(v.precio ? { precio: v.precio } : {}), ...(fuera.length ? { fuera } : {}),
   };
 }
