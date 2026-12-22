@@ -35,7 +35,10 @@ export interface BuildPob {
 }
 
 export interface EstadoPob {
+  /** Hay PoB2 para calcular: instalado por el usuario o descargado por la app. */
   instalado: boolean;
+  /** El que se usa es el descargado por la app. */
+  propio?: boolean;
   version?: string | null;
   builds: BuildPob[];
 }

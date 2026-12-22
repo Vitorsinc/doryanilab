@@ -1,0 +1,498 @@
+//! Motor de Path of Building 2 descargado por la app, para quien no lo tiene instalado.
+//!
+//! Solo se baja al pulsar el botón, del repositorio oficial de PoB2 (licencia MIT) y de la misma forma que su propio
+//! actualizador: `manifest.xml` lista cada archivo con su SHA-1 y se rechaza el que no coincida. No se bajan ni su
+//! ventana ni sus imágenes: solo el código Lua, el árbol de pasivas actual, LuaJIT (`lua51.dll`) y `lua-utf8.dll`.
+//! Queda en la carpeta de datos de la app. Si el usuario tiene PoB2 instalado, se usa el suyo.
+
+use crate::pob::Pob;
+use crate::tr;
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+use sha1::{Digest, Sha1};
+use tauri::{AppHandle, Emitter, Manager};
+
+const ORIGEN: &str = "https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/master/";
+const EN_PARALELO: usize = 12;
+const INTENTOS: u32 = 3;
+/// El mayor de los reales ronda los 4 MB.
+const MAX_ARCHIVO: usize = 32 * 1024 * 1024;
+/// Cada cuánto se mira si hay versión nueva.
+const REVISAR: Duration = Duration::from_secs(24 * 3600);
+
+static CARPETA: OnceLock<PathBuf> = OnceLock::new();
+static DESCARGANDO: AtomicBool = AtomicBool::new(false);
+static REVISADA: Mutex<Option<(Instant, String)>> = Mutex::new(None);
+
+/// Fija dónde se guarda el motor. Se llama una vez, al arrancar la app.
+pub fn preparar(app: &AppHandle) {
+    if let Ok(d) = app.path().app_data_dir() {
+        let _ = CARPETA.set(d.join("motor-pob2"));
+    }
+}
+
+/// Carpeta del motor descargado, si está completo (el manifest se escribe al final).
+pub fn carpeta() -> Option<PathBuf> {
+    CARPETA.get().filter(|d| d.join("manifest.xml").is_file() && d.join("lua51.dll").is_file()).cloned()
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Archivo {
+    nombre: String,
+    /// Ruta dentro del repositorio (`src/…`, `runtime/…`).
+    remoto: String,
+    sha1: String,
+}
+
+fn atributo<'a>(etiqueta: &'a str, nombre: &str) -> Option<&'a str> {
+    let inicio = etiqueta.find(&format!(" {nombre}=\""))? + nombre.len() + 3;
+    let valor = &etiqueta[inicio..];
+    Some(&valor[..valor.find('"')?])
+}
+
+fn etiquetas<'a>(xml: &'a str, nombre: &str) -> Vec<&'a str> {
+    xml.split(&format!("<{nombre}")).skip(1).filter(|r| r.starts_with(' ')).filter_map(|r| r.find('>').map(|f| &r[..f])).collect()
+}
+
+fn version(xml: &str) -> Option<String> {
+    let v = atributo(etiquetas(xml, "Version").first()?, "number")?;
+    (!v.is_empty() && v.len() < 20 && v.chars().all(|c| c.is_ascii_alphanumeric() || ".-".contains(c))).then(|| v.to_string())
+}
+
+/// Solo rutas relativas y sencillas: el manifest viene de la red y no puede escribir fuera de la carpeta.
+fn nombre_seguro(n: &str) -> bool {
+    n.split('/').all(|p| !p.is_empty() && !p.starts_with('.') && !p.ends_with(['.', ' ']))
+        && n.chars().all(|c| c.is_ascii_alphanumeric() || "/._-+()' ".contains(c))
+}
+
+/// «1_0» → (1, 0), para elegir el árbol más reciente.
+fn version_arbol(nombre: &str) -> Option<(u32, u32)> {
+    let (a, b) = nombre.strip_prefix("TreeData/")?.strip_suffix("/tree.lua")?.split_once('_')?;
+    Some((a.parse().ok()?, b.parse().ok()?))
+}
+
+/// Lo que hace falta para calcular, sacado del manifest.
+fn necesarios(xml: &str) -> Result<Vec<Archivo>, String> {
+    let error = || tr!("La lista de archivos de PoB2 ha cambiado de formato: hace falta actualizar la app", "PoB2's file list has changed format: the app needs an update");
+    let todos: Vec<(String, &str, &str)> = etiquetas(xml, "File")
+        .into_iter()
+        .filter_map(|e| Some((atributo(e, "name")?.replace("{space}", " "), atributo(e, "part")?, atributo(e, "sha1")?)))
+        .collect();
+    let arbol = todos.iter().filter_map(|(n, ..)| version_arbol(n)).max();
+    let mut v = Vec::new();
+    for (nombre, parte, sha1) in todos {
+        let hace_falta = match parte {
+            "program" => nombre.ends_with(".lua"),
+            "runtime" => nombre.ends_with(".lua") || nombre == "lua51.dll" || nombre == "lua-utf8.dll",
+            "tree" => arbol.is_some() && version_arbol(&nombre) == arbol,
+            _ => nombre == "LICENSE.md",
+        };
+        if !hace_falta {
+            continue;
+        }
+        if !nombre_seguro(&nombre) || sha1.len() != 40 || !sha1.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err(error());
+        }
+        let raiz = match parte {
+            "program" | "tree" => "src/",
+            "runtime" => "runtime/",
+            _ => "",
+        };
+        v.push(Archivo { remoto: format!("{raiz}{nombre}"), sha1: sha1.to_ascii_lowercase(), nombre });
+    }
+    let tiene = |n: &str| v.iter().any(|a| a.nombre == n);
+    if arbol.is_none() || !["Launch.lua", "Modules/Main.lua", "lua51.dll", "lua-utf8.dll", "LICENSE.md"].iter().all(|n| tiene(n)) {
+        return Err(error());
+    }
+    Ok(v)
+}
+
+/// El SHA-1 del manifest se calculó con finales de línea de Windows; en el repositorio son `\n`. PoB2 acepta ambos.
+fn coincide(datos: &[u8], sha1: &str) -> bool {
+    let hex = |d: &[u8]| Sha1::digest(d).iter().map(|b| format!("{b:02x}")).collect::<String>();
+    if hex(datos) == sha1 {
+        return true;
+    }
+    let mut crlf = Vec::with_capacity(datos.len() + datos.len() / 32);
+    for &b in datos {
+        if b == b'\n' {
+            crlf.push(b'\r');
+        }
+        crlf.push(b);
+    }
+    hex(&crlf) == sha1
+}
+
+/// Marca el manifest como el de una instalación: sin rama ni plataforma, PoB2 cree que está en su repositorio y entra en
+/// modo de desarrollo.
+fn manifest_local(xml: &str) -> String {
+    xml.replacen("<Version ", "<Version branch=\"master\" platform=\"win32\" ", 1)
+}
+
+fn cliente() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .user_agent(crate::red::USER_AGENT)
+        .https_only(true)
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|e| e.to_string())
+}
+
+async fn bajar(cliente: &reqwest::Client, remoto: &str) -> Result<Vec<u8>, String> {
+    let url = format!("{ORIGEN}{}", remoto.replace(' ', "%20"));
+    let mut ultimo = String::new();
+    for intento in 0..INTENTOS {
+        if intento > 0 {
+            tokio::time::sleep(Duration::from_secs(u64::from(intento) * 2)).await;
+        }
+        let r = async {
+            let resp = cliente.get(&url).send().await?.error_for_status()?;
+            resp.bytes().await
+        };
+        match r.await {
+            Ok(b) if b.len() <= MAX_ARCHIVO => return Ok(b.to_vec()),
+            Ok(_) => ultimo = tr!("archivo demasiado grande", "file too large"),
+            Err(e) => ultimo = e.without_url().to_string(),
+        }
+    }
+    Err(tr!("No se pudo descargar PoB2 ({remoto}): {ultimo}", "Couldn't download PoB2 ({remoto}): {ultimo}"))
+}
+
+async fn bajar_manifest(cliente: &reqwest::Client) -> Result<String, String> {
+    String::from_utf8(bajar(cliente, "manifest.xml").await?).map_err(|e| e.to_string())
+}
+
+/// Deja un archivo en `nueva`: el que ya hubiera bien bajado (de un intento a medias o de la versión anterior) o el de la red.
+async fn colocar(cliente: &reqwest::Client, a: &Archivo, nueva: &Path, anterior: &Path) -> Result<(), String> {
+    let destino = nueva.join(&a.nombre);
+    if std::fs::read(&destino).is_ok_and(|d| coincide(&d, &a.sha1)) {
+        return Ok(());
+    }
+    let datos = match std::fs::read(anterior.join(&a.nombre)) {
+        Ok(d) if coincide(&d, &a.sha1) => d,
+        _ => {
+            let d = bajar(cliente, &a.remoto).await?;
+            if !coincide(&d, &a.sha1) {
+                return Err(tr!(
+                    "Un archivo de PoB2 no coincide con su lista oficial ({}). No se ha instalado nada: prueba dentro de unos minutos",
+                    "A PoB2 file doesn't match its official list ({}). Nothing was installed: try again in a few minutes",
+                    a.nombre
+                ));
+            }
+            d
+        }
+    };
+    let error = |e: std::io::Error| tr!("No se pudo guardar PoB2: {e}", "Couldn't save PoB2: {e}");
+    if let Some(d) = destino.parent() {
+        std::fs::create_dir_all(d).map_err(error)?;
+    }
+    std::fs::write(&destino, datos).map_err(error)
+}
+
+/// Baja y comprueba todo en `nueva`. El manifest se escribe el último: sin él, la carpeta no vale.
+async fn descargar_en(nueva: &Path, anterior: &Path, progreso: impl Fn(usize, usize) + Send + Sync + 'static) -> Result<String, String> {
+    let cliente = cliente()?;
+    let xml = bajar_manifest(&cliente).await?;
+    let numero = version(&xml).ok_or_else(|| tr!("No se pudo leer la versión de PoB2", "Couldn't read the PoB2 version"))?;
+    let lista = necesarios(&xml)?;
+    let total = lista.len();
+    let cola = Arc::new(Mutex::new(VecDeque::from(lista)));
+    let hechos = Arc::new(AtomicUsize::new(0));
+    let progreso = Arc::new(progreso);
+    let fallo: Arc<Mutex<Option<String>>> = Arc::default();
+    let tareas: Vec<_> = (0..EN_PARALELO)
+        .map(|_| {
+            let (cola, hechos, progreso, fallo, cliente) = (cola.clone(), hechos.clone(), progreso.clone(), fallo.clone(), cliente.clone());
+            let (nueva, anterior) = (nueva.to_path_buf(), anterior.to_path_buf());
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    let Some(a) = cola.lock().unwrap().pop_front() else { break };
+                    if let Err(e) = colocar(&cliente, &a, &nueva, &anterior).await {
+                        // Los demás paran en cuanto acaben el suyo.
+                        cola.lock().unwrap().clear();
+                        fallo.lock().unwrap().get_or_insert(e);
+                        break;
+                    }
+                    progreso(hechos.fetch_add(1, Ordering::Relaxed) + 1, total);
+                }
+            })
+        })
+        .collect();
+    for t in tareas {
+        t.await.map_err(|e| e.to_string())?;
+    }
+    if let Some(e) = fallo.lock().unwrap().take() {
+        return Err(e);
+    }
+    std::fs::write(nueva.join("manifest.xml"), manifest_local(&xml)).map_err(|e| tr!("No se pudo guardar PoB2: {e}", "Couldn't save PoB2: {e}"))?;
+    Ok(numero)
+}
+
+/// Pone la carpeta nueva en el sitio de la anterior; si no se puede, deja la que había.
+fn sustituir(nueva: &Path, actual: &Path) -> std::io::Result<()> {
+    let vieja = actual.with_extension("viejo");
+    if vieja.exists() {
+        std::fs::remove_dir_all(&vieja)?;
+    }
+    if actual.exists() {
+        std::fs::rename(actual, &vieja)?;
+    }
+    if let Err(e) = std::fs::rename(nueva, actual) {
+        if vieja.exists() {
+            let _ = std::fs::rename(&vieja, actual);
+        }
+        return Err(e);
+    }
+    let _ = std::fs::remove_dir_all(vieja);
+    Ok(())
+}
+
+/// Una sola descarga a la vez; se libera también si falla.
+struct Turno;
+
+impl Turno {
+    fn tomar() -> Result<Self, String> {
+        if DESCARGANDO.swap(true, Ordering::SeqCst) {
+            return Err(tr!("PoB2 ya se está descargando", "PoB2 is already downloading"));
+        }
+        Ok(Self)
+    }
+}
+
+impl Drop for Turno {
+    fn drop(&mut self) {
+        DESCARGANDO.store(false, Ordering::SeqCst);
+    }
+}
+
+#[derive(Serialize, Clone)]
+struct Progreso {
+    hechos: usize,
+    total: usize,
+}
+
+fn destino() -> Result<PathBuf, String> {
+    CARPETA.get().cloned().ok_or_else(|| tr!("No se encuentra la carpeta de datos de la app", "Couldn't find the app data folder"))
+}
+
+/// Botón «Descargar PoB2» (y «Actualizar»): devuelve la versión instalada. Avisa del avance con `pob-motor-progreso`.
+#[tauri::command]
+pub async fn pob_motor_descargar(app: AppHandle, pob: tauri::State<'_, Pob>) -> Result<String, String> {
+    let _turno = Turno::tomar()?;
+    let actual = destino()?;
+    let nueva = actual.with_extension("nuevo");
+    let avisos = app.clone();
+    let numero = descargar_en(&nueva, &actual, move |hechos, total| {
+        if hechos % 10 == 0 || hechos == total {
+            let _ = avisos.emit("pob-motor-progreso", Progreso { hechos, total });
+        }
+    })
+    .await?;
+    let pob = pob.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || pob.parado(|| sustituir(&nueva, &actual)))
+        .await
+        .map_err(|e| e.to_string())??
+        .map_err(|e| tr!("No se pudo guardar PoB2: {e}", "Couldn't save PoB2: {e}"))?;
+    *REVISADA.lock().unwrap() = Some((Instant::now(), numero.clone()));
+    Ok(numero)
+}
+
+/// Borra el motor descargado y lo que quede de una descarga a medias. El PoB2 instalado por el usuario no se toca.
+#[tauri::command]
+pub async fn pob_motor_borrar(pob: tauri::State<'_, Pob>) -> Result<(), String> {
+    let _turno = Turno::tomar()?;
+    let actual = destino()?;
+    let pob = pob.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        pob.parado(|| {
+            for d in [actual.with_extension("nuevo"), actual.with_extension("viejo"), actual] {
+                if d.exists() {
+                    std::fs::remove_dir_all(d)?;
+                }
+            }
+            Ok::<_, std::io::Error>(())
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())??
+    .map_err(|e| tr!("No se pudo borrar PoB2: {e}", "Couldn't delete PoB2: {e}"))
+}
+
+/// Versión nueva disponible para el motor descargado, o nada. Pregunta como mucho una vez al día y no descarga nada más.
+#[tauri::command]
+pub async fn pob_motor_novedad() -> Option<String> {
+    let instalada = version(&std::fs::read_to_string(carpeta()?.join("manifest.xml")).ok()?)?;
+    let vista = REVISADA.lock().unwrap().clone().filter(|(t, _)| t.elapsed() < REVISAR).map(|(_, v)| v);
+    let ultima = match vista {
+        Some(v) => v,
+        None => {
+            // Si falla la red, tampoco se insiste hasta mañana.
+            let leida = async { version(&bajar_manifest(&cliente().ok()?).await.ok()?) }.await;
+            let v = leida.unwrap_or_else(|| instalada.clone());
+            *REVISADA.lock().unwrap() = Some((Instant::now(), v.clone()));
+            v
+        }
+    };
+    (ultima != instalada).then_some(ultima)
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    const HASH: &str = "3ee2f36bbf435ab9022d2d367e4ee073b2dab38a";
+
+    fn manifest(extra: &str) -> String {
+        let f = |n: &str, p: &str| format!("\t<File name=\"{n}\" part=\"{p}\" sha1=\"{HASH}\" />\n");
+        let archivos: String = [
+            ("LICENSE.md", "default"), ("help.txt", "default"), ("Launch.lua", "program"), ("Modules/Main.lua", "program"), ("Assets/a.png", "program"),
+            ("lua51.dll", "runtime"), ("lua-utf8.dll", "runtime"), ("SimpleGraphic.dll", "runtime"), ("lua/xml.lua", "runtime"),
+            ("Path{space}of{space}Building-PoE2.exe", "runtime"), ("TreeData/0_5/tree.lua", "tree"), ("TreeData/1_0/tree.lua", "tree"), ("TreeData/1_0/x.png", "tree"),
+        ]
+        .iter()
+        .map(|(n, p)| f(n, p))
+        .collect();
+        format!("<?xml version='1.0' encoding='UTF-8'?>\n<PoBVersion>\n\t<Version number=\"0.27.0\" />\n{archivos}{extra}</PoBVersion>\n")
+    }
+
+    #[test]
+    fn elige_solo_lo_necesario() {
+        let nombres: Vec<_> = necesarios(&manifest("")).unwrap().into_iter().map(|a| a.remoto).collect();
+        assert_eq!(
+            nombres,
+            ["LICENSE.md", "src/Launch.lua", "src/Modules/Main.lua", "runtime/lua51.dll", "runtime/lua-utf8.dll", "runtime/lua/xml.lua", "src/TreeData/1_0/tree.lua"]
+        );
+        assert!(necesarios("<PoBVersion></PoBVersion>").is_err());
+    }
+
+    #[test]
+    fn no_acepta_rutas_fuera_de_la_carpeta() {
+        for malo in ["../fuera.lua", "a/../../b.lua", "/raiz.lua", "C:/x.lua", "a\\b.lua", "a//b.lua", "a./b.lua"] {
+            let linea = format!("<File name=\"{malo}\" part=\"program\" sha1=\"{HASH}\" />");
+            assert!(necesarios(&manifest(&linea)).is_err(), "{malo}");
+        }
+        assert!(necesarios(&manifest("<File name=\"b.lua\" part=\"program\" sha1=\"123\" />")).is_err());
+    }
+
+    #[test]
+    fn version_y_manifest_instalado() {
+        let xml = manifest("");
+        assert_eq!(version(&xml).as_deref(), Some("0.27.0"));
+        let local = manifest_local(&xml);
+        assert!(local.contains("<Version branch=\"master\" platform=\"win32\" number=\"0.27.0\" />"));
+        assert_eq!(version(&local), version(&xml));
+        assert_eq!(version("<Version number=\"<script>\" />"), None);
+    }
+
+    #[test]
+    fn comprueba_el_sha1_con_los_dos_finales_de_linea() {
+        // SHA-1 de «a\r\nb\r\n».
+        let sha = Sha1::digest(b"a\r\nb\r\n").iter().map(|b| format!("{b:02x}")).collect::<String>();
+        assert!(coincide(b"a\r\nb\r\n", &sha));
+        assert!(coincide(b"a\nb\n", &sha));
+        assert!(!coincide(b"a\nc\n", &sha));
+    }
+
+    #[test]
+    fn sustituye_la_carpeta_entera() {
+        let base = std::env::temp_dir().join(format!("omp-motor-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (actual, nueva) = (base.join("motor-pob2"), base.join("motor-pob2.nuevo"));
+        for (d, archivo) in [(&actual, "antes.lua"), (&nueva, "ahora.lua")] {
+            std::fs::create_dir_all(d).unwrap();
+            std::fs::write(d.join(archivo), "x").unwrap();
+        }
+        sustituir(&nueva, &actual).unwrap();
+        assert!(actual.join("ahora.lua").exists() && !actual.join("antes.lua").exists());
+        assert_eq!(std::fs::read_dir(&base).unwrap().count(), 1);
+        // Sin carpeta nueva no se pierde la que había.
+        assert!(sustituir(&nueva, &actual).is_err());
+        assert!(actual.join("ahora.lua").exists());
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    /// Descarga real y, en Windows, un cálculo de verdad con el binario ya compilado (`cargo build`).
+    /// `cargo test motor_real -- --ignored --nocapture`
+    #[test]
+    #[ignore = "usa la red"]
+    fn motor_real() {
+        let base = std::env::temp_dir().join(format!("omp-motor-real-{}", std::process::id()));
+        let dir = base.join("motor");
+        let numero = tauri::async_runtime::block_on(descargar_en(&dir, &base.join("nada"), |h, t| {
+            if h % 200 == 0 || h == t {
+                eprintln!("{h}/{t}");
+            }
+        }))
+        .unwrap();
+        eprintln!("PoB2 {numero} en {}", dir.display());
+        #[cfg(windows)]
+        calcular(&dir, &base);
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[cfg(windows)]
+    fn calcular(dir: &Path, base: &Path) {
+        use serde_json::{json, Value};
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+
+        let build = base.join("build.xml");
+        std::fs::write(
+            &build,
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build level="83" targetVersion="0_1" className="Ranger" ascendClassName="None" mainSocketGroup="1" viewMode="TREE"/>
+	<Items activeItemSet="1">
+		<Item id="1">
+Rarity: RARE
+Test Nails
+Detailed Mitts
+Armour: 198
+Item Level: 50
+Implicits: 0
++82 to maximum Life
+		</Item>
+		<ItemSet id="1"><Slot itemId="1" name="Gloves"/></ItemSet>
+	</Items>
+</PathOfBuilding2>"#,
+        )
+        .unwrap();
+        let ruta = build.to_string_lossy();
+        let guantes = "Item Class: Gloves\nRarity: Rare\nTest Grip\nDetailed Mitts\n--------\nArmour: 150\n--------\nItem Level: 70\n--------\n+120 to maximum Life\n+30% to Fire Resistance";
+        // La prueba está en alguna subcarpeta de target/debug (depende de la versión de cargo) y la app, en target/debug.
+        let prueba = std::env::current_exe().unwrap();
+        let exe = prueba.ancestors().skip(1).map(|d| d.join("on-my-path.exe")).find(|e| e.is_file()).expect("falta cargo build");
+        let mut hijo = Command::new(&exe)
+            .arg(crate::pob::ARG_TRABAJADOR)
+            .env(crate::pob::VARIABLE_CARPETA, dir)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut entrada = hijo.stdin.take().unwrap();
+        for p in [
+            json!({ "cmd": "delta", "build": ruta, "mtime": 1, "texto": guantes }),
+            json!({ "cmd": "mods", "texto": guantes }),
+        ] {
+            writeln!(entrada, "{p}").unwrap();
+        }
+        drop(entrada);
+        let salida = String::from_utf8_lossy(&hijo.wait_with_output().unwrap().stdout).into_owned();
+        let resp: Vec<Value> = salida.lines().filter_map(|l| l.strip_prefix("@@OMP ")).map(|l| serde_json::from_str(l).unwrap()).collect();
+        for r in &resp {
+            eprintln!("{}", r.to_string().chars().take(900).collect::<String>());
+        }
+        assert_eq!(resp.len(), 2, "{salida}");
+        let (antes, despues) = (&resp[0]["base"], &resp[0]["huecos"][0]["despues"]);
+        assert_eq!(resp[0]["huecos"][0]["hueco"], "Gloves");
+        assert_eq!(despues["Life"].as_f64().unwrap() - antes["Life"].as_f64().unwrap(), 38.0);
+        assert_eq!(despues["FireResist"].as_f64().unwrap() - antes["FireResist"].as_f64().unwrap(), 30.0);
+        assert!(!resp[1]["pool"].as_array().unwrap().is_empty());
+    }
+}

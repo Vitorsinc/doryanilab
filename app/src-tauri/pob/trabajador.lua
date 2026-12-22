@@ -68,11 +68,26 @@ local function leerArchivo(ruta)
   return datos
 end
 
+-- El motor que descarga la app solo trae el árbol de pasivas actual; sin este aviso, PoB2 fallaría con un error interno.
+local function comprobarArboles(xml)
+  for version in xml:gmatch('<Spec[^>]-treeVersion="([%w_]+)"') do
+    local f = io.open("TreeData/" .. version .. "/tree.lua", "r")
+    if not f then
+      local v = version:gsub("_", ".")
+      error(tr("esta build usa el árbol de pasivas de la versión " .. v .. " del juego, y el PoB2 que se está usando no lo trae. Usa una build actual o instala Path of Building PoE2",
+        "this build uses the passive tree from game version " .. v .. ", which the PoB2 in use doesn't include. Use a current build or install Path of Building PoE2"), 0)
+    end
+    f:close()
+  end
+end
+
 local function cargar(ruta, mtime)
   if buildCargada and buildCargada.ruta == ruta and buildCargada.mtime == mtime then return end
+  local xml = leerArchivo(ruta)
+  comprobarArboles(xml)
   if GlobalCache and GlobalCache.cachedData and wipeGlobalCache then wipeGlobalCache() end
   local nombre = ruta:match("([^/\\]+)%.xml$") or "build"
-  __mainObject__.main:SetMode("BUILD", false, nombre, leerArchivo(ruta))
+  __mainObject__.main:SetMode("BUILD", false, nombre, xml)
   runCallback("OnFrame")
   build = __mainObject__.main.modes["BUILD"]
   if not (build and build.calcsTab) then error(tr("PoB2 no pudo cargar la build", "PoB2 couldn't load the build")) end

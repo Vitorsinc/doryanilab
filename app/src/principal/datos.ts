@@ -245,6 +245,12 @@ export interface ControladorPrincipal {
   borrarBuildPegada: (ruta: string) => Promise<void>;
   /** Vuelve a leer PoB2 y la build activa aunque no parezcan haber cambiado. */
   actualizarPob: () => Promise<EstadoPob>;
+  /** Descarga (o actualiza) el motor de PoB2 para quien no lo tiene instalado. Devuelve su versión. */
+  descargarMotorPob: (alAvanzar: (hechos: number, total: number) => void) => Promise<string>;
+  /** Borra el motor de PoB2 descargado por la app. */
+  borrarMotorPob: () => Promise<void>;
+  /** Versión nueva del motor descargado, si la hay (se pregunta como mucho una vez al día). */
+  novedadMotorPob: () => Promise<string | null>;
   guardarCuentaPoe: (cuenta: string) => void;
   actualizarStash: (cuentaOverride?: string) => Promise<void>;
   /** Dice qué hay (o cuánto) en un hueco dudoso de una pestaña leída por captura. */
@@ -1462,6 +1468,23 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     return estado;
   }
 
+  async function descargarMotorPob(alAvanzar: (hechos: number, total: number) => void): Promise<string> {
+    const dejar = await listen<{ hechos: number; total: number }>('pob-motor-progreso', (ev) => alAvanzar(ev.payload.hechos, ev.payload.total));
+    try {
+      const version = await invoke<string>('pob_motor_descargar');
+      await actualizarPob(); // si PoB2 no puede cargar la build elegida, que se vea el error
+      return version;
+    } finally {
+      dejar();
+    }
+  }
+
+  async function borrarMotorPob(): Promise<void> {
+    await invoke('pob_motor_borrar');
+    infoBuild = undefined;
+    await actualizarPob();
+  }
+
   async function pegarCodigoPob(nombre: string): Promise<BuildPegada> {
     const pegada = await invoke<BuildPegada>('pob_pegar_codigo', { nombre });
     estadoPob = await invoke<EstadoPob>('pob_estado');
@@ -1857,6 +1880,9 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     pegarCodigoPob,
     borrarBuildPegada,
     actualizarPob,
+    descargarMotorPob,
+    borrarMotorPob,
+    novedadMotorPob: () => invoke<string | null>('pob_motor_novedad'),
     guardarCuentaPoe,
     actualizarStash,
     corregirCasillaStash(pestana, casilla, correccion) {

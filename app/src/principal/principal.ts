@@ -1039,7 +1039,7 @@ traducirPagina();
         return {
           tagTexto: tx("Sin PoB2"),
           tagCls: "tag",
-          detalleHtml: `<div class="c-muted">${tx`Instala Path of Building PoE2 para usar Upgrade.`}</div>`,
+          detalleHtml: `<div class="c-muted">${tx`Descarga PoB2 en Ajustes > Path of Building 2 para usar Upgrade.`}</div>`,
         };
       case "sin-build":
         return {
@@ -1116,7 +1116,7 @@ traducirPagina();
         return {
           tagTexto: tx("Sin PoB2"),
           tagCls: "tag",
-          detalleHtml: `<div class="c-muted">${tx`Instala Path of Building PoE2 para ver tiers y probabilidades de crafteo.`}</div>`,
+          detalleHtml: `<div class="c-muted">${tx`Descarga PoB2 en Ajustes > Path of Building 2 para ver tiers y probabilidades de crafteo.`}</div>`,
         };
       case "sin-item":
         return { tagTexto: "—", tagCls: "tag", detalleHtml: `<div class="c-muted">${tx`Copia un item equipable con`} ` + teclaAnalizar() + '.</div>' };
@@ -2687,7 +2687,7 @@ traducirPagina();
       setPips(null);
       headline.textContent = m ? tx("Path of Building PoE2 no detectado") : tx("Comprobando instalación de PoB2…");
       summary.textContent = m
-        ? tx("Instala Path of Building PoE2 para usar Upgrade.")
+        ? tx("Descarga PoB2 en Ajustes > Path of Building 2 para usar Upgrade.")
         : tx("Leyendo la lista de builds locales.");
       grid.classList.add("single-col");
       grid.innerHTML = `<div class="panel empty-item-box">${escHtml(summary.textContent)}</div>`;
@@ -2852,6 +2852,81 @@ traducirPagina();
       .join("");
   }
 
+  // Motor de PoB2 que descarga la app para quien no lo tiene instalado: solo se baja al pulsar el botón.
+  const motorPob = { ocupado: false, texto: "", novedad: null as string | null, preguntado: false };
+
+  function renderMotorPob() {
+    const fila = document.getElementById("pob-motor-fila");
+    const texto = document.getElementById("pob-motor-texto");
+    const descargar = document.getElementById("btn-motor-descargar") as HTMLButtonElement | null;
+    const borrar = document.getElementById("btn-motor-borrar") as HTMLButtonElement | null;
+    const enCodigo = document.getElementById("btn-codigo-motor") as HTMLButtonElement | null;
+    if (!fila || !texto || !descargar || !borrar || !enCodigo) return;
+    const propio = Boolean(realEstadoPob?.propio);
+    const falta = Boolean(realEstadoPob) && !realEstadoPob.instalado;
+    fila.hidden = !falta && !propio && !motorPob.ocupado;
+    descargar.disabled = borrar.disabled = enCodigo.disabled = motorPob.ocupado;
+    descargar.textContent = propio ? tx("Descargar versión nueva") : tx("Descargar PoB2");
+    descargar.hidden = propio && !motorPob.novedad;
+    borrar.hidden = !propio;
+    if (!falta) enCodigo.hidden = true;
+    if (motorPob.texto) texto.textContent = motorPob.texto;
+    else if (propio) {
+      texto.textContent = motorPob.novedad
+        ? tx`Versión ${realEstadoPob.version ?? "?"}. Hay una nueva: ${motorPob.novedad}.`
+        : tx`Versión ${realEstadoPob.version ?? "?"}. Si instalas Path of Building PoE2, se usará el tuyo.`;
+    } else {
+      texto.textContent = tx("Permite calcular el DPS y las defensas sin instalar Path of Building PoE2. Se bajan unos 40 MB de su repositorio oficial, sin su ventana ni sus imágenes.");
+    }
+    if (propio && !motorPob.preguntado) {
+      motorPob.preguntado = true;
+      buscarNovedadMotor();
+    }
+  }
+
+  function buscarNovedadMotor() {
+    if (!controladorReal || !realEstadoPob?.propio) {
+      motorPob.preguntado = false;
+      return;
+    }
+    controladorReal.novedadMotorPob().then((v) => {
+      motorPob.novedad = v;
+      renderMotorPob();
+    }).catch(() => {});
+  }
+  // La app puede pasar días abierta; el núcleo pregunta a la red como mucho una vez al día.
+  if (esTauri) setInterval(buscarNovedadMotor, 60 * 60_000);
+
+  function descargarMotor() {
+    if (!esTauri || !controladorReal) {
+      showToast(tx("Solo funciona en la app instalada."));
+      return;
+    }
+    if (motorPob.ocupado) return;
+    const filaCodigo = document.getElementById("pob-codigo-resultado");
+    const textoCodigo = document.getElementById("pob-codigo-texto");
+    const desdeCodigo = !document.getElementById("btn-codigo-motor").hidden;
+    const avisar = (t: string) => {
+      motorPob.texto = t;
+      if (desdeCodigo && !filaCodigo.hidden) textoCodigo.textContent = t;
+      renderMotorPob();
+    };
+    motorPob.ocupado = true;
+    avisar(tx("Descargando PoB2…"));
+    controladorReal.descargarMotorPob((hechos, total) => avisar(tx`Descargando PoB2… ${Math.floor((hechos / total) * 100)} %`)).then((version) => {
+      motorPob.ocupado = false;
+      buscarNovedadMotor();
+      avisar(tx`PoB2 ${version} listo para usar en «Upgrade».`);
+      if (desdeCodigo) document.getElementById("btn-codigo-equipo").hidden = true;
+      motorPob.texto = "";
+      renderMotorPob();
+      showToast(tx`PoB2 ${version} listo para usar en «Upgrade».`);
+    }).catch((err) => {
+      motorPob.ocupado = false;
+      avisar(String(err));
+    });
+  }
+
   function renderAjustesPobReal() {
     if (!esTauri) return;
     const select = document.getElementById("setting-pob-build");
@@ -2865,9 +2940,12 @@ traducirPagina();
         statusEl.textContent = tx("PoB2 no detectado (es opcional): los items se comparan con tu equipo guardado");
       } else {
         const n = builds.length;
-        statusEl.textContent = tx`Path of Building PoE2 detectado · ${n} ${n === 1 ? "build" : "builds"}`;
+        statusEl.textContent = realEstadoPob.propio
+          ? tx`Motor de PoB2 descargado por la app · ${n} ${n === 1 ? "build" : "builds"}`
+          : tx`Path of Building PoE2 detectado · ${n} ${n === 1 ? "build" : "builds"}`;
       }
     }
+    renderMotorPob();
 
     if (select) {
       const faltaActual = Boolean(realBuildPob) && !builds.some((b) => b.ruta === realBuildPob);
@@ -3427,7 +3505,7 @@ traducirPagina();
 
     if (!est || est.estado === "sin-pob") {
       const msg = est
-        ? tx("Para un item copiado instala Path of Building PoE2; o elige una base arriba.")
+        ? tx("Para un item copiado, descarga PoB2 en Ajustes > Path of Building 2; o elige una base arriba.")
         : tx("Comprobando instalación de Path of Building PoE2…");
       ponerEstadoSimple(
         est ? tx("Path of Building PoE2 no detectado") : tx("Cargando…"),
@@ -5163,12 +5241,31 @@ traducirPagina();
       campo.value = "";
       texto.textContent = conPob
         ? tx`«${build.nombre}» guardada y elegida. «Upgrade» ya compara con ella.`
-        : tx`«${build.nombre}» guardada. Sin PoB2 instalado puedes comparar con las piezas que lleva puestas; el DPS del personaje necesita PoB2.`;
+        : tx`«${build.nombre}» guardada. Para ver el cambio de DPS y defensas hace falta PoB2: descárgalo aquí (unos 40 MB) o compara solo con las piezas que lleva puestas.`;
       equipar.hidden = conPob;
+      document.getElementById("btn-codigo-motor").hidden = conPob;
     }).catch((err) => { texto.textContent = String(err); }).finally(() => {
       fila.hidden = false;
       boton.disabled = false;
     });
+  });
+
+  document.getElementById("btn-motor-descargar")?.addEventListener("click", descargarMotor);
+  document.getElementById("btn-codigo-motor")?.addEventListener("click", descargarMotor);
+  document.getElementById("btn-motor-borrar")?.addEventListener("click", () => {
+    if (!controladorReal || motorPob.ocupado) return;
+    motorPob.ocupado = true;
+    motorPob.texto = "";
+    motorPob.novedad = null;
+    controladorReal.borrarMotorPob().then(() => {
+      document.getElementById("pob-codigo-resultado").hidden = true;
+      showToast(tx("Motor de PoB2 borrado."));
+    })
+      .catch((err) => { motorPob.texto = String(err); })
+      .finally(() => {
+        motorPob.ocupado = false;
+        renderMotorPob();
+      });
   });
 
   document.getElementById("btn-codigo-equipo")?.addEventListener("click", (e) => {
