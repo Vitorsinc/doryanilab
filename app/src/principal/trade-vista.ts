@@ -9,6 +9,7 @@ import { tituloTierEstimado, type EstadoCrafteo } from '../crafteo';
 import { filtroDeLinea, filtrosPropiedades } from '../filtros-propiedades';
 import { iconosCargados, urlIconoSegura } from '../iconos';
 import { contarImplicitos, type Item, type Mod, valorMod } from '../item';
+import { sePuedeCraftear } from '../item-visto';
 import { limitesHtml } from '../limites';
 import { abreviar, type Divisas, precioEn, redondear } from '../ninja';
 import { resumirOfertas } from '../precio';
@@ -572,6 +573,9 @@ export function tablaOfertasHtml(opts: OpcionesTablaOfertas): string {
       const whisper = o.whisper
         ? `<button type="button" class="trade-whisper-btn${whisperCopiado === i ? ' is-copied' : ''}" data-trade-whisper="${i}" title="${whisperCopiado === i ? tx('Whisper copiado') : tx('Copiar whisper')}" aria-label="${tx`Copiar whisper de ${esc(o.vendedor ?? tx('vendedor'))}`}">${whisperCopiado === i ? '✓' : '✉'}</button>`
         : '<span class="c-muted">—</span>';
+      const craftear = sePuedeCraftear(o)
+        ? `<button type="button" class="trade-whisper-btn" data-trade-craftear="${i}" title="${tx`Craftear uno igual`}" aria-label="${tx`Craftear uno igual`}">⚒</button>`
+        : '';
 
       return `<tr class="trade-oferta-fila${sel ? ' is-selected' : ''}" data-trade-oferta="${i}" aria-selected="${sel}">
         <td class="trade-col-precio num">${precioOfertaHtml(o, divisas)}${pila}</td>
@@ -591,7 +595,7 @@ export function tablaOfertasHtml(opts: OpcionesTablaOfertas): string {
           <span class="punto ${estado}" title="${esc(estadoTitulo)}"></span>
           <span class="vendedor-txt">${esc(o.vendedor ?? '—')}</span>
         </td>
-        <td class="ta-c trade-col-accion">${whisper}</td>
+        <td class="ta-c trade-col-accion">${whisper}${craftear}</td>
       </tr>`;
     })
     .join('');
