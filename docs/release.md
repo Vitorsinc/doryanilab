@@ -18,6 +18,8 @@ Novedades de la 0.5.3:
 - Craft: guarda varios crafteos con nombre.
 - Craft: compara el item del emulador, y el que copias, con lo que llevas puesto; con PoB2, también tu DPS y defensas.
 - Price Check: compra al por mayor en el trade.
+- Craft: qué materiales del plan tienes en el stash y cuáles te faltan, con botón para comprarlos.
+- Arreglado: algunos planes de Craft daban un coste más bajo del real y no elegían la mejor ruta.
 - Well of Souls (Beta): tier de cada opción, con F8 o en automático.
 - Chat: F5 para ir a tu escondite y atajos para otros comandos, en Ajustes > Chat y comercio.
 - Tarjetas (Beta) para gestionar las compras y ventas por whisper.
