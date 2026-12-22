@@ -41,6 +41,21 @@
         "focus": false
       },
       {
+        "label": "tarjetas",
+        "url": "tarjetas.html",
+        "title": "On my Path",
+        "width": 340,
+        "height": 120,
+        "transparent": true,
+        "decorations": false,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "visible": false,
+        "focus": false
+      },
+      {
         "label": "principal",
         "url": "principal.html",
         "title": "On my Path",

@@ -60,7 +60,7 @@ Los textos de la interfaz se escriben en español en el código, envueltos en `t
 
 La app cumple la política de herramientas de terceros de Grinding Gear Games. No se aceptan cambios que:
 
-- envíen teclas, clics o macros al juego (única excepción: el atajo de analizar que configura el usuario, un solo `Ctrl+C` por pulsación);
+- envíen teclas, clics o macros al juego. Solo hay dos excepciones, siempre a mano: el atajo de analizar (un solo `Ctrl+C` por pulsación) y el chat (una sola línea por cada atajo o botón que pulse el usuario, en `chat.rs`). Nada se envía por un temporizador, por lo que diga `Client.txt` o por lo que se vea en pantalla;
 - lean la memoria del juego o modifiquen sus archivos;
 - lean el portapapeles sin una acción del usuario (una pulsación, una lectura);
 - hagan búsquedas en el trade sin que el usuario las pida, o se salten los límites `X-Rate-Limit-*` y `Retry-After`;
