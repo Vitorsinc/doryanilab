@@ -507,7 +507,7 @@ export function marcaPropiedad(linea: LineaPropiedad, ref: ReferenciaEquipado | 
 
 const escAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-function fmtDelta(d: number, pct: boolean): string {
+export function fmtDelta(d: number, pct: boolean): string {
   const abs = Math.abs(d);
   const txt = Number.isInteger(abs) ? String(abs) : abs.toFixed(abs < 10 ? 1 : 0).replace('.', COMA);
   return `${d >= 0 ? '+' : MENOS}${txt}${pct ? '%' : ''}`;

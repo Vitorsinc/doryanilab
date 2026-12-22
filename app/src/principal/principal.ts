@@ -24,7 +24,7 @@ import { iconoBase } from '../iconos-bases';
 import retratosClase from '../datos-retratos-clase.json';
 import { actualizarBase, ajustarBase, calcularBeneficio, CLAVE_BASE_SESION, formatearDuracion, leerBase, mapasDeSesion, resumirSesion } from '../sesion';
 import { CLAVE_LOOT, leerModoLoot, leerRegistroLoot, lootDeSesion, lootPorHora } from '../loot';
-import { parsearItem } from '../item';
+import { contarImplicitos, parsearItem } from '../item';
 import {
   esMapa,
   etiquetaVeredictoMapa,
@@ -3530,6 +3530,10 @@ traducirPagina();
       if (c.emparejados.length === 0) {
         modsBody.innerHTML = `<tr><td colspan="5" class="ta-c c-muted" style="padding: 14px;">${tx`Este item no tiene modificadores explícitos.`}</td></tr>`;
       } else {
+        const mods = it.mods.map((m) => m.texto);
+        const nImplicitos = contarImplicitos(it.mods);
+        const ref = referenciaEquipadoReal(it);
+        const faltan = perdidosHtml(mods, ref, nImplicitos);
         modsBody.innerHTML = c.emparejados
           .map((e) => {
             const tipoTxt = e.afijo === "prefix" ? tx("Prefijo") : e.afijo === "suffix" ? tx("Sufijo") : "—";
@@ -3547,14 +3551,14 @@ traducirPagina();
             return `
               <tr>
                 <td class="c-muted">${tipoTxt}</td>
-                <td class="c-mod">${escHtml(e.mod.texto)}${fractTag}</td>
+                <td class="c-mod">${escHtml(e.mod.texto)}${marcasEquipado(e.mod.texto, ref, mods, it.mods.indexOf(e.mod), nImplicitos).despues}${fractTag}</td>
                 <td>${tierHtml}</td>
                 <td class="num">${escHtml(rangoTxt)}</td>
                 <td class="c-muted">${posiblesHtml}</td>
               </tr>
             `;
           })
-          .join("");
+          .join("") + (faltan ? `<tr><td colspan="5">${faltan}</td></tr>` : "");
       }
     }
 
@@ -5599,6 +5603,7 @@ traducirPagina();
         renderMejoraReal();
         renderRightRailReal(realCurrentItem);
         if (mejora.estado === "basica") renderPriceReal(realCurrentItem);
+        if ((mejora.estado === "listo" || mejora.estado === "basica") && realCrafteo?.estado === "listo") renderCrafteoReal(); // diferencias con lo equipado en sus mods
       },
       alCambiarCrafteo(crafteo) {
         realCrafteo = crafteo;
@@ -5617,6 +5622,9 @@ traducirPagina();
         renderRightRailReal(realCurrentItem);
         renderPriceReal(realCurrentItem);
         renderTradeReal();
+      },
+      alCambiarEquipadoCraft(piezas) {
+        emulador?.ponerEquipado(piezas);
       },
       alCambiarTrade(estado) {
         const cambioItem = estado.itemTexto !== realTradeUltimoTexto;

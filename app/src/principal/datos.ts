@@ -35,6 +35,7 @@ import {
   mejorHueco,
 } from '../mejora';
 import type { BuildPegada } from '../pob-codigo';
+import { piezasDePob, piezasGuardadas, type PiezaEquipada } from '../comparar-craft';
 import { alCambiarEquipado, compararBasica, huecosPosibles, leerEquipado } from '../equipado';
 import { type Divisas, monedaPreferida, Ninja, precioEn, redondear } from '../ninja';
 import { resumirOfertas, type Valoracion, valorar } from '../precio';
@@ -212,6 +213,8 @@ export interface CallbacksPrincipal {
   alCambiarEstadoPob?: (estado: EstadoPob, buildPob: string, infoBuild?: InfoBuildPob) => void;
   alCambiarMejora?: (mejora: EstadoMejoraReal) => void;
   alCambiarCrafteo?: (crafteo: EstadoCrafteoReal) => void;
+  /** Lo que se lleva puesto donde iría el item de Craft; null si aún no se sabe o no va en un hueco fijo. */
+  alCambiarEquipadoCraft?: (piezas: PiezaEquipada[] | null) => void;
   alCambiarStash?: (stash: EstadoStashReal) => void;
   alCambiarMapa?: (mapa: EstadoMapaReal) => void;
   alCambiarTrade?: (trade: EstadoTradeReal) => void;
@@ -816,6 +819,8 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   let infoBuild: InfoBuildPob | undefined;
   let seqMejora = 0;
   let seqCrafteo = 0;
+  let seqEquipadoCraft = 0;
+  let claveEquipadoCraft = '';
   /** Item quitado de Crafteo con «Limpiar»: no se recalcula hasta copiar otro. */
   let crafteoLimpiado: unknown = null;
   /** Base elegida a mano; manda en Crafteo hasta que se copia otro item. */
@@ -1254,6 +1259,35 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   function notificarCrafteo(estado: EstadoCrafteoReal): void {
     crafteoActual = estado;
     cb.alCambiarCrafteo?.(estado);
+    void actualizarEquipadoCraft();
+  }
+
+  /** Busca lo que se lleva puesto en el hueco del item de Craft: en la build de PoB2 o, sin ella, en el equipo guardado. */
+  async function actualizarEquipadoCraft(): Promise<void> {
+    const it = crafteoActual.estado === 'listo' ? crafteoActual.item : null;
+    const build = estadoPob.builds.find((b) => b.ruta === buildPob);
+    const conPob = Boolean(buildPob) && (!estadoPobCargado || estadoPob.instalado);
+    const clave = it && conPob ? `${buildPob}|${build?.modificada}|${it.texto}` : '';
+    // La misma pieza de la misma build: ya está pedida o puesta.
+    if (clave && clave === claveEquipadoCraft) return;
+    claveEquipadoCraft = clave;
+    const mio = ++seqEquipadoCraft;
+    if (!it || !huecosPosibles(it).length) {
+      cb.alCambiarEquipadoCraft?.(null);
+      return;
+    }
+    if (!conPob) {
+      cb.alCambiarEquipadoCraft?.(piezasGuardadas(it, leerEquipado()));
+      return;
+    }
+    cb.alCambiarEquipadoCraft?.(null);
+    let piezas: PiezaEquipada[];
+    try {
+      piezas = piezasDePob(resumirMejora(await invoke<RespuestaDeltaPob>('pob_delta', { build: buildPob, texto: it.texto })));
+    } catch {
+      piezas = piezasGuardadas(it, leerEquipado());
+    }
+    if (mio === seqEquipadoCraft) cb.alCambiarEquipadoCraft?.(piezas);
   }
 
   async function asegurarPreciosCrafteo(): Promise<void> {
@@ -1324,6 +1358,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   }
 
   async function calcularMejoraActual(): Promise<void> {
+    void actualizarEquipadoCraft(); // cambia con lo mismo: la build, PoB2 o el equipo guardado
     const mio = ++seqMejora;
     // Sin PoB2 instalado o sin build elegida: comparación básica con el equipo guardado a mano.
     if (!buildPob || (estadoPobCargado && !estadoPob.instalado)) {

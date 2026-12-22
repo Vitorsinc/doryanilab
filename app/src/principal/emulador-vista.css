@@ -499,3 +499,60 @@
   padding: 1px 8px;
   font-size: var(--fs-sm);
 }
+
+/* Comparación con la pieza que se lleva puesta */
+.emu-equipado {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  background: #140E09;
+  border: 1px solid var(--border-bronze);
+  border-radius: var(--radius);
+}
+
+.emu-equipado-resumen {
+  font-size: var(--fs-sm);
+}
+
+.emu-huecos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.emu-huecos button {
+  padding: 3px 9px;
+  font-size: var(--fs-sm);
+}
+
+.emu-huecos button[aria-pressed='true'] {
+  border-color: var(--border-bronze-hover, #A88754);
+  color: var(--text-strong);
+}
+
+.emu-equipado-fila {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--fs-sm);
+  line-height: 1.32;
+}
+
+.emu-equipado-fila small {
+  color: var(--text-muted);
+  font-size: inherit;
+}
+
+.emu-equipado-fila.is-falta .emu-mod-lineas {
+  color: var(--text-muted);
+}
+
+.emu-equipado-fila .cmp-delta {
+  flex-shrink: 0;
+}
+
+.cmp-delta.depende {
+  color: #d6a84f;
+}

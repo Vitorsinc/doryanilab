@@ -4,6 +4,7 @@ import { LOCAL, PCT, tx } from '../i18n';
 import './emulador-vista.css';
 import type { RespuestaModsPob } from '../crafteo';
 import { claseDeBase } from '../bases';
+import { compararCraft, type FilaCraft, type PiezaEquipada } from '../comparar-craft';
 import {
   aplicar,
   cupoLado,
@@ -36,6 +37,7 @@ import {
   type FamiliaMaterial,
   type MaterialEmulador,
 } from '../emulador-materiales';
+import { fmtDelta } from '../mejora';
 import { imagenesMonedas, type IconoMoneda } from '../plan-calculo';
 
 export interface OpcionesEmulador {
@@ -48,6 +50,8 @@ export interface OpcionesEmulador {
 
 export interface ControladorEmulador {
   mostrar(mods: RespuestaModsPob | null): void;
+  /** Lo que se lleva puesto en los huecos del item; null si aún no se sabe o no va en un hueco fijo. */
+  ponerEquipado(piezas: PiezaEquipada[] | null): void;
 }
 
 export interface DatosVistaEmulador {
@@ -56,6 +60,10 @@ export interface DatosVistaEmulador {
   omen: string;
   /** Material elegido en el desplegable. */
   material?: string;
+  /** Piezas con las que se compara; vacío si no hay ninguna guardada. */
+  equipado?: PiezaEquipada[] | null;
+  /** Hueco elegido cuando hay varios (anillos, armas). */
+  hueco?: string;
   error?: string;
   icono?: IconoMoneda;
   precio?: (moneda: string) => number | undefined;
@@ -191,6 +199,51 @@ function renderItemHtml(datos: DatosVistaEmulador): string {
       ${renderListaMods(datos, 'Suffix', tx('Sufijos'), tx('Sin sufijos'))}
     </div>
     ${estado.mods.some((m) => m.marca) ? `<div class="emu-reforjar"><button type="button" data-emu="reforjar">${tx`Reforjar los mods marcados`}</button></div>` : ''}
+  </div>`;
+}
+
+function deltaHtml(f: FilaCraft): string {
+  if (f.estado === 'igual') return `<span class="cmp-delta">=</span>`;
+  if (!f.delta) return `<span class="cmp-delta ${f.estado}">${f.enCraft ? '+' : '−'}</span>`;
+  const pct = /%/.test(f.texto);
+  const { min, max } = f.delta;
+  const texto = min === max ? fmtDelta(min, pct) : tx`${fmtDelta(min, pct)} a ${fmtDelta(max, pct)}`;
+  return `<span class="cmp-delta ${f.estado}" title="${min === max ? '' : tx`Según la tirada`}">${esc(texto)}</span>`;
+}
+
+/** Cada mod del item virtual frente a la pieza que se lleva puesta; se repinta con cada orbe. */
+function renderEquipado(datos: DatosVistaEmulador): string {
+  const piezas = datos.equipado;
+  if (!piezas) return '';
+  const cab = (derecha: string) => `<div class="emu-gasto-cab"><span class="emu-subtitulo">${tx`Frente a lo equipado`}</span>${derecha}</div>`;
+  const pieza = piezas.find((p) => p.hueco === datos.hueco) ?? piezas[0];
+  if (!pieza) {
+    return `<div class="emu-equipado">${cab('')}
+      <div class="emu-gasto-nota">${tx`No sé qué llevas puesto aquí: copia tu pieza en el juego y pulsa «Lo llevo puesto» en Price Check, o elige tu build de PoB2 en Ajustes.`}</div>
+    </div>`;
+  }
+  const estado = datos.estado!;
+  const filas = compararCraft(estado.mods.flatMap((m) => lineasConCalidad(m, estado.catalizador)), pieza.mods);
+  const cuenta = (e: FilaCraft['estado']) => filas.filter((f) => f.estado === e).length;
+  const [suben, bajan, dependen] = [cuenta('sube'), cuenta('baja'), cuenta('depende')];
+  const resumen = [
+    suben ? `<span class="cmp-delta sube">${suben} ${suben === 1 ? tx('sube') : tx('suben')}</span>` : '',
+    bajan ? `<span class="cmp-delta baja">${bajan} ${bajan === 1 ? tx('baja') : tx('bajan')}</span>` : '',
+    dependen ? `<span class="cmp-delta depende">${tx`${dependen} según la tirada`}</span>` : '',
+  ].filter(Boolean).join(' · ');
+  const huecos = piezas.length > 1
+    ? `<div class="emu-huecos">${piezas.map((p) => `<button type="button" data-emu="hueco" data-hueco="${esc(p.hueco)}" aria-pressed="${p === pieza}">${esc(p.hueco)}</button>`).join('')}</div>`
+    : '';
+  const lista = filas.map((f) => `<li class="emu-equipado-fila${f.enCraft ? '' : ' is-falta'}">
+      <span class="emu-mod-lineas"><span>${esc(f.texto)}</span>${f.equipado || !f.enCraft ? `<small>${f.equipado ? tx`Equipado: ${esc(f.equipado)}` : tx`Solo en lo equipado`}</small>` : ''}</span>
+      ${deltaHtml(f)}
+    </li>`).join('');
+  return `<div class="emu-equipado">
+    ${cab(`<span class="emu-equipado-resumen">${resumen}</span>`)}
+    ${huecos}
+    <div class="emu-gasto-nota">${pieza.actual ? `${esc(pieza.hueco)}: ${esc(pieza.actual)}` : tx`${esc(pieza.hueco)}: vacío`}</div>
+    ${lista ? `<ul class="emu-lista-mods">${lista}</ul>` : ''}
+    <div class="emu-gasto-nota">${tx`Solo mods: sin implícitos, runas ni calidad.`}</div>
   </div>`;
 }
 
@@ -431,6 +484,7 @@ export function emuladorHtml(datos: DatosVistaEmulador): string {
     <div class="emu-grid">
       <div class="emu-col">
         ${renderItemHtml(datos)}
+        ${renderEquipado(datos)}
         ${renderGastoHtml(datos)}
       </div>
       <div class="emu-col emu-controles">
@@ -453,6 +507,8 @@ export function crearEmulador(
   let estado: EstadoEmulador | null = null;
   let omenActivo = '';
   let material = '';
+  let equipado: PiezaEquipada[] | null = null;
+  let hueco = '';
   let error = '';
 
   const azar = (): number => (opciones.azar ? opciones.azar() : Math.random());
@@ -463,6 +519,8 @@ export function crearEmulador(
       estado,
       omen: omenActivo,
       material,
+      equipado,
+      hueco,
       error,
       icono: opciones.icono,
       precio: opciones.precio,
@@ -514,6 +572,12 @@ export function crearEmulador(
       return;
     }
 
+    if (accion === 'hueco') {
+      hueco = target.dataset.hueco ?? '';
+      pintar();
+      return;
+    }
+
     if (accion === 'deshacer') {
       if (!estado || estado.historial.length === 0) return;
       estado = deshacer(estado);
@@ -545,6 +609,10 @@ export function crearEmulador(
   pintar();
 
   return {
+    ponerEquipado(piezas: PiezaEquipada[] | null): void {
+      equipado = piezas;
+      pintar();
+    },
     mostrar(mods: RespuestaModsPob | null): void {
       if (!mods) {
         modsActual = null;

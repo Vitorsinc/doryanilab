@@ -290,3 +290,33 @@ describe('crearEmulador: eventos delegados y persistencia ante misma base/nivel'
     expect(mock.innerHTML).toContain('Copia un item o elige una base');
   });
 });
+
+describe('comparación con lo equipado', () => {
+  const PIEZAS = [
+    { hueco: 'Anillo 1', actual: 'Gale Band', mods: ['+52 to maximum Life'] },
+    { hueco: 'Anillo 2', actual: 'Doom Loop', mods: ['+90 to maximum Life'] },
+  ];
+
+  it('se actualiza con cada orbe, al deshacer y al cambiar de hueco', () => {
+    const c = crearContenedorMock();
+    const emulador = crearEmulador(c as unknown as HTMLElement, { azar: () => 0 });
+    emulador.mostrar(crearRespuesta());
+    expect(c.innerHTML).not.toContain('Frente a lo equipado');
+
+    emulador.ponerEquipado(PIEZAS);
+    expect(c.innerHTML).toContain('Solo en lo equipado');
+    expect(c.innerHTML).toContain('−52');
+
+    c.disparar('click', { emu: 'orbe', moneda: 'Orb of Transmutation' });
+    expect(c.innerHTML).toContain('+18 a +27');
+    c.disparar('click', { emu: 'hueco', hueco: 'Anillo 2' });
+    expect(c.innerHTML).toContain('−20 a −11');
+    c.disparar('click', { emu: 'deshacer' });
+    expect(c.innerHTML).toContain('−90');
+  });
+
+  it('explica cómo guardar la pieza si no hay ninguna', () => {
+    const html = emuladorHtml({ mods: crearRespuesta(), estado: estadoInicial(80), omen: '', equipado: [] });
+    expect(html).toContain('Lo llevo puesto');
+  });
+});
