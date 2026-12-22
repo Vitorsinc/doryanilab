@@ -465,15 +465,16 @@ Implicits: 0
         .unwrap();
         let ruta = build.to_string_lossy();
         let guantes = "Item Class: Gloves\nRarity: Rare\nTest Grip\nDetailed Mitts\n--------\nArmour: 150\n--------\nItem Level: 70\n--------\n+120 to maximum Life\n+30% to Fire Resistance";
-        // target/debug/deps/prueba.exe → target/debug/on-my-path.exe
-        let exe = std::env::current_exe().unwrap().parent().unwrap().parent().unwrap().join("on-my-path.exe");
+        // La prueba está en alguna subcarpeta de target/debug (depende de la versión de cargo) y la app, en target/debug.
+        let prueba = std::env::current_exe().unwrap();
+        let exe = prueba.ancestors().skip(1).map(|d| d.join("on-my-path.exe")).find(|e| e.is_file()).expect("falta cargo build");
         let mut hijo = Command::new(&exe)
             .arg(crate::pob::ARG_TRABAJADOR)
             .env(crate::pob::VARIABLE_CARPETA, dir)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
-            .unwrap_or_else(|e| panic!("{}: {e} (¿falta cargo build?)", exe.display()));
+            .unwrap();
         let mut entrada = hijo.stdin.take().unwrap();
         for p in [
             json!({ "cmd": "delta", "build": ruta, "mtime": 1, "texto": guantes }),
