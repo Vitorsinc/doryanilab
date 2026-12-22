@@ -2282,6 +2282,66 @@ traducirPagina();
   window.addEventListener("focus", () => void leerArranque());
   void leerArranque();
 
+  // «Archivos del juego»: lo que la app encuentra en el PC (solo lectura) y lo que lee de ello.
+  const MODOS_PANTALLA = {
+    ventana: () => tx("En ventana"),
+    sin_bordes: () => tx("Ventana sin bordes"),
+    exclusiva: () => tx("Pantalla completa exclusiva"),
+  };
+  const renderArchivos = async () => {
+    const caja = document.getElementById("ajustes-archivos");
+    if (!esTauri) {
+      caja.textContent = tx("Solo disponible en la aplicación de escritorio.");
+      return;
+    }
+    caja.textContent = tx("Buscando…");
+    let a;
+    try {
+      a = await invoke("archivos_locales");
+    } catch (e) {
+      caja.textContent = tx`No se pudieron leer los archivos: ${String(e)}`;
+      return;
+    }
+    const noEncontrado = `<span class="c-muted">${escHtml(tx("No encontrado"))}</span>`;
+    const ruta = (r) => (r ? `<span class="num" title="${escHtml(r)}">${escHtml(r)}</span>` : noEncontrado);
+    const fila = (titulo, valor, nota = "") =>
+      `<div class="setting-row"><div><div>${escHtml(titulo)}</div>${nota ? `<div class="setting-desc">${nota}</div>` : ""}</div><div style="text-align: right; max-width: 60%; overflow-wrap: anywhere;">${valor}</div></div>`;
+    const j = a.juego || {};
+    const datos = [];
+    if (j.ancho && j.alto) datos.push(`${j.ancho}×${j.alto}`);
+    if (j.modo) datos.push(MODOS_PANTALLA[j.modo]?.() ?? j.modo);
+    if (j.escala_ui) datos.push(tx`interfaz al ${`${Math.round(j.escala_ui * 100)}${PCT}`}`);
+    if (j.idioma) datos.push(tx`idioma ${j.idioma}`);
+    const avisoModo =
+      j.modo === "exclusiva"
+        ? `<span class="c-warn">${escHtml(tx("Con pantalla completa exclusiva el overlay no se ve encima del juego: elige «Windowed Fullscreen» en las opciones gráficas de PoE2."))}</span>`
+        : "";
+    const filtros = a.filtros || [];
+    const filtroActivo = j.filtro || "";
+    const listaFiltros = filtros.length
+      ? filtros
+          .slice(0, 8)
+          .map((f) => {
+            const activo = filtroActivo && f.nombre === filtroActivo;
+            const etiqueta = f.en_linea ? ` <span class="c-muted">(${escHtml(tx("web"))})</span>` : "";
+            return `<div title="${escHtml(f.ruta)}">${activo ? "★ " : ""}${escHtml(f.nombre)}${etiqueta}</div>`;
+          })
+          .join("") + (filtros.length > 8 ? `<div class="c-muted">${escHtml(tx`y ${filtros.length - 8} más`)}</div>` : "")
+      : noEncontrado;
+    const notaFiltro = filtroActivo ? escHtml(tx`En uso: ${filtroActivo}`) : "";
+    const builds = a.builds_pob || [];
+    const steam = a.bibliotecas_steam || [];
+    caja.innerHTML = [
+      fila(tx("Configuración del juego"), ruta(a.config), [escHtml(datos.join(" · ")), avisoModo].filter(Boolean).join("<br>")),
+      fila(tx("Filtros de objetos"), listaFiltros, notaFiltro),
+      fila(tx("Registro del juego (Client.txt)"), ruta(a.client_txt)),
+      fila(tx("Builds de Path of Building 2"), builds.length ? builds.map(ruta).join("<br>") : noEncontrado),
+      fila(tx("Bibliotecas de Steam"), steam.length ? steam.map(ruta).join("<br>") : noEncontrado),
+    ].join("");
+  };
+  document.getElementById("btn-ajustes-archivos").addEventListener("click", () => void renderArchivos());
+  void renderArchivos();
+
   document.getElementById("btn-ajustes-update").addEventListener("click", () => {
     if (!esTauri) return showToast(tx("Solo disponible en la aplicación de escritorio."));
     if (actualizacionDisponible) void instalarActualizacionPrincipal();

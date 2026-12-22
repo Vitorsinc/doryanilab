@@ -7,6 +7,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod actualizar;
+mod archivos;
 mod arranque;
 mod captura;
 mod idioma;
@@ -1615,6 +1616,7 @@ fn main() {
             pob::pob_delta,
             pob::pob_mods,
             registro::zona_actual,
+            archivos::archivos_locales,
             registro::sesion_actual,
             ocultar,
             configurar,
