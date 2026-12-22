@@ -5416,6 +5416,7 @@ traducirPagina();
       icono: (moneda) => iconoDeNinja(controladorReal?.obtenerNinja())(moneda),
       precio: (moneda) => precioMoneda(moneda, controladorReal?.obtenerNinja()),
       formatear: (v) => controladorReal?.obtenerNinja()?.divisas.formatear(v) ?? String(v),
+      calcular: async (craft) => (await controladorReal?.calcularCraft(craft)) ?? null,
     });
     recetas = crearRecetas({ instilling: document.getElementById("craft-instilling"), forja: document.getElementById("craft-forja") }, {
       icono: (moneda) => iconoDeNinja(controladorReal?.obtenerNinja())(moneda),

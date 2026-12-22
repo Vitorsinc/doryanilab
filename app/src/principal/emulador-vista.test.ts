@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ModPob, RespuestaModsPob } from '../crafteo';
 import { aplicar, esErrorEmulador, estadoInicial, type EstadoEmulador } from '../emulador';
-import { crearEmulador, emuladorHtml, type DatosVistaEmulador } from './emulador-vista';
+import { crearEmulador, emuladorHtml, ESPERA_CALCULO_MS, type DatosVistaEmulador } from './emulador-vista';
 
 function mod(
   id: string,
@@ -318,5 +318,34 @@ describe('comparación con lo equipado', () => {
   it('explica cómo guardar la pieza si no hay ninguna', () => {
     const html = emuladorHtml({ mods: crearRespuesta(), estado: estadoInicial(80), omen: '', equipado: [] });
     expect(html).toContain('Lo llevo puesto');
+  });
+
+  it('pide a PoB2 el último paso, una vez, y muestra el cambio del personaje', async () => {
+    vi.useFakeTimers();
+    const calcular = vi.fn(async () => [{
+      huecoOriginal: 'Ring 1', hueco: 'Anillo 1', veredicto: 'mejora' as const,
+      lineas: [{ clave: 'DPS' as const, etiqueta: 'DPS', antes: 1000, despues: 1100, delta: 100, porcentaje: 10, sentido: 'mejor' as const }],
+    }]);
+    const c = crearContenedorMock();
+    const emulador = crearEmulador(c as unknown as HTMLElement, { azar: () => 0, calcular });
+    emulador.mostrar(crearRespuesta());
+    emulador.ponerEquipado(PIEZAS);
+    c.disparar('click', { emu: 'orbe', moneda: 'Orb of Transmutation' });
+    expect(c.innerHTML).toContain('Calculando con PoB2');
+    await vi.advanceTimersByTimeAsync(ESPERA_CALCULO_MS);
+    expect(calcular.mock.calls).toEqual([[{ base: 'Sapphire Ring', nivel: 80, lineas: ['+(70-79) to maximum Life'] }]]);
+    expect(c.innerHTML).toContain('+100,0 (+10,0');
+    expect(c.innerHTML).toContain('Mejora');
+
+    // Elegir un omen repinta, pero el item es el mismo.
+    c.disparar('change', { emu: 'omen' }, { value: '' });
+    await vi.advanceTimersByTimeAsync(ESPERA_CALCULO_MS);
+    expect(calcular).toHaveBeenCalledTimes(1);
+
+    calcular.mockRejectedValueOnce('sin build');
+    c.disparar('click', { emu: 'deshacer' });
+    await vi.advanceTimersByTimeAsync(ESPERA_CALCULO_MS);
+    expect(c.innerHTML).toContain('sin build');
+    vi.useRealTimers();
   });
 });

@@ -187,16 +187,51 @@ local function propiedadesItem(item)
   return props
 end
 
-local function delta(peticion)
-  local item = new("Item"):Item((peticion.texto:gsub("\r\n", "\n")))
+local function leerItem(texto)
+  local item = new("Item"):Item((texto:gsub("\r\n", "\n")))
   if not (item and item.base) then error(tr("PoB2 no reconoce el item", "PoB2 doesn't recognize the item")) end
   if item.NormaliseQuality then item:NormaliseQuality() end
+  return item
+end
+
+-- Item del emulador de crafteo, con tiradas medias y los implícitos de su base. Para comparar en igualdad, lleva la
+-- calidad de la pieza que sustituye y, si son del mismo tipo, sus runas y su pasiva de instilling.
+local function itemCraft(craft, actual)
+  local cabecera = "Rarity: RARE\nCraft\n" .. craft.base .. "\n"
+  local base = leerItem(cabecera).base
+  local mismoTipo = actual and actual.base and actual.base.type == base.type
+  local implicitos = {}
+  if mismoTipo then
+    for _, m in ipairs(actual.runeModLines or {}) do
+      if type(m.line) == "string" then implicitos[#implicitos + 1] = "{enchant}{rune}" .. m.line end
+    end
+    for _, m in ipairs(actual.enchantModLines or {}) do
+      if type(m.line) == "string" and m.line:find("^Allocates ") then implicitos[#implicitos + 1] = "{enchant}" .. m.line end
+    end
+  end
+  for linea in (base.implicit or ""):gmatch("[^\n]+") do implicitos[#implicitos + 1] = "{range:0.5}" .. linea end
+
+  local texto = { cabecera .. "Item Level: " .. craft.nivel }
+  if base.weapon or base.armour then
+    texto[#texto + 1] = "Quality: " .. (mismoTipo and math.min(actual.quality or 0, 20) or 20)
+  end
+  local sockets = mismoTipo and actual.itemSocketCount or 0
+  if sockets > 0 then texto[#texto + 1] = "Sockets:" .. (" S"):rep(sockets) end
+  texto[#texto + 1] = "Implicits: " .. #implicitos
+  for _, l in ipairs(implicitos) do texto[#texto + 1] = l end
+  for _, l in ipairs(craft.lineas) do texto[#texto + 1] = "{range:0.5}" .. l end
+  return leerItem(table.concat(texto, "\n"))
+end
+
+local function delta(peticion)
+  local item = peticion.craft and itemCraft(peticion.craft) or leerItem(peticion.texto)
   local calc, base = build.calcsTab:GetMiscCalculator()
   local itemsTab = build.itemsTab
   local huecos = {}
   for _, nombre in ipairs(peticion.huecos or huecosValidos(item)) do
     local actual = itemsTab.items[itemsTab.slots[nombre] and itemsTab.slots[nombre].selItemId or 0]
-    local despues = calc({ repSlotName = nombre, repItem = item })
+    local nuevo = peticion.craft and itemCraft(peticion.craft, actual) or item
+    local despues = calc({ repSlotName = nombre, repItem = nuevo })
     local mods_act, n_imp = nil, nil
     if actual then mods_act, n_imp = lineasItem(actual) end
     huecos[#huecos + 1] = {

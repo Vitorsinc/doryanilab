@@ -4,7 +4,7 @@ import { LOCAL, PCT, tx } from '../i18n';
 import './emulador-vista.css';
 import type { RespuestaModsPob } from '../crafteo';
 import { claseDeBase } from '../bases';
-import { compararCraft, type FilaCraft, type PiezaEquipada } from '../comparar-craft';
+import { compararCraft, type CraftPob, type FilaCraft, type PiezaEquipada } from '../comparar-craft';
 import {
   aplicar,
   cupoLado,
@@ -37,7 +37,7 @@ import {
   type FamiliaMaterial,
   type MaterialEmulador,
 } from '../emulador-materiales';
-import { fmtDelta } from '../mejora';
+import { etiquetaVeredicto, fmtDelta, formatearValorLinea, type ResumenHuecoMejora } from '../mejora';
 import { imagenesMonedas, type IconoMoneda } from '../plan-calculo';
 
 export interface OpcionesEmulador {
@@ -46,7 +46,19 @@ export interface OpcionesEmulador {
   formatear?: (valor: number) => string;
   /** Generador de azar opcional (por defecto Math.random; útil en tests). */
   azar?: () => number;
+  /** Cómo cambia la build de PoB2 con este item en cada hueco; null si no hay build. */
+  calcular?: (craft: CraftPob) => Promise<ResumenHuecoMejora[] | null>;
 }
+
+/** Resultado de PoB2 para el item virtual. `calculando`: los datos son del paso anterior. */
+export interface CalculoCraft {
+  huecos: ResumenHuecoMejora[] | null;
+  calculando?: boolean;
+  error?: string;
+}
+
+/** Espera antes de preguntar a PoB2, para no calcular cada paso de una serie de orbes. */
+export const ESPERA_CALCULO_MS = 250;
 
 export interface ControladorEmulador {
   mostrar(mods: RespuestaModsPob | null): void;
@@ -64,6 +76,7 @@ export interface DatosVistaEmulador {
   equipado?: PiezaEquipada[] | null;
   /** Hueco elegido cuando hay varios (anillos, armas). */
   hueco?: string;
+  calculo?: CalculoCraft;
   error?: string;
   icono?: IconoMoneda;
   precio?: (moneda: string) => number | undefined;
@@ -211,6 +224,20 @@ function deltaHtml(f: FilaCraft): string {
   return `<span class="cmp-delta ${f.estado}" title="${min === max ? '' : tx`Según la tirada`}">${esc(texto)}</span>`;
 }
 
+/** Cambio en el DPS, las defensas y las resistencias del personaje, según PoB2. */
+function calculoHtml(c: CalculoCraft | undefined, hueco: string): string {
+  if (!c) return '';
+  if (c.error) return `<div class="emu-error">${tx`PoB2 no ha podido calcularlo: ${esc(c.error)}`}</div>`;
+  const h = c.huecos?.find((x) => x.hueco === hueco);
+  if (!h) return c.calculando ? `<div class="emu-gasto-nota">${tx`Calculando con PoB2…`}</div>` : '';
+  const lineas = h.lineas.map((l) => `<li><span>${esc(l.etiqueta)}</span> <span class="cmp-delta ${l.sentido === 'mejor' ? 'sube' : 'baja'}">${esc(formatearValorLinea(l))}</span></li>`).join('');
+  return `<div class="emu-calculo${c.calculando ? ' is-calculando' : ''}" aria-busy="${Boolean(c.calculando)}">
+    <div class="emu-calculo-cab"><span>${tx`Tu personaje, según PoB2`}</span><strong class="is-${h.veredicto}">${esc(etiquetaVeredicto(h.veredicto))}</strong></div>
+    ${lineas ? `<ul>${lineas}</ul>` : `<div class="emu-gasto-nota">${tx`Sin cambios en tu build.`}</div>`}
+    <div class="emu-gasto-nota">${tx`Con tiradas medias y las runas y la calidad de tu pieza, si es del mismo tipo.`}</div>
+  </div>`;
+}
+
 /** Cada mod del item virtual frente a la pieza que se lleva puesta; se repinta con cada orbe. */
 function renderEquipado(datos: DatosVistaEmulador): string {
   const piezas = datos.equipado;
@@ -242,8 +269,9 @@ function renderEquipado(datos: DatosVistaEmulador): string {
     ${cab(`<span class="emu-equipado-resumen">${resumen}</span>`)}
     ${huecos}
     <div class="emu-gasto-nota">${pieza.actual ? `${esc(pieza.hueco)}: ${esc(pieza.actual)}` : tx`${esc(pieza.hueco)}: vacío`}</div>
+    ${calculoHtml(datos.calculo, pieza.hueco)}
     ${lista ? `<ul class="emu-lista-mods">${lista}</ul>` : ''}
-    <div class="emu-gasto-nota">${tx`Solo mods: sin implícitos, runas ni calidad.`}</div>
+    <div class="emu-gasto-nota">${tx`Lista de mods: sin implícitos, runas ni calidad.`}</div>
   </div>`;
 }
 
@@ -509,11 +537,40 @@ export function crearEmulador(
   let material = '';
   let equipado: PiezaEquipada[] | null = null;
   let hueco = '';
+  let calculo: CalculoCraft | undefined;
+  let claveCalculo = '';
+  let espera: ReturnType<typeof setTimeout> | undefined;
   let error = '';
 
   const azar = (): number => (opciones.azar ? opciones.azar() : Math.random());
 
+  /** Pide a PoB2 el item actual si ha cambiado desde la última vez. Mientras tanto se deja el resultado anterior. */
+  function programarCalculo(): void {
+    if (!opciones.calcular) return;
+    const craft: CraftPob | null = equipado?.length && modsActual && estado
+      ? { base: modsActual.base, nivel: estado.nivelItem, lineas: estado.mods.flatMap((m) => lineasConCalidad(m, estado!.catalizador)) }
+      : null;
+    const clave = craft ? JSON.stringify(craft) : '';
+    if (clave === claveCalculo) return;
+    claveCalculo = clave;
+    clearTimeout(espera);
+    if (!craft) {
+      calculo = undefined;
+      return;
+    }
+    calculo = { huecos: calculo?.huecos ?? null, calculando: true };
+    espera = setTimeout(() => {
+      const terminar = (c: CalculoCraft | undefined): void => {
+        if (clave !== claveCalculo) return;
+        calculo = c;
+        pintar();
+      };
+      opciones.calcular!(craft).then((huecos) => terminar(huecos ? { huecos } : undefined), (e) => terminar({ huecos: null, error: String(e) }));
+    }, ESPERA_CALCULO_MS);
+  }
+
   function pintar(): void {
+    programarCalculo();
     contenedor.innerHTML = emuladorHtml({
       mods: modsActual,
       estado,
@@ -521,6 +578,7 @@ export function crearEmulador(
       material,
       equipado,
       hueco,
+      calculo,
       error,
       icono: opciones.icono,
       precio: opciones.precio,
@@ -611,6 +669,7 @@ export function crearEmulador(
   return {
     ponerEquipado(piezas: PiezaEquipada[] | null): void {
       equipado = piezas;
+      claveCalculo = ''; // puede haber cambiado la build
       pintar();
     },
     mostrar(mods: RespuestaModsPob | null): void {

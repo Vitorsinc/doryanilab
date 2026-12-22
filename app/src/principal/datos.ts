@@ -35,7 +35,7 @@ import {
   mejorHueco,
 } from '../mejora';
 import type { BuildPegada } from '../pob-codigo';
-import { piezasDePob, piezasGuardadas, type PiezaEquipada } from '../comparar-craft';
+import { piezasDePob, piezasGuardadas, type CraftPob, type PiezaEquipada } from '../comparar-craft';
 import { alCambiarEquipado, compararBasica, huecosPosibles, leerEquipado } from '../equipado';
 import { type Divisas, monedaPreferida, Ninja, precioEn, redondear } from '../ninja';
 import { resumirOfertas, type Valoracion, valorar } from '../precio';
@@ -235,6 +235,8 @@ export interface ControladorPrincipal {
   versionBases: () => Promise<string>;
   /** Trabaja en Crafteo con una base elegida a mano (texto de item Normal) en vez de con el item copiado. */
   usarBase: (texto: string) => void;
+  /** Cómo cambia la build de PoB2 con el item del emulador en cada hueco; null sin PoB2 o sin build. */
+  calcularCraft: (craft: CraftPob) => Promise<ResumenHuecoMejora[] | null>;
   entradasExchange: () => Promise<EntradaExchange[]>;
   /** Compra al por mayor en la liga elegida: una petición, solo al pulsar el botón. */
   buscarExchange: (b: BusquedaExchange) => Promise<ResultadoExchange>;
@@ -1268,11 +1270,17 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     void actualizarEquipadoCraft();
   }
 
+  const hayBuildPob = (): boolean => Boolean(buildPob) && (!estadoPobCargado || estadoPob.instalado);
+
+  async function calcularCraft(craft: CraftPob): Promise<ResumenHuecoMejora[] | null> {
+    return hayBuildPob() ? resumirMejora(await invoke<RespuestaDeltaPob>('pob_craft', { build: buildPob, craft })) : null;
+  }
+
   /** Busca lo que se lleva puesto en el hueco del item de Craft: en la build de PoB2 o, sin ella, en el equipo guardado. */
   async function actualizarEquipadoCraft(): Promise<void> {
     const it = crafteoActual.estado === 'listo' ? crafteoActual.item : null;
     const build = estadoPob.builds.find((b) => b.ruta === buildPob);
-    const conPob = Boolean(buildPob) && (!estadoPobCargado || estadoPob.instalado);
+    const conPob = hayBuildPob();
     const clave = it && conPob ? `${buildPob}|${build?.modificada}|${it.texto}` : '';
     // La misma pieza de la misma build: ya está pedida o puesta.
     if (clave && clave === claveEquipadoCraft) return;
@@ -1869,6 +1877,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     listarBases: listarBasesIncluidas,
     versionBases: versionDatos,
     usarBase,
+    calcularCraft,
     entradasExchange: () => entradasExchange(peticion),
     async buscarExchange(b) {
       const [n, t] = await Promise.all([asegurarNinja(), asegurarTrade()]);

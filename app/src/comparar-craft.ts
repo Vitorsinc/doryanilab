@@ -13,6 +13,9 @@ export interface PiezaEquipada {
   mods: string[];
 }
 
+/** Item del emulador tal como lo recibe PoB2 (`pob_craft`). */
+export interface CraftPob { base: string; nivel: number; lineas: string[] }
+
 export interface RangoValor { min: number; max: number }
 
 export interface FilaCraft {

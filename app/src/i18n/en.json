@@ -1773,7 +1773,7 @@
   "{0} según la tirada": "{0} depending on the roll",
   "Solo en lo equipado": "Only on equipped",
   "{0}: vacío": "{0}: empty",
-  "Solo mods: sin implícitos, runas ni calidad.": "Mods only: no implicits, runes or quality.",
+  "Lista de mods: sin implícitos, runas ni calidad.": "Mod list: no implicits, runes or quality.",
   "Descarga PoB2 en Ajustes > Path of Building 2 para usar Upgrade.": "Download PoB2 in Settings > Path of Building 2 to use Upgrade.",
   "Descarga PoB2 en Ajustes > Path of Building 2 para ver tiers y probabilidades de crafteo.": "Download PoB2 in Settings > Path of Building 2 to see crafting tiers and probabilities.",
   "Para un item copiado, descarga PoB2 en Ajustes > Path of Building 2; o elige una base arriba.": "For a copied item, download PoB2 in Settings > Path of Building 2; or choose a base above.",
@@ -1788,5 +1788,9 @@
   "Descargando PoB2… {0} %": "Downloading PoB2… {0}%",
   "PoB2 {0} listo para usar en «Upgrade».": "PoB2 {0} is ready to use in “Upgrade”.",
   "Descargar versión nueva": "Download new version",
-  "Motor de PoB2 borrado.": "PoB2 engine deleted."
+  "Motor de PoB2 borrado.": "PoB2 engine deleted.",
+  "PoB2 no ha podido calcularlo: {0}": "PoB2 couldn't calculate it: {0}",
+  "Tu personaje, según PoB2": "Your character, per PoB2",
+  "Sin cambios en tu build.": "No changes to your build.",
+  "Con tiradas medias y las runas y la calidad de tu pieza, si es del mismo tipo.": "With average rolls, plus your item's runes and quality if it's the same type."
 }
