@@ -203,7 +203,8 @@ local function itemCraft(craft, actual)
   local implicitos = {}
   if mismoTipo then
     for _, m in ipairs(actual.runeModLines or {}) do
-      if type(m.line) == "string" then implicitos[#implicitos + 1] = "{enchant}{rune}" .. m.line end
+      -- Las líneas «Bonded:» las añade PoB2 al reconocer la runa: copiarlas las duplicaría.
+      if type(m.line) == "string" and not m.line:find("^Bonded:") then implicitos[#implicitos + 1] = "{enchant}{rune}" .. m.line end
     end
     for _, m in ipairs(actual.enchantModLines or {}) do
       if type(m.line) == "string" and m.line:find("^Allocates ") then implicitos[#implicitos + 1] = "{enchant}" .. m.line end
