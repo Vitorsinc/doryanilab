@@ -17,6 +17,7 @@ mod inventario;
 mod ocr;
 mod pob;
 mod pob_codigo;
+mod pob_motor;
 mod registro;
 mod red;
 mod ritual;
@@ -1631,6 +1632,7 @@ fn main() {
         .manage(red::Red::new())
         .manage(pob::Pob::default())
         .setup(move |app| {
+            pob_motor::preparar(app.handle());
 
             let cargadas = cargar_posiciones(app.handle());
             app.state::<Arc<Estado>>().panel.lock().unwrap().posiciones = cargadas;
@@ -1750,6 +1752,9 @@ fn main() {
             pob::pob_mods,
             pob_codigo::pob_pegar_codigo,
             pob_codigo::pob_borrar_pegada,
+            pob_motor::pob_motor_descargar,
+            pob_motor::pob_motor_borrar,
+            pob_motor::pob_motor_novedad,
             registro::zona_actual,
             archivos::archivos_locales,
             registro::sesion_actual,

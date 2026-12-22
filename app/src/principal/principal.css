@@ -2470,7 +2470,7 @@ label.setting-row { cursor: pointer; }
 .setting-row[hidden] { display: none; }
 .pegar-codigo { display: flex; gap: 8px; flex-shrink: 0; }
 .pegar-codigo input { width: 170px; }
-.pegar-codigo button, #btn-codigo-equipo { white-space: nowrap; flex-shrink: 0; }
+.pegar-codigo button { white-space: nowrap; flex-shrink: 0; }
 @media (max-width: 900px) {
   .pegar-codigo { flex-wrap: wrap; justify-content: flex-end; }
 }

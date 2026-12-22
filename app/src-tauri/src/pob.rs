@@ -27,8 +27,16 @@ const PREFIJO: &str = "@@OMP ";
 const SIMPLEGRAPHIC: &str = include_str!("../pob/simplegraphic.lua");
 const TRABAJADOR: &str = include_str!("../pob/trabajador.lua");
 
-/// Devuelve la carpeta de Path of Building 2 si existe y contiene el ejecutable o `manifest.xml`.
+/// Con ella el proceso principal le dice al hijo qué PoB2 usar.
+pub const VARIABLE_CARPETA: &str = "OMP_POB2";
+
+/// PoB2 que se usa: el instalado por el usuario o, si no hay, el motor descargado por la app (pob_motor.rs).
 fn carpeta_pob2() -> Option<PathBuf> {
+    carpeta_instalada().or_else(crate::pob_motor::carpeta)
+}
+
+/// Devuelve la carpeta de Path of Building 2 si existe y contiene el ejecutable o `manifest.xml`.
+fn carpeta_instalada() -> Option<PathBuf> {
     let appdata = std::env::var("APPDATA").ok()?;
     let dir = PathBuf::from(appdata).join("Path of Building Community (PoE2)");
     let valida = dir.join("Path of Building-PoE2.exe").is_file() || dir.join("manifest.xml").is_file();
@@ -48,7 +56,7 @@ pub fn ejecutar_trabajador() {
 type LuaState = *mut c_void;
 
 fn trabajador() -> Result<(), String> {
-    let dir = carpeta_pob2().ok_or_else(|| tr!("No se encuentra Path of Building PoE2 instalado", "No Path of Building PoE2 installation found"))?;
+    let dir = std::env::var_os(VARIABLE_CARPETA).map(PathBuf::from).or_else(carpeta_pob2).ok_or_else(|| tr!("No se encuentra Path of Building PoE2 instalado", "No Path of Building PoE2 installation found"))?;
     std::env::set_current_dir(&dir).map_err(|e| tr!("No se puede abrir la carpeta de PoB2: {e}", "Couldn't open the PoB2 folder: {e}"))?;
     // SAFETY: cargamos la LuaJIT que trae PoB2 y llamamos a su API C estándar de Lua 5.1 con las firmas
     // documentadas. El estado de Lua solo se usa en este hilo.
@@ -108,6 +116,9 @@ fn arrancar() -> Result<Proceso, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut cmd = Command::new(exe);
     cmd.env(crate::idioma::VARIABLE, crate::idioma::codigo());
+    if let Some(dir) = carpeta_pob2() {
+        cmd.env(VARIABLE_CARPETA, dir);
+    }
     cmd.arg(ARG_TRABAJADOR).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(windows)]
     {
@@ -142,6 +153,13 @@ impl Pob {
         if let Ok(mut guard) = self.0.lock() {
             *guard = None;
         }
+    }
+
+    /// Ejecuta `f` con el proceso hijo cerrado y sin que pueda arrancar otro: así se puede cambiar la carpeta de PoB2.
+    pub fn parado<T>(&self, f: impl FnOnce() -> T) -> Result<T, String> {
+        let mut guard = self.0.lock().map_err(|_| tr!("PoB2 bloqueado", "PoB2 is locked"))?;
+        *guard = None;
+        Ok(f())
     }
 
     fn peticion(&self, peticion: Value) -> Result<Value, String> {
@@ -238,7 +256,10 @@ async fn en_segundo_plano(pob: Pob, peticion: Value) -> Result<Value, String> {
 
 #[derive(Serialize)]
 pub struct EstadoPob {
+    /// Hay PoB2 para calcular, instalado por el usuario o descargado por la app.
     instalado: bool,
+    /// El que se usa es el descargado por la app.
+    propio: bool,
     /// Versión de PoB2 según su manifest.xml («0.26.0»).
     version: Option<String>,
     builds: Vec<BuildPob>,
@@ -263,7 +284,7 @@ pub fn pob_estado(app: AppHandle) -> EstadoPob {
         listar(&d, "", 0, true, &mut builds);
     }
     builds.sort_by(|a, b| b.modificada.cmp(&a.modificada));
-    EstadoPob { instalado: carpeta_pob2().is_some(), version: version_pob2(), builds }
+    EstadoPob { instalado: carpeta_pob2().is_some(), propio: carpeta_instalada().is_none() && crate::pob_motor::carpeta().is_some(), version: version_pob2(), builds }
 }
 
 /// Carga la build (si no lo estaba) y devuelve su nombre, clase y nivel. Sirve también para precalentar PoB2.

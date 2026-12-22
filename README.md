@@ -191,7 +191,7 @@ Se abre junto al objeto al pulsar `Ctrl+C`, sin interrumpir el movimiento ni el 
 - **Configuración de Path of Exile 2:**
   - **Modo de pantalla:** _Ventana sin bordes_ (_Windowed Fullscreen_). En pantalla completa exclusiva Windows no permite dibujar overlays encima.
   - **Idioma del cliente:** **Inglés** _(necesario para interpretar el texto copiado y consultar poe.ninja y el trade oficial)_.
-- **Opcional:** [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) instalado en tu PC para activar **«¿Me mejora?»** y la estimación de tiers/crafteo. Sin él, la app compara los mods con lo que marques como equipado.
+- **Opcional:** [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) para activar **«¿Me mejora?»** y la estimación de tiers/crafteo: el que tengas instalado o, si no, su motor descargado con un botón (unos 40 MB) en **Ajustes > Path of Building 2**. Sin él, la app compara los mods con lo que marques como equipado.
 
 ### Descargar e instalar (recomendado)
 
@@ -225,7 +225,7 @@ Al iniciar **On my Path**, la aplicación queda en segundo plano con un icono de
 | --- | --- | --- |
 | Divisas, fragmentos, runas, esencias, omens, gemas y únicos | **poe.ninja** (PoE2) | Al copiar (caché local de 15 min) |
 | Raros, mágicos y bases | **Trade oficial de GGG** (`/api/trade2`) | Una búsqueda al analizar el item (los mapas, a mano) y cada vez que pulsas **Buscar** |
-| Comparación «¿Me mejora?» y pool de crafteo | **Path of Building 2** local | En segundo plano en tu PC (sin red) |
+| Comparación «¿Me mejora?» y pool de crafteo | **Path of Building 2** local | En segundo plano en tu PC (red solo si descargas su motor: del repositorio oficial de PoB2 en GitHub, con aviso de versión nueva una vez al día) |
 | Zona actual y registro de sesión / mapas | `logs/Client.txt` local | Solo lectura local del final del archivo |
 | Valor del stash (pestañas públicas) | **Trade oficial de GGG** | Solo al pulsar **Actualizar** manualmente |
 
