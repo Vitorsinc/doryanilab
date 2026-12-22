@@ -2342,6 +2342,20 @@ svg.spark.igual { color: #C8A86B; }
   gap: 12px;
   margin-bottom: 14px;
 }
+.kpi-grid.con-loot {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.mapas-loot-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-bottom: 8px;
+  font-size: var(--fs-sm);
+}
+.mapas-loot-barra[hidden] { display: none; }
+.mapas-loot-barra select { margin-left: 6px; }
+.loot-detalle { display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: flex-end; }
 .kpi-label {
   font-size: var(--fs-sm);
   color: var(--text-muted);
@@ -2972,7 +2986,8 @@ button.kbd.atajo-btn.is-capturing {
   .mapas-evitar-grid.is-wide {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .kpi-grid {
+  .kpi-grid,
+  .kpi-grid.con-loot {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .tablet-strip {

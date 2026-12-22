@@ -10,6 +10,7 @@ Novedades de la 0.5.3:
 - La app también está en inglés: se elige en Ajustes > Idioma.
 - Stash: F8 en una pestaña de currency o especial muestra el precio sobre cada hueco y la suma a Patrimonio.
 - «Leer stash automáticamente» en Ajustes (desactivado por defecto).
+- Mapas (Beta): loot de cada mapa comparando tu inventario antes y después; se activa en Mapas o en Ajustes.
 - Ritual: menos «?»; los objetos dudosos muestran un rango de precio.
 
 Novedades de la 0.5.2:

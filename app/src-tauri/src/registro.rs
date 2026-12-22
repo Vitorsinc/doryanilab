@@ -125,10 +125,24 @@ pub async fn zona_actual() -> EstadoZona {
     .unwrap_or(EstadoZona { archivo: None, zona: None })
 }
 
+/// Área en la que está el personaje: la última que ha generado el cliente.
+pub fn area_actual() -> Option<EventoArea> {
+    let ruta = buscar_registro()?;
+    let ultima = |cola| leer_cola_de(&ruta, cola).ok().and_then(|t| datos_sesion(&t)).and_then(|mut s| s.areas.pop());
+    // Tras mucho rato en la misma zona puede haber quedado más atrás en el registro.
+    ultima(COLA).or_else(|| ultima(COLA_SESION))
+}
+
+/// Escondite, ciudad o campamento: donde se lee el inventario entre mapas. Mismo criterio que `tipoArea` (sesion.ts).
+pub fn es_refugio(area: &str) -> bool {
+    let a = area.to_lowercase();
+    a.starts_with("hideout") || a.contains("town") || a.contains("caravan") || area.contains("Hub")
+}
+
 /// Bytes finales que se leen para la sesión: cubre varias horas de juego.
 const COLA_SESION: u64 = 8 * 1024 * 1024;
 
-#[derive(Serialize, Debug, PartialEq)]
+#[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct EventoArea {
     pub hora: String,
     pub area: String,
@@ -247,6 +261,16 @@ mod pruebas {
         assert_eq!(s.fin, "2026/12/19 01:00:00");
         assert_eq!(s.areas, vec![EventoArea { hora: "2026/12/19 00:15:00".into(), area: "MapMausoleum".into(), nivel: 69, semilla: 1961223858 }]);
         assert_eq!(s.muertes, vec![EventoMuerte { hora: "2026/12/19 00:40:05".into(), nombre: "ErSanson".into() }]);
+    }
+
+    #[test]
+    fn distingue_el_refugio_de_los_mapas() {
+        for a in ["HideoutShoreline", "G1_town", "G2_Caravan", "EndgameHub"] {
+            assert!(es_refugio(a), "{a}");
+        }
+        for a in ["MapMausoleum", "G1_4", "Breach_01"] {
+            assert!(!es_refugio(a), "{a}");
+        }
     }
 
     #[test]

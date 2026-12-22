@@ -179,6 +179,20 @@ export function codificarBase64(bytes: Uint8Array): string {
   return btoa(bin);
 }
 
+/** Tamaño en celdas que llevan escrito las URL de iconos de GGG («/gen/image/<JSON en base64>/…», con `w` y `h`). */
+export function celdasDeUrl(url: string): [number, number] | null {
+  const m = /\/gen\/image\/([\w+=-]+)\//.exec(url);
+  if (!m) return null;
+  try {
+    const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/');
+    const { w, h } = (JSON.parse(atob(b64)) as [number, number, { w?: unknown; h?: unknown }])[2];
+    const vale = (n: unknown, max: number): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= max;
+    return vale(w, 4) && vale(h, 5) ? [w, h] : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Deduce el tamaño en celdas `(cw, ch)` de un icono de poe.ninja a partir de sus dimensiones
  * naturales en píxeles y de su categoría.
@@ -823,6 +837,19 @@ export function mejoresRitual(items: readonly ItemRitualDetectado[]): Set<number
 
 /** Construye la lista de candidatos de Ritual (currency/omens/fragmentos + únicos) a partir de poe.ninja. */
 export function construirCatalogoRitual(ninja: Ninja): CandidatoRitual[] {
+  return construirCatalogo(ninja, (tipo) => TIPOS_EXCHANGE_RITUAL.has(tipo), (tipo) => TIPOS_UNICOS_RITUAL.has(tipo));
+}
+
+/** Todo lo que tiene precio en poe.ninja y puede estar en el inventario. */
+export function construirCatalogoInventario(ninja: Ninja): CandidatoRitual[] {
+  return construirCatalogo(ninja, () => true, () => true);
+}
+
+function construirCatalogo(
+  ninja: Ninja,
+  valeExchange: (tipo: string) => boolean,
+  valeUnico: (tipo: string) => boolean,
+): CandidatoRitual[] {
   const salida: CandidatoRitual[] = [];
   const vistos = new Set<string>();
 
@@ -841,13 +868,13 @@ export function construirCatalogoRitual(ninja: Ninja): CandidatoRitual[] {
   };
 
   for (const p of ninja.todosLosExchange()) {
-    if (TIPOS_EXCHANGE_RITUAL.has(p.tipo)) anadir(p);
+    if (valeExchange(p.tipo)) anadir(p);
   }
 
   // Para únicos con varias variantes, se elige la más listada (la referencia habitual de poe.ninja).
   const porNombre = new Map<string, PrecioNinja>();
   for (const u of ninja.todosLosUnicos()) {
-    if (!u.icono || !TIPOS_UNICOS_RITUAL.has(u.tipo)) continue;
+    if (!u.icono || !valeUnico(u.tipo)) continue;
     const k = u.nombre.toLowerCase();
     const prev = porNombre.get(k);
     if (!prev || (u.ofertas ?? 0) > (prev.ofertas ?? 0)) porNombre.set(k, u);
@@ -857,7 +884,7 @@ export function construirCatalogoRitual(ninja: Ninja): CandidatoRitual[] {
   return salida;
 }
 
-const VERSION_CACHE_FIRMAS = 2;
+const VERSION_CACHE_FIRMAS = 3;
 
 /** Serializa el mapa de firmas (`url -> FirmaIcono`) a JSON compacto para guardarlo en disco. */
 export function serializarCacheFirmas(firmas: ReadonlyMap<string, FirmaIcono>): string {
@@ -903,7 +930,7 @@ export async function extraerFirmaDesdeDataUrl(
     el.src = dataUrl;
   });
   if (!img || img.naturalWidth <= 0 || img.naturalHeight <= 0) return null;
-  const [cw, ch] = tamanoEnCeldas(img.naturalWidth, img.naturalHeight, tipo);
+  const [cw, ch] = celdasDeUrl(url) ?? tamanoEnCeldas(img.naturalWidth, img.naturalHeight, tipo);
   const w = cw * resCelda;
   const h = ch * resCelda;
   const canvas = document.createElement('canvas');

@@ -288,3 +288,5 @@ Más detalles de planificación y arquitectura en [**docs/plan.md**](docs/plan.m
 Distribuido bajo licencia **GNU General Public License v3.0 (GPL-3.0)**. Consulta el archivo [LICENSE](LICENSE) para más detalles. Las imágenes de `app/src/arte-poe/` (marcos de rareza e ilustraciones de clase) son arte de _Path of Exile 2_, © Grinding Gear Games, y no están cubiertas por esa licencia.
 
 Gracias a los proyectos de la comunidad que hacen posible el ecosistema de Path of Exile 2: **Path of Building Community (PoE2)**, **poe.ninja** y **RePoE**.
+
+La lectura del inventario para el loot de cada mapa (`app/src-tauri/src/inventario.rs`) adapta partes de [TrueDiv](https://github.com/NatanB4/truediv), de NatanB4 (GPL-3.0-or-later).

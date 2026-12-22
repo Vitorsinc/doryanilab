@@ -82,12 +82,14 @@ import { cajasAlineadas, leerFilas, marcarMejor, valorarFilas, type CapturaTexto
 import {
   RES_CELDA_DEFECTO,
   codificarBase64,
+  construirCatalogoInventario,
   construirCatalogoRitual,
   deserializarCacheFirmas,
   extraerFirmaDesdeDataUrl,
   serializarCacheFirmas,
   type FirmaIcono,
 } from './ritual';
+import { guardarInventario, leerModoLoot, type InventarioLeido, type ModoLoot } from './loot';
 import {
   etiquetaDePanel,
   etiquetasDeLectura,
@@ -137,12 +139,15 @@ interface Ajustes {
   lecturaRitualAutomatica: boolean;
   /** Lectura automática de las pestañas del stash con huecos fijos (apagada por defecto). */
   lecturaStashAutomatica: boolean;
+  /** Lectura del inventario para el loot de cada mapa: apagada, con el atajo de captura o automática. */
+  lecturaInventario: ModoLoot;
 }
 
 const POR_DEFECTO: Ajustes = {
   ligaNinja: '', ligaTrade: '', opacidad: 0.94, soloJuego: true, tomarFoco: false, fijado: true,
   tolerancia: 0, estado: 'securable', mismaBase: false, modoPrecio: 'rapido', divisa: '', tiempo: '', buildPob: '',
   mapasPeligro: idsPeligroPorDefecto(), lecturaLibroAutomatica: false, lecturaRitualAutomatica: false, lecturaStashAutomatica: false,
+  lecturaInventario: 'no',
 };
 
 type EstadoTrade = 'available' | 'securable' | 'onlineleague' | 'online' | 'any';
@@ -208,6 +213,7 @@ ajustes.mapasPeligro = normalizarMapasPeligro(ajustes.mapasPeligro);
 ajustes.lecturaLibroAutomatica = guardados.lecturaLibroAutomatica === true;
 ajustes.lecturaRitualAutomatica = guardados.lecturaRitualAutomatica === true;
 ajustes.lecturaStashAutomatica = guardados.lecturaStashAutomatica === true;
+ajustes.lecturaInventario = leerModoLoot(guardados.lecturaInventario);
 let ninja: Ninja | undefined;
 let trade: Trade | undefined;
 let ligasNinja: Liga[] = [];
@@ -568,12 +574,8 @@ function emitirEtiquetasRitual(res: ResultadoRitualRust) {
 
 async function asegurarFirmasRitual(catalogo: ReturnType<typeof construirCatalogoRitual>, resCelda: number): Promise<Map<string, FirmaIcono>> {
   if (!firmasRitual) {
-    try {
-      const json = await invoke<string>('ritual_leer_cache');
-      firmasRitual = deserializarCacheFirmas(json);
-    } catch {
-      firmasRitual = new Map();
-    }
+    const guardadas = await invoke<string>('ritual_leer_cache').then(deserializarCacheFirmas, () => new Map<string, FirmaIcono>());
+    firmasRitual ??= guardadas; // Ritual y el loot pueden pedirlas a la vez
   }
   const faltantes = catalogo.filter((c) => {
     const f = firmasRitual!.get(c.icono);
@@ -608,28 +610,22 @@ async function asegurarFirmasRitual(catalogo: ReturnType<typeof construirCatalog
   return firmasRitual;
 }
 
+/** Entradas del índice de iconos de Rust para los objetos de un catálogo. */
+async function entradasDeIndice(catalogo: ReturnType<typeof construirCatalogoRitual>) {
+  const firmas = await asegurarFirmasRitual(catalogo, RES_CELDA_DEFECTO);
+  return catalogo.flatMap((c) => {
+    const f = firmas.get(c.icono);
+    return f ? [{ nombre: c.nombre, tipo: c.tipo, valor: c.valor, icono: c.icono, cw: f.cw, ch: f.ch, rgba_b64: codificarBase64(f.rgba) }] : [];
+  });
+}
+
 /** Carga una sola vez el catálogo + firmas en el motor nativo de Rust (y devuelve el resultado si había escena pendiente). */
 function prepararIndiceRitual(): Promise<ResultadoRitualRust | null> {
   cargaIndiceRitual ??= (async () => {
     try {
       await prepararLigas();
       await Promise.all([ninja!.cargarExchange(), ninja!.cargarUnicos()]);
-      const catalogo = construirCatalogoRitual(ninja!);
-      const firmas = await asegurarFirmasRitual(catalogo, RES_CELDA_DEFECTO);
-      const entradas = [];
-      for (const c of catalogo) {
-        const f = firmas.get(c.icono);
-        if (!f) continue;
-        entradas.push({
-          nombre: c.nombre,
-          tipo: c.tipo,
-          valor: c.valor,
-          icono: c.icono,
-          cw: f.cw,
-          ch: f.ch,
-          rgba_b64: codificarBase64(f.rgba),
-        });
-      }
+      const entradas = await entradasDeIndice(construirCatalogoRitual(ninja!));
       return await invoke<ResultadoRitualRust | null>('ritual_cargar_indice', { entradas });
     } catch {
       cargaIndiceRitual = null;
@@ -637,6 +633,40 @@ function prepararIndiceRitual(): Promise<ResultadoRitualRust | null> {
     }
   })();
   return cargaIndiceRitual;
+}
+
+/** Los precios del loot salen del índice: se renuevan cada tanto. */
+const VIGENCIA_INDICE_LOOT = 60 * 60 * 1000;
+let cargaIndiceLoot: { desde: number } | null = null;
+
+/** Iconos y precios con los que Rust reconoce el inventario. La primera vez descarga los iconos que falten. */
+function prepararIndiceLoot(): void {
+  if (cargaIndiceLoot && Date.now() - cargaIndiceLoot.desde < VIGENCIA_INDICE_LOOT) return;
+  const esta = { desde: Date.now() };
+  cargaIndiceLoot = esta;
+  void (async () => {
+    try {
+      await prepararLigas();
+      // Aparte del del price check, que conserva los precios con los que se cargó.
+      const precios = new Ninja(http, ninja!.liga);
+      await Promise.all([precios.cargarExchange(), precios.cargarUnicos()]);
+      const entradas = await entradasDeIndice(construirCatalogoInventario(precios));
+      if (cargaIndiceLoot !== esta) return; // mientras tanto se ha cambiado de liga
+      if (!entradas.length) {
+        cargaIndiceLoot = null; // poe.ninja no responde: se reintenta en la próxima lectura
+        return;
+      }
+      await invoke('inventario_cargar_indice', { entradas });
+    } catch {
+      if (cargaIndiceLoot === esta) cargaIndiceLoot = null;
+    }
+  })();
+}
+
+/** Pasa al núcleo el modo de lectura del inventario y, si hace falta, prepara los iconos con tiempo. */
+function aplicarModoLoot(): void {
+  void invoke('configurar_lectura_inventario', { modo: ajustes.lecturaInventario }).catch(() => {});
+  if (ajustes.lecturaInventario !== 'no') prepararIndiceLoot();
 }
 
 async function procesarRitualResuelto(res: ResultadoRitualRust) {
@@ -1838,7 +1868,7 @@ app.addEventListener('change', (e) => {
   if (!k) return;
   const valor = el.type === 'checkbox' ? el.checked : ['opacidad', 'tolerancia'].includes(k) ? Number(el.value) : el.value;
   (ajustes as unknown as Record<string, unknown>)[k] = valor;
-  if (k === 'ligaNinja' || k === 'ligaTrade') { ninja = undefined; trade = undefined; cargaIndiceRitual = null; void prepararLigas(); }
+  if (k === 'ligaNinja' || k === 'ligaTrade') { ninja = undefined; trade = undefined; cargaIndiceRitual = null; cargaIndiceLoot = null; void prepararLigas(); if (esTauri) aplicarModoLoot(); }
   if (k === 'divisa') divisaItem = null;
   if (k === 'mismaBase') baseItem = null;
   if (k === 'lecturaLibroAutomatica' && esTauri) {
@@ -1921,6 +1951,7 @@ async function arrancar() {
     void invoke('configurar_lectura_libro', { automatica: ajustes.lecturaLibroAutomatica }).catch(() => {});
     void invoke('configurar_lectura_ritual', { automatica: ajustes.lecturaRitualAutomatica }).catch(() => {});
     void invoke('configurar_lectura_stash', { automatica: ajustes.lecturaStashAutomatica }).catch(() => {});
+    setTimeout(aplicarModoLoot, 3000);
     // Precalienta el motor nativo de Ritual en segundo plano si la lectura automática está activada.
     if (ajustes.lecturaRitualAutomatica) {
       setTimeout(() => { void prepararIndiceRitual(); }, 2500);
@@ -1955,6 +1986,11 @@ async function arrancar() {
         ajustes.lecturaLibroAutomatica = nuevos.lecturaLibroAutomatica === true;
         ajustes.lecturaRitualAutomatica = nuevos.lecturaRitualAutomatica === true;
         ajustes.lecturaStashAutomatica = nuevos.lecturaStashAutomatica === true;
+        const modoLoot = leerModoLoot(nuevos.lecturaInventario);
+        if (modoLoot !== ajustes.lecturaInventario) {
+          ajustes.lecturaInventario = modoLoot;
+          aplicarModoLoot();
+        }
         // Atajos cambiados en la ventana principal: sin copiarlos aquí, el próximo guardar() los perdería.
         Object.assign(ajustes, leerAtajos(nuevos as Record<string, unknown>));
         if (vista === 'ajustes') repintar = true;
@@ -1986,6 +2022,14 @@ async function arrancar() {
     });
     await listen<LecturaStash>('stash-leido', (e) => {
       void procesarStash(e.payload);
+    });
+    await listen('inventario-sin-indice', () => { prepararIndiceLoot(); });
+    await listen<InventarioLeido>('inventario-leido', (e) => {
+      // Con prepararLigas la liga ya está decidida aunque sea la primera lectura.
+      void prepararLigas().then(() => {
+        guardarInventario(ajustes.ligaTrade || ajustes.ligaNinja, e.payload);
+        prepararIndiceLoot();
+      });
     });
     await listen<{ version: string }>('actualizacion-disponible', (e) => {
       // Se repite cada media hora: si ya se avisó de esa versión o se está descargando, no se repinta nada.
