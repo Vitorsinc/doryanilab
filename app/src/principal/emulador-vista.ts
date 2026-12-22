@@ -1,10 +1,12 @@
 // Vista interactiva del emulador de crafteo para la ventana principal.
 // Pinta el item virtual, los botones de orbes, el selector de omen, Deshacer/Reiniciar y el gasto acumulado.
-import { LOCAL, tx } from '../i18n';
+import { LOCAL, PCT, tx } from '../i18n';
 import './emulador-vista.css';
-import { maxAfijosPorLado, type RespuestaModsPob } from '../crafteo';
+import type { RespuestaModsPob } from '../crafteo';
+import { claseDeBase } from '../bases';
 import {
   aplicar,
+  cupoLado,
   deshacer,
   esErrorEmulador,
   esOmenCompatible,
@@ -18,7 +20,22 @@ import {
   type InfoMonedaEmulador,
   type ModEmulado,
   type RarezaEmulador,
+  type ResultadoAplicar,
 } from '../emulador';
+import {
+  aplicarMaterial,
+  elegirRevelado,
+  lineasConCalidad,
+  marcar,
+  materialesDe,
+  motivoSinMarcar,
+  OMENS_MATERIALES,
+  omensDeMaterial,
+  reforjar,
+  volverARevelar,
+  type FamiliaMaterial,
+  type MaterialEmulador,
+} from '../emulador-materiales';
 import { imagenesMonedas, type IconoMoneda } from '../plan-calculo';
 
 export interface OpcionesEmulador {
@@ -37,6 +54,8 @@ export interface DatosVistaEmulador {
   mods: RespuestaModsPob | null;
   estado: EstadoEmulador | null;
   omen: string;
+  /** Material elegido en el desplegable. */
+  material?: string;
   error?: string;
   icono?: IconoMoneda;
   precio?: (moneda: string) => number | undefined;
@@ -73,7 +92,22 @@ const GRUPOS_OMEN: ReadonlyArray<{ familia: FamiliaOrbe; etiqueta: string }> = [
   { familia: 'chaos', etiqueta: 'Chaos Orb' },
   { familia: 'annulment', etiqueta: 'Orb of Annulment' },
   { familia: 'regal', etiqueta: 'Regal Orb' },
+  { familia: 'alchemy', etiqueta: 'Orb of Alchemy' },
 ];
+
+const GRUPOS_MATERIAL: ReadonlyArray<{ familia: FamiliaMaterial; etiqueta: string }> = [
+  { familia: 'esencia', etiqueta: tx('Esencias') },
+  { familia: 'aleacion', etiqueta: tx('Aleaciones') },
+  { familia: 'liquido', etiqueta: tx('Líquidos') },
+  { familia: 'hueso', etiqueta: tx('Huesos de Abyss') },
+  { familia: 'fractura', etiqueta: tx('Fracturar') },
+  { familia: 'forja', etiqueta: tx('Forja') },
+  { familia: 'catalizador', etiqueta: tx('Catalizadores') },
+  { familia: 'flux', etiqueta: 'Flux' },
+];
+
+const materialElegido = (d: DatosVistaEmulador): MaterialEmulador | undefined =>
+  d.mods && d.estado && d.material ? materialesDe(d.mods, d.estado.nivelItem).find((m) => m.nombre === d.material) : undefined;
 
 function formatearPrecioDefecto(valor: number): string {
   return (Number.isFinite(valor) ? valor : 0).toLocaleString(LOCAL, {
@@ -87,27 +121,38 @@ function omenParaMoneda(moneda: string, omenActivo: string): string | undefined 
   return esOmenCompatible(moneda, limpio) ? limpio : undefined;
 }
 
-function renderListaMods(
-  mods: readonly ModEmulado[],
-  titulo: string,
-  vacio: string,
-  max: number,
-  pool: RespuestaModsPob['pool'],
-  nivelItem: number,
-): string {
+function etiquetaTier(pool: RespuestaModsPob['pool'], m: ModEmulado, nivelItem: number): string {
+  if (!pool.some((x) => x.id === m.id && x.peso > 0)) {
+    return `<span class="emu-mod-tier" title="${tx`Mod exclusivo de su material: no sale con orbes`}">◆</span>`;
+  }
+  const { tier, total } = tierDeMod(pool, m, nivelItem);
+  const detalle = tx`T${tier} de ${total} · nivel ${m.nivel}`;
+  return `<span class="emu-mod-tier${tier === 1 ? ' is-t1' : ''}" title="${esc(detalle)}">T${tier}</span>`;
+}
+
+const lineasHtml = (m: ModEmulado, catalizador?: string): string =>
+  `<span class="emu-mod-lineas">${lineasConCalidad(m, catalizador).map((l) => `<span>${esc(l)}</span>`).join('')}</span>`;
+
+function renderListaMods(datos: DatosVistaEmulador, tipo: 'Prefix' | 'Suffix', titulo: string, vacio: string): string {
+  const modsPob = datos.mods!;
+  const estado = datos.estado!;
+  const material = materialElegido(datos);
+  const suyos = estado.mods.map((m, i) => ({ m, i })).filter(({ m }) => m.tipo === tipo);
   const contenido =
-    mods.length > 0
-      ? `<ul class="emu-lista-mods">${mods
-          .map((m) => {
-            const { tier, total } = tierDeMod(pool, m, nivelItem);
-            const t1 = tier === 1 ? ' is-t1' : '';
-            const detalle = tx`T${tier} de ${total} · nivel ${m.nivel}`;
-            const lineasHtml = m.lineas
-              .map((l) => `<span>${esc(l)}</span>`)
-              .join('');
-            return `<li class="emu-mod">
-              <span class="emu-mod-tier${t1}" title="${esc(detalle)}">T${tier}</span>
-              <span class="emu-mod-lineas">${lineasHtml}</span>
+    suyos.length > 0
+      ? `<ul class="emu-lista-mods">${suyos
+          .map(({ m, i }) => {
+            const avisos = [m.fijo ? tx('Fracturado') : '', m.profanado ? tx('Profanado') : '', m.marca ? tx`Marcado: ${m.marca}` : ''].filter(Boolean);
+            let boton = '';
+            if (material?.familia === 'forja' && !m.marca) {
+              const motivo = motivoSinMarcar(estado, modsPob, material.nombre, i);
+              boton = `<button type="button" class="emu-marcar" data-emu="marcar" data-indice="${i}" title="${esc(motivo || material.nombre)}"${motivo ? ' disabled' : ''}>${tx`Marcar`}</button>`;
+            }
+            return `<li class="emu-mod${m.fijo ? ' is-fijo' : ''}">
+              ${etiquetaTier(modsPob.pool, m, estado.nivelItem)}
+              ${lineasHtml(m, estado.catalizador)}
+              ${avisos.map((a) => `<span class="emu-mod-aviso">${esc(a)}</span>`).join('')}
+              ${boton}
             </li>`;
           })
           .join('')}</ul>`
@@ -116,35 +161,99 @@ function renderListaMods(
   return `<div class="emu-grupo-afijo">
     <div class="emu-grupo-cab">
       <span>${esc(titulo)}</span>
-      <span class="emu-cupo">${mods.length}/${max}</span>
+      <span class="emu-cupo">${suyos.length}/${cupoLado(estado.rareza, estado.tipo, estado.mods, tipo)}</span>
     </div>
     ${contenido}
   </div>`;
 }
 
-function renderItemHtml(modsPob: RespuestaModsPob, estado: EstadoEmulador): string {
-  const prefijos = estado.mods.filter((m) => m.tipo === 'Prefix');
-  const sufijos = estado.mods.filter((m) => m.tipo === 'Suffix');
-  const max = maxAfijosPorLado(estado.rareza, estado.tipo);
-  const claseRareza = CLASE_RAREZA[estado.rareza];
+function renderItemHtml(datos: DatosVistaEmulador): string {
+  const modsPob = datos.mods!;
+  const estado = datos.estado!;
+  const max = cupoLado(estado.rareza, estado.tipo, estado.mods, 'Prefix') + cupoLado(estado.rareza, estado.tipo, estado.mods, 'Suffix');
+  const calidad = estado.catalizador
+    ? `<span title="${tx`El gasto en catalizadores no se cuenta: cuántos hacen falta depende del nivel del item.`}">${esc(estado.catalizador)} +20${PCT}</span>`
+    : '';
 
-  return `<div class="emu-item ${claseRareza}">
+  return `<div class="emu-item ${CLASE_RAREZA[estado.rareza]}">
     <div class="emu-item-cab">
       <div class="emu-item-base">${esc(modsPob.base)}</div>
       <div class="emu-item-meta">
         <span>${esc(ETIQUETA_RAREZA[estado.rareza])}</span>
         <span>${tx`iLvl ${esc(String(estado.nivelItem))}`}</span>
-        <span>${estado.mods.length}/${max * 2} mods</span>
+        <span>${estado.mods.length}/${max} mods</span>
+        ${calidad}
+        ${estado.corrupto ? `<span class="c-bad">${tx`Corrupto`}</span>` : ''}
       </div>
     </div>
     <div class="emu-afijos">
-      ${renderListaMods(prefijos, tx('Prefijos'), tx('Sin prefijos'), max, modsPob.pool, estado.nivelItem)}
-      ${renderListaMods(sufijos, tx('Sufijos'), tx('Sin sufijos'), max, modsPob.pool, estado.nivelItem)}
+      ${renderListaMods(datos, 'Prefix', tx('Prefijos'), tx('Sin prefijos'))}
+      ${renderListaMods(datos, 'Suffix', tx('Sufijos'), tx('Sin sufijos'))}
     </div>
+    ${estado.mods.some((m) => m.marca) ? `<div class="emu-reforjar"><button type="button" data-emu="reforjar">${tx`Reforjar los mods marcados`}</button></div>` : ''}
   </div>`;
 }
 
-function renderSelectorOmen(omenActivo: string, icono?: IconoMoneda): string {
+/** Opciones del mod profanado: hay que quedarse con una para seguir. */
+function renderRevelar(datos: DatosVistaEmulador): string {
+  const estado = datos.estado!;
+  const r = estado.revelar;
+  if (!r) return '';
+  return `<div class="emu-revelar">
+    <div class="emu-subtitulo">${tx`Elige el mod que se queda`}${r.quedan?.length ? ` · ${tx`quedan ${r.quedan.length} por revelar`}` : ''}</div>
+    ${r.opciones.map((m, i) => `<button type="button" class="emu-opcion" data-emu="revelar" data-indice="${i}">
+      ${etiquetaTier(datos.mods!.pool, m, estado.nivelItem)}
+      ${lineasHtml(m, estado.catalizador)}
+    </button>`).join('')}
+    ${r.otras ? `<button type="button" data-emu="otras">${tx`Volver a tirar (Omen of Abyssal Echoes)`}</button>` : ''}
+  </div>`;
+}
+
+function renderMateriales(datos: DatosVistaEmulador): string {
+  const lista = materialesDe(datos.mods!, datos.estado!.nivelItem);
+  if (!lista.length) return '';
+  const elegido = lista.find((m) => m.nombre === datos.material);
+  const grupos = GRUPOS_MATERIAL.map((g) => {
+    const suyos = lista.filter((m) => m.familia === g.familia);
+    return suyos.length
+      ? `<optgroup label="${esc(g.etiqueta)}">${suyos.map((m) => `<option value="${esc(m.nombre)}"${m === elegido ? ' selected' : ''}>${esc(m.nombre)} — ${esc(m.detalle)}</option>`).join('')}</optgroup>`
+      : '';
+  }).join('');
+  const precio = elegido && elegido.familia !== 'catalizador' ? datos.precio?.(elegido.nombre) : undefined;
+  const omen = omenDeMaterial(elegido, datos);
+  const boton = elegido?.familia === 'forja'
+    ? `<div class="emu-gasto-nota">${tx`Pulsa «Marcar» en los mods que quieras cambiar y luego «Reforjar». El item no debe tener ya un mod fracturado.`}</div>`
+    : `<button type="button" class="${omen ? 'is-con-omen' : ''}" data-emu="material"${elegido && !datos.estado!.revelar ? '' : ' disabled'}>${omen ? tx`Aplicar con ${esc(omen)}` : tx`Aplicar`}</button>`;
+  return `<div class="emu-material">
+    <label class="emu-omen-campo">
+      <span>${tx`Esencias, huesos, forja y otros materiales`}</span>
+      <span class="emu-omen-fila">
+        ${elegido ? `<span class="emu-omen-ico">${imagenesMonedas([elegido.nombre], datos.icono)}</span>` : ''}
+        <select data-emu="elegir-material">
+          <option value=""${elegido ? '' : ' selected'}>${tx`Elige un material`}</option>
+          ${grupos}
+        </select>
+      </span>
+    </label>
+    ${elegido ? `<div class="emu-material-detalle">${esc(elegido.detalle)}${precio !== undefined ? ` · ${esc((datos.formatear ?? formatearPrecioDefecto)(precio))}` : ''}</div>` : ''}
+    ${boton}
+  </div>`;
+}
+
+function omenDeMaterial(m: MaterialEmulador | undefined, datos: DatosVistaEmulador): string | undefined {
+  return omensDeMaterial(m, claseDeBase(datos.mods!) ?? '').find((o) => o.nombre === datos.omen.trim())?.nombre;
+}
+
+function renderSelectorOmen({ omen: omenActivo, icono, mods }: DatosVistaEmulador): string {
+  const lista = materialesDe(mods!, mods!.nivelItem);
+  const clase = claseDeBase(mods!) ?? '';
+  const deMaterial = OMENS_MATERIALES.filter((o) => lista.some((m) => omensDeMaterial(m, clase).includes(o)));
+  const extra = ([['esencia', tx('Esencias')], ['hueso', tx('Huesos de Abyss')]] as const).map(([familia, etiqueta]) => {
+    const suyos = deMaterial.filter((o) => o.familia === familia);
+    return suyos.length
+      ? `<optgroup label="${esc(etiqueta)}">${suyos.map((o) => `<option value="${esc(o.nombre)}"${o.nombre === omenActivo ? ' selected' : ''}>${esc(o.nombre)} — ${esc(o.descripcion)}</option>`).join('')}</optgroup>`
+      : '';
+  }).join('');
   const optgroups = GRUPOS_OMEN.map((g) => {
     const opciones = OMENS_EMULADOR.filter((o) => o.familia === g.familia)
       .map((o) => {
@@ -165,7 +274,7 @@ function renderSelectorOmen(omenActivo: string, icono?: IconoMoneda): string {
       ${iconoHtml}
       <select data-emu="omen">
         <option value=""${omenActivo ? '' : ' selected'}>${tx`Sin omen`}</option>
-        ${optgroups}
+        ${optgroups}${extra}
       </select>
     </span>
   </label>`;
@@ -295,11 +404,11 @@ export function emuladorHtml(datos: DatosVistaEmulador): string {
       <div class="emu-cabecera">
         <h3 class="emu-titulo">${tx`Emulador de crafteo`}</h3>
       </div>
-      <div class="emu-vacio">${tx`Copia un item o elige una base para simular crafteos con orbes y omens.`}</div>
+      <div class="emu-vacio">${tx`Copia un item o elige una base para simular crafteos con orbes, esencias, huesos y omens.`}</div>
     </div>`;
   }
 
-  const { mods, estado } = datos;
+  const { estado } = datos;
   const puedeDeshacer = estado.historial.length > 0;
   const puedeReiniciar =
     estado.historial.length > 0 ||
@@ -321,13 +430,15 @@ export function emuladorHtml(datos: DatosVistaEmulador): string {
     </div>
     <div class="emu-grid">
       <div class="emu-col">
-        ${renderItemHtml(mods, estado)}
+        ${renderItemHtml(datos)}
         ${renderGastoHtml(datos)}
       </div>
       <div class="emu-col emu-controles">
-        ${renderSelectorOmen(datos.omen, datos.icono)}
+        ${renderRevelar(datos)}
+        ${renderSelectorOmen(datos)}
         ${errorHtml}
         ${renderOrbesHtml(datos)}
+        ${renderMateriales(datos)}
       </div>
     </div>
   </div>`;
@@ -341,6 +452,7 @@ export function crearEmulador(
   let modsActual: RespuestaModsPob | null = null;
   let estado: EstadoEmulador | null = null;
   let omenActivo = '';
+  let material = '';
   let error = '';
 
   const azar = (): number => (opciones.azar ? opciones.azar() : Math.random());
@@ -350,11 +462,21 @@ export function crearEmulador(
       mods: modsActual,
       estado,
       omen: omenActivo,
+      material,
       error,
       icono: opciones.icono,
       precio: opciones.precio,
       formatear: opciones.formatear,
     });
+  }
+
+  function poner(res: ResultadoAplicar): void {
+    if (esErrorEmulador(res)) error = res.error;
+    else {
+      estado = res;
+      error = '';
+    }
+    pintar();
   }
 
   contenedor.addEventListener('click', (e) => {
@@ -368,14 +490,27 @@ export function crearEmulador(
       const moneda = target.dataset.moneda;
       if (!moneda) return;
       const omen = omenParaMoneda(moneda, omenActivo);
-      const res = aplicar(estado, modsActual.pool, moneda, omen, azar);
-      if (esErrorEmulador(res)) {
-        error = res.error;
-      } else {
-        estado = res;
-        error = '';
-      }
-      pintar();
+      poner(aplicar(estado, modsActual.pool, moneda, omen, azar));
+      return;
+    }
+
+    if (accion === 'material' || accion === 'marcar') {
+      if (!modsActual || !estado) return;
+      const elegido = materialesDe(modsActual, estado.nivelItem).find((m) => m.nombre === material);
+      if (!elegido) return;
+      poner(accion === 'marcar'
+        ? marcar(estado, modsActual, elegido.nombre, Number(target.dataset.indice))
+        : aplicarMaterial(estado, modsActual, elegido, omenActivo.trim() || undefined, azar));
+      return;
+    }
+
+    if (accion === 'reforjar') {
+      if (modsActual && estado) poner(reforjar(estado, modsActual, azar));
+      return;
+    }
+
+    if (accion === 'revelar' || accion === 'otras') {
+      if (modsActual && estado) poner(accion === 'otras' ? volverARevelar(estado) : elegirRevelado(estado, Number(target.dataset.indice), modsActual, azar));
       return;
     }
 
@@ -399,8 +534,10 @@ export function crearEmulador(
   contenedor.addEventListener('change', (e) => {
     const target = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-emu]');
     if (!target || !contenedor.contains(target)) return;
-    if (target.dataset.emu !== 'omen') return;
-    omenActivo = (target as HTMLSelectElement).value;
+    const valor = (target as HTMLSelectElement).value;
+    if (target.dataset.emu === 'omen') omenActivo = valor;
+    else if (target.dataset.emu === 'elegir-material') material = valor;
+    else return;
     error = '';
     pintar();
   });
@@ -427,6 +564,7 @@ export function crearEmulador(
       if (!mismaBaseYNivel) {
         estado = estadoInicial(mods.nivelItem, mods.tipo);
         omenActivo = '';
+        material = '';
         error = '';
       }
       pintar();

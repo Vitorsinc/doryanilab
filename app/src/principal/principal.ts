@@ -12,15 +12,9 @@ import { listen } from '@tauri-apps/api/event';
 import { iniciarBarraTitulo } from './barra-titulo';
 import { aplicarArteRarezas, claseDeAscendencia, rarezaDeArte, urlArte } from '../arte';
 import {
-  esEsenciaDeRaro,
-  evaluarCostes,
-  formatearIntentos,
-  formatearProbabilidad,
   formatearRangos,
   gruposDisponibles,
-  metodosVisiblesParaRareza,
   NOTA_ESTIMACION,
-  probabilidades,
   resumenHuecosTexto,
   tituloTierEstimado,
 } from '../crafteo';
@@ -66,7 +60,9 @@ import { guardarPlan } from "../planificador";
 import { crearSelectorBase } from './base-vista';
 import { crearEmulador } from './emulador-vista';
 import { iconoDeNinja } from '../plan-calculo';
-import { precioMoneda } from '../crafteo';
+import { precioMoneda, textoFuente } from '../crafteo';
+import { metodosParaObjetivo } from '../planificador';
+import { filasMetodosHtml } from './metodos-vista';
 import { crearPlanPrincipal } from './plan-principal';
 
 // Antes de que la interfaz lea o cambie nada de la página.
@@ -850,6 +846,7 @@ traducirPagina();
   let realCrafteo = null;
   let realCraftGrupo = "";
   let realCraftTierMin = 1;
+  let realCraftTodos = false;
   let realCraftUltimoTexto = "";
   let planPrincipal = null;
   let selectorBase = null;
@@ -3340,29 +3337,7 @@ traducirPagina();
     return `<span class="item-slot" style="width:${tamano}px;height:${tamano}px"><img src="${escHtml(url)}" alt="${escHtml(nombre)}" loading="lazy" width="${imgSize}" height="${imgSize}"></span>`;
   }
 
-  function efectoMetodoCraft(f) {
-    if (f.nota && f.prob <= 0) return f.nota;
-    switch (f.metodo) {
-      case "exalted":
-        return tx("Añade 1 modificador aleatorio a un hueco libre");
-      case "chaos":
-        return tx("Quita 1 mod explícito no fracturado al azar y añade 1 nuevo");
-      case "regal":
-        return tx("Convierte el item mágico en raro y añade 1 modificador");
-      case "augmentation":
-        return tx("Añade 1 modificador al hueco libre del item mágico");
-      case "transmutation":
-        return tx("Convierte la base normal en mágica con 1 modificador");
-      case "alchemy":
-        return tx("Convierte la base normal en rara con 4 modificadores");
-      case "essence":
-        return f.aplicable
-          ? tx`Garantiza el mod objetivo (T${f.tierEsencia ?? 1}) sobre este item${esEsenciaDeRaro(f.nombre) ? tx(" y quita otro al azar") : ""}`
-          : tx`Garantiza T${f.tierEsencia ?? 1} sobre un item ${esEsenciaDeRaro(f.nombre) ? tx("raro") : tx("mágico")}`;
-      default:
-        return "";
-    }
-  }
+  const claveGrupo = (g) => `${g.tipo}:${g.grupo}`;
 
   function renderCrafteoReal() {
     if (!esTauri) return;
@@ -3582,20 +3557,21 @@ traducirPagina();
       return;
     }
 
-    const elegido = grupos.find((g) => g.grupo === realCraftGrupo) ?? grupos[0];
-    realCraftGrupo = elegido.grupo;
+    const elegido = grupos.find((g) => claveGrupo(g) === realCraftGrupo) ?? grupos[0];
+    realCraftGrupo = claveGrupo(elegido);
     const tierMin = Math.min(Math.max(1, realCraftTierMin), elegido.totalTiers);
     realCraftTierMin = tierMin;
 
     if (controlsEl) {
       const prefijos = grupos.filter((g) => g.tipo === "Prefix");
       const sufijos = grupos.filter((g) => g.tipo === "Suffix");
+      const opcionGrupo = (g) => `<option value="${escHtml(claveGrupo(g))}" ${g === elegido ? "selected" : ""}>${escHtml(g.etiqueta)}${g.fuente ? ` · ${escHtml(textoFuente(g.fuente))}` : ""}</option>`;
       const optsGrupo = [
         prefijos.length
-          ? `<optgroup label="${tx`Prefijos`}">${prefijos.map((g) => `<option value="${escHtml(g.grupo)}" ${g.grupo === elegido.grupo ? "selected" : ""}>${escHtml(g.etiqueta)}</option>`).join("")}</optgroup>`
+          ? `<optgroup label="${tx`Prefijos`}">${prefijos.map(opcionGrupo).join("")}</optgroup>`
           : "",
         sufijos.length
-          ? `<optgroup label="${tx`Sufijos`}">${sufijos.map((g) => `<option value="${escHtml(g.grupo)}" ${g.grupo === elegido.grupo ? "selected" : ""}>${escHtml(g.etiqueta)}</option>`).join("")}</optgroup>`
+          ? `<optgroup label="${tx`Sufijos`}">${sufijos.map(opcionGrupo).join("")}</optgroup>`
           : "",
       ].join("");
       const optsTier = elegido.tiers
@@ -3621,7 +3597,7 @@ traducirPagina();
 
       document.getElementById("craft-real-grupo")?.addEventListener("change", (ev) => {
         realCraftGrupo = ev.target.value;
-        const g = grupos.find((x) => x.grupo === realCraftGrupo);
+        const g = grupos.find((x) => claveGrupo(x) === realCraftGrupo);
         if (g) realCraftTierMin = Math.min(realCraftTierMin, g.totalTiers);
         renderCrafteoReal();
       });
@@ -3636,35 +3612,21 @@ traducirPagina();
         currBody.innerHTML = `<tr><td colspan="5" class="ta-c c-bad" style="padding: 14px;">${tx`Item corrupto: no admite crafteo.`}</td></tr>`;
         return;
       }
-      const probs = probabilidades(c, { grupo: elegido.grupo, tierMinimo: tierMin, tipo: elegido.tipo });
-      const filas = metodosVisiblesParaRareza(evaluarCostes(probs, controladorReal?.obtenerNinja()), it.rareza);
-      if (filas.length === 0) {
-        currBody.innerHTML = `<tr><td colspan="5" class="ta-c c-muted" style="padding: 14px;">${tx`No hay esencia directa para este mod en una base normal; usa Orb of Transmutation o Orb of Alchemy.`}</td></tr>`;
+      const ninja = controladorReal?.obtenerNinja();
+      const metodos = metodosParaObjetivo(c, { grupo: elegido.grupo, tipo: elegido.tipo, tierMin }, (n) => precioMoneda(n, ninja));
+      if (metodos.length === 0) {
+        currBody.innerHTML = `<tr><td colspan="5" class="ta-c c-muted" style="padding: 14px;">${tx`Ningún material da este mod en el estado actual del item. En Planificador tienes la ruta para llegar a él.`}</td></tr>`;
         return;
       }
-      currBody.innerHTML = filas
-        .map((f) => {
-          const costeHtml = f.costeTexto
-            ? precioConIcono(f.costeTexto, 16)
-            : '<span class="c-muted">—</span>';
-          const probCls = f.prob > 0 ? "c-mod" : "c-muted";
-          const rowStyle = f.prob <= 0 ? ' style="opacity: 0.62;"' : "";
-          return `
-            <tr${rowStyle}>
-              <td class="c-currency" style="font-weight: 600;">
-                <span class="item-cell">
-                  ${iconoMonedaCraft(f.monedaNinja, 28)}
-                  <span>${escHtml(f.nombre)}</span>
-                </span>
-              </td>
-              <td class="c-muted">${escHtml(efectoMetodoCraft(f))}</td>
-              <td class="ta-r num ${probCls}" style="font-weight: 600;">${escHtml(formatearProbabilidad(f.prob))}</td>
-              <td class="ta-r num">${escHtml(formatearIntentos(f.intentos))}</td>
-              <td class="ta-r num" style="color: var(--text-strong);">${costeHtml}</td>
-            </tr>
-          `;
-        })
-        .join("");
+      currBody.innerHTML = filasMetodosHtml(metodos, {
+        icono: (n) => iconoMonedaCraft(n, 28),
+        coste: (v) => (ninja ? precioConIcono(ninja.divisas.formatear(v), 16) : '<span class="c-muted">—</span>'),
+        todos: realCraftTodos,
+      });
+      document.getElementById("craft-real-todos")?.addEventListener("click", () => {
+        realCraftTodos = !realCraftTodos;
+        renderCrafteoReal();
+      });
     }
   }
 
@@ -5517,7 +5479,7 @@ traducirPagina();
           realCraftUltimoTexto = crafteo.item.texto;
           const grupos = gruposDisponibles(crafteo.crafteo);
           const primero = grupos[0];
-          realCraftGrupo = primero?.grupo ?? "";
+          realCraftGrupo = primero ? claveGrupo(primero) : "";
           realCraftTierMin = primero ? Math.min(2, primero.totalTiers) : 1;
         }
         renderCrafteoReal();

@@ -1,4 +1,4 @@
-"""Genera src/datos-bases.json (bases, mods y esencias) con los datos de Path of Building 2.
+"""Genera src/datos-bases.json (bases, mods, esencias y demás materiales) con los datos de Path of Building 2.
 
 Solo lo ejecuta quien mantiene la app, tras cada parche del juego: la app usa el JSON incluido y no
 necesita PoB2 para elegir una base. Requiere PoB2 instalado y `cargo build` en src-tauri.
@@ -12,6 +12,8 @@ import os
 import pathlib
 import re
 import subprocess
+
+import materiales
 
 APP = pathlib.Path(__file__).resolve().parent.parent
 EXE = APP / 'src-tauri' / 'target' / 'debug' / 'on-my-path.exe'
@@ -36,8 +38,12 @@ def pedir(peticiones):
     return [json.loads(l[6:]) for l in salida.decode('utf-8', 'replace').splitlines() if l.startswith('@@OMP ')]
 
 
+def carpeta_pob():
+    return pathlib.Path(os.environ['APPDATA']) / 'Path of Building Community (PoE2)'
+
+
 def version_pob():
-    registro = pathlib.Path(os.environ['APPDATA']) / 'Path of Building Community (PoE2)' / 'changelog.txt'
+    registro = carpeta_pob() / 'changelog.txt'
     primera = registro.read_text(encoding='utf-8', errors='replace').splitlines()[0]
     m = re.match(r'VERSION\[([^\]]+)\]\[([^\]]+)\]', primera)
     return f'{m[1]} ({m[2]})' if m else 'desconocida'
@@ -78,6 +84,7 @@ def main():
         'esencias': [json.loads(k) for k in listas_esencias],
         'bases': salida,
     }
+    materiales.ampliar(datos, carpeta_pob())
     destino = APP / 'src' / 'datos-bases.json'
     antes = {b['nombre'] for b in json.loads(destino.read_text(encoding='utf-8'))['bases']} if destino.exists() else set()
     destino.write_text(json.dumps(datos, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')

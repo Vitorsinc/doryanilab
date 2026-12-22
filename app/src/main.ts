@@ -103,6 +103,7 @@ import { iniciarLimites, limitesHtml } from './limites';
 import { resumirOfertas, type Valoracion, valorar } from './precio';
 import { formatearPropiedades, leerPropiedades } from './propiedades';
 import { filtrosDerivados } from './pseudo';
+import { conMateriales } from './bases';
 import { ayudaFiltro, marcarPorPeso, poolParaPesos } from './pesos';
 import { filtroDeLinea, filtrosPropiedades } from './filtros-propiedades';
 import { peticion, type Peticion } from './red';
@@ -379,7 +380,7 @@ async function cargarCrafteo(actual: Item | null) {
   }
   crafteo = 'cargando';
   try {
-    const resp = await invoke<RespuestaModsPob>('pob_mods', { texto: actual!.texto });
+    const resp = await conMateriales(await invoke<RespuestaModsPob>('pob_mods', { texto: actual!.texto }));
     if (mio !== seqCrafteo || item !== actual) return;
     const estado = analizarCrafteo(actual!, resp);
     crafteo = estado;

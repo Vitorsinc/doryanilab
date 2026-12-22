@@ -435,3 +435,67 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Esencias, huesos, forja y catalizadores */
+.emu-material,
+.emu-revelar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  background: #140E09;
+  border: 1px solid var(--border-bronze);
+  border-radius: var(--radius);
+}
+
+.emu-revelar {
+  border-color: var(--rarity-rare);
+}
+
+.emu-material-detalle {
+  font-size: var(--fs-sm);
+  color: var(--rarity-magic);
+  overflow-wrap: anywhere;
+}
+
+.emu-material button,
+.emu-revelar button,
+.emu-reforjar button {
+  padding: 6px 10px;
+  font-size: var(--fs-sm);
+}
+
+.emu-material button.is-con-omen {
+  border-color: var(--rarity-rare);
+}
+
+.emu-revelar .emu-opcion {
+  display: flex;
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: 7px;
+  text-align: left;
+  white-space: normal;
+}
+
+.emu-reforjar {
+  padding: 0 12px 12px;
+}
+
+.emu-mod-aviso {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.emu-mod.is-fijo .emu-mod-tier {
+  border-style: double;
+  border-width: 3px;
+}
+
+.emu-mod .emu-marcar {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 1px 8px;
+  font-size: var(--fs-sm);
+}
