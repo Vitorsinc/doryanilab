@@ -41,6 +41,7 @@ import { resumirOfertas, type Valoracion, valorar } from '../precio';
 import { formatearPropiedades, leerPropiedades, type LineaPropiedad, type Propiedades } from '../propiedades';
 export { formatearPropiedades, type LineaPropiedad, type OpcionesFormatoPropiedades, type TipoLineaPropiedad } from '../propiedades';
 import { peticion } from '../red';
+import { buscarExchange, entradasExchange, type BusquedaExchange, type EntradaExchange, type ResultadoExchange } from '../trade-exchange';
 import {
   CLAVE_HISTORICO_STASH,
   type EntradaHistoricoStash,
@@ -231,6 +232,9 @@ export interface ControladorPrincipal {
   versionBases: () => Promise<string>;
   /** Trabaja en Crafteo con una base elegida a mano (texto de item Normal) en vez de con el item copiado. */
   usarBase: (texto: string) => void;
+  entradasExchange: () => Promise<EntradaExchange[]>;
+  /** Compra al por mayor en la liga elegida: una petición, solo al pulsar el botón. */
+  buscarExchange: (b: BusquedaExchange) => Promise<ResultadoExchange>;
   seleccionarBuildPob: (ruta: string) => Promise<void>;
   /** Guarda como build el código de PoB2 que haya en el portapapeles y la elige. */
   pegarCodigoPob: (nombre: string) => Promise<BuildPegada>;
@@ -1807,6 +1811,12 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     listarBases: listarBasesIncluidas,
     versionBases: versionDatos,
     usarBase,
+    entradasExchange: () => entradasExchange(peticion),
+    async buscarExchange(b) {
+      const [n, t] = await Promise.all([asegurarNinja(), asegurarTrade()]);
+      await n.cargarDivisas();
+      return buscarExchange(peticion, t.liga, b, n.divisas);
+    },
     asegurarPreciosCrafteo,
     seleccionarBuildPob,
     pegarCodigoPob,

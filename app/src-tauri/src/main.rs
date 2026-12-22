@@ -101,10 +101,15 @@ struct Estado {
     lectura_libro_auto: AtomicBool,
     /// true = el altar de Ritual («FAVOURS») se lee solo, mirando la pantalla cada poco (apagada por defecto).
     lectura_ritual_auto: AtomicBool,
+    lectura_pozo_auto: AtomicBool,
+    /// Generación de la capa cuando se pusieron las etiquetas del Well of Souls: si sigue igual, están a la vista.
+    generacion_pozo: AtomicU64,
     /// true = las pestañas del stash con huecos fijos se leen solas al abrirlas (apagada por defecto).
     lectura_stash_auto: AtomicBool,
     /// Última lectura del stash enviada a la interfaz, para saber si algo ha cambiado.
     stash: Mutex<Option<stash::LecturaStash>>,
+    /// Líneas del Well of Souls con etiqueta y cómo se veían, para quitarlas cuando dejen de verse.
+    pozo: Mutex<Vec<(Zona, Vec<u8>)>>,
     /// Seguimiento del loot: `INVENTARIO_*`. Apagado por defecto.
     lectura_inventario: AtomicU8,
     inventario: Mutex<Inventario>,
@@ -165,6 +170,40 @@ enum OrigenEtiquetas {
     Stash,
     /// Stash con la lectura automática: `vigilar_libro` las actualiza y las quita.
     StashAuto,
+    /// Opciones del Well of Souls: se quitan cuando su texto deja de verse.
+    Pozo,
+}
+
+/// Caja de una línea de texto dentro de la ventana del juego: x, y, ancho, alto en píxeles físicos.
+type Zona = (i32, i32, i32, i32);
+
+/// Correlación a partir de la cual en una zona sigue el mismo texto. Es una estimación: sin comprobar en el juego.
+const MISMO_TEXTO: f32 = 0.6;
+
+fn mirar_linea(rect: (i32, i32, i32, i32), (x, y, w, h): Zona) -> Option<Vec<u8>> {
+    if x < 0 || y < 0 || w <= 0 || h <= 0 || x.checked_add(w)? > rect.2 || y.checked_add(h)? > rect.3 {
+        return None;
+    }
+    let rgb = sistema::capturar(rect.0 + x, rect.1 + y, w, h)?;
+    Some(ocr::rejilla(&rgb, w as usize, h as usize))
+}
+
+/// Capa de etiquetas para las opciones del Well of Souls, que reconoce la interfaz con `pozo-leido`. Devuelve si se ha
+/// puesto: entre la captura y ahora el juego puede haber cambiado de tamaño o dejado de ser la ventana activa.
+#[tauri::command]
+fn mostrar_etiquetas_pozo(app: AppHandle, ancho: i32, alto: i32, zonas: Vec<Zona>) -> bool {
+    let Some(rect) = sistema::rect_juego_activo().filter(|r| (r.2, r.3) == (ancho, alto)) else { return false };
+    if app.state::<Arc<Estado>>().panel.lock().unwrap().visible {
+        return false;
+    }
+    let puestas: Vec<_> = zonas.into_iter().take(12).filter_map(|z| Some((z, mirar_linea(rect, z)?))).collect();
+    if puestas.is_empty() {
+        return false;
+    }
+    *app.state::<Arc<Estado>>().pozo.lock().unwrap() = puestas;
+    mostrar_etiquetas(&app, rect, Vec::new(), OrigenEtiquetas::Pozo);
+    app.state::<Arc<Estado>>().generacion_pozo.store(GENERACION_ETIQUETAS.load(Ordering::SeqCst), Ordering::SeqCst);
+    true
 }
 
 /// Cubre el rectángulo del juego (x, y, ancho, alto en píxeles físicos) con la capa de etiquetas, sin darle el foco.
@@ -196,6 +235,12 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
                         mirar_libro(rect).is_some_and(|rgb| ocr::diferencia(&firma, &firma_de(&rgb, rect)) < CAMBIO_LIBRO)
                     }
                     OrigenEtiquetas::StashAuto => true,
+                    OrigenEtiquetas::Pozo => {
+                        let puestas = app.state::<Arc<Estado>>().pozo.lock().unwrap().clone();
+                        // Al pasar el ratón cambia el brillo de una opción y su etiqueta puede tapar otra: basta con la mitad.
+                        let iguales = puestas.iter().filter(|(z, antes)| mirar_linea(rect, *z).is_some_and(|ahora| ocr::correlacion(antes, &ahora) >= MISMO_TEXTO));
+                        !puestas.is_empty() && iguales.count() * 2 >= puestas.len()
+                    }
                     OrigenEtiquetas::Stash => {
                         let puesta = app.state::<Arc<Estado>>().stash.lock().unwrap().clone();
                         mirar_stash(rect, true).zip(puesta).is_some_and(|(a, b)| a.equivale(&b))
@@ -519,6 +564,9 @@ fn capturar(app: &AppHandle) {
                         let resultado = app.state::<Arc<Estado>>().ritual.lock().unwrap().procesar_escena(escena);
                         mostrar_etiquetas(&app, rect, firma, OrigenEtiquetas::Ritual);
                         let _ = app.emit("ritual-resuelto", resultado);
+                    } else if let Ok(lineas) = ocr::leer(&rgb, ancho, alto, (0.0, 0.0, 1.0, 1.0)) {
+                        // Puede ser el Well of Souls: la interfaz mira si hay mods y, si los reconoce, pide la capa.
+                        let _ = app.emit("pozo-leido", CapturaTexto { ancho, alto, lineas });
                     }
                 }
             }
@@ -682,7 +730,8 @@ fn vigilar_libro(app: AppHandle) {
         let auto_libro = estado.lectura_libro_auto.load(Ordering::Relaxed);
         let auto_ritual = estado.lectura_ritual_auto.load(Ordering::Relaxed);
         let auto_stash = estado.lectura_stash_auto.load(Ordering::Relaxed);
-        let rect = if auto_libro || auto_ritual || auto_stash { sistema::rect_juego_activo() } else { None };
+        let auto_pozo = estado.lectura_pozo_auto.load(Ordering::Relaxed);
+        let rect = if auto_libro || auto_ritual || auto_stash || auto_pozo { sistema::rect_juego_activo() } else { None };
         let Some(rect) = rect else {
             quitar(&app, &mut puesto, &mut ultima_celda_hover);
             fallos = 0;
@@ -693,6 +742,11 @@ fn vigilar_libro(app: AppHandle) {
             continue;
         }
         let visibles = GENERACION_ETIQUETAS.load(Ordering::SeqCst);
+        // Con las etiquetas del Well of Souls a la vista no hay nada más que leer: se quitan solas si algo cambia.
+        if visibles != 0 && estado.generacion_pozo.load(Ordering::SeqCst) == visibles {
+            puesto = None;
+            continue;
+        }
 
         // 0. Stash: es lo más barato de reconocer y no puede coincidir con el libro ni con el altar.
         if auto_stash {
@@ -839,6 +893,15 @@ fn vigilar_libro(app: AppHandle) {
                         }
                     }
                 }
+            }
+        }
+
+        // 4. Well of Souls: sus etiquetas las pone y las vigila `mostrar_etiquetas_pozo`, cuando la interfaz reconoce los mods.
+        if auto_pozo && (puesto.is_none() || fallos >= FALLOS_PARA_QUITAR) {
+            if let Some(lineas) = leer_pozo(rect) {
+                puesto = None;
+                let _ = app.emit("pozo-leido", CapturaTexto { ancho: rect.2 as usize, alto: rect.3 as usize, lineas });
+                continue;
             }
         }
 
@@ -989,6 +1052,47 @@ fn configurar_lectura_libro(app: AppHandle, automatica: bool) {
 #[tauri::command]
 fn configurar_lectura_ritual(app: AppHandle, automatica: bool) {
     app.state::<Arc<Estado>>().lectura_ritual_auto.store(automatica, Ordering::Relaxed);
+}
+
+/// Activa o desactiva la lectura automática del Well of Souls.
+#[tauri::command]
+fn configurar_lectura_pozo(app: AppHandle, automatica: bool) {
+    app.state::<Arc<Estado>>().lectura_pozo_auto.store(automatica, Ordering::Relaxed);
+}
+
+/// Título del Well of Souls y zona con sus opciones y la descripción del item (x, y, ancho, alto dentro de la ventana). El
+/// panel sale centrado en lo que deja libre el inventario y escala con el alto; medido en una captura de Vitor.
+fn zonas_pozo(ancho: i32, alto: i32) -> [Zona; 2] {
+    let a = alto as f32;
+    let centro = (ancho as f32 - 0.615 * a) / 2.0;
+    [(-0.16, 0.25, 0.16, 0.32), (-0.27, 0.15, 0.56, 0.79)].map(|(x0, y0, x1, y1)| {
+        let x = ((centro + x0 * a) as i32).max(0);
+        let y = (y0 * a) as i32;
+        (x, y, ((centro + x1 * a) as i32).min(ancho) - x, (y1 * a) as i32 - y)
+    })
+}
+
+/// Lee una zona de la ventana del juego; las cajas quedan en coordenadas de la ventana.
+fn leer_zona(rect: (i32, i32, i32, i32), (x, y, w, h): Zona) -> Option<Vec<ocr::Linea>> {
+    if w <= 0 || h <= 0 {
+        return None;
+    }
+    let rgb = sistema::capturar(rect.0 + x, rect.1 + y, w, h)?;
+    let mut lineas = ocr::leer_recorte(&rgb, w as usize, h as usize).ok()?;
+    for l in &mut lineas {
+        l.x += x;
+        l.y += y;
+    }
+    Some(lineas)
+}
+
+/// Las líneas del Well of Souls si está abierto: primero se mira solo el título, que es una zona pequeña.
+fn leer_pozo(rect: (i32, i32, i32, i32)) -> Option<Vec<ocr::Linea>> {
+    let [titulo, opciones] = zonas_pozo(rect.2, rect.3);
+    if !leer_zona(rect, titulo)?.iter().any(|l| ritual::es_titulo_pozo(&l.texto)) {
+        return None;
+    }
+    leer_zona(rect, opciones)
 }
 
 /// Activa o desactiva la lectura automática de las pestañas del stash.
@@ -1468,10 +1572,13 @@ fn main() {
         captura: Mutex::new((None, None)),
         lectura_libro_auto: AtomicBool::new(false),
         lectura_ritual_auto: AtomicBool::new(false),
+        lectura_pozo_auto: AtomicBool::new(false),
+        generacion_pozo: AtomicU64::new(0),
         lectura_stash_auto: AtomicBool::new(false),
         lectura_inventario: AtomicU8::new(INVENTARIO_NO),
         inventario: Mutex::new(Inventario::default()),
         stash: Mutex::new(None),
+        pozo: Mutex::default(),
         ritual: Mutex::new(ritual::MotorRitual::default()),
     });
 
@@ -1630,6 +1737,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             configurar_lectura_libro,
             configurar_lectura_ritual,
+            configurar_lectura_pozo,
             configurar_lectura_stash,
             configurar_lectura_inventario,
             inventario_cargar_indice,
@@ -1659,6 +1767,7 @@ fn main() {
             chat::sonar_aviso,
             configurar_idioma,
             abrir_capturas,
+            mostrar_etiquetas_pozo,
             ritual::ritual_icono,
             ritual::ritual_leer_cache,
             ritual::ritual_guardar_cache,
@@ -1711,6 +1820,18 @@ mod tests {
         assert_eq!(super::lado_equipo((1600.0, 700.0), r), None); // mochila
         assert_eq!(super::lado_equipo((400.0, 300.0), r), None); // alijo
         assert_eq!(super::lado_equipo((1920.0 + 2560.0 - 800.0, 330.0), (1920, 0, 2560, 1440)), Some("izq"));
+    }
+
+    #[test]
+    fn el_pozo_se_busca_a_la_izquierda_del_inventario() {
+        // Captura real de 728×410: título centrado en (238, 117), opciones entre (133, 220) y (340, 318).
+        let [t, o] = super::zonas_pozo(728, 410);
+        let dentro = |z: super::Zona, x: i32, y: i32| x >= z.0 && x <= z.0 + z.2 && y >= z.1 && y <= z.1 + z.3;
+        assert!(dentro(t, 205, 112) && dentro(t, 272, 124));
+        assert!(dentro(o, 133, 220) && dentro(o, 340, 318) && dentro(o, 437, 90));
+        assert!(!dentro(o, 520, 200), "el inventario queda fuera");
+        assert!(super::ritual::es_titulo_pozo("THE WEIL 0F SOULS"));
+        assert!(!super::ritual::es_titulo_pozo("Inventory"));
     }
 
     #[test]

@@ -13,6 +13,11 @@ Novedades de la 0.5.3:
 - Mapas (Beta): loot de cada mapa comparando tu inventario antes y después; se activa en Mapas o en Ajustes.
 - Craft: todas las esencias, aleaciones, líquidos, huesos de Abyss, Fracturing Orb, forja, catalizadores y flux.
 - Ritual: menos «?»; los objetos dudosos muestran un rango de precio.
+- Craft: probabilidades con los pesos que publica poe2db.
+- Craft: instilling de amuletos y recetas de Runeforging, con su coste.
+- Craft: guarda varios crafteos con nombre.
+- Price Check: compra al por mayor en el trade.
+- Well of Souls (Beta): tier de cada opción, con F8 o en automático.
 - Chat: F5 para ir a tu escondite y atajos para otros comandos, en Ajustes > Chat y comercio.
 - Tarjetas (Beta) para gestionar las compras y ventas por whisper.
 - Pega el código de tu personaje de poe.ninja, o cualquier código de PoB2, para usarlo como build.

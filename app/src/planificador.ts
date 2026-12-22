@@ -84,7 +84,7 @@ export const MAX_EVITAR = 3;
 /** Con más objetivos, seguir los bloqueos de cada uno multiplica los estados y el cálculo tarda medio minuto. */
 const MAX_CON_BLOQUEOS = 4;
 export const NOTA_PLAN =
-  tx('Estimación: GGG no publica los pesos de los mods; se asume el mismo peso por mod, también para los de Abyss y los Bloodmarks. Con Omen of Whittling se supone que los mods sobrantes son de nivel alto.');
+  tx('De los mods de Abyss y los Bloodmarks nadie publica el peso: se asume el mismo para todos. Con Omen of Whittling se supone que los mods sobrantes son de nivel alto.');
 /** Con más objetivos no se modela la forja, que multiplica los estados. */
 const MAX_CON_FORJA = 2;
 
@@ -1268,14 +1268,19 @@ export const CLAVE_PLAN = 'onmypath.plan';
 
 export function leerPlan(storage: Pick<Storage, 'getItem'> = localStorage): PlanGuardado | null {
   try {
-    const p = JSON.parse(storage.getItem(CLAVE_PLAN) ?? 'null') as PlanGuardado | null;
-    if (!p || typeof p.base !== 'string' || !Array.isArray(p.objetivos)) return null;
-    const objetivos = p.objetivos.filter((o) => o && typeof o.grupo === 'string' && (o.tipo === 'Prefix' || o.tipo === 'Suffix') && o.tierMin >= 1).slice(0, MAX_OBJETIVOS);
-    const evitar = (Array.isArray(p.evitar) ? p.evitar : []).filter((o) => o && typeof o.grupo === 'string' && (o.tipo === 'Prefix' || o.tipo === 'Suffix')).slice(0, MAX_EVITAR);
-    return { base: p.base, clase: String(p.clase ?? ''), objetivos, ...(evitar.length ? { evitar } : {}), precioBaseEx: Number.isFinite(p.precioBaseEx) && p.precioBaseEx >= 0 ? p.precioBaseEx : 1 };
+    return validarPlan(JSON.parse(storage.getItem(CLAVE_PLAN) ?? 'null'));
   } catch {
     return null;
   }
+}
+
+/** Un plan leído del disco, sin lo que no tenga la forma esperada. */
+export function validarPlan(leido: unknown): PlanGuardado | null {
+  const p = leido as PlanGuardado | null;
+  if (!p || typeof p.base !== 'string' || !Array.isArray(p.objetivos)) return null;
+  const objetivos = p.objetivos.filter((o) => o && typeof o.grupo === 'string' && (o.tipo === 'Prefix' || o.tipo === 'Suffix') && o.tierMin >= 1).slice(0, MAX_OBJETIVOS);
+  const evitar = (Array.isArray(p.evitar) ? p.evitar : []).filter((o) => o && typeof o.grupo === 'string' && (o.tipo === 'Prefix' || o.tipo === 'Suffix')).slice(0, MAX_EVITAR);
+  return { base: p.base, clase: String(p.clase ?? ''), objetivos, ...(evitar.length ? { evitar } : {}), precioBaseEx: Number.isFinite(p.precioBaseEx) && p.precioBaseEx >= 0 ? p.precioBaseEx : 1 };
 }
 
 export function guardarPlan(p: PlanGuardado | null, storage: Pick<Storage, 'setItem' | 'removeItem'> = localStorage): void {

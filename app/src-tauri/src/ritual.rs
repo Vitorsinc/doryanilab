@@ -1219,6 +1219,12 @@ fn parece_tribute(texto: &str) -> bool {
     })
 }
 
+/// «THE WELL OF SOULS» en versalitas: el OCR suele fallar alguna letra.
+pub fn es_titulo_pozo(texto: &str) -> bool {
+    let solo: String = texto.to_ascii_lowercase().chars().filter(|c| c.is_ascii_alphabetic()).collect();
+    distancia(&solo, "thewellofsouls") <= 4
+}
+
 fn distancia(a: &str, b: &str) -> usize {
     let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
     let mut prev: Vec<usize> = (0..=b.len()).collect();

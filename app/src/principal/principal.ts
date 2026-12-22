@@ -14,7 +14,7 @@ import { aplicarArteRarezas, claseDeAscendencia, rarezaDeArte, urlArte } from '.
 import {
   formatearRangos,
   gruposDisponibles,
-  NOTA_ESTIMACION,
+  notaPesos,
   resumenHuecosTexto,
   tituloTierEstimado,
 } from '../crafteo';
@@ -58,10 +58,14 @@ import { iniciarEditorAtajos } from './atajos-vista';
 import { iniciarChatVista } from './chat-vista';
 import { formatearAtajo, leerAtajos, teclaAnalizar } from '../atajos';
 import { DIVISAS_TRADE, ESTADOS_TRADE, guardarAjustesTrade, leerAjustesTrade, renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosTrade } from './trade-vista';
-import { guardarPlan } from "../planificador";
+import { guardarPlan, leerPlan } from "../planificador";
+import { textoDeBase } from '../bases';
+import { crearExchange } from './exchange-vista';
+import { crearGuardados } from './guardados-vista';
+import { crearRecetas } from './recetas-vista';
 import { crearSelectorBase } from './base-vista';
 import { crearEmulador } from './emulador-vista';
-import { iconoDeNinja } from '../plan-calculo';
+import { coincidePlan, iconoDeNinja } from '../plan-calculo';
 import { precioMoneda, textoFuente } from '../crafteo';
 import { metodosParaObjetivo } from '../planificador';
 import { filasMetodosHtml } from './metodos-vista';
@@ -854,6 +858,9 @@ traducirPagina();
   let selectorBase = null;
   let emulador = null;
   let huecoEmulador = null;
+  let recetas = null;
+  let guardados = null;
+  let exchange = null;
   let basesPedidas = false;
   let realStash = null;
   let selectedRealStashTab = "";
@@ -3388,10 +3395,11 @@ traducirPagina();
         </tr>
       `;
     }
-    if (currTag) currTag.textContent = tx("Estimado (mismo peso por mod)");
+    const pesosUsados = realCrafteo?.estado === "listo" ? realCrafteo.crafteo.modsPob.pesos : undefined;
+    if (currTag) currTag.textContent = notaPesos(pesosUsados).etiqueta;
     if (estNoteEl) {
       estNoteEl.style.display = "block";
-      estNoteEl.textContent = NOTA_ESTIMACION;
+      estNoteEl.textContent = notaPesos(pesosUsados).nota;
     }
 
     const est = realCrafteo;
@@ -4951,6 +4959,7 @@ traducirPagina();
     pintarDivisaDefecto();
     pintarLecturaLibro();
     pintarLecturaRitual();
+    pintarLecturaPozo();
     pintarLecturaStash();
   });
 
@@ -5005,6 +5014,7 @@ traducirPagina();
   document.getElementById("ajustes-subnav")?.addEventListener("click", () => {
     pintarLecturaLibro();
     pintarLecturaRitual();
+    pintarLecturaPozo();
     pintarLecturaStash();
   });
 
@@ -5028,6 +5038,21 @@ traducirPagina();
     a.lecturaRitualAutomatica = automatica;
     localStorage.setItem("ajustes", JSON.stringify(a));
     if (esTauri) void invoke("configurar_lectura_ritual", { automatica }).catch(() => {});
+  });
+
+  // Lectura automática del Well of Souls (compartida con el overlay en localStorage 'ajustes').
+  const chkLecturaPozo = document.getElementById("setting-lectura-pozo");
+  const pintarLecturaPozo = () => {
+    if (chkLecturaPozo) chkLecturaPozo.checked = leerAjustesOverlay().lecturaPozoAutomatica === true;
+  };
+  pintarLecturaPozo();
+  chkLecturaPozo?.addEventListener("change", () => {
+    const automatica = chkLecturaPozo.checked;
+    const raw = leerAjustesOverlay();
+    const a = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    a.lecturaPozoAutomatica = automatica;
+    localStorage.setItem("ajustes", JSON.stringify(a));
+    if (esTauri) void invoke("configurar_lectura_pozo", { automatica }).catch(() => {});
   });
 
   // Lectura automática de las pestañas del stash: la misma casilla en Ajustes y en Patrimonio.
@@ -5291,6 +5316,39 @@ traducirPagina();
       precio: (moneda) => precioMoneda(moneda, controladorReal?.obtenerNinja()),
       formatear: (v) => controladorReal?.obtenerNinja()?.divisas.formatear(v) ?? String(v),
     });
+    recetas = crearRecetas({ instilling: document.getElementById("craft-instilling"), forja: document.getElementById("craft-forja") }, {
+      icono: (moneda) => iconoDeNinja(controladorReal?.obtenerNinja())(moneda),
+      precio: (nombre) => precioMoneda(nombre, controladorReal?.obtenerNinja()),
+      formatear: (v) => controladorReal?.obtenerNinja()?.divisas.formatear(v) ?? String(v),
+      preparar: async () => { await controladorReal?.asegurarPreciosCrafteo(); },
+    });
+    guardados = crearGuardados(document.getElementById("craft-guardados"), {
+      actual: () => {
+        const plan = leerPlan();
+        if (!plan) return null;
+        const c = realCrafteo?.estado === "listo" ? realCrafteo.crafteo : null;
+        return { plan, nivel: c && coincidePlan(plan, c) ? c.item.nivelItem : undefined };
+      },
+      abrir: ({ plan, nivel }) => {
+        guardarPlan(plan);
+        // Con un item de esa base delante el plan va sobre él; si no, sobre la base limpia.
+        const c = realCrafteo?.estado === "listo" ? realCrafteo.crafteo : null;
+        if (c && coincidePlan(plan, c)) planPrincipal?.mostrar(c);
+        else controladorReal?.usarBase(textoDeBase(plan.clase, plan.base, nivel));
+        document.querySelector('#craft-subtabs [data-craft-tab="planificador"]')?.click();
+      },
+    });
+    document.getElementById("craft-subtabs")?.addEventListener("click", (e) => {
+      const tab = e.target instanceof Element ? e.target.closest("[data-craft-tab]")?.getAttribute("data-craft-tab") : null;
+      if (tab === "guardados") guardados.pintar();
+      if (tab === "instilling" || tab === "forja") void recetas.abrir();
+    });
+    exchange = crearExchange(document.getElementById("price-exchange-panel"), {
+      entradas: () => controladorReal.entradasExchange(),
+      buscar: (b) => controladorReal.buscarExchange(b),
+      formatear: (v) => controladorReal?.obtenerNinja()?.divisas.formatear(v) ?? String(v),
+      abrirEnlace: (url) => void controladorReal?.abrirUrl(url),
+    });
     // El planificador real sustituye al de ejemplo y queda oculto hasta que haya un item crafteable.
     const plannerGrid = document.getElementById("craft-planner-grid");
     if (plannerGrid) {
@@ -5524,6 +5582,8 @@ traducirPagina();
         document.body.dataset.itemMapa = esMapa(item) ? "1" : "";
         renderRightRailReal(item);
         renderPriceReal(item);
+        recetas?.mostrar(item);
+        if (item?.rareza === "Currency") exchange?.proponer(item.nombre);
       },
       alCambiarEstadoPob(estado, buildPob, infoBuild) {
         realEstadoPob = estado;

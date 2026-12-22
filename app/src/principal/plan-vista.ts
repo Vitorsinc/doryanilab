@@ -9,6 +9,7 @@ import {
   poolCompleto,
   textoFuente,
   maxAfijosPorLado,
+  notaPesos,
   type EstadoCrafteo,
   type GrupoCrafteo,
   type TipoAfijoPob,
@@ -532,7 +533,7 @@ function renderPanelDerecho(d: DatosPlan, objetivos: ObjetivoPlan[]): string {
         ${avisos.join('')}
       </div>
       <div class="plan-pie c-muted">
-        <div>${esc(NOTA_PLAN)}</div>
+        <div>${esc(notaPesos(d.crafteo.modsPob.pesos).nota)} ${esc(NOTA_PLAN)}</div>
         <div>${tx`No se modela Omen of Light.`}</div>
       </div>
     </div>
