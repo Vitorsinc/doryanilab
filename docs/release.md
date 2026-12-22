@@ -6,6 +6,11 @@ Versión de prueba de On my Path: overlay de precios para Path of Exile 2 (Windo
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/on-my-path/blob/main/docs/instalacion.md).
 
+Novedades de la 0.5.3:
+- Stash: F8 en una pestaña de currency o especial muestra el precio sobre cada hueco y la suma a Patrimonio.
+- «Leer stash automáticamente» en Ajustes (desactivado por defecto).
+- Ritual: menos «?»; los objetos dudosos muestran un rango de precio.
+
 Novedades de la 0.5.2:
 - Ritual (Beta): con el altar «FAVOURS» abierto, pulsa F8 o activa «Leer Ritual automáticamente» en Ajustes (desactivado por defecto) para ver el valor estimado de Omens, divisas y únicos sobre la cuadrícula, destacando el más valioso. Incluye motor nativo rápido, ajuste de cuadrícula para 1080p/1440p/4K y super-ultrawide, resolución al pasar el ratón sobre un «?» con aprendizaje local y actualización automática tras hacer reroll, comprar o aplazar.
 - Rediseño del panel de Inicio: banda superior única con las métricas de sesión, último item y actividad a la izquierda, favoritos/alertas, mercado a 7 días con pestañas (Subidas, Bajadas y Divisas) y patrimonio en stash a la derecha, adaptado a los 6 temas visuales.
