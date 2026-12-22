@@ -95,15 +95,6 @@ Novedades de la 0.2.1:
 - Arreglado: lectura de únicos corruptos.
 - Arreglado: enlaces a poe.ninja.
 
-Incluye:
-- Precios de poe.ninja y, para raros, del trade oficial.
-- ¿Me mejora?: comparación con lo equipado (PoB2).
-- Crafteo: probabilidades y planificador de ruta.
-- Ventana principal: personaje, sesión, mapas, patrimonio, mercado y favoritos.
-- Mapas: aviso de los mods que quieres evitar.
-- Atajos y fuentes configurables.
-- Actualizaciones desde la app.
-
-Aún no: cliente del juego en otros idiomas.
+---
 
 Arte e iconos de Path of Exile 2 © Grinding Gear Games. On my Path no está afiliado ni respaldado por Grinding Gear Games.

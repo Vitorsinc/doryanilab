@@ -45,6 +45,12 @@ jobs:
       - name: Dependencias
         run: npm ci
 
+      # Solo los cambios de esta versión. Va al principio para fallar pronto si faltan en docs/release.md.
+      - name: Notas de la release
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        shell: bash
+        run: node herramientas/notas-release.mjs "$(node -p "require('./package.json').version")" "$RUNNER_TEMP/notas.md"
+
       - name: Pruebas de TypeScript
         run: npm test
 
@@ -96,7 +102,7 @@ jobs:
             const [v, nombre] = process.argv.slice(1);
             const json = {
               version: v,
-              notes: fs.readFileSync("../docs/release.md", "utf8"),
+              notes: fs.readFileSync(`${process.env.RUNNER_TEMP}/notas.md`, "utf8"),
               pub_date: new Date().toISOString(),
               platforms: { "windows-x86_64": {
                 signature: fs.readFileSync(`../release/${nombre}.sig`, "utf8").trim(),
@@ -115,6 +121,6 @@ jobs:
           tag_name: v${{ steps.version.outputs.v }}
           target_commitish: ${{ github.sha }}
           name: On my Path ${{ steps.version.outputs.v }}
-          body_path: docs/release.md
+          body_path: ${{ runner.temp }}/notas.md
           files: |
             release/*
