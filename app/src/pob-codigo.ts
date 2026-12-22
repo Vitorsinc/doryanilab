@@ -17,7 +17,7 @@ export interface BuildPegada {
 export const MARCA_CODIGO = 'Source: Path of Building code';
 
 const HUECOS = [
-  'Weapon 1', 'Weapon 2', 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Amulet', 'Ring 1', 'Ring 2', 'Belt',
+  'Weapon 1', 'Weapon 2', 'Weapon 1 Swap', 'Weapon 2 Swap', 'Weapon 1 Set 3', 'Weapon 2 Set 3', 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Amulet', 'Ring 1', 'Ring 2', 'Belt',
   'Flask 1', 'Flask 2', 'Charm 1', 'Charm 2', 'Charm 3',
 ];
 

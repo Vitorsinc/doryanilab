@@ -1,7 +1,7 @@
 // Compara el item que se craftea en el emulador con la pieza que se lleva puesta. Los mods del emulador son tiers con su
 // rango («+(70-79) to maximum Life»), así que la diferencia también es un rango. Solo cuentan los mods explícitos:
 // implícitos, runas y encantamientos no salen de craftear.
-import { huecosPosibles, nombrePieza, type Equipado } from './equipado';
+import { huecosComparables, nombrePieza, type Equipado } from './equipado';
 import { parsearItem, type Item } from './item';
 import { plantillaMod, traducirHueco, type ResumenHuecoMejora } from './mejora';
 
@@ -95,7 +95,7 @@ export function compararCraft(craft: readonly string[], pieza: readonly string[]
 
 /** Piezas guardadas con «Lo llevo puesto» en los huecos donde iría el item. */
 export function piezasGuardadas(item: Item, equipado: Equipado): PiezaEquipada[] {
-  return huecosPosibles(item).flatMap((h) => {
+  return huecosComparables(item).flatMap((h) => {
     const pieza = equipado[h] ? parsearItem(equipado[h]) : null;
     if (!pieza) return [];
     const mods = pieza.mods.filter((m) => !['implicit', 'rune', 'enchant'].includes(m.tipo)).map((m) => m.texto);

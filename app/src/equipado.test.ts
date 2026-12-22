@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { botonesEquipar, compararBasica, etiquetaBasica, huecosPosibles, leerEquipado, huecoPorLado } from './equipado';
+import { botonesEquipar, compararBasica, etiquetaBasica, huecoEnSuSet, huecosPosibles, leerEquipado, huecoPorLado } from './equipado';
 import { parsearItem } from './item';
 import { marcasEquipado, mejorHueco, referenciaEquipado } from './mejora';
 
@@ -67,11 +67,37 @@ describe('equipo guardado y comparación básica', () => {
     expect(r[0].veredicto).toBe('mejora');
   });
 
+  it('compara el arma con la de cada set y elige la que más gana', () => {
+    const nueva = parsearItem(espada('N', '100-200', []))!;
+    const equipado = { 'Weapon 1': espada('A', '200-300', []), 'Weapon 1 Swap': espada('B', '50-100', []), 'Weapon 1 Set 3': espada('C', '90-190', []), 'Weapon 2': A };
+    const r = compararBasica(nueva, equipado);
+    expect(r.map((h) => [h.hueco, h.veredicto])).toEqual([['Arma 1', 'empeora'], ['Arma 1 (set 2)', 'mejora'], ['Arma 1 (set 3)', 'mejora']]);
+    expect(botonesEquipar(nueva, {})).toContain('data-equipar="Weapon 1 Swap"');
+    expect(botonesEquipar(nueva, {})).not.toContain('Set 3');
+    expect(botonesEquipar(nueva, equipado)).toContain('data-equipar="Weapon 1 Set 3"');
+    expect(botonesEquipar(nuevo, equipado)).not.toContain('Swap');
+  });
+
   it('compara cada mod repetido (runa + explícito) con el suyo con lo equipado', () => {
     const ref = { hueco: 'Arma 1', mods: ['36% increased Physical Damage', '102% increased Physical Damage'] };
     const mios = ['36% increased Physical Damage', '110% increased Physical Damage'];
     expect(marcasEquipado(mios[0], ref, mios).despues).toBe('');
     expect(marcasEquipado(mios[1], ref, mios).despues).toContain('(+8%)');
+  });
+});
+
+describe('set de armas de una pieza copiada desde el equipo', () => {
+  const arma = (nombre: string, clase: string) => espada(nombre, '50-100', ['+5 to Strength']).replace('Two Hand Swords', clase);
+  const [arco, maza] = [arma('Arco', 'Bows'), arma('Maza', 'Two Hand Maces')];
+  const equipado = { 'Weapon 1': arco, 'Weapon 1 Swap': maza };
+  const set = (texto: string, eq: Record<string, string> = equipado) => huecoEnSuSet(parsearItem(texto)!, 'Weapon 1', eq);
+
+  it('no pisa el arma del otro set', () => {
+    expect(set(maza)).toBe('Weapon 1 Swap');
+    expect(set(arma('Maza nueva', 'Two Hand Maces'))).toBe('Weapon 1 Swap');
+    expect(set(arma('Arco nuevo', 'Bows'))).toBe('Weapon 1');
+    expect(set(arma('Otra', 'Crossbows'))).toBe('Weapon 1');
+    expect(set(arco, { 'Weapon 1': arma('Arco nuevo', 'Bows'), 'Weapon 1 Swap': arco })).toBe('Weapon 1 Swap');
   });
 });
 

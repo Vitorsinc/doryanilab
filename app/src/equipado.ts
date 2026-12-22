@@ -43,6 +43,16 @@ export function huecosPosibles(item: Pick<Item, 'idioma' | 'rareza' | 'clase' | 
   return HUECOS_POR_CLASE.find(([re]) => re.test(item.clase.trim()))?.[1] ?? [];
 }
 
+/** Los mismos huecos en los otros sets de armas («Weapon 1» → «Weapon 1 Swap», «Weapon 1 Set 3»). */
+const enOtrosSets = (huecos: readonly string[], sets: readonly string[] = ['Swap', 'Set 3']): string[] =>
+  sets.flatMap((s) => huecos.filter((h) => h.startsWith('Weapon ')).map((h) => `${h} ${s}`));
+
+/** Huecos con los que se compara el item: los suyos y, si es de arma, los de todos los sets. */
+export function huecosComparables(item: Parameters<typeof huecosPosibles>[0]): string[] {
+  const huecos = huecosPosibles(item);
+  return [...huecos, ...enOtrosSets(huecos)];
+}
+
 export function leerEquipado(almacen: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage): Equipado {
   try {
     const o = JSON.parse(almacen?.getItem(CLAVE_EQUIPADO) ?? '{}') as unknown;
@@ -79,10 +89,24 @@ export function huecoPorLado(item: Parameters<typeof huecosPosibles>[0], lado: '
   return huecos.length === 2 ? huecos[lado === 'izq' ? 0 : 1] : undefined;
 }
 
+/**
+ * Set de armas de una pieza copiada desde el equipo. El inventario enseña un solo set y no se sabe cuál: es el que ya
+ * tenga esa pieza o, si no, el que lleve una de su clase. Si ninguno la lleva, el primero.
+ */
+export function huecoEnSuSet(item: Pick<Item, 'texto' | 'clase'>, hueco: string, equipado: Equipado): string {
+  const candidatos = [hueco, ...enOtrosSets([hueco])];
+  return candidatos.find((h) => equipado[h] === item.texto)
+    ?? candidatos.find((h) => equipado[h] && parsearItem(equipado[h])?.clase === item.clase)
+    ?? hueco;
+}
+
 /** Si el item se copió desde los huecos de equipo, se guarda solo como lo que llevas puesto. */
 export function guardarSiPuesta(item: Item | null, lado: 'izq' | 'der' | null | undefined): void {
-  const hueco = huecoPorLado(item, lado);
-  if (item && hueco && leerEquipado()[hueco] !== item.texto) guardarPieza(hueco, item.texto);
+  const lugar = huecoPorLado(item, lado);
+  if (!item || !lugar) return;
+  const equipado = leerEquipado();
+  const hueco = huecoEnSuSet(item, lugar, equipado);
+  if (equipado[hueco] !== item.texto) guardarPieza(hueco, item.texto);
 }
 
 export function alCambiarEquipado(fn: () => void): void {
@@ -136,7 +160,7 @@ function lineasPropiedades(nuevo: Propiedades, actual: Propiedades, deCodigo: bo
 /** Compara el item con las piezas guardadas en sus huecos. Vacío si no hay ninguna guardada. */
 export function compararBasica(item: Item, equipado: Equipado): ResumenHuecoMejora[] {
   const mods = item.mods.map((m) => m.texto);
-  return huecosPosibles(item).flatMap((h): ResumenHuecoMejora[] => {
+  return huecosComparables(item).flatMap((h): ResumenHuecoMejora[] => {
     const texto = equipado[h];
     const pieza = texto ? parsearItem(texto) : null;
     if (!pieza) return [];
@@ -188,8 +212,11 @@ export function modsComparadosHtml(item: Item, modsPieza: readonly string[], nPi
 
 /** Botones «Lo llevo puesto» (uno por hueco posible), marcando el hueco que ya tiene este item. */
 export function botonesEquipar(item: Item, equipado: Equipado): string {
-  const huecos = huecosPosibles(item);
-  if (!huecos.length) return '';
+  const posibles = huecosPosibles(item);
+  if (!posibles.length) return '';
+  // El tercer set es raro (una pasiva): solo sale si ya hay algo guardado en él.
+  const conTercero = Object.keys(equipado).some((h) => h.endsWith(' Set 3'));
+  const huecos = [...posibles, ...enOtrosSets(posibles, conTercero ? undefined : ['Swap'])];
   const botones = huecos.map((h) => {
     const puesto = equipado[h] === item.texto;
     const texto = huecos.length === 1 ? (puesto ? tx('✓ Lo llevo puesto') : tx('Lo llevo puesto')) : `${puesto ? '✓ ' : ''}${traducirHueco(h)}`;

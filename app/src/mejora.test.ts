@@ -279,3 +279,22 @@ describe('esEquipableParaPob', () => {
     expect(esEquipableParaPob(null)).toBe(false);
   });
 });
+
+describe('sets de armas', () => {
+  it('compara cada hueco con las stats de su set y dice de qué habilidad es el DPS', () => {
+    const [set1, set2, anillo] = resumirMejora({
+      item: 'Arco',
+      build: {},
+      base: { CombinedDPS: 1000, Life: 1000 },
+      huecos: [
+        { hueco: 'Weapon 1', base: { CombinedDPS: 1000, Life: 1000 }, despues: { CombinedDPS: 900, Life: 1000 } },
+        { hueco: 'Weapon 1 Swap', base: { CombinedDPS: 200, Life: 1050 }, habilidad: 'Earthquake', despues: { CombinedDPS: 300, Life: 1050 } },
+        { hueco: 'Ring 1', despues: { CombinedDPS: 1000, Life: 1100 } },
+      ],
+    });
+    expect(set1).toMatchObject({ hueco: 'Arma 1', veredicto: 'empeora' });
+    expect(set2).toMatchObject({ hueco: 'Arma 1 (set 2)', veredicto: 'mejora' });
+    expect(set2.lineas).toEqual([expect.objectContaining({ clave: 'DPS', etiqueta: 'DPS de Earthquake', antes: 200, despues: 300, porcentaje: 50 })]);
+    expect(anillo.lineas).toEqual([expect.objectContaining({ clave: 'Life', antes: 1000 })]);
+  });
+});
