@@ -178,7 +178,7 @@ describe('planHtml: estructura inicial y selectores', () => {
     expect(html).toContain('data-plan="comprar" disabled');
     expect(html).toContain('Elige hasta');
     expect(html).toContain(NOTA_PLAN);
-    expect(html).toContain('No se modela Omen of Whittling ni Omen of Light');
+    expect(html).toContain('No se modela Omen of Light');
   });
 
   it('avisa si el plan guardado es para otra base y no muestra sus objetivos como activos', () => {
@@ -401,9 +401,8 @@ describe('planHtml: comprarlo hecho y escapado HTML', () => {
 
   it('escapa todo texto dinámico en base, mods, errores, acciones y enlaces', () => {
     const crafteo = crearCrafteo();
-    crafteo.modsPob.pool.push(
-      mod('Xss1', 'Prefix', 'Grupo<img src=x>', 75, '+10 to <script>alert(1)</script>'),
-    );
+    const malo = mod('Xss1', 'Prefix', 'Grupo<img src=x>', 75, '+10 to <script>alert(1)</script>');
+    crafteo.modsPob = { ...crafteo.modsPob, pool: [...crafteo.modsPob.pool, malo] };
     const planOtraBase: PlanGuardado = {
       base: '<b onmouseover="x">Base</b>',
       clase: 'Rings',

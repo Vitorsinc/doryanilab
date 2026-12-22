@@ -40,7 +40,10 @@ interface DatosBases {
   mods: ModPob[];
   pools: number[][];
   esencias: Array<Array<[nombre: string, nivel: number, mod: number]>>;
-  bases: Array<BasePob & { tags: string[]; pool: number; esencias: number }>;
+  /** Listas de mods exclusivos de los huesos de Abyss y de los Bloodmarks. */
+  abyss: number[][];
+  sangre: number[][];
+  bases: Array<BasePob & { tags: string[]; pool: number; esencias: number; abyss: number; sangre: number }>;
 }
 
 // Aparte del resto del código: son cientos de KB que solo hacen falta al elegir una base.
@@ -61,5 +64,12 @@ export async function modsDeBase(item: Pick<Item, 'base' | 'nivelItem' | 'rareza
   return {
     base: b.nombre, tipo: b.tipo, subtipo: b.subtipo, rareza: item.rareza, nivelItem: item.nivelItem ?? 82,
     tags: b.tags, pool: d.pools[b.pool].map((i) => d.mods[i]), esencias,
+    abyss: d.abyss[b.abyss].map((i) => d.mods[i]), sangre: d.sangre[b.sangre].map((i) => d.mods[i]),
   };
+}
+
+/** Añade a la respuesta de PoB2 los materiales incluidos en la app: PoB2 no da aleaciones, líquidos ni mods de Abyss. */
+export async function conMateriales(r: RespuestaModsPob): Promise<RespuestaModsPob> {
+  const propios = await modsDeBase({ base: r.base, nivelItem: r.nivelItem, rareza: r.rareza as Item['rareza'] }).catch(() => undefined);
+  return propios ? { ...r, esencias: propios.esencias, abyss: propios.abyss, sangre: propios.sangre } : r;
 }

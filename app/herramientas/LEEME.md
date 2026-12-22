@@ -12,4 +12,10 @@ PoB2 en el equipo de quien usa la app. Salen de Path of Building PoE2 (MIT; dato
 
 Una clase de objeto nueva hay que añadirla además en `src/bases.ts` y en `TIPOS` de `generar-bases.py`.
 
+Las esencias completas, las aleaciones, los líquidos de joya y los mods de Abyss y de Bloodmark los añade
+`materiales.py`, que lee los archivos de datos de PoB2 como texto. También se puede lanzar solo:
+`python herramientas/materiales.py <carpeta de PoB2 con Data/>`. Qué mod da cada aleación en cada clase no viene en
+PoB2: es la tabla `ALEACIONES` de ese archivo, copiada de poe2db el 22-12-2026, y hay que repasarla a mano tras un
+parche.
+
 Otros datos incluidos que también cambian con los parches: `src/datos-iconos-bases.json` (iconos).
