@@ -20,6 +20,10 @@ export interface Revelacion {
   opciones: ModEmulado[];
   /** Con Omen of Abyssal Echoes se pueden volver a tirar una vez; aquí van las siguientes. */
   otras?: ModEmulado[];
+  /** Con Omen of Putrefaction, lados de los mods que quedan por revelar después de este. */
+  quedan?: TipoAfijoPob[];
+  /** Nivel mínimo de los mods del hueso usado. */
+  minimo?: number;
 }
 
 export type FamiliaOrbe =
@@ -39,6 +43,8 @@ export interface SnapshotEmulador {
   revelar?: Revelacion;
   /** Catalizador puesto: sube los valores de los mods con ese tag. */
   catalizador?: string;
+  /** Corrupto: ya no admite más crafteo. */
+  corrupto?: boolean;
 }
 
 export interface EstadoEmulador extends SnapshotEmulador {
@@ -474,6 +480,7 @@ export function aplicar(
   }
 
   if (estado.revelar) return { error: tx('Elige antes una de las opciones del mod profanado') };
+  if (estado.corrupto) return { error: tx('El item está corrupto: no admite más crafteo') };
 
   const { familia, nivelMinimo } = infoMoneda;
   if (infoOmen?.efecto === 'homogenising') {
@@ -619,7 +626,7 @@ export function puedeAplicar(
     if (!infoOmen || infoOmen.familia !== infoMoneda.familia) return false;
   }
 
-  if (estado.revelar) return false;
+  if (estado.revelar || estado.corrupto) return false;
 
   const { familia, nivelMinimo } = infoMoneda;
   if (infoOmen?.efecto === 'homogenising') pool = pool.filter(mismoTipo(estado.mods));

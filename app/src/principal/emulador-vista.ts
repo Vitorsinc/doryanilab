@@ -103,6 +103,7 @@ const GRUPOS_MATERIAL: ReadonlyArray<{ familia: FamiliaMaterial; etiqueta: strin
   { familia: 'fractura', etiqueta: tx('Fracturar') },
   { familia: 'forja', etiqueta: tx('Forja') },
   { familia: 'catalizador', etiqueta: tx('Catalizadores') },
+  { familia: 'flux', etiqueta: 'Flux' },
 ];
 
 const materialElegido = (d: DatosVistaEmulador): MaterialEmulador | undefined =>
@@ -182,6 +183,7 @@ function renderItemHtml(datos: DatosVistaEmulador): string {
         <span>${tx`iLvl ${esc(String(estado.nivelItem))}`}</span>
         <span>${estado.mods.length}/${max} mods</span>
         ${calidad}
+        ${estado.corrupto ? `<span class="c-bad">${tx`Corrupto`}</span>` : ''}
       </div>
     </div>
     <div class="emu-afijos">
@@ -198,7 +200,7 @@ function renderRevelar(datos: DatosVistaEmulador): string {
   const r = estado.revelar;
   if (!r) return '';
   return `<div class="emu-revelar">
-    <div class="emu-subtitulo">${tx`Elige el mod que se queda`}</div>
+    <div class="emu-subtitulo">${tx`Elige el mod que se queda`}${r.quedan?.length ? ` · ${tx`quedan ${r.quedan.length} por revelar`}` : ''}</div>
     ${r.opciones.map((m, i) => `<button type="button" class="emu-opcion" data-emu="revelar" data-indice="${i}">
       ${etiquetaTier(datos.mods!.pool, m, estado.nivelItem)}
       ${lineasHtml(m, estado.catalizador)}
@@ -508,7 +510,7 @@ export function crearEmulador(
     }
 
     if (accion === 'revelar' || accion === 'otras') {
-      if (estado) poner(accion === 'otras' ? volverARevelar(estado) : elegirRevelado(estado, Number(target.dataset.indice)));
+      if (modsActual && estado) poner(accion === 'otras' ? volverARevelar(estado) : elegirRevelado(estado, Number(target.dataset.indice), modsActual, azar));
       return;
     }
 

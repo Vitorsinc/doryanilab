@@ -9,7 +9,7 @@ import {
 import { PCT, tx } from './i18n';
 import { admiteSeñor, forjaDeClase, huesoDeClase, NIVEL_MAX_FORJA_BASE, NIVEL_MIN_SANGRE, OMENS_SEÑOR } from './planificador';
 
-export type FamiliaMaterial = 'esencia' | 'aleacion' | 'liquido' | 'hueso' | 'fractura' | 'forja' | 'catalizador';
+export type FamiliaMaterial = 'esencia' | 'aleacion' | 'liquido' | 'hueso' | 'fractura' | 'forja' | 'catalizador' | 'flux';
 
 export interface MaterialEmulador {
   nombre: string;
@@ -20,12 +20,15 @@ export interface MaterialEmulador {
   minimo: number;
 }
 
+const PUTREFACCION = 'Omen of Putrefaction';
+
 export const OMENS_MATERIALES: ReadonlyArray<{ nombre: string; familia: 'esencia' | 'hueso'; lado?: TipoAfijoPob; tag?: string; descripcion: string }> = [
   { nombre: 'Omen of Sinistral Crystallisation', familia: 'esencia', lado: 'Prefix', descripcion: tx('La esencia Perfect o corrupta solo quita prefijo') },
   { nombre: 'Omen of Dextral Crystallisation', familia: 'esencia', lado: 'Suffix', descripcion: tx('La esencia Perfect o corrupta solo quita sufijo') },
   { nombre: 'Omen of Sinistral Necromancy', familia: 'hueso', lado: 'Prefix', descripcion: tx('El hueso solo añade prefijo') },
   { nombre: 'Omen of Dextral Necromancy', familia: 'hueso', lado: 'Suffix', descripcion: tx('El hueso solo añade sufijo') },
   { nombre: 'Omen of Abyssal Echoes', familia: 'hueso', descripcion: tx('Las opciones del hueso se pueden volver a tirar una vez') },
+  { nombre: PUTREFACCION, familia: 'hueso', descripcion: tx('El hueso cambia todos los mods por otros sin revelar y corrompe el item') },
   ...OMENS_SEÑOR.map(([nombre, tag]) => ({ nombre, tag, familia: 'hueso' as const, descripcion: tx('Una de las opciones del hueso es siempre de ese señor de Abyss') })),
 ];
 
@@ -41,6 +44,13 @@ const CALIDAD = 0.2;
 /** Un Sanguar solo mejora mods de items de hasta este nivel. */
 const NIVEL_MAX_MEJORA = 35;
 const MARCA_DE_ABYSS = 'AbyssTargetMod';
+
+/** Cada flux y la resistencia en la que convierte otra. */
+const FLUX: Record<string, string> = { 'Blazing Flux': 'Fire', 'Chilling Flux': 'Cold', 'Crackling Flux': 'Lightning', 'Void Flux': 'Chaos' };
+/** Equivalencia de rangos de elemental a caos con Void Flux (poe2db, 22-12-2026). */
+const A_CAOS: Record<string, string> = {
+  '6-10': '4-7', '11-15': '8-11', '16-20': '12-15', '21-25': '16-19', '26-30': '16-19', '31-35': '20-23', '36-40': '20-23', '41-45': '24-27', '5-7': '4-5',
+};
 
 const nombreCatalizador = (corto: string, clase: string): string => `${clase === 'Jewels' ? 'Refined ' : ''}${corto} Catalyst`;
 
@@ -87,6 +97,9 @@ export function materialesDe(mods: RespuestaModsPob, nivelItem: number): Materia
       }
     }
   }
+  if (mods.pool.some((m) => m.peso > 0 && lineaConFlux(m.lineas, 'Void Flux'))) {
+    for (const [nombre, el] of Object.entries(FLUX)) lista.push({ nombre, familia: 'flux', minimo: 0, detalle: tx`convierte otra resistencia en ${el} Resistance` });
+  }
   return lista;
 }
 
@@ -101,10 +114,12 @@ const cabe = (estado: EstadoEmulador, mods: readonly ModEmulado[], m: ModEmulado
 /** Aplica un material que no necesita elegir un mod del item. */
 export function aplicarMaterial(estado: EstadoEmulador, mods: RespuestaModsPob, material: MaterialEmulador, omen: string | undefined, azar: () => number): ResultadoAplicar {
   if (estado.revelar) return { error: tx('Elige antes una de las opciones del mod profanado') };
+  if (estado.corrupto) return { error: tx('El item está corrupto: no admite más crafteo') };
   const infoOmen = omen ? omensDeMaterial(material, claseDe(mods)).find((o) => o.nombre === omen) : undefined;
   switch (material.familia) {
     case 'esencia': case 'aleacion': case 'liquido': return aplicarEsencia(estado, mods, material.nombre, infoOmen, azar);
     case 'hueso': return profanar(estado, mods, material, infoOmen, azar);
+    case 'flux': return aplicarFlux(estado, mods, material.nombre, azar);
     case 'fractura': return fracturar(estado, material.nombre, azar);
     case 'catalizador': {
       if (estado.catalizador === material.nombre) return { error: tx('Ese catalizador ya está al máximo') };
@@ -112,6 +127,33 @@ export function aplicarMaterial(estado: EstadoEmulador, mods: RespuestaModsPob, 
     }
     case 'forja': return { error: tx('Marca un mod del item y luego pulsa Reforjar') };
   }
+}
+
+/** Texto del mod después del flux, o undefined si no es una resistencia que cambie. */
+function lineaConFlux(lineas: readonly string[], flux: string): string | undefined {
+  const m = lineas.length === 1 ? /^(.*\+)(\(?)([\d-]+)(\)?% to )(Maximum )?(Fire|Cold|Lightning)( and Chaos)? (Resistances?)$/.exec(lineas[0]) : null;
+  const a = FLUX[flux];
+  if (!m || m[6] === a || m[1].includes('Minions')) return undefined;
+  const [, antes, abre, rango, cierra, maximo = '', , yCaos = '', final] = m;
+  if (a !== 'Chaos') return `${antes}${abre}${rango}${cierra}${maximo}${a}${yCaos} ${final}`;
+  // El mod doble de fuego y caos pasa a ser el mejor de caos.
+  const nuevo = maximo ? rango : yCaos ? '24-27' : A_CAOS[rango];
+  return nuevo && `${antes}${abre}${nuevo}${cierra}${maximo}Chaos Resistance`;
+}
+
+function aplicarFlux(estado: EstadoEmulador, mods: RespuestaModsPob, nombre: string, azar: () => number): ResultadoAplicar {
+  if (estado.rareza === 'Normal') return { error: tx`${nombre} solo se puede usar en items mágicos o raros` };
+  const conocidos = [...mods.pool, ...mods.esencias.map((e) => e.mod), ...(mods.abyss ?? [])].filter(esModEmulado);
+  const cambios: Array<[ModEmulado, ModEmulado]> = [];
+  for (const m of quitables(estado.mods)) {
+    const linea = lineaConFlux(m.lineas, nombre);
+    const nuevo = linea && conocidos.find((x) => x.tipo === m.tipo && x.lineas.length === 1 && x.lineas[0] === linea);
+    // No se conoce qué pasa si el item ya tiene esa resistencia: se trata como cualquier grupo repetido.
+    if (nuevo && !estado.mods.some((x) => x !== m && x.grupo === nuevo.grupo)) cambios.push([m, { ...nuevo, ...(m.profanado ? { profanado: true } : {}) }]);
+  }
+  if (!cambios.length) return { error: tx('El item no tiene ninguna resistencia que se pueda convertir') };
+  const [viejo, nuevo] = elegirUniforme(cambios, azar);
+  return construirEstadoNuevo(estado, estado.rareza, estado.mods.map((m) => (m === viejo ? nuevo : m)), nombre);
 }
 
 type OmenMaterial = (typeof OMENS_MATERIALES)[number];
@@ -154,6 +196,15 @@ function profanar(estado: EstadoEmulador, mods: RespuestaModsPob, { nombre, mini
   let base = estado.mods.slice();
   let pool: ModPob[] = [...mods.pool, ...abyss];
   let lado = omen?.lado;
+  if (omen?.nombre === PUTREFACCION) {
+    base = base.filter((m) => m.fijo);
+    const { prefijos, sufijos } = contarLados(base);
+    const lados = [
+      ...Array<TipoAfijoPob>(Math.max(0, cupoLado('Rare', estado.tipo, base, 'Prefix') - prefijos)).fill('Prefix'),
+      ...Array<TipoAfijoPob>(Math.max(0, cupoLado('Rare', estado.tipo, base, 'Suffix') - sufijos)).fill('Suffix'),
+    ];
+    return revelarSiguiente({ ...construirEstadoNuevo(estado, 'Rare', base, nombre, omen.nombre), corrupto: true }, mods, lados, minimo, azar);
+  }
   const marca = base.find((m) => m.grupo === MARCA_DE_ABYSS && !m.fijo);
   if (marca) {
     // Con la marca de Essence of the Abyss, el hueso la sustituye por un mod de Abyss de su lado.
@@ -181,12 +232,23 @@ function profanar(estado: EstadoEmulador, mods: RespuestaModsPob, { nombre, mini
   return { ...construirEstadoNuevo(estado, 'Rare', base, nombre, omen?.nombre), revelar };
 }
 
+/** Putrefaction: pasa al siguiente mod sin revelar; los que ya no tienen opciones se saltan. */
+function revelarSiguiente(estado: EstadoEmulador, mods: RespuestaModsPob, lados: TipoAfijoPob[], minimo: number, azar: () => number): EstadoEmulador {
+  const pool = [...mods.pool, ...(mods.abyss ?? [])];
+  for (let i = 0; i < lados.length; i++) {
+    const opciones = sacarOpciones(estado, estado.mods, pool, minimo, lados[i], azar);
+    if (opciones.length) return { ...estado, revelar: { opciones, quedan: lados.slice(i + 1), minimo } };
+  }
+  return estado;
+}
+
 /** Se queda con una de las opciones reveladas. */
-export function elegirRevelado(estado: EstadoEmulador, indice: number): EstadoEmulador {
+export function elegirRevelado(estado: EstadoEmulador, indice: number, mods: RespuestaModsPob, azar: () => number): EstadoEmulador {
   const elegido = estado.revelar?.opciones[indice];
   if (!elegido) return estado;
-  const { revelar: _r, ...resto } = estado;
-  return { ...resto, mods: [...estado.mods, { ...elegido, profanado: true }] };
+  const { revelar, ...resto } = estado;
+  const nuevo: EstadoEmulador = { ...resto, mods: [...estado.mods, { ...elegido, profanado: true }] };
+  return revelar?.quedan?.length ? revelarSiguiente(nuevo, mods, revelar.quedan, revelar.minimo ?? 0, azar) : nuevo;
 }
 
 /** Abyssal Echoes: cambia las opciones por las de la segunda tirada. */
@@ -218,6 +280,7 @@ function tierSiguiente(estado: EstadoEmulador, mods: RespuestaModsPob, m: ModEmu
 export function motivoSinMarcar(estado: EstadoEmulador, mods: RespuestaModsPob, material: string, indice: number): string {
   const m = estado.mods[indice];
   if (!m || estado.revelar) return tx('Elige antes una de las opciones del mod profanado');
+  if (estado.corrupto) return tx('El item está corrupto: no admite más crafteo');
   if (estado.rareza !== 'Rare') return tx`${material} solo se puede usar en items raros`;
   if (estado.mods.some((x) => x.fijo)) return tx('El item ya tiene un mod fracturado');
   if (m.marca) return tx('Ese mod ya está marcado');

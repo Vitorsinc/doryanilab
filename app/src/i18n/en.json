@@ -1617,5 +1617,11 @@
   "mods de nivel 40 o más": "mods of level 40 or higher",
   "o": "or",
   "sube un tier el mod marcado": "raises the marked mod by one tier",
-  "un mod a elegir entre tres": "one mod chosen from three"
+  "un mod a elegir entre tres": "one mod chosen from three",
+  "El item está corrupto: no admite más crafteo": "The item is corrupted: it cannot be crafted further",
+  "El hueso cambia todos los mods por otros sin revelar y corrompe el item": "The bone replaces every mod with unrevealed ones and corrupts the item",
+  "convierte otra resistencia en {0} Resistance": "turns another resistance into {0} Resistance",
+  "{0} solo se puede usar en items mágicos o raros": "{0} can only be used on magic or rare items",
+  "El item no tiene ninguna resistencia que se pueda convertir": "The item has no resistance that can be converted",
+  "quedan {0} por revelar": "{0} left to reveal"
 }

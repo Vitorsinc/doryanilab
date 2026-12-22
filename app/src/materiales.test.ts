@@ -35,8 +35,7 @@ describe('datos de materiales', () => {
     const nombres = [...new Set((datos.esencias as unknown as Array<Array<[string]>>).flat().map(([n]) => n))];
     expect(nombres.filter(esAleacion)).toHaveLength(13);
     expect(nombres.filter(esLiquido)).toHaveLength(26);
-    // Delirium solo da una pasiva a elegir y no tiene mod con texto en los datos.
-    expect(nombres.filter((n) => !esAleacion(n) && !esLiquido(n)).length).toBeGreaterThanOrEqual(81);
+    expect(nombres.filter((n) => !esAleacion(n) && !esLiquido(n))).toHaveLength(82);
   });
 
   it('todas las clases salvo garras y las que no admiten tienen esencias', () => {
@@ -131,7 +130,7 @@ describe('emulador: huesos de Abyss', () => {
     expect(esErrorEmulador(aplicarMaterial(e, mods, hueso, undefined, azarDe(5)))).toBe(true);
     const otra = volverARevelar(e);
     expect(otra.revelar!.otras).toBeUndefined();
-    const fin = elegirRevelado(otra, 1);
+    const fin = elegirRevelado(otra, 1, mods, azarDe(5));
     expect(fin.mods.at(-1)).toMatchObject({ id: otra.revelar!.opciones[1].id, profanado: true });
     expect(fin.revelar).toBeUndefined();
     expect(esErrorEmulador(aplicarMaterial(fin, mods, hueso, undefined, azarDe(5)))).toBe(true);
@@ -152,6 +151,35 @@ describe('emulador: huesos de Abyss', () => {
       expect(r.revelar!.opciones.every((m) => m.nivel >= 40)).toBe(true);
     }
     expect(probado).toBeGreaterThan(0);
+  });
+});
+
+describe('emulador: Putrefaction y flux', () => {
+  it('Putrefaction llena el item de mods a elegir y lo corrompe', async () => {
+    const mods = await modsDe('Rings', 'Ruby Ring');
+    const hueso = material(mods, 'Ancient Collarbone');
+    let e = ok(aplicarMaterial(raro(mods, 2, 1), mods, hueso, 'Omen of Putrefaction', azarDe(9)));
+    let vueltas = 0;
+    for (; e.revelar && vueltas < 10; vueltas++) e = elegirRevelado(e, 0, mods, azarDe(vueltas + 1));
+    expect(vueltas).toBe(6);
+    expect(e.mods.map((m) => m.tipo)).toEqual(['Prefix', 'Prefix', 'Prefix', 'Suffix', 'Suffix', 'Suffix']);
+    expect(new Set(e.mods.map((m) => m.grupo)).size).toBe(6);
+    expect(e.mods.every((m) => m.profanado && m.nivel >= 40)).toBe(true);
+    expect(e.corrupto).toBe(true);
+    expect(esErrorEmulador(aplicarMaterial(e, mods, material(mods, 'Fracturing Orb'), undefined, azarDe(1)))).toBe(true);
+    expect(deshacer(e).corrupto).toBeUndefined();
+  });
+
+  it('los flux convierten resistencias al rango equivalente', async () => {
+    const mods = await modsDe('Rings', 'Ruby Ring');
+    const con = (linea: string): EstadoEmulador => ({ ...raro(mods, 1, 0), mods: [[...mods.pool, ...mods.abyss!].find((m) => m.lineas[0] === linea) as ModEmulado] });
+    const usar = (linea: string, flux: string) => { const r = aplicarMaterial(con(linea), mods, material(mods, flux), undefined, azarDe(1)); return esErrorEmulador(r) ? r.error : r.mods[0].lineas[0]; };
+    expect(usar('+(41-45)% to Fire Resistance', 'Void Flux')).toBe('+(24-27)% to Chaos Resistance');
+    expect(usar('+(26-30)% to Cold Resistance', 'Void Flux')).toBe('+(16-19)% to Chaos Resistance');
+    expect(usar('+(36-40)% to Cold Resistance', 'Blazing Flux')).toBe('+(36-40)% to Fire Resistance');
+    expect(usar('+(13-17)% to Fire and Chaos Resistances', 'Void Flux')).toBe('+(24-27)% to Chaos Resistance');
+    expect(usar('+(13-17)% to Fire and Chaos Resistances', 'Chilling Flux')).toBe('+(13-17)% to Cold and Chaos Resistances');
+    expect(usar('+(36-40)% to Fire Resistance', 'Blazing Flux')).toMatch(/ninguna resistencia/);
   });
 });
 
