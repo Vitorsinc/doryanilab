@@ -8,7 +8,7 @@ import { TEMAS, esTema, guardarTema, iniciarTema, leerTema } from '../temas';
 import { invoke } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
 import { version as versionPaquete } from '../../package.json';
-import { listen } from '@tauri-apps/api/event';
+import { emit, listen } from '@tauri-apps/api/event';
 import { iniciarBarraTitulo } from './barra-titulo';
 import { aplicarArteRarezas, claseDeAscendencia, rarezaDeArte, urlArte } from '../arte';
 import {
@@ -55,6 +55,7 @@ import {
   rarezaACss,
 } from './datos';
 import { iniciarEditorAtajos } from './atajos-vista';
+import { iniciarChatVista } from './chat-vista';
 import { formatearAtajo, leerAtajos, teclaAnalizar } from '../atajos';
 import { DIVISAS_TRADE, ESTADOS_TRADE, guardarAjustesTrade, leerAjustesTrade, renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosTrade } from './trade-vista';
 import { guardarPlan } from "../planificador";
@@ -5224,6 +5225,15 @@ traducirPagina();
       sidebarEl: document.getElementById("sidebar-shortcuts"),
       invocar: esTauri ? invoke : undefined,
       alAvisar: showToast,
+    });
+  }
+
+  const ajustesChatPanel = document.getElementById("ajustes-chat-panel");
+  if (ajustesChatPanel) {
+    iniciarChatVista({
+      panelEl: ajustesChatPanel,
+      invocar: esTauri ? invoke : undefined,
+      pedirEjemplo: () => { if (esTauri) void emit("tarjetas-ejemplo"); },
     });
   }
 

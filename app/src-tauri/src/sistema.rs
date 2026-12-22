@@ -62,6 +62,34 @@ mod imp {
         }
     }
 
+    /// Abre el chat del juego, pega el portapapeles y lo envía. Todo va en una sola llamada para que ninguna tecla que
+    /// el usuario mantenga (moverse con WASD…) se cuele en medio. `limpiar`: borra antes el prefijo de canal que el chat
+    /// deja escrito; los comandos y los whispers lo sustituyen solos.
+    pub fn pegar_en_chat(limpiar: bool) {
+        const MODIFICADORES: [u16; 8] = [0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C];
+        const CTRL: u16 = 0x11;
+        const INTRO: u16 = 0x0D;
+        const A: u16 = 0x41;
+        const V: u16 = 0x56;
+        // Los modificadores del atajo cambiarían el significado de Intro (Ctrl+Intro responde al último whisper).
+        // SAFETY: GetAsyncKeyState solo lee el estado de una tecla virtual.
+        let pulsada = |vk: u16| (unsafe { GetAsyncKeyState(vk as i32) } as u16) & 0x8000 != 0;
+        let mut teclas: Vec<INPUT> = MODIFICADORES.into_iter().filter(|vk| pulsada(*vk)).map(|vk| tecla(vk, true)).collect();
+        let pulsacion = |vk| [tecla(vk, false), tecla(vk, true)];
+        teclas.extend(pulsacion(INTRO));
+        teclas.push(tecla(CTRL, false));
+        if limpiar {
+            teclas.extend(pulsacion(A));
+        }
+        teclas.extend(pulsacion(V));
+        teclas.push(tecla(CTRL, true));
+        teclas.extend(pulsacion(INTRO));
+        // SAFETY: puntero y longitud corresponden al vector, que vive durante la llamada.
+        unsafe {
+            SendInput(teclas.len() as u32, teclas.as_ptr(), std::mem::size_of::<INPUT>() as i32);
+        }
+    }
+
     /// Cambia cada vez que algún programa escribe en el portapapeles. Leerlo no lee el portapapeles.
     /// Aviso sonoro del sistema: confirma la captura sin tapar el juego con una ventana.
     pub fn pitido() {
@@ -190,6 +218,7 @@ mod imp {
 #[cfg(not(windows))]
 mod imp {
     pub fn enviar_copia() {}
+    pub fn pegar_en_chat(_limpiar: bool) {}
     pub fn otra_tecla_pulsada() -> bool {
         false
     }
