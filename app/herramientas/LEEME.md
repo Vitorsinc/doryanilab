@@ -18,4 +18,10 @@ Las esencias completas, las aleaciones, los líquidos de joya y los mods de Abys
 PoB2: es la tabla `ALEACIONES` de ese archivo, copiada de poe2db el 22-12-2026, y hay que repasarla a mano tras un
 parche.
 
+Los pesos de los mods (`src/datos-pesos.json`), el instilling (`src/datos-instilling.json`) y el Runeforging
+(`src/datos-runeforging.json`) salen de [LazyPoe2](https://github.com/andyanthoine/LazyPoe2) (GPL-3.0), que los toma de
+poe2db y del árbol de pasivas de GGG. Para actualizarlos, con una copia de su repositorio:
+`python herramientas/lazypoe2.py <carpeta de LazyPoe2>`. Los pesos no son oficiales. Las recetas de Runeforging llevan
+alguna rareza de poe2db (resultados iguales a la base): se dejan como vienen.
+
 Otros datos incluidos que también cambian con los parches: `src/datos-iconos-bases.json` (iconos).

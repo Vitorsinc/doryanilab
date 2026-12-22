@@ -290,3 +290,5 @@ Distribuido bajo licencia **GNU General Public License v3.0 (GPL-3.0)**. Consult
 Gracias a los proyectos de la comunidad que hacen posible el ecosistema de Path of Exile 2: **Path of Building Community (PoE2)**, **poe.ninja** y **RePoE**.
 
 La lectura del inventario para el loot de cada mapa (`app/src-tauri/src/inventario.rs`) adapta partes de [TrueDiv](https://github.com/NatanB4/truediv), de NatanB4 (GPL-3.0-or-later).
+
+Los pesos de los mods, el instilling y las recetas de Runeforging (`app/src/datos-pesos.json`, `datos-instilling.json` y `datos-runeforging.json`) vienen de [LazyPoe2](https://github.com/andyanthoine/LazyPoe2), de andyanthoine (GPL-3.0), con datos de poe2db y del árbol de pasivas de GGG. La lectura del Well of Souls (`app/src/pozo.ts`) adapta parte de su código.

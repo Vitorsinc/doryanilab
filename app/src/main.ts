@@ -98,12 +98,13 @@ import {
   type LecturaStash,
   valorarCaptura,
 } from './stash-capturas';
+import { baseEnPantalla, etiquetasDelPozo, familiasDelPozo, reconocerOpciones } from './pozo';
 import type { EtiquetaRune, PayloadEtiquetas } from './etiquetas-pos';
 import { iniciarLimites, limitesHtml } from './limites';
 import { resumirOfertas, type Valoracion, valorar } from './precio';
 import { formatearPropiedades, leerPropiedades } from './propiedades';
 import { filtrosDerivados } from './pseudo';
-import { conMateriales } from './bases';
+import { conMateriales, listarBasesIncluidas, modsDeBase } from './bases';
 import { ayudaFiltro, marcarPorPeso, poolParaPesos } from './pesos';
 import { filtroDeLinea, filtrosPropiedades } from './filtros-propiedades';
 import { peticion, type Peticion } from './red';
@@ -517,6 +518,18 @@ async function procesarRuneshape(captura: CapturaTexto) {
     }));
     emitirEtiquetas({ ancho: captura.ancho, alto: captura.alto, etiquetas: desconocidas });
   }
+}
+
+/** Well of Souls: tier de cada opción leída, junto a su línea. Si no se reconocen al menos dos, no se enseña nada. */
+async function procesarPozo(captura: CapturaTexto) {
+  const mio = ++seqRuneshape;
+  const base = baseEnPantalla(captura.lineas, (await listarBasesIncluidas()).map((b) => b.nombre), item?.base);
+  const mods = base ? await modsDeBase({ base, nivelItem: 100, rareza: 'Rare' }) : undefined;
+  const opciones = mods ? reconocerOpciones(captura.lineas, familiasDelPozo(mods)) : [];
+  if (!opciones.length || mio !== seqRuneshape) return;
+  const zonas = opciones.map((o) => [o.x, o.y, o.ancho, o.alto]);
+  const puesta = await invoke<boolean>('mostrar_etiquetas_pozo', { ancho: captura.ancho, alto: captura.alto, zonas });
+  if (puesta && mio === seqRuneshape) emitirEtiquetas({ ancho: captura.ancho, alto: captura.alto, etiquetas: etiquetasDelPozo(opciones) });
 }
 
 interface ItemRitualRust {
@@ -2017,6 +2030,9 @@ async function arrancar() {
     });
     await listen<CapturaTexto>('runeshape-leido', (e) => {
       void procesarRuneshape(e.payload);
+    });
+    await listen<CapturaTexto>('pozo-leido', (e) => {
+      void procesarPozo(e.payload).catch(() => {});
     });
     await listen<ResultadoRitualRust>('ritual-resuelto', (e) => {
       void procesarRitualResuelto(e.payload);

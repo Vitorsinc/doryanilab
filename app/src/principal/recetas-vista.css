@@ -1,0 +1,70 @@
+/* Recetas de Crafteo (instilling y Runeforging), crafteos guardados y compra al por mayor. */
+.rec-nota {
+  margin: 0 0 10px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.rec-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: var(--fs-sm);
+}
+
+.rec-filtros input[type="search"],
+.rec-filtros input[type="text"] {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.rec-filtros input[type="number"] {
+  width: 90px;
+  padding: 5px 10px;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-main);
+  background: #120D09;
+  border: 1px solid var(--border-bronze);
+  outline: 1px solid var(--border-outer);
+  border-radius: var(--radius);
+}
+
+[data-ex="web"] {
+  margin-top: 10px;
+}
+
+.rec-efecto {
+  margin-top: 2px;
+  font-size: var(--fs-sm);
+}
+
+.rec-orden {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.rec-materiales {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+
+.rec-material {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+/* Se llenan al arrancar con datos reales; en la vista previa del navegador quedan vacíos. */
+#price-exchange-panel:empty,
+#craft-guardados:empty {
+  display: none;
+}
+
+#price-exchange-panel {
+  margin-top: 14px;
+}

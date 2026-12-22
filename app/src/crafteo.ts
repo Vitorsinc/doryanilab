@@ -50,6 +50,8 @@ export interface RespuestaModsPob {
   abyss?: ModPob[];
   /** Mods que solo salen de un Bloodmark al reforjar. */
   sangre?: ModPob[];
+  /** De dónde sale el peso de los mods del pool. Sin él, o con «ninguno», todos pesan igual. */
+  pesos?: 'poe2db' | 'parcial' | 'ninguno';
 }
 
 export interface RangoMod {
@@ -186,8 +188,14 @@ export function poolCompleto(mods: RespuestaModsPob): ModPob[] {
   return todo;
 }
 
-export const NOTA_ESTIMACION =
-  tx('Estimación: GGG no publica los pesos reales; se asume el mismo peso por mod');
+/** Con qué pesos se han calculado las probabilidades: etiqueta corta y explicación. */
+export function notaPesos(pesos: RespuestaModsPob['pesos']): { etiqueta: string; nota: string } {
+  if (pesos === 'poe2db') return { etiqueta: tx('Pesos de poe2db'), nota: tx('Probabilidades con los pesos que publica poe2db; GGG no da los oficiales.') };
+  if (pesos === 'parcial') {
+    return { etiqueta: tx('Pesos de poe2db, en parte estimados'), nota: tx('Probabilidades con los pesos que publica poe2db; GGG no da los oficiales. Algunos mods de esta base no lo tienen y se les supone uno intermedio.') };
+  }
+  return { etiqueta: tx('Estimado (mismo peso por mod)'), nota: tx('Estimación: GGG no publica los pesos reales; se asume el mismo peso por mod') };
+}
 
 const TIPOS_EXPLICITOS: ReadonlySet<Mod['tipo']> = new Set([
   'explicit',

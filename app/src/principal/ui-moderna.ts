@@ -227,17 +227,15 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
   let tabMapasActual = 'sesion';
   let tabAjustesActual = 'overlay';
 
-  /** Planificador y Emulador solo tienen pestaña con un item crafteable; mientras tanto se ve Afijos. */
+  /** Planificador y Emulador solo tienen pestaña con un item crafteable; mientras tanto se ve Afijos. El resto no necesita item. */
   const sincronizarTabsCrafteo = () => {
-    const disponibles: Record<string, boolean> = { afijos: true };
+    const disponibles: Record<string, boolean> = { afijos: true, guardados: true, instilling: true, forja: true };
     for (const [tab, idPanel] of [['planificador', 'craft-planner-grid'], ['emulador', 'craft-emulador']]) {
       const panel = document.getElementById(idPanel);
       const boton = document.querySelector<HTMLElement>(`#craft-subtabs [data-craft-tab="${tab}"]`);
       disponibles[tab] = Boolean(panel && !panel.hidden);
       if (boton) boton.hidden = !disponibles[tab];
     }
-    const barra = document.getElementById('craft-subtabs');
-    if (barra) barra.hidden = !disponibles.planificador && !disponibles.emulador;
     mostrarTabCrafteo(disponibles[tabCrafteoElegida] ? tabCrafteoElegida : 'afijos');
   };
 

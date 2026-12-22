@@ -5,7 +5,7 @@ import type { Item, Mod } from './item';
 import { plantillaMod, valorMod } from './item';
 import type { Peticion } from './red';
 
-const API = 'https://www.pathofexile.com/api/trade2';
+export const API = 'https://www.pathofexile.com/api/trade2';
 export const WEB = 'https://www.pathofexile.com/trade2/search/poe2';
 
 export interface LigaTrade { id: string; text: string; realm?: string }
@@ -412,7 +412,7 @@ export function textosMods(lista?: ModApi[]): string[] {
   return salida;
 }
 
-function mensajeError(paso: string, estado: number, cuerpo: unknown): string {
+export function mensajeError(paso: string, estado: number, cuerpo: unknown): string {
   const msg = (cuerpo as { error?: { message?: string } })?.error?.message;
   if (estado === 429) return tx`Trade: demasiadas peticiones, espera un poco (${msg ?? tx('límite de GGG')})`;
   return `Trade (${paso}): HTTP ${estado}${msg ? ` · ${msg}` : ''}`;

@@ -61,6 +61,8 @@ fn grupo_trade(url: &str) -> Option<&'static str> {
         Some("search")
     } else if url.contains("/api/trade2/fetch/") {
         Some("fetch")
+    } else if url.contains("/api/trade2/exchange/") {
+        Some("exchange")
     } else if url.contains("/api/trade2/") {
         Some("data")
     } else {
@@ -248,6 +250,8 @@ mod tests {
     fn solo_hosts_permitidos() {
         assert!(permitida("https://poe.ninja/poe2/api/economy/leagues"));
         assert!(permitida("https://www.pathofexile.com/api/trade2/search/poe2/X"));
+        assert!(permitida("https://www.pathofexile.com/api/trade2/exchange/poe2/X"));
+        assert_eq!(grupo_trade("https://www.pathofexile.com/api/trade2/exchange/poe2/X"), Some("exchange"));
         assert!(!permitida("https://www.pathofexile.com/api/profile"));
         assert!(!permitida("https://poe.ninja.evil.com/poe2/api/"));
     }

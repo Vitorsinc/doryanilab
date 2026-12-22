@@ -102,6 +102,8 @@ struct Estado {
     lectura_stash_auto: AtomicBool,
     /// Última lectura del stash enviada a la interfaz, para saber si algo ha cambiado.
     stash: Mutex<Option<stash::LecturaStash>>,
+    /// Líneas del Well of Souls con etiqueta y cómo se veían, para quitarlas cuando dejen de verse.
+    pozo: Mutex<Vec<(Zona, Vec<u8>)>>,
     /// Seguimiento del loot: `INVENTARIO_*`. Apagado por defecto.
     lectura_inventario: AtomicU8,
     inventario: Mutex<Inventario>,
@@ -162,6 +164,39 @@ enum OrigenEtiquetas {
     Stash,
     /// Stash con la lectura automática: `vigilar_libro` las actualiza y las quita.
     StashAuto,
+    /// Opciones del Well of Souls: se quitan cuando su texto deja de verse.
+    Pozo,
+}
+
+/// Caja de una línea de texto dentro de la ventana del juego: x, y, ancho, alto en píxeles físicos.
+type Zona = (i32, i32, i32, i32);
+
+/// Correlación a partir de la cual en una zona sigue el mismo texto. Es una estimación: sin comprobar en el juego.
+const MISMO_TEXTO: f32 = 0.6;
+
+fn mirar_linea(rect: (i32, i32, i32, i32), (x, y, w, h): Zona) -> Option<Vec<u8>> {
+    if x < 0 || y < 0 || w <= 0 || h <= 0 || x.checked_add(w)? > rect.2 || y.checked_add(h)? > rect.3 {
+        return None;
+    }
+    let rgb = sistema::capturar(rect.0 + x, rect.1 + y, w, h)?;
+    Some(ocr::rejilla(&rgb, w as usize, h as usize))
+}
+
+/// Capa de etiquetas para las opciones del Well of Souls, que reconoce la interfaz con `pozo-leido`. Devuelve si se ha
+/// puesto: entre la captura y ahora el juego puede haber cambiado de tamaño o dejado de ser la ventana activa.
+#[tauri::command]
+fn mostrar_etiquetas_pozo(app: AppHandle, ancho: i32, alto: i32, zonas: Vec<Zona>) -> bool {
+    let Some(rect) = sistema::rect_juego_activo().filter(|r| (r.2, r.3) == (ancho, alto)) else { return false };
+    if app.state::<Arc<Estado>>().panel.lock().unwrap().visible {
+        return false;
+    }
+    let puestas: Vec<_> = zonas.into_iter().take(12).filter_map(|z| Some((z, mirar_linea(rect, z)?))).collect();
+    if puestas.is_empty() {
+        return false;
+    }
+    *app.state::<Arc<Estado>>().pozo.lock().unwrap() = puestas;
+    mostrar_etiquetas(&app, rect, Vec::new(), OrigenEtiquetas::Pozo);
+    true
 }
 
 /// Cubre el rectángulo del juego (x, y, ancho, alto en píxeles físicos) con la capa de etiquetas, sin darle el foco.
@@ -193,6 +228,12 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
                         mirar_libro(rect).is_some_and(|rgb| ocr::diferencia(&firma, &firma_de(&rgb, rect)) < CAMBIO_LIBRO)
                     }
                     OrigenEtiquetas::StashAuto => true,
+                    OrigenEtiquetas::Pozo => {
+                        let puestas = app.state::<Arc<Estado>>().pozo.lock().unwrap().clone();
+                        // Al pasar el ratón cambia el brillo de una opción y su etiqueta puede tapar otra: basta con la mitad.
+                        let iguales = puestas.iter().filter(|(z, antes)| mirar_linea(rect, *z).is_some_and(|ahora| ocr::correlacion(antes, &ahora) >= MISMO_TEXTO));
+                        !puestas.is_empty() && iguales.count() * 2 >= puestas.len()
+                    }
                     OrigenEtiquetas::Stash => {
                         let puesta = app.state::<Arc<Estado>>().stash.lock().unwrap().clone();
                         mirar_stash(rect, true).zip(puesta).is_some_and(|(a, b)| a.equivale(&b))
@@ -516,6 +557,9 @@ fn capturar(app: &AppHandle) {
                         let resultado = app.state::<Arc<Estado>>().ritual.lock().unwrap().procesar_escena(escena);
                         mostrar_etiquetas(&app, rect, firma, OrigenEtiquetas::Ritual);
                         let _ = app.emit("ritual-resuelto", resultado);
+                    } else if let Ok(lineas) = ocr::leer(&rgb, ancho, alto, (0.0, 0.0, 1.0, 1.0)) {
+                        // Puede ser el Well of Souls: la interfaz mira si hay mods y, si los reconoce, pide la capa.
+                        let _ = app.emit("pozo-leido", CapturaTexto { ancho, alto, lineas });
                     }
                 }
             }
@@ -1463,6 +1507,7 @@ fn main() {
         lectura_inventario: AtomicU8::new(INVENTARIO_NO),
         inventario: Mutex::new(Inventario::default()),
         stash: Mutex::new(None),
+        pozo: Mutex::default(),
         ritual: Mutex::new(ritual::MotorRitual::default()),
     });
 
@@ -1627,6 +1672,7 @@ fn main() {
             configurar_captura,
             configurar_idioma,
             abrir_capturas,
+            mostrar_etiquetas_pozo,
             ritual::ritual_icono,
             ritual::ritual_leer_cache,
             ritual::ritual_guardar_cache,
