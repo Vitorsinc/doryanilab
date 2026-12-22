@@ -48,6 +48,7 @@ import {
 } from './crafteo';
 import { cargarIconos, iconosCargados, urlIconoSegura } from './iconos';
 import { crearPlanOverlay } from './plan-overlay';
+import { peticionDeOferta, sePuedeCraftear } from './item-visto';
 import { CLAVE_PLAN } from './planificador';
 import {
   esMapa,
@@ -1445,6 +1446,7 @@ function listaOfertas(ofertas: Oferta[]): string {
     const whisper = o.whisper
       ? `<span class="whisper" data-whisper="${i}" title="${whisperCopiado !== i ? tx('Enviar whisper al vendedor') : whisperEnviado ? tx('Whisper enviado') : tx('Whisper copiado')}">${whisperCopiado === i ? '✓' : '✉'}</span>`
       : '';
+    const craftear = sePuedeCraftear(o) ? `<span class="whisper" data-craftear="${i}" title="${tx`Craftear uno igual`}">⚒</span>` : '';
 
     return `<tr class="oferta-fila click ${sel ? 'seleccionada' : ''}" data-oferta="${i}" aria-selected="${sel}">
       <td class="col-precio">${precioHtml(o)}${pila}</td>
@@ -1452,7 +1454,7 @@ function listaOfertas(ofertas: Oferta[]): string {
       ${mejoras ? `<td class="col-mejora">${celdaMejoraHtml(mejoras[i])}</td>` : ''}
       <td class="col-hace r">${esc(haceCuanto(o.hace))}</td>
       <td class="col-vendedor" title="${esc(o.vendedor ?? '')}"><span class="punto ${estado}" title="${estadoTitulo}"></span><span class="vendedor-txt">${esc(o.vendedor ?? '—')}</span></td>
-      <td class="col-ojo">${whisper}<span class="ojo" data-ojo="${i}" title="${tx`Ver el objeto`}">${OJO}</span></td>
+      <td class="col-ojo">${whisper}${craftear}<span class="ojo" data-ojo="${i}" title="${tx`Ver el objeto`}">${OJO}</span></td>
     </tr>`;
   }).join('');
 
@@ -1735,6 +1737,16 @@ app.addEventListener('click', (e) => {
   if (hueco && item) return guardarPieza(hueco, item.texto);
   const url = el.closest('[data-url]')?.getAttribute('data-url');
   if (url) return abrir(url);
+  const craftear = el.closest('[data-craftear]')?.getAttribute('data-craftear');
+  if (craftear) {
+    const o = busqueda && typeof busqueda === 'object' && 'ofertas' in busqueda ? busqueda.ofertas[Number(craftear)] : undefined;
+    const visto = o && peticionDeOferta(o);
+    if (!visto) return;
+    // Como «Crafteo ›», pero con la oferta para el planificador.
+    localStorage.setItem('onmypath.irA', JSON.stringify({ vista: 'crafteo', t: Date.now(), visto }));
+    if (esTauri) void invoke('abrir_principal');
+    return;
+  }
   const whisperIdx = el.closest('[data-whisper]')?.getAttribute('data-whisper');
   if (whisperIdx !== null && whisperIdx !== undefined) {
     const idx = Number(whisperIdx);

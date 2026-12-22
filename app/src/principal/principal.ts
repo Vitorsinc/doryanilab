@@ -65,6 +65,8 @@ import { textoDeBase } from '../bases';
 import { crearBuscarMejora } from './buscar-mejora-vista';
 import { crearExchange } from './exchange-vista';
 import { crearGuardados } from './guardados-vista';
+import { crearVisto } from './visto-vista';
+import { peticionDeOferta, planDeVisto, type PeticionVisto } from '../item-visto';
 import { crearRecetas } from './recetas-vista';
 import { crearSelectorBase } from './base-vista';
 import { crearEmulador } from './emulador-vista';
@@ -863,6 +865,9 @@ traducirPagina();
   let huecoEmulador = null;
   let recetas = null;
   let guardados = null;
+  let vistoVista = null;
+  /** Item visto en el overlay antes de que la ventana terminara de cargar. */
+  let vistoPendiente: PeticionVisto | null = null;
   let exchange = null;
   let buscarMejora = null;
   let buscarMejoraPob = ""; // build y versión de PoB2 con las que se leyeron los huecos
@@ -925,14 +930,37 @@ traducirPagina();
   const workspaceEl = document.getElementById("workspace");
   let uiModerna = null;
 
+  /** Pone en el planificador los mods de un item visto, sobre una base limpia. Devuelve el error, si lo hay. */
+  async function craftearVisto(peticion: PeticionVisto): Promise<string | undefined> {
+    if (!controladorReal) {
+      vistoPendiente = peticion;
+      return undefined;
+    }
+    const r = await planDeVisto(peticion);
+    if ("error" in r) {
+      showToast(r.error);
+      return r.error;
+    }
+    guardarPlan(r.plan);
+    controladorReal.usarBase(r.texto);
+    switchView("crafteo");
+    document.querySelector<HTMLElement>('#craft-subtabs [data-craft-tab="planificador"]')?.click();
+    return undefined;
+  }
+  const craftearOferta = (o) => {
+    const peticion = o && peticionDeOferta(o);
+    if (peticion) void craftearVisto(peticion);
+  };
+
   // El overlay pide abrir una vista (p. ej. «Crafteo ›»): escribe 'onmypath.irA' en localStorage.
   const irA = (valor: string | null) => {
     if (!valor) return;
     try {
-      const { vista, t } = JSON.parse(valor);
+      const { vista, t, visto } = JSON.parse(valor);
       // Al abrir la ventana desde cero solo vale una petición reciente (no una antigua que quedó guardada).
       if (typeof t === "number" && Date.now() - t > 10_000) return;
       if (typeof vista === "string" && document.getElementById(`view-${vista}`)) switchView(vista);
+      if (visto && typeof visto.texto === "string") void craftearVisto(visto);
     } catch {
       /* valor no válido: se ignora */
     }
@@ -5462,7 +5490,9 @@ traducirPagina();
       buscar: (o, alAvanzar) => controladorReal.buscarMejora(o, alAvanzar),
       divisas: () => controladorReal?.obtenerNinja()?.divisas,
       abrirEnlace: (url) => void controladorReal?.abrirUrl(url),
+      craftear: craftearOferta,
     });
+    vistoVista = crearVisto(document.getElementById("craft-visto"), { actual: () => realCurrentItem, craftear: craftearVisto });
     // El planificador real sustituye al de ejemplo y queda oculto hasta que haya un item crafteable.
     const plannerGrid = document.getElementById("craft-planner-grid");
     if (plannerGrid) {
@@ -5623,6 +5653,12 @@ traducirPagina();
         renderTradeReal();
         return;
       }
+      const craftearEl = el.closest("[data-trade-craftear]");
+      if (craftearEl) {
+        const b = realTrade?.busqueda;
+        if (b && typeof b === "object" && "ofertas" in b) craftearOferta(b.ofertas[Number(craftearEl.getAttribute("data-trade-craftear"))]);
+        return;
+      }
       const whisperEl = el.closest("[data-trade-whisper]");
       if (whisperEl) {
         e.stopPropagation();
@@ -5704,6 +5740,7 @@ traducirPagina();
       },
       alCambiarItem(item) {
         realCurrentItem = item;
+        vistoVista?.actualizar();
         // El aviso de Mapas en el menú solo se enseña mientras el item activo es un waystone o una tablet.
         document.body.dataset.itemMapa = esMapa(item) ? "1" : "";
         renderRightRailReal(item);
@@ -5818,6 +5855,7 @@ traducirPagina();
       }
     }).then((ctrl) => {
       controladorReal = ctrl;
+      if (vistoPendiente) void craftearVisto(vistoPendiente);
       void buscarMejora?.actualizar(); // el estado de PoB2 pudo llegar antes que el controlador
     }).catch((err) => {
       console.error(tx("Error al iniciar datos reales:"), err);
