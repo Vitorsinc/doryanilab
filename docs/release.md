@@ -21,6 +21,7 @@ Novedades de la 0.5.3:
 - Chat: F5 para ir a tu escondite y atajos para otros comandos, en Ajustes > Chat y comercio.
 - Tarjetas (Beta) para gestionar las compras y ventas por whisper.
 - Pega el código de tu personaje de poe.ninja, o cualquier código de PoB2, para usarlo como build.
+- Upgrade sin instalar PoB2: la app descarga su motor con un botón, en Ajustes > Path of Building 2.
 
 Novedades de la 0.5.2:
 - Ritual (Beta): valor de Omens, divisas y únicos sobre el altar, con F8 o en automático.

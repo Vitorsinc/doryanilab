@@ -1340,6 +1340,17 @@
                 <button type="button" id="btn-rescan-pob" title="Vuelve a leer PoB2 y tu build">Actualizar datos</button>
               </div>
 
+              <div class="setting-row" id="pob-motor-fila" hidden>
+                <div>
+                  <div>Motor de PoB2</div>
+                  <div class="setting-desc" id="pob-motor-texto" role="status"></div>
+                </div>
+                <div class="pegar-codigo">
+                  <button type="button" id="btn-motor-descargar">Descargar PoB2</button>
+                  <button type="button" id="btn-motor-borrar" hidden>Borrar</button>
+                </div>
+              </div>
+
               <div class="setting-row">
                 <div>
                   <div>Build activa</div>
@@ -1364,7 +1375,10 @@
               </div>
               <div class="setting-row" id="pob-codigo-resultado" role="status" hidden>
                 <div class="setting-desc" id="pob-codigo-texto"></div>
-                <button type="button" id="btn-codigo-equipo" hidden>Usar como mi equipo</button>
+                <div class="pegar-codigo">
+                  <button type="button" id="btn-codigo-motor" hidden>Descargar PoB2</button>
+                  <button type="button" id="btn-codigo-equipo" hidden>Usar como mi equipo</button>
+                </div>
               </div>
               <div class="setting-row" id="pob-pegada-fila" hidden>
                 <div class="setting-desc">Esta build la pegaste tú como código y está guardada solo en la app.</div>
