@@ -1766,6 +1766,14 @@
   "Tier de cada opción. Sin marcar: pulsa {0} con las opciones a la vista. Solo lee la pantalla.": "Tier of each option. If unchecked: press {0} with the options in view. Only reads the screen.",
   "Tier de cada opción. Sin marcar: pulsa": "Tier of each option. If unchecked: press",
   "con las opciones a la vista. Solo lee la pantalla.": "with the options in view. Only reads the screen.",
+  "{0} a {1}": "{0} to {1}",
+  "Según la tirada": "Depends on the roll",
+  "Frente a lo equipado": "Compared with equipped",
+  "No sé qué llevas puesto aquí: copia tu pieza en el juego y pulsa «Lo llevo puesto» en Price Check, o elige tu build de PoB2 en Ajustes.": "No equipped item known for this slot: copy yours in game and press \"I'm wearing it\" in Price Check, or choose your PoB2 build in Settings.",
+  "{0} según la tirada": "{0} depending on the roll",
+  "Solo en lo equipado": "Only on equipped",
+  "{0}: vacío": "{0}: empty",
+  "Lista de mods: sin implícitos, runas ni calidad.": "Mod list: no implicits, runes or quality.",
   "Descarga PoB2 en Ajustes > Path of Building 2 para usar Upgrade.": "Download PoB2 in Settings > Path of Building 2 to use Upgrade.",
   "Descarga PoB2 en Ajustes > Path of Building 2 para ver tiers y probabilidades de crafteo.": "Download PoB2 in Settings > Path of Building 2 to see crafting tiers and probabilities.",
   "Para un item copiado, descarga PoB2 en Ajustes > Path of Building 2; o elige una base arriba.": "For a copied item, download PoB2 in Settings > Path of Building 2; or choose a base above.",
@@ -1780,5 +1788,9 @@
   "Descargando PoB2… {0} %": "Downloading PoB2… {0}%",
   "PoB2 {0} listo para usar en «Upgrade».": "PoB2 {0} is ready to use in “Upgrade”.",
   "Descargar versión nueva": "Download new version",
-  "Motor de PoB2 borrado.": "PoB2 engine deleted."
+  "Motor de PoB2 borrado.": "PoB2 engine deleted.",
+  "PoB2 no ha podido calcularlo: {0}": "PoB2 couldn't calculate it: {0}",
+  "Tu personaje, según PoB2": "Your character, per PoB2",
+  "Sin cambios en tu build.": "No changes to your build.",
+  "Con tiradas medias y las runas y la calidad de tu pieza, si es del mismo tipo.": "With average rolls, plus your item's runes and quality if it's the same type."
 }

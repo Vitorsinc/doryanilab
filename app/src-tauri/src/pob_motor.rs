@@ -455,7 +455,10 @@ Test Nails
 Detailed Mitts
 Armour: 198
 Item Level: 50
-Implicits: 0
+Quality: 10
+Sockets: S
+Implicits: 1
+{enchant}{rune}+14% to Cold Resistance
 +82 to maximum Life
 		</Item>
 		<ItemSet id="1"><Slot itemId="1" name="Gloves"/></ItemSet>
@@ -479,6 +482,8 @@ Implicits: 0
         for p in [
             json!({ "cmd": "delta", "build": ruta, "mtime": 1, "texto": guantes }),
             json!({ "cmd": "mods", "texto": guantes }),
+            json!({ "cmd": "delta", "build": ruta, "mtime": 1, "craft": { "base": "Detailed Mitts", "nivel": 80, "lineas": ["+(100-120) to maximum Life", "+(20-30)% to Fire Resistance"] } }),
+            json!({ "cmd": "delta", "build": ruta, "mtime": 1, "craft": { "base": "Sapphire Ring", "nivel": 80, "lineas": ["+(100-120) to maximum Life"] } }),
         ] {
             writeln!(entrada, "{p}").unwrap();
         }
@@ -488,11 +493,22 @@ Implicits: 0
         for r in &resp {
             eprintln!("{}", r.to_string().chars().take(900).collect::<String>());
         }
-        assert_eq!(resp.len(), 2, "{salida}");
+        assert_eq!(resp.len(), 4, "{salida}");
         let (antes, despues) = (&resp[0]["base"], &resp[0]["huecos"][0]["despues"]);
         assert_eq!(resp[0]["huecos"][0]["hueco"], "Gloves");
         assert_eq!(despues["Life"].as_f64().unwrap() - antes["Life"].as_f64().unwrap(), 38.0);
         assert_eq!(despues["FireResist"].as_f64().unwrap() - antes["FireResist"].as_f64().unwrap(), 30.0);
         assert!(!resp[1]["pool"].as_array().unwrap().is_empty());
+
+        // Item del emulador: tiradas medias, con la runa y la calidad de los guantes puestos.
+        let cambio = |r: &Value, stat: &str| r["huecos"][0]["despues"][stat].as_f64().unwrap() - r["base"][stat].as_f64().unwrap();
+        assert_eq!(cambio(&resp[2], "Life"), 28.0);
+        assert_eq!(cambio(&resp[2], "FireResist"), 25.0);
+        assert_eq!(cambio(&resp[2], "ColdResist"), 0.0);
+        assert_eq!(cambio(&resp[2], "Armour"), 0.0);
+        // En un hueco vacío cuenta también el implícito de la base (+20-30 % a frío).
+        assert_eq!(resp[3]["huecos"][0]["hueco"], "Ring 1");
+        assert_eq!(cambio(&resp[3], "Life"), 110.0);
+        assert_eq!(cambio(&resp[3], "ColdResist"), 25.0);
     }
 }

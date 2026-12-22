@@ -316,6 +316,22 @@ pub async fn pob_delta(app: AppHandle, pob: tauri::State<'_, Pob>, build: String
     en_segundo_plano(pob.inner().clone(), peticion).await
 }
 
+/// Item virtual del emulador de crafteo: su base y sus mods, con los rangos de cada tier.
+#[derive(Serialize, serde::Deserialize)]
+pub struct CraftPob {
+    base: String,
+    nivel: u32,
+    lineas: Vec<String>,
+}
+
+/// Como `pob_delta`, con el item del emulador en vez de uno copiado del juego.
+#[tauri::command]
+pub async fn pob_craft(app: AppHandle, pob: tauri::State<'_, Pob>, build: String, craft: CraftPob) -> Result<Value, String> {
+    let ruta = ruta_valida(&app, &build)?;
+    let peticion = json!({ "cmd": "delta", "build": ruta.to_string_lossy(), "mtime": segundos(&ruta), "craft": craft });
+    en_segundo_plano(pob.inner().clone(), peticion).await
+}
+
 /// Fase 3 (crafteo): mods que pueden salir en la base del item (nivel, peso, texto con rangos) y esencias
 /// aplicables. No necesita build. Ojo: en PoE2 los pesos de los datos del juego son 1/0, no los reales.
 #[tauri::command]

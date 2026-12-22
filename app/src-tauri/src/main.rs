@@ -1749,6 +1749,7 @@ fn main() {
             pob::pob_build,
             pob::pob_reiniciar,
             pob::pob_delta,
+            pob::pob_craft,
             pob::pob_mods,
             pob_codigo::pob_pegar_codigo,
             pob_codigo::pob_borrar_pegada,
