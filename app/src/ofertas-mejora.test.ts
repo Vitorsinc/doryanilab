@@ -152,8 +152,61 @@ describe('buscar mejora para un hueco', () => {
     });
     const r2 = await buscarMejoras({ buscar: bloqueaWeight }, pesos, { estado: 'securable', conSesion: true });
     expect(r2.sinPonderar).toBe(true);
+    expect(r2.sesionCaducada).toBe(true);
+    expect(bloqueaWeight).toHaveBeenCalledTimes(2);
     expect(r2.ofertas).toHaveLength(10);
     reiniciarLimiteMejora();
+  });
+
+  it('nunca pasa de 4 búsquedas, y un rechazo no recorta los mods de la siguiente vez', async () => {
+    reiniciarLimiteMejora();
+    const rechaza = (mensaje: string) => vi.fn(async (c: unknown) => {
+      if ((c as { query: { stats: Array<{ type: string }> } }).query.stats[0].type === 'weight') throw new Error(mensaje);
+      return res(0, 0);
+    });
+    const caducada = rechaza('HTTP 400 · Query is too complex. Logging in will increase this limit');
+    expect((await buscarMejoras({ buscar: caducada }, pesos, { estado: 'any', conSesion: true })).sesionCaducada).toBe(true);
+    expect(caducada).toHaveBeenCalledTimes(3);
+    const compleja = rechaza('HTTP 400 · Query is too complex.');
+    expect((await buscarMejoras({ buscar: compleja }, pesos, { estado: 'any', conSesion: true })).sesionCaducada).toBeUndefined();
+    expect(compleja).toHaveBeenCalledTimes(4);
+    const buscar = vi.fn(async (_c: unknown) => res(300, 20));
+    await buscarMejoras({ buscar }, pesos, { estado: 'any', conSesion: true });
+    expect(modsDe(buscar.mock.calls[0][0])).toBe(32);
+  });
+
+  it('sin pesos pide al menos la mitad de la tirada que valoró PoB2', () => {
+    const c = consultaMejoraSinSesion(
+      { ...pesos, mods: [{ id: 'a', peso: 2, aporte: 100 }, { id: 'b', peso: -2, aporte: 100 }, { id: 'c', peso: 0, aporte: 0 }] },
+      { estado: 'any' },
+    );
+    expect(c.query.stats[0].filters).toEqual([{ id: 'a', value: { min: 25 } }, { id: 'b' }, { id: 'c' }]);
+  });
+
+  it('el POESESSID solo se pide en la búsqueda ponderada', async () => {
+    const sesiones: unknown[] = [];
+    const t = new Trade(async (m, _u, _c, conSesion) => {
+      sesiones.push(conSesion);
+      return { estado: 200, cache: false, cuerpo: m === 'POST' ? { id: 'q', total: 500, result: ['a'] } : { result: [{ listing: { price: { amount: 1, currency: 'divine' } } }] } };
+    }, 'L');
+    await buscarMejoras(t, pesos, { estado: 'any', conSesion: true });
+    expect(sesiones).toEqual([true, true]);
+    await buscarMejoras(t, pesos, { estado: 'any', conSesion: false });
+    await t.buscar({});
+    expect(sesiones.slice(2)).toEqual([false, false, false, false]);
+  });
+
+  it('si el trade corta la segunda tanda de detalles, valen las ofertas de la primera', async () => {
+    const con = (falla: number) => {
+      let n = 0;
+      return new Trade(async (m) => {
+        if (m === 'POST') return { estado: 200, cache: false, cuerpo: { id: 'q', total: 99, result: Array.from({ length: 20 }, (_, i) => `i${i}`) } };
+        if (++n === falla) throw new Error('Límite de peticiones del trade: espera 5 s');
+        return { estado: 200, cache: false, cuerpo: { result: [{ listing: { price: { amount: 1, currency: 'divine' } } }] } };
+      }, 'L');
+    };
+    expect((await con(2).buscar({}, 20)).ofertas).toHaveLength(1);
+    await expect(con(1).buscar({}, 20)).rejects.toThrow('espera 5 s');
   });
 
   it('el precio máximo va en exalted para contar todas las divisas', () => {

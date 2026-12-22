@@ -20,6 +20,10 @@ export interface ResultadoMejora {
   principales: string[];
   /** True si se buscó sin pesos porque no había POESESSID válido. */
   sinPonderar?: boolean;
+  /** True si el POESESSID guardado ya no vale. */
+  sesionCaducada?: boolean;
+  /** True si se buscó con un precio máximo. */
+  conPrecio?: boolean;
 }
 
 export interface OpcionesBuscarMejora {
@@ -86,10 +90,14 @@ export function resultadoMejoraHtml(
   const principales = r.principales.length
     ? `<p class="rec-nota">${tx`Lo que más sube tu build aquí:`} ${r.principales.map(esc).join(' · ')}</p>`
     : '';
-  const notaSesion = r.sinPonderar
+  const notaSesion = r.sesionCaducada
+    ? `<p class="rec-nota">${tx`Tu POESESSID ha caducado o no es válido, así que la búsqueda es aproximada. Pega uno nuevo en Ajustes › Inicio y privacidad.`}</p>`
+    : r.sinPonderar
     ? `<p class="rec-nota">${tx`Búsqueda aproximada sin sesión: añade tu POESESSID en Ajustes › Inicio y privacidad para usar los pesos exactos de PoB2.`}</p>`
     : '';
-  if (!ofertas.length) return `${principales}${notaSesion}<p class="rec-nota">${tx`No hay nada a ese precio que mejore lo que llevas. Prueba con un precio más alto.`} ${web}</p>`;
+  if (!ofertas.length) return `${principales}${notaSesion}<p class="rec-nota">${r.conPrecio
+    ? tx`No hay nada a ese precio que mejore lo que llevas. Prueba con un precio más alto.`
+    : tx`No hay ofertas que mejoren lo que llevas.`} ${web}</p>`;
   const mejoran = r.mejoras.filter((m) => m && puntosMejora(m, prioridad) > 0).length;
   // Todas se comparan con la misma pieza: la del hueco elegido.
   const puesta = r.mejoras.find((m) => m);

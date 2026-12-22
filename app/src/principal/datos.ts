@@ -41,6 +41,7 @@ import { alCambiarEquipado, compararBasica, huecosPosibles, leerEquipado } from 
 import { type Divisas, monedaPreferida, Ninja, precioEn, redondear } from '../ninja';
 import {
   buscarMejoras, type HuecoMejora, type OpcionesMejora, precioParaTrade, type RespuestaPesosPob, sinRepetidas,
+  type EstadoPoesessid,
 } from '../buscar-mejora';
 import type { FaseMejora, ResultadoMejora } from './buscar-mejora-vista';
 import { calcularOfertas, type MejoraOferta, PESOS_PRIORIDAD } from '../ofertas-mejora';
@@ -281,8 +282,8 @@ export interface ControladorPrincipal {
   novedadMotorPob: () => Promise<string | null>;
   guardarCuentaPoe: (cuenta: string) => void;
   actualizarStash: (cuentaOverride?: string) => Promise<void>;
-  /** Dice qué hay (o cuánto) en un hueco dudoso de una pestaña leída por captura. */
-  corregirCasillaStash: (pestana: string, casilla: string, correccion: { nombre?: string; cantidad?: number }) => void;
+  /** Dice qué hay (o cuánto) en un hueco dudoso de una pestaña leída por captura. False si no se ha podido guardar. */
+  corregirCasillaStash: (pestana: string, casilla: string, correccion: { nombre?: string; cantidad?: number }) => boolean;
   /** Olvida la lectura por captura de una pestaña. */
   quitarCapturaStash: (pestana: string) => void;
   guardarMapasPeligro: (ids: string[]) => void;
@@ -1130,8 +1131,8 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     ]);
     if (!pesos.mods.length) throw new Error(tx('PoB2 no encuentra ningún mod que suba tu build en ese hueco.'));
     alAvanzar('trade');
-    const [conSesion] = await Promise.all([
-      invoke<boolean>('poesessid_estado').catch(() => false),
+    const [sesion] = await Promise.all([
+      invoke<EstadoPoesessid>('poesessid_estado').catch((): EstadoPoesessid => 'no'),
       n.cargarDivisas(),
       cargarIconos(peticion),
       t.cargarStats(),
@@ -1139,13 +1140,20 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     const res = await buscarMejoras(t, pesos, {
       estado: ajustesTrade.estado,
       precio: precioParaTrade(o.precioMaximo, n.divisas),
-      conSesion,
+      conSesion: sesion === 'guardado',
     });
     const ofertas = sinRepetidas(res.ofertas);
     alAvanzar('ofertas');
     const mejoras = await calcularOfertas(ofertas, pedirOferta(build, [o.hueco]), () => true);
     const principales = [...new Set(pesos.mods.map((m) => t.textoStat(m.id)).filter((x): x is string => Boolean(x)))].slice(0, 5).map((x) => x.replace(/#/g, 'X'));
-    return { busqueda: { ...res, ofertas }, mejoras: mejoras ?? [], principales, sinPonderar: Boolean(res.sinPonderar) };
+    return {
+      busqueda: { ...res, ofertas },
+      mejoras: mejoras ?? [],
+      principales,
+      sinPonderar: Boolean(res.sinPonderar),
+      sesionCaducada: sesion === 'caducado' || Boolean(res.sesionCaducada),
+      conPrecio: Boolean(o.precioMaximo),
+    };
   }
 
   /** Cuánto cuesta comprar hecho el objetivo del planificador: una sola búsqueda por pulsación. */
@@ -1173,6 +1181,8 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   /** Valor de cada pestaña en el último cálculo, para saber cuánto cambia con el siguiente. */
   let aportaciones: { liga: string; valores: Map<string, { valor: number; fecha: string }> } = { liga: '', valores: new Map() };
   let seqStash = 0;
+  /** Ha llegado una captura o una corrección mientras se leían las pestañas públicas. */
+  let recalcularAlTerminar = false;
 
   /**
    * Suma la última lectura de las pestañas públicas y las leídas por captura. Si no es al arrancar, apunta el total en el
@@ -1180,7 +1190,11 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
    */
   async function recalcularStash(motivo: 'inicio' | 'lectura' | 'correccion'): Promise<void> {
     const registrar = motivo !== 'inicio';
-    if (estadoStash.estado === 'leyendo') return; // al terminar de leer las públicas se recalcula todo
+    if (estadoStash.estado === 'leyendo') {
+      recalcularAlTerminar = true; // cuando acabe la lectura de las públicas, también si falla
+      return;
+    }
+    recalcularAlTerminar = false;
     const mio = ++seqStash;
     const n = await asegurarNinja();
     ligaTrade ||= liga;
@@ -1343,6 +1357,11 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
         historico: obtenerHistoricoLiga(ligaTrade),
         error: mensaje,
       });
+      if (recalcularAlTerminar) {
+        await recalcularStash('lectura').catch(() => {});
+        // El cálculo borra el aviso, y las públicas siguen sin actualizar.
+        if (estadoStash.estado === 'listo') notificarStash({ ...estadoStash, error: mensaje });
+      }
     }
   }
 
@@ -2068,8 +2087,9 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     guardarCuentaPoe,
     actualizarStash,
     corregirCasillaStash(pestana, casilla, correccion) {
-      corregirCasilla(ligaTrade, pestana, casilla, correccion);
+      const guardada = corregirCasilla(ligaTrade, pestana, casilla, correccion);
       void recalcularStash('correccion').catch(() => {});
+      return guardada;
     },
     quitarCapturaStash(pestana) {
       quitarCaptura(ligaTrade, pestana);

@@ -6,6 +6,7 @@ use crate::{sistema, tr};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -33,8 +34,10 @@ pub struct Red {
     bloqueos: Mutex<HashMap<&'static str, Instant>>,
     /// Último cupo visto por grupo: (restantes, máximo, periodo s, cuándo se vio) de la ventana más ajustada.
     cupos: Mutex<HashMap<&'static str, (u64, u64, u64, Instant)>>,
-    /// Cookie opcional POESESSID para consultas complejas del trade (solo se envía a pathofexile.com).
+    /// Cookie opcional POESESSID: solo va en las búsquedas ponderadas de «Buscar mejora» (ver `lleva_sesion`).
     poesessid: Mutex<Option<String>>,
+    /// true si el trade ha contestado al POESESSID guardado como si no hubiera sesión: ha caducado o no es válido.
+    poesessid_caducado: AtomicBool,
 }
 
 impl Red {
@@ -50,6 +53,7 @@ impl Red {
             bloqueos: Mutex::default(),
             cupos: Mutex::default(),
             poesessid: Mutex::default(),
+            poesessid_caducado: AtomicBool::new(false),
         }
     }
 
@@ -122,8 +126,14 @@ pub fn validar_poesessid(raw: &str) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn poesessid_estado(red: tauri::State<'_, Red>) -> bool {
-    red.poesessid.lock().unwrap().is_some()
+pub fn poesessid_estado(red: tauri::State<'_, Red>) -> &'static str {
+    if red.poesessid.lock().unwrap().is_none() {
+        "no"
+    } else if red.poesessid_caducado.load(Ordering::SeqCst) {
+        "caducado"
+    } else {
+        "guardado"
+    }
 }
 
 #[tauri::command]
@@ -132,12 +142,14 @@ pub fn poesessid_guardar(app: tauri::AppHandle, red: tauri::State<'_, Red>, valo
     let carpeta = carpeta_poesessid(&app).ok_or_else(|| tr!("No se encontró la carpeta de configuración.", "Config folder not found."))?;
     escribir_poesessid(&carpeta, &limpio)?;
     *red.poesessid.lock().unwrap() = Some(limpio);
+    red.poesessid_caducado.store(false, Ordering::SeqCst);
     Ok(())
 }
 
 #[tauri::command]
 pub fn poesessid_borrar(app: tauri::AppHandle, red: tauri::State<'_, Red>) -> Result<(), String> {
     *red.poesessid.lock().unwrap() = None;
+    red.poesessid_caducado.store(false, Ordering::SeqCst);
     let Some(carpeta) = carpeta_poesessid(&app) else { return Ok(()) };
     // Se intentan los dos aunque falle el primero.
     let cifrado = borrar_si_existe(&carpeta.join(POESESSID_CIFRADO));
@@ -171,8 +183,27 @@ fn grupo_trade(url: &str) -> Option<&'static str> {
     }
 }
 
+/// Se mira la dirección ya resuelta: con `..` una que empieza bien puede acabar en otra parte de la web.
 fn permitida(url: &str) -> bool {
-    url.starts_with("https://poe.ninja/poe2/api/") || url.starts_with("https://www.pathofexile.com/api/trade2/")
+    let Ok(u) = reqwest::Url::parse(url) else { return false };
+    let ruta = u.path();
+    u.scheme() == "https"
+        && u.port().is_none()
+        && match u.host_str() {
+            Some("poe.ninja") => ruta.starts_with("/poe2/api/"),
+            Some("www.pathofexile.com") => ruta.starts_with("/api/trade2/"),
+            _ => false,
+        }
+}
+
+/// Peticiones que pueden llevar el POESESSID, si además lo pide quien llama: buscar y ver el detalle de lo encontrado.
+fn lleva_sesion(url: &str) -> bool {
+    permitida(url) && matches!(grupo_trade(url), Some("search" | "fetch"))
+}
+
+/// Sin sesión válida, el trade rechaza las búsquedas ponderadas y propone iniciar sesión.
+fn pide_iniciar_sesion(estado: u16, cuerpo: &Value) -> bool {
+    estado == 401 || (estado != 200 && cuerpo["error"]["message"].as_str().is_some_and(|m| m.to_ascii_lowercase().contains("logging in")))
 }
 
 /// Lee las cabeceras de límites de GGG y devuelve cuánto hay que esperar antes de la próxima petición.
@@ -273,6 +304,7 @@ pub async fn http_json(
     metodo: String,
     url: String,
     cuerpo: Option<Value>,
+    con_sesion: Option<bool>,
 ) -> Result<RespuestaHttp, String> {
     if !permitida(&url) {
         return Err(tr!("URL no permitida: {url}", "URL not allowed: {url}"));
@@ -304,10 +336,9 @@ pub async fn http_json(
     } else {
         red.cliente.post(&url).json(&cuerpo.unwrap_or(Value::Null))
     };
-    if url.starts_with("https://www.pathofexile.com/api/trade2/") {
-        if let Some(sid) = red.poesessid.lock().unwrap().clone() {
-            peticion = peticion.header("Cookie", format!("POESESSID={sid}"));
-        }
+    let sesion = if con_sesion == Some(true) && lleva_sesion(&url) { red.poesessid.lock().unwrap().clone() } else { None };
+    if let Some(sid) = &sesion {
+        peticion = peticion.header("Cookie", format!("POESESSID={sid}"));
     }
     let resp = peticion.header("Accept", "application/json").send().await.map_err(|e| tr!("Error de red: {e}", "Network error: {e}"))?;
     let estado = resp.status().as_u16();
@@ -323,6 +354,10 @@ pub async fn http_json(
 
     let texto = resp.text().await.map_err(|e| tr!("Error leyendo la respuesta: {e}", "Error reading the response: {e}"))?;
     let cuerpo = serde_json::from_str(&texto).unwrap_or(Value::String(texto));
+    // Si mientras tanto se ha guardado otro, esta respuesta no dice nada de él.
+    if sesion.is_some() && pide_iniciar_sesion(estado, &cuerpo) && *red.poesessid.lock().unwrap() == sesion {
+        red.poesessid_caducado.store(true, Ordering::SeqCst);
+    }
     let r = RespuestaHttp { estado, cuerpo, cache: false };
     if estado == 200 {
         if let Some((clave, _)) = clave_cache {
@@ -360,6 +395,30 @@ mod tests {
         assert_eq!(grupo_trade("https://www.pathofexile.com/api/trade2/exchange/poe2/X"), Some("exchange"));
         assert!(!permitida("https://www.pathofexile.com/api/profile"));
         assert!(!permitida("https://poe.ninja.evil.com/poe2/api/"));
+        assert!(!permitida("https://www.pathofexile.com/api/trade2/../profile"));
+        assert!(!permitida("https://www.pathofexile.com/api/trade2/%2e%2e/profile"));
+        assert!(!permitida("https://www.pathofexile.com@evil.com/api/trade2/search/"));
+        assert!(!permitida("http://www.pathofexile.com/api/trade2/search/poe2/X"));
+    }
+
+    #[test]
+    fn el_poesessid_solo_va_en_busquedas_y_su_detalle() {
+        assert!(lleva_sesion("https://www.pathofexile.com/api/trade2/search/poe2/X"));
+        assert!(lleva_sesion("https://www.pathofexile.com/api/trade2/fetch/a,b?query=q"));
+        assert!(!lleva_sesion("https://www.pathofexile.com/api/trade2/data/stats"));
+        assert!(!lleva_sesion("https://www.pathofexile.com/api/trade2/exchange/poe2/X"));
+        assert!(!lleva_sesion("https://poe.ninja/poe2/api/trade2/search/"));
+        assert!(!lleva_sesion("https://www.pathofexile.com/api/trade2/search/../../profile"));
+    }
+
+    #[test]
+    fn reconoce_un_poesessid_caducado() {
+        let error = |m: &str| serde_json::json!({ "error": { "code": 2, "message": m } });
+        assert!(pide_iniciar_sesion(400, &error("Query is too complex. Logging in will increase this limit")));
+        assert!(pide_iniciar_sesion(401, &Value::Null));
+        assert!(!pide_iniciar_sesion(400, &error("Query is too complex.")));
+        assert!(!pide_iniciar_sesion(429, &error("Rate limit exceeded")));
+        assert!(!pide_iniciar_sesion(200, &Value::Null));
     }
 
     #[test]

@@ -139,17 +139,21 @@ export function leerNombres(almacen = almacenPorDefecto()): NombresStash {
   };
 }
 
-/** Corrige un hueco dudoso. El nombre se recuerda para siempre; la cantidad, hasta la próxima lectura. */
+/**
+ * Corrige un hueco dudoso. El nombre se recuerda para siempre; la cantidad, hasta la próxima lectura. Devuelve false si
+ * algo no se ha podido guardar: la pestaña ya no está o el hueco no tiene icono por el que recordarlo.
+ */
 export function corregirCasilla(
   liga: string,
   pestana: string,
   id: string,
   correccion: { nombre?: string; cantidad?: number },
   almacen = almacenPorDefecto(),
-): void {
+): boolean {
   const capturas = leerCapturas(liga, almacen);
   const casilla = capturas[pestana]?.casillas.find((c) => c.id === id);
-  if (!casilla) return;
+  if (!casilla) return false;
+  let guardada = true;
   const nombre = correccion.nombre?.trim();
   if (nombre) {
     const nombres = leerNombres(almacen);
@@ -157,6 +161,7 @@ export function corregirCasilla(
       // En un hueco libre lo que identifica al objeto es su icono, no la posición.
       const icono = casilla.icono;
       if (icono) nombres.iconos = [{ nombre, icono }, ...nombres.iconos.filter((i) => !mismoIcono(i.icono, icono))].slice(0, MAX_ICONOS);
+      else guardada = false;
     } else {
       nombres.huecos[`${pestana}:${id}`] = nombre;
     }
@@ -168,6 +173,7 @@ export function corregirCasilla(
     casilla.aproximada = false;
     guardarCapturas(liga, capturas, almacen);
   }
+  return guardada;
 }
 
 export function leerPublicas(liga: string, almacen = almacenPorDefecto()): LecturaPublica | undefined {
