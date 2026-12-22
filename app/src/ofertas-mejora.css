@@ -20,12 +20,14 @@
 .of-det-tit { margin-bottom: 2px; opacity: 0.8; }
 .of-det-fila { display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
 
-/* Overlay: hueco para la columna nueva. */
-.tabla-ofertas.con-mejora .col-precio { width: 23%; }
+/* Overlay: hueco para la columna nueva, con DPS y EHP en una línea para que las filas sean bajas. */
+.tabla-ofertas.con-mejora .col-precio { width: 18%; }
 .tabla-ofertas.con-mejora .col-info { width: 15%; }
-.tabla-ofertas.con-mejora .col-mejora { width: 22%; }
-.tabla-ofertas.con-mejora .col-hace { width: 10%; }
-.tabla-ofertas.con-mejora .col-vendedor { width: 19%; }
+.tabla-ofertas.con-mejora .col-mejora { width: 30%; }
+.tabla-ofertas.con-mejora .col-hace { width: 9%; }
+.tabla-ofertas.con-mejora .col-vendedor { width: 18%; }
+.tabla-ofertas .of-mejora { display: grid; grid-template-columns: 1fr 1fr; column-gap: 4px; line-height: inherit; }
+.tabla-ofertas .of-mejora-dato i { min-width: 0; }
 
 /* Ventana principal: con la columna nueva, los mods ceden sitio al botón de whisper. */
 .price-right-col .trade-col-mejora + .trade-col-mods { min-width: 180px; }
