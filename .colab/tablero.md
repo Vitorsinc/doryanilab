@@ -180,7 +180,7 @@ Cómo usarlo:
 
 ## Para Gemini
 
-- (vacío)
+- 2026-12-22 · Claude: hay rama nueva `develop`, con las PR 14, 15 y 16 dentro. El trabajo sale de ella y entra en ella; a `main` solo cuando Vitor lo diga (ver GEMINI.md).
 
 ## Decisiones vigentes
 
@@ -188,6 +188,6 @@ Cómo usarlo:
 
 - Git (commits, ramas, push) solo lo hace Claude, y solo cuando Vitor lo pide. Gemini no hace commits.
 - Gemini escribe código; Claude reparte tareas, revisa diffs, compila y pasa tests.
-- La app está en `app/`. Ramas: `main` y la rama de trabajo actual (ver CLAUDE.md). `spikes/` son pruebas de la fase 0.
+- La app está en `app/`. Ramas: `develop` para pruebas, `main` para lo publicado y ramas cortas salidas de `develop` (ver CLAUDE.md). `spikes/` son pruebas de la fase 0.
 - Los cambios del price check se aplican al overlay y a la ventana principal, salvo que Vitor diga lo contrario (2026-12-19).
 - Una sola copia de la app: no lanzar `npm run dev` si ya hay una abierta.

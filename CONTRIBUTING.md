@@ -1,15 +1,24 @@
 # Colaborar en On my Path
 
-Gracias por ayudar. Los cambios entran en `main` mediante **pull request** y los aprueba @Vitorsinc.
+Gracias por ayudar. Los cambios entran en `develop`, la rama de pruebas, mediante **pull request**. Cuando @Vitorsinc da por bueno el conjunto, pasa a `main`, de donde salen las releases.
 
 ## Cómo enviar un cambio
 
-1. Crea una rama desde `main` actualizado (`git switch main && git pull && git switch -c arreglo/filtros-trade`): en el propio repositorio si eres colaborador, o en tu **fork** si no. A `main` no se puede subir directamente.
+1. Crea una rama desde `develop` actualizado (`git switch develop && git pull && git switch -c arreglo/filtros-trade`): en el propio repositorio si eres colaborador, o en tu **fork** si no. A `main` no se puede subir directamente.
    - `funcion/…` para algo nuevo, `arreglo/…` para un fallo y `docs/…` para documentación.
-   - `main` es la única rama permanente. La tuya se borra sola al fusionarla; para lo siguiente, crea otra.
+   - `develop` y `main` son las únicas ramas permanentes. La tuya se borra sola al fusionarla; para lo siguiente, crea otra.
 2. Haz un cambio por pull request. Si es grande, abre antes un issue para comentarlo.
 3. Pasa las comprobaciones de abajo.
-4. Abre la pull request contra `main` y explica qué cambia, por qué y cómo lo has probado. Si toca la interfaz, añade una captura.
+4. Abre la pull request contra `develop` (GitHub propone `main`: cámbialo) y explica qué cambia, por qué y cómo lo has probado. Si toca la interfaz, añade una captura.
+
+## Pasar develop a main
+
+Solo cuando @Vitorsinc lo decida:
+
+1. Crea una rama `version/X.Y.Z` desde `develop`, sube ahí el número de versión y revisa `docs/release.md`.
+2. Abre la pull request de esa rama contra `main` y fusiónala con **Create a merge commit** (no squash). No la abras desde `develop`: GitHub borra la rama de origen al fusionar.
+3. Publica la release desde `main` (ver «Actualizaciones» en `docs/instalacion.md`).
+4. Fusiona `main` en `develop` para que las dos queden iguales.
 
 ## Preparar el entorno (Windows 10/11)
 

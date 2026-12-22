@@ -15,12 +15,12 @@ Solo hace falta una vez: a partir de la 0.2 la app se actualiza sola (ver «Actu
 
 ## Opción A2: instalador de una compilación concreta
 
-Cada cambio en el repositorio compila la app en un Windows de GitHub y guarda el instalador.
+Cada cambio en el repositorio compila la app en un Windows de GitHub y guarda el instalador. Para probar juntos los cambios que aún no se han publicado, usa la rama `develop`.
 
-1. Abre https://github.com/Vitorsinc/on-my-path/actions/workflows/windows.yml
-2. Entra en la última ejecución en verde de tu rama y baja hasta **Artifacts**.
+1. Abre https://github.com/Vitorsinc/on-my-path/actions/workflows/windows.yml?query=branch%3Adevelop (hay que iniciar sesión en GitHub)
+2. Entra en la última ejecución en verde y baja hasta **Artifacts**.
 3. Descarga **on-my-path-windows** (un .zip) y descomprímelo.
-4. Ejecuta `On my Path_0.1.0_x64-setup.exe`. Se instala solo para tu usuario, sin permisos de administrador.
+4. Ejecuta `On my Path_<versión>_x64-setup.exe`. Se instala solo para tu usuario, sin permisos de administrador.
 5. Windows SmartScreen avisará de que el programa no está firmado: **Más información > Ejecutar de todas formas**.
 
 En el mismo .zip va `on-my-path.exe` suelto, por si prefieres no instalar nada: también funciona con doble clic.
@@ -47,7 +47,7 @@ npm run build    # o crea el instalador en app\src-tauri\target\release\bundle\n
 
 Desde la versión 0.2, la app busca una versión nueva un minuto después de arrancar y luego cada media hora. Si la hay, el panel muestra «Hay una versión nueva» con un botón para instalarla: descarga el instalador, comprueba su firma y se reinicia ya actualizada. También se puede buscar a mano en ⚙ Ajustes > **Comprobar actualizaciones**.
 
-Para publicar una versión nueva: sube el número de versión en `app/package.json`, `app/src-tauri/tauri.conf.json` y `app/src-tauri/Cargo.toml`, y en GitHub > Actions > **Windows** > **Run workflow** marca «Publicar una release». El flujo compila, firma el instalador con la clave guardada en los secretos del entorno `release` (`TAURI_SIGNING_PRIVATE_KEY` y `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) (hay que aprobar la ejecución cuando GitHub lo pida) y publica la release con `latest.json`, que es lo que lee la app.
+Para publicar una versión nueva: sube el número de versión en `app/package.json`, `app/src-tauri/tauri.conf.json` y `app/src-tauri/Cargo.toml`, y en GitHub > Actions > **Windows** > **Run workflow**, con la rama `main`, marca «Publicar una release». El flujo compila, firma el instalador con la clave guardada en los secretos del entorno `release` (`TAURI_SIGNING_PRIVATE_KEY` y `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) (hay que aprobar la ejecución cuando GitHub lo pida) y publica la release con `latest.json`, que es lo que lee la app.
 
 ## Cómo se usa
 

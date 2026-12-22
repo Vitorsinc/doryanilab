@@ -3,7 +3,8 @@ name: Windows
 # Compila y prueba On my Path en Windows y publica el instalador como artefacto descargable.
 on:
   push:
-    branches: [main]
+    # develop: instalador de prueba con todos los cambios juntos. Un push nunca publica una release.
+    branches: [main, develop]
   pull_request:
     paths: ['app/**', '.github/workflows/windows.yml']
   workflow_dispatch:
