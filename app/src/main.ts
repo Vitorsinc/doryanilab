@@ -1357,11 +1357,11 @@ function seccionTrade(bajoBuscar = ''): string {
       ? `<div class="resumen-trade">
            <span class="precio-mini"><b>${fmt(r.estimado)}</b><span class="rango">${tx`${equivale ? `≈ ${equivale} · ` : ''}desde ${fmt(r.minimo!)}`}</span></span>
            ${orden}
-           <a class="enlace-trade" data-url="${esc(busqueda.enlace)}" title="${tx`abrir en el trade`}">${tx`${busqueda.total.toLocaleString(LOCAL)} of.`} ↗</a>
+           <span class="enlace-trade">${tx`${busqueda.total.toLocaleString(LOCAL)} ofertas ·`} <a data-url="${esc(busqueda.enlace)}">${tx`abrir trade`} ⚖</a></span>
          </div>`
       : busqueda.total ? `<div class="resumen-trade">
            ${orden}
-           <a class="enlace-trade" data-url="${esc(busqueda.enlace)}" title="${tx`abrir en el trade`}">${tx`${busqueda.total.toLocaleString(LOCAL)} of.`} ↗</a>
+           <span class="enlace-trade">${tx`${busqueda.total.toLocaleString(LOCAL)} ofertas ·`} <a data-url="${esc(busqueda.enlace)}">${tx`abrir trade`} ⚖</a></span>
          </div>`
       : `<div class="nota">${ajustes.modoPrecio === 'amplio' ? tx('No hay ofertas parecidas: prueba con menos mods o mínimos más bajos.') : tx('No hay ofertas parecidas: prueba el modo Amplio o con menos mods.')} <a data-url="${esc(busqueda.enlace)}">${tx`abrir en el trade`}</a></div>`;
     resultado = `${resumen}${listaOfertas(busqueda.ofertas)}`;
