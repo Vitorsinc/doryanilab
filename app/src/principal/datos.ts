@@ -1,6 +1,7 @@
 // Capa de datos reales para la ventana principal (Tauri):
 // escucha "item-copiado", parsea y valora con poe.ninja, mantiene el historial en localStorage
 // y obtiene las divisas reales de la liga configurada en el overlay.
+import { LOCAL, tx } from '../i18n';
 import { listarBasesIncluidas, modsDeBase, versionDatos, type BasePob } from '../bases';
 import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
@@ -262,12 +263,12 @@ const RAREZA_CSS: Record<Rareza, RarezaCss> = {
 
 const RAREZA_ES: Record<Rareza, string> = {
   Normal: 'Normal',
-  Magic: 'Mágico',
-  Rare: 'Raro',
-  Unique: 'Único',
-  Currency: 'Divisa',
-  Gem: 'Gema',
-  Otra: 'Objeto',
+  Magic: tx('Mágico'),
+  Rare: tx('Raro'),
+  Unique: tx('Único'),
+  Currency: tx('Divisa'),
+  Gem: tx('Gema'),
+  Otra: tx('Objeto'),
 };
 
 export function rarezaACss(r: Rareza): RarezaCss {
@@ -589,10 +590,10 @@ export function construirItemVista(
   const cabecera = [RAREZA_ES[item.rareza], item.clase].filter(Boolean).join(' · ');
   if (cabecera) props.push(cabecera);
   const detalles: string[] = [];
-  if (item.nivelItem !== undefined) detalles.push(`Nivel de objeto: ${item.nivelItem}`);
-  if (item.cantidad !== undefined && item.cantidad > 1) detalles.push(`Cantidad: ${item.cantidad.toLocaleString('es-ES')}`);
-  if (item.corrupto) detalles.push('Corrupto');
-  if (item.sinIdentificar) detalles.push('Sin identificar');
+  if (item.nivelItem !== undefined) detalles.push(tx`Nivel de objeto: ${item.nivelItem}`);
+  if (item.cantidad !== undefined && item.cantidad > 1) detalles.push(tx`Cantidad: ${item.cantidad.toLocaleString(LOCAL)}`);
+  if (item.corrupto) detalles.push(tx('Corrupto'));
+  if (item.sinIdentificar) detalles.push(tx('Sin identificar'));
   if (detalles.length) props.push(detalles.join(' · '));
 
   const propiedades = leerPropiedades(item.texto);
@@ -662,7 +663,7 @@ function resumirValoracion(item: Item, v: Valoracion, ninja: Ninja): {
         precioTexto: precio,
         precioDetalle: `${v.precio.tipo} · poe.ninja`,
         precioGuardar: precio,
-        precioTotal: v.total && item.cantidad ? `Pila de ${item.cantidad.toLocaleString('es-ES')}: ${fmt(v.total)}` : undefined,
+        precioTotal: v.total && item.cantidad ? tx`Pila de ${item.cantidad.toLocaleString(LOCAL)}: ${fmt(v.total)}` : undefined,
         enlaceNinja: v.precio.enlace,
         confianza: 'poe.ninja',
         confCls: 'tag tag-good',
@@ -674,11 +675,11 @@ function resumirValoracion(item: Item, v: Valoracion, ninja: Ninja): {
       return {
         estadoPrecio: 'listo',
         precioTexto: precio,
-        precioDetalle: `${principal.variante ?? 'variante más habitual'} · ${principal.ofertas ?? '?'} ofertas · poe.ninja`,
+        precioDetalle: tx`${principal.variante ?? tx('variante más habitual')} · ${principal.ofertas ?? '?'} ofertas · poe.ninja`,
         precioGuardar: precio,
         enlaceNinja: principal.enlace,
         variantes: otras.slice(0, 4).map((o) => ({
-          etiqueta: o.variante ?? o.base ?? 'Otra variante',
+          etiqueta: o.variante ?? o.base ?? tx('Otra variante'),
           precio: fmt(o.valor),
         })),
         confianza: 'poe.ninja',
@@ -687,22 +688,22 @@ function resumirValoracion(item: Item, v: Valoracion, ninja: Ninja): {
     }
     case 'trade': {
       const texto = item.rareza === 'Rare'
-        ? 'Sin consultar en el trade'
-        : 'Precio en el trade oficial';
+        ? tx('Sin consultar en el trade')
+        : tx('Precio en el trade oficial');
       return {
         estadoPrecio: 'trade-raro',
         precioTexto: texto,
-        precioDetalle: 'Pulsa «Buscar» para consultar ofertas comparables en el trade oficial.',
-        confianza: 'Trade oficial',
+        precioDetalle: tx('Pulsa «Buscar» para consultar ofertas comparables en el trade oficial.'),
+        confianza: tx('Trade oficial'),
         confCls: 'tag tag-warn',
       };
     }
     case 'sin-precio':
       return {
         estadoPrecio: 'sin-precio',
-        precioTexto: 'Sin precio',
+        precioTexto: tx('Sin precio'),
         precioDetalle: v.motivo,
-        confianza: 'Sin datos',
+        confianza: tx('Sin datos'),
         confCls: 'tag',
       };
   }
@@ -770,7 +771,7 @@ function construirTasasDivisas(ninja: Ninja): TasasDivisasReales {
       from: 'Mirror of Kalandra',
       to: 'Divine Orb',
       label: `1 mirror = ${redondear(mirror.valor)} div`,
-      sub: 'Referencia liga',
+      sub: tx('Referencia liga'),
       delta: c.delta,
       dir: c.dir,
     });
@@ -1071,7 +1072,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     if (mio !== seqStash) return;
     if (capturas.length && !n.todosLosExchange().length) {
       ninja = undefined; // para volver a intentarlo la próxima vez
-      notificarStash({ ...estadoStash, estado: 'error', ligaTrade, error: 'poe.ninja no responde: no se pueden valorar las pestañas leídas.' });
+      notificarStash({ ...estadoStash, estado: 'error', ligaTrade, error: tx('poe.ninja no responde: no se pueden valorar las pestañas leídas.') });
       return;
     }
     const nombres = leerNombres();
@@ -1083,7 +1084,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
 
     const valores = new Map<string, { valor: number; fecha: string }>();
     for (const p of valoracion.pestañas) {
-      const clave = p.captura?.id ?? 'públicas';
+      const clave = p.captura?.id ?? tx('públicas');
       valores.set(clave, { valor: (valores.get(clave)?.valor ?? 0) + p.valor, fecha: p.captura?.fecha ?? publicas?.fecha ?? '' });
     }
     const antes = aportaciones.liga === ligaTrade ? aportaciones.valores : new Map<string, { valor: number; fecha: string }>();
@@ -1175,7 +1176,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
         cuentaPoe,
         progreso: undefined,
         historico: obtenerHistoricoLiga(ligaTrade),
-        error: 'Introduce tu cuenta de Path of Exile 2 (Nombre#1234).',
+        error: tx('Introduce tu cuenta de Path of Exile 2 (Nombre#1234).'),
       });
       return;
     }
@@ -1280,7 +1281,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       const mods = await modsDeBase(it);
       if (mio !== seqCrafteo) return;
       if (!mods) {
-        notificarCrafteo({ estado: 'error', item: it, mensaje: 'Esa base no está en los datos de la app.' });
+        notificarCrafteo({ estado: 'error', item: it, mensaje: tx('Esa base no está en los datos de la app.') });
         return;
       }
       notificarCrafteo({ estado: 'listo', item: it, crafteo: analizarCrafteo(it, mods) });
@@ -1474,7 +1475,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       if (historial.length > 0) cb.alCambiarHistorial(historial);
       notificarTrade();
     } catch (e) {
-      console.warn('No se pudieron cargar las divisas de poe.ninja:', e);
+      console.warn(tx('No se pudieron cargar las divisas de poe.ninja:'), e);
     }
   }
 
@@ -1484,7 +1485,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     baseElegida = null;
     const iconoInicial = resolverIconoItem(item, ninja, iconosCargados());
     cb.alCambiarItem(
-      construirItemVista(item, hora, 'cargando', 'Buscando precio…', 'Consultando poe.ninja…', {
+      construirItemVista(item, hora, 'cargando', tx('Buscando precio…'), tx('Consultando poe.ninja…'), {
         iconoUrl: iconoInicial,
         ambientacionNinja: ninja?.ambientacion(item),
       }),
@@ -1525,7 +1526,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     } catch (e) {
       if (mio !== secuencia) return;
       cb.alCambiarItem(
-        construirItemVista(item, hora, 'error', 'Error al valorar', String(e), {
+        construirItemVista(item, hora, 'error', tx('Error al valorar'), String(e), {
           confianza: 'Error',
           confCls: 'tag tag-bad',
           iconoUrl: resolverIconoItem(item, ninja, iconosCargados()),
@@ -1585,8 +1586,8 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       }
       if (iconoUrl || ambNinja) {
         cb.alCambiarItem(
-          construirItemVista(item, entrada.hora, 'listo', entrada.precio ?? '—', 'Último precio guardado en el historial · poe.ninja', {
-            confianza: 'Historial',
+          construirItemVista(item, entrada.hora, 'listo', entrada.precio ?? '—', tx('Último precio guardado en el historial · poe.ninja'), {
+            confianza: tx('Historial'),
             confCls: 'tag tag-good',
             iconoUrl,
             ambientacionNinja: ambNinja,
@@ -1615,11 +1616,11 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     if (entrada.precio) {
       const detalleHist =
         item.rareza === 'Rare' || item.rareza === 'Magic'
-          ? 'Último precio consultado en el trade oficial'
-          : 'Último precio guardado en el historial · poe.ninja';
+          ? tx('Último precio consultado en el trade oficial')
+          : tx('Último precio guardado en el historial · poe.ninja');
       cb.alCambiarItem(
         construirItemVista(item, entrada.hora, 'listo', entrada.precio, detalleHist, {
-          confianza: 'Historial',
+          confianza: tx('Historial'),
           confCls: 'tag tag-good',
           iconoUrl,
           ambientacionNinja: ambNinja,
@@ -1634,9 +1635,9 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
           item,
           entrada.hora,
           'trade-raro',
-          'Sin consultar en el trade',
-          'Pulsa «Buscar» para consultar ofertas comparables en el trade oficial.',
-          { confianza: 'Trade oficial', confCls: 'tag tag-warn', iconoUrl },
+          tx('Sin consultar en el trade'),
+          tx('Pulsa «Buscar» para consultar ofertas comparables en el trade oficial.'),
+          { confianza: tx('Trade oficial'), confCls: 'tag tag-warn', iconoUrl },
         ),
       );
     } else {

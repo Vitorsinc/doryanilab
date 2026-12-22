@@ -1,5 +1,6 @@
 // Pestañas del stash leídas por captura (núcleo en Rust: stash.rs): nombres de los huecos sin objeto fijo, valoración con
 // poe.ninja, última lectura de cada pestaña por liga y suma con las pestañas públicas sin contar nada dos veces.
+import { tx } from './i18n';
 import type { EtiquetaRune } from './etiquetas-pos';
 import type { Ninja } from './ninja';
 import { decodificarBase64 } from './ritual';
@@ -228,7 +229,7 @@ export function valorarCaptura(id: string, captura: CapturaStash, nombres: Nombr
     const icono = nombre ? fuente.buscarExchange(nombre)?.icono : undefined;
     items.push({
       pestaña: captura.nombre,
-      nombre: nombre ?? c.objeto ?? 'Objeto sin identificar',
+      nombre: nombre ?? c.objeto ?? tx('Objeto sin identificar'),
       base: '',
       ...(icono ? { icono } : {}),
       cantidad: c.cantidad ?? 0,
@@ -309,7 +310,7 @@ export function etiquetasDeLectura(
     if (!c?.visible) continue;
     const duda = i.casilla!.falta.length > 0;
     const { valorPrimaria } = i;
-    const precio = valorPrimaria === undefined ? 'sin precio' : `${i.casilla!.aproximada ? '≈ ' : ''}${formatear(valorPrimaria)}`;
+    const precio = valorPrimaria === undefined ? tx('sin precio') : `${i.casilla!.aproximada ? '≈ ' : ''}${formatear(valorPrimaria)}`;
     etiquetas.push({
       x: c.x,
       y: c.y,
@@ -327,8 +328,8 @@ export function etiquetasDeLectura(
 
 function textoTotal(p: PestanaValorada, formatear: (v: number) => string): string {
   const fuera = [
-    ...(p.captura?.dudosos ? [`${p.captura.dudosos} «?» sin contar`] : []),
-    ...(p.sinValorar ? [`${p.sinValorar} sin precio`] : []),
+    ...(p.captura?.dudosos ? [tx`${p.captura.dudosos} «?» sin contar`] : []),
+    ...(p.sinValorar ? [tx`${p.sinValorar} sin precio`] : []),
   ];
   return [`${p.nombre}: ${formatear(p.valor)}`, ...fuera].join(' · ');
 }

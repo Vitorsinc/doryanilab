@@ -4,6 +4,7 @@
 // y si ya está profanado (hueso de Abyss). Cada orbe, esencia, hueso u omen es una acción con su precio y sus
 // resultados posibles. Se busca la política de menor coste esperado (proceso de decisión de Markov) y se simula
 // para dar el rango típico y cuánta currency se gasta. Todo son estimaciones: GGG no publica los pesos reales.
+import { tx } from './i18n';
 import {
   afijosDistintos,
   esEsenciaDeRaro,
@@ -81,7 +82,7 @@ export const MAX_EVITAR = 3;
 /** Con más objetivos, seguir los bloqueos de cada uno multiplica los estados y el cálculo tarda medio minuto. */
 const MAX_CON_BLOQUEOS = 4;
 export const NOTA_PLAN =
-  'Estimación: GGG no publica los pesos de los mods; se asume el mismo peso por mod. Los mods exclusivos de Abyss no se cuentan en los huesos.';
+  tx('Estimación: GGG no publica los pesos de los mods; se asume el mismo peso por mod. Los mods exclusivos de Abyss no se cuentan en los huesos.');
 
 /** Hueso de Abyss que admite la clase del item (copia en inglés del juego). */
 export function huesoDeClase(clase: string): 'Jawbone' | 'Rib' | 'Collarbone' | 'Cranium' | undefined {
@@ -758,25 +759,25 @@ export interface OpcionesPlan {
 }
 
 export function planificar(c: EstadoCrafteo, objetivos: ObjetivoPlan[], op: OpcionesPlan): ResultadoPlan | FalloPlan {
-  if (c.item.corrupto) return { error: 'El item está corrupto: no admite crafteo.' };
-  if (objetivos.length === 0) return { error: 'Añade al menos un mod objetivo.' };
-  if (objetivos.length > MAX_OBJETIVOS) return { error: `Máximo ${MAX_OBJETIVOS} mods objetivo.` };
-  if (new Set(objetivos.map((o) => `${o.tipo}:${o.grupo}`)).size < objetivos.length) return { error: 'Hay un mod objetivo repetido.' };
+  if (c.item.corrupto) return { error: tx('El item está corrupto: no admite crafteo.') };
+  if (objetivos.length === 0) return { error: tx('Añade al menos un mod objetivo.') };
+  if (objetivos.length > MAX_OBJETIVOS) return { error: tx`Máximo ${MAX_OBJETIVOS} mods objetivo.` };
+  if (new Set(objetivos.map((o) => `${o.tipo}:${o.grupo}`)).size < objetivos.length) return { error: tx('Hay un mod objetivo repetido.') };
   const maxRaro = maxAfijosPorLado('Rare', c.item.clase);
   if (objetivos.filter((o) => o.tipo === 'Prefix').length > maxRaro || objetivos.filter((o) => o.tipo === 'Suffix').length > maxRaro) {
-    return { error: `${maxRaro === 2 ? 'Una joya rara' : 'Un item raro'} admite como máximo ${maxRaro} prefijos y ${maxRaro} sufijos.` };
+    return { error: tx`${maxRaro === 2 ? tx('Una joya rara') : tx('Un item raro')} admite como máximo ${maxRaro} prefijos y ${maxRaro} sufijos.` };
   }
   const evitar = op.evitar ?? [];
-  if (evitar.length > MAX_EVITAR) return { error: `Máximo ${MAX_EVITAR} mods a evitar.` };
-  if (objetivos.length + evitar.length > MAX_OBJETIVOS) return { error: `Entre objetivos y mods a evitar, máximo ${MAX_OBJETIVOS}.` };
+  if (evitar.length > MAX_EVITAR) return { error: tx`Máximo ${MAX_EVITAR} mods a evitar.` };
+  if (objetivos.length + evitar.length > MAX_OBJETIVOS) return { error: tx`Entre objetivos y mods a evitar, máximo ${MAX_OBJETIVOS}.` };
   if (evitar.some((x, j) => objetivos.some((o) => o.grupo === x.grupo && o.tipo === x.tipo) || evitar.findIndex((y) => y.grupo === x.grupo && y.tipo === x.tipo) !== j)) {
-    return { error: 'Un mod no puede ser a la vez objetivo y a evitar, ni estar repetido.' };
+    return { error: tx('Un mod no puede ser a la vez objetivo y a evitar, ni estar repetido.') };
   }
   const ilvl = c.item.nivelItem ?? c.modsPob.nivelItem;
   const aceptados: Set<string>[] = [];
   for (const o of objetivos) {
     const tiers = tiersObjetivo(c.modsPob.pool, o, ilvl);
-    if (!tiers.length) return { error: 'Alguno de los mods no puede salir en esta base con su nivel de item.' };
+    if (!tiers.length) return { error: tx('Alguno de los mods no puede salir en esta base con su nivel de item.') };
     aceptados.push(new Set(tiers.slice(0, Math.max(1, o.tierMin)).map((m) => m.id)));
   }
   const ctx: Contexto = { mods: c.modsPob, clase: c.item.clase, ilvl, objetivos, aceptados, evitar, precio: op.precio };
@@ -795,14 +796,14 @@ export function planificar(c: EstadoCrafteo, objetivos: ObjetivoPlan[], op: Opci
   const completo = actual.terminado(inicio);
   const g = grafo(actual, actual.alcanzables(inicio));
   if (!desdeBase && !g.hecho.includes(1)) {
-    return { error: sinPrecio.length > 20 ? 'Faltan los precios de poe.ninja: espera a que carguen y prueba otra vez.' : 'No hay ninguna ruta que consiga todos esos mods.' };
+    return { error: sinPrecio.length > 20 ? tx('Faltan los precios de poe.ninja: espera a que carguen y prueba otra vez.') : tx('No hay ninguna ruta que consiga todos esos mods.') };
   }
   const reinicio = desdeBase ? desdeBase.coste + op.precioBase : SIN_RUTA;
   const v = new Float64Array(g.estados.length).fill(desdeBase ? 0 : SIN_RUTA);
   const polActual = new Int32Array(g.estados.length);
   resolver(g, reinicio, desdeBase && inicio !== base ? -1 : inicio, v, polActual);
   const costeMedio = completo ? 0 : v[g.pos.get(inicio)!];
-  if (costeMedio >= SIN_RUTA / 100) return { error: 'No hay ninguna ruta razonable para conseguir todos esos mods.' };
+  if (costeMedio >= SIN_RUTA / 100) return { error: tx('No hay ninguna ruta razonable para conseguir todos esos mods.') };
 
   // Simulación: rango típico, consumo y pasos más usados. El coste medio sale del cálculo exacto, no de aquí.
   const azar = aleatorio(20261219);
@@ -849,7 +850,7 @@ export function planificar(c: EstadoCrafteo, objetivos: ObjetivoPlan[], op: Opci
   const describir = (m: Modelo, s: number, o: number, usos: number): PasoPlan => {
     const [r, mascara, jp, js, d, b] = m.leer(s);
     const e: EstadoPlan = { rareza: r === R ? 'Rare' : r === M ? 'Magic' : 'Normal', mascara, bloqueados: b, prefijosSobrantes: jp, sufijosSobrantes: js, profanado: d === 1 };
-    if (o < 0) return { estado: e, usos, accion: 'Empezar con otra base', monedas: [], coste: op.precioBase, probObjetivo: 0, reinicio: true };
+    if (o < 0) return { estado: e, usos, accion: tx('Empezar con otra base'), monedas: [], coste: op.precioBase, probObjetivo: 0, reinicio: true };
     const opc = m.opcionesDe(s)[o];
     const a = m.acciones[opc.a];
     let prob = 0;
@@ -899,13 +900,13 @@ const RANGO = { Normal: 0, Magic: 1, Rare: 2 } as const;
 
 /** Texto del estado: «Raro con 2 de 3 objetivos y 1 prefijo sobrante». */
 export function textoEstado(e: EstadoPlan, total: number): string {
-  const r = e.rareza === 'Rare' ? 'Raro' : e.rareza === 'Magic' ? 'Mágico' : 'Base normal';
+  const r = e.rareza === 'Rare' ? tx('Raro') : e.rareza === 'Magic' ? tx('Mágico') : tx('Base normal');
   if (e.rareza === 'Normal') return r;
   const sobra = [
-    e.prefijosSobrantes ? `${e.prefijosSobrantes} ${e.prefijosSobrantes === 1 ? 'prefijo' : 'prefijos'}` : '',
-    e.sufijosSobrantes ? `${e.sufijosSobrantes} ${e.sufijosSobrantes === 1 ? 'sufijo' : 'sufijos'}` : '',
-  ].filter(Boolean).join(' y ');
-  return `${r} con ${bits(e.mascara)} de ${total} objetivos${sobra ? ` y de sobra ${sobra}` : ''}`;
+    e.prefijosSobrantes ? `${e.prefijosSobrantes} ${e.prefijosSobrantes === 1 ? tx('prefijo') : tx('prefijos')}` : '',
+    e.sufijosSobrantes ? `${e.sufijosSobrantes} ${e.sufijosSobrantes === 1 ? tx('sufijo') : tx('sufijos')}` : '',
+  ].filter(Boolean).join(tx(' y '));
+  return tx`${r} con ${bits(e.mascara)} de ${total} objetivos${sobra ? ` ${tx`y de sobra ${sobra}`}` : ''}`;
 }
 
 /** Item ficticio con los objetivos en su peor tirada aceptable, para buscar en el trade cuánto cuesta hecho. */

@@ -2,6 +2,7 @@
 //! El registro es la única fuente: no se guarda copia en los ajustes, así que si el usuario lo cambia desde el
 //! Administrador de tareas, la app lo ve. El desinstalador de Tauri borra la entrada, que se llama como la app.
 
+use crate::tr;
 use tauri::AppHandle;
 
 #[cfg(windows)]
@@ -99,7 +100,7 @@ pub fn configurar_arranque(app: AppHandle, activo: bool) -> Result<(), String> {
         }
         // El ejecutable de desarrollo no funciona sin el servidor de Vite: no tiene sentido arrancarlo con Windows.
         if cfg!(debug_assertions) {
-            return Err("solo funciona en la app instalada, no en la versión de desarrollo".into());
+            return Err(tr!("solo funciona en la app instalada, no en la versión de desarrollo", "it only works in the installed app, not in the development version"));
         }
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         imp::activar(imp::RUN, imp::APROBADAS, nombre, &exe.to_string_lossy())
@@ -107,7 +108,7 @@ pub fn configurar_arranque(app: AppHandle, activo: bool) -> Result<(), String> {
     #[cfg(not(windows))]
     {
         let _ = (app, activo);
-        Err("solo disponible en Windows".into())
+        Err(tr!("solo disponible en Windows", "only available on Windows"))
     }
 }
 

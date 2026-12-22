@@ -10,6 +10,7 @@
 //!
 //! No se toca nada del juego. De PoB2 solo se leen sus scripts y las builds `.xml` que elija el usuario.
 
+use crate::tr;
 use std::ffi::{c_char, c_int, c_void, CStr};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -38,6 +39,7 @@ fn carpeta_pob2() -> Option<PathBuf> {
 
 /// Punto de entrada del proceso hijo. No vuelve si todo va bien: atiende peticiones hasta que se cierre stdin.
 pub fn ejecutar_trabajador() {
+    crate::idioma::fijar(&std::env::var(crate::idioma::VARIABLE).unwrap_or_default());
     if let Err(e) = trabajador() {
         println!("{PREFIJO}{}", json!({ "error": e }));
     }
@@ -46,12 +48,12 @@ pub fn ejecutar_trabajador() {
 type LuaState = *mut c_void;
 
 fn trabajador() -> Result<(), String> {
-    let dir = carpeta_pob2().ok_or("No se encuentra Path of Building PoE2 instalado")?;
-    std::env::set_current_dir(&dir).map_err(|e| format!("No se puede abrir la carpeta de PoB2: {e}"))?;
+    let dir = carpeta_pob2().ok_or_else(|| tr!("No se encuentra Path of Building PoE2 instalado", "No Path of Building PoE2 installation found"))?;
+    std::env::set_current_dir(&dir).map_err(|e| tr!("No se puede abrir la carpeta de PoB2: {e}", "Couldn't open the PoB2 folder: {e}"))?;
     // SAFETY: cargamos la LuaJIT que trae PoB2 y llamamos a su API C estándar de Lua 5.1 con las firmas
     // documentadas. El estado de Lua solo se usa en este hilo.
     unsafe {
-        let lib = libloading::Library::new(dir.join("lua51.dll")).map_err(|e| format!("No se puede cargar lua51.dll de PoB2: {e}"))?;
+        let lib = libloading::Library::new(dir.join("lua51.dll")).map_err(|e| tr!("No se puede cargar lua51.dll de PoB2: {e}", "Couldn't load PoB2's lua51.dll: {e}"))?;
         let nuevo: libloading::Symbol<unsafe extern "C" fn() -> LuaState> = simbolo(&lib, b"luaL_newstate\0")?;
         let abrir: libloading::Symbol<unsafe extern "C" fn(LuaState)> = simbolo(&lib, b"luaL_openlibs\0")?;
         let cargar: libloading::Symbol<unsafe extern "C" fn(LuaState, *const c_char, usize, *const c_char) -> c_int> =
@@ -62,14 +64,14 @@ fn trabajador() -> Result<(), String> {
 
         let l = nuevo();
         if l.is_null() {
-            return Err("LuaJIT no pudo crear el estado".into());
+            return Err(tr!("LuaJIT no pudo crear el estado", "LuaJIT couldn't create its state"));
         }
         abrir(l);
         for (nombre, codigo) in [("@simplegraphic.lua\0", SIMPLEGRAPHIC), ("@trabajador.lua\0", TRABAJADOR)] {
             let r = cargar(l, codigo.as_ptr().cast(), codigo.len(), nombre.as_ptr().cast());
             if r != 0 || llamar(l, 0, 0, 0) != 0 {
                 let p = texto(l, -1, std::ptr::null_mut());
-                let msg = if p.is_null() { "error desconocido".into() } else { CStr::from_ptr(p).to_string_lossy().into_owned() };
+                let msg = if p.is_null() { tr!("error desconocido", "unknown error") } else { CStr::from_ptr(p).to_string_lossy().into_owned() };
                 return Err(format!("PoB2: {msg}"));
             }
         }
@@ -80,7 +82,7 @@ fn trabajador() -> Result<(), String> {
 }
 
 unsafe fn simbolo<'a, T>(lib: &'a libloading::Library, nombre: &[u8]) -> Result<libloading::Symbol<'a, T>, String> {
-    lib.get(nombre).map_err(|e| format!("lua51.dll de PoB2 sin {}: {e}", String::from_utf8_lossy(&nombre[..nombre.len() - 1])))
+    lib.get(nombre).map_err(|e| tr!("lua51.dll de PoB2 sin {}: {e}", "PoB2's lua51.dll has no {}: {e}", String::from_utf8_lossy(&nombre[..nombre.len() - 1])))
 }
 
 // ---------- Proceso principal ----------
@@ -105,6 +107,7 @@ pub struct Pob(Arc<Mutex<Option<Proceso>>>);
 fn arrancar() -> Result<Proceso, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut cmd = Command::new(exe);
+    cmd.env(crate::idioma::VARIABLE, crate::idioma::codigo());
     cmd.arg(ARG_TRABAJADOR).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(windows)]
     {
@@ -112,30 +115,37 @@ fn arrancar() -> Result<Proceso, String> {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
-    let mut hijo = cmd.spawn().map_err(|e| format!("No se pudo arrancar PoB2: {e}"))?;
-    let entrada = hijo.stdin.take().ok_or("sin stdin")?;
-    let salida = BufReader::new(hijo.stdout.take().ok_or("sin stdout")?);
+    let mut hijo = cmd.spawn().map_err(|e| tr!("No se pudo arrancar PoB2: {e}", "Couldn't start PoB2: {e}"))?;
+    let entrada = hijo.stdin.take().ok_or_else(|| tr!("sin stdin", "no stdin"))?;
+    let salida = BufReader::new(hijo.stdout.take().ok_or_else(|| tr!("sin stdout", "no stdout"))?);
     Ok(Proceso { hijo, entrada, salida })
 }
 
 fn pedir(p: &mut Proceso, peticion: &Value) -> Result<Value, String> {
-    writeln!(p.entrada, "{peticion}").and_then(|_| p.entrada.flush()).map_err(|e| format!("PoB2 no responde: {e}"))?;
+    writeln!(p.entrada, "{peticion}").and_then(|_| p.entrada.flush()).map_err(|e| tr!("PoB2 no responde: {e}", "PoB2 is not responding: {e}"))?;
     let mut linea = String::new();
     loop {
         linea.clear();
         let n = p.salida.read_line(&mut linea).map_err(|e| format!("PoB2: {e}"))?;
         if n == 0 {
-            return Err("PoB2 se cerró sin responder".into());
+            return Err(tr!("PoB2 se cerró sin responder", "PoB2 closed without responding"));
         }
         if let Some(resto) = linea.trim_end().strip_prefix(PREFIJO) {
-            return serde_json::from_str(resto).map_err(|e| format!("Respuesta de PoB2 no válida: {e}"));
+            return serde_json::from_str(resto).map_err(|e| tr!("Respuesta de PoB2 no válida: {e}", "Invalid response from PoB2: {e}"));
         }
     }
 }
 
 impl Pob {
+    /// Cierra el proceso hijo: la siguiente petición arranca otro.
+    pub fn cerrar(&self) {
+        if let Ok(mut guard) = self.0.lock() {
+            *guard = None;
+        }
+    }
+
     fn peticion(&self, peticion: Value) -> Result<Value, String> {
-        let mut guard = self.0.lock().map_err(|_| "PoB2 bloqueado")?;
+        let mut guard = self.0.lock().map_err(|_| tr!("PoB2 bloqueado", "PoB2 is locked"))?;
         if guard.is_none() {
             *guard = Some(arrancar()?);
         }
@@ -148,7 +158,7 @@ impl Pob {
             }
             Ok(v) => match v.get("error").and_then(Value::as_str) {
                 Some(msg) => {
-                    if msg.starts_with("PoB2 no arrancó") || msg.starts_with("No se") {
+                    if ["PoB2 no arrancó", "No se", "PoB2 didn't start", "Couldn't", "No Path of Building"].iter().any(|p| msg.starts_with(p)) {
                         *guard = None;
                     }
                     Err(msg.to_string())
@@ -208,12 +218,12 @@ fn listar(dir: &Path, prefijo: &str, profundidad: u8, v: &mut Vec<BuildPob>) {
 
 /// Solo se aceptan builds `.xml` dentro de las carpetas de builds de PoB2.
 fn ruta_valida(ruta: &str) -> Result<PathBuf, String> {
-    let p = std::fs::canonicalize(ruta).map_err(|_| "La build ya no existe".to_string())?;
+    let p = std::fs::canonicalize(ruta).map_err(|_| tr!("La build ya no existe", "The build no longer exists"))?;
     let dentro = carpetas_builds().iter().filter_map(|d| std::fs::canonicalize(d).ok()).any(|d| p.starts_with(d));
     if dentro && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("xml")) {
         Ok(p)
     } else {
-        Err("Esa build no está en la carpeta de builds de PoB2".into())
+        Err(tr!("Esa build no está en la carpeta de builds de PoB2", "That build isn't in the PoB2 builds folder"))
     }
 }
 
@@ -265,7 +275,7 @@ pub async fn pob_reiniciar(pob: tauri::State<'_, Pob>) -> Result<(), String> {
     let pob = pob.inner().clone();
     // Puede esperar a que acabe un cálculo en marcha.
     tauri::async_runtime::spawn_blocking(move || {
-        *pob.0.lock().map_err(|_| "PoB2 bloqueado")? = None;
+        *pob.0.lock().map_err(|_| tr!("PoB2 bloqueado", "PoB2 is locked"))? = None;
         Ok(())
     })
     .await

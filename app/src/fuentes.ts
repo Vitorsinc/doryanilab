@@ -1,13 +1,14 @@
 // Fuente de la interfaz, común al overlay y a la ventana principal (se guarda en localStorage y
 // la otra ventana la recibe por el evento «storage»). Las fuentes van empaquetadas (@fontsource): sin red.
+import { tx } from './i18n';
 import './fuentes.css';
 
 export const FUENTES = [
-  { id: 'clasica', nombre: 'Clásica PoE (Alegreya)' },
-  { id: 'inter', nombre: 'Nítida (Inter)' },
-  { id: 'exo', nombre: 'Estilo Awakened / Exiled Exchange (Exo 2)' },
-  { id: 'source', nombre: 'Sencilla (Source Sans 3)' },
-  { id: 'sistema', nombre: 'Sistema (Segoe UI)' },
+  { id: 'clasica', nombre: tx('Clásica PoE (Alegreya)') },
+  { id: 'inter', nombre: tx('Nítida (Inter)') },
+  { id: 'exo', nombre: tx('Estilo Awakened / Exiled Exchange (Exo 2)') },
+  { id: 'source', nombre: tx('Sencilla (Source Sans 3)') },
+  { id: 'sistema', nombre: tx('Sistema (Segoe UI)') },
 ] as const;
 
 export type IdFuente = (typeof FUENTES)[number]['id'];

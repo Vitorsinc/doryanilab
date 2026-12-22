@@ -1,4 +1,5 @@
 // Planificador de la ventana principal: guarda el plan, calcula al cambiar de item y busca cuánto cuesta hecho.
+import { tx } from '../i18n';
 import type { EstadoCrafteo } from '../crafteo';
 import type { Item } from '../item';
 import { redondear, type Ninja } from '../ninja';
@@ -56,7 +57,7 @@ export function crearPlanPrincipal(contenedor: HTMLElement, dep: DependenciasPla
     try {
       ninja = await dep.ninja();
       if (mio !== seq) return;
-      if (!ninja) throw new Error('Sin precios de poe.ninja: prueba otra vez en unos segundos.');
+      if (!ninja) throw new Error(tx('Sin precios de poe.ninja: prueba otra vez en unos segundos.'));
       const r = await calcular(peticionPlan(crafteo!, plan!, ninja));
       if (mio !== seq) return;
       resultado = r;

@@ -3,15 +3,16 @@
 // (KeyboardEvent.code), p. ej. "Ctrl+Alt+KeyD" o "Escape". "" = sin atajo.
 // Analizar usa por defecto Ctrl+C, la copia del propio juego. Si el usuario elige otra tecla, solo vale esa: con el
 // juego activo, cada pulsación le envía un Ctrl+C (así lo hacen las demás apps de precios).
+import { tx } from './i18n';
 
 export type AccionAtajo = 'atajoAnalizar' | 'atajoCerrar' | 'atajoPrincipal' | 'atajoUltimo' | 'atajoCaptura';
 
 export const ACCIONES_ATAJO: Array<{ clave: AccionAtajo; etiqueta: string; corta?: string; ayuda: string }> = [
-  { clave: 'atajoAnalizar', etiqueta: 'Analizar item', ayuda: 'Con el ratón sobre el item, dentro del juego' },
-  { clave: 'atajoCerrar', etiqueta: 'Cerrar overlay', ayuda: 'Solo está activo mientras el overlay se ve' },
-  { clave: 'atajoPrincipal', etiqueta: 'Abrir la ventana principal', corta: 'Abrir la app', ayuda: 'Global: funciona también dentro del juego' },
-  { clave: 'atajoUltimo', etiqueta: 'Mostrar el último item', corta: 'Último item', ayuda: 'Vuelve a abrir el overlay con el item copiado' },
-  { clave: 'atajoCaptura', etiqueta: 'Capturar la pantalla del juego', corta: 'Capturar pantalla', ayuda: 'Una captura por pulsación, solo con el juego activo. Se guarda en tu equipo' },
+  { clave: 'atajoAnalizar', etiqueta: tx('Analizar item'), ayuda: tx('Con el ratón sobre el item, dentro del juego') },
+  { clave: 'atajoCerrar', etiqueta: tx('Cerrar overlay'), ayuda: tx('Solo está activo mientras el overlay se ve') },
+  { clave: 'atajoPrincipal', etiqueta: tx('Abrir la ventana principal'), corta: tx('Abrir la app'), ayuda: tx('Global: funciona también dentro del juego') },
+  { clave: 'atajoUltimo', etiqueta: tx('Mostrar el último item'), corta: tx('Último item'), ayuda: tx('Vuelve a abrir el overlay con el item copiado') },
+  { clave: 'atajoCaptura', etiqueta: tx('Capturar la pantalla del juego'), corta: tx('Capturar pantalla'), ayuda: tx('Una captura por pulsación, solo con el juego activo. Se guarda en tu equipo') },
 ];
 
 /** Copia del propio juego: el atajo de analizar por defecto. */
@@ -41,7 +42,7 @@ export function comboDeEvento(e: Pick<KeyboardEvent, 'code' | 'ctrlKey' | 'altKe
 
 /** Texto legible: "Ctrl+Alt+KeyD" → "Ctrl+Alt+D", "Digit1" → "1", "Escape" → "Esc". */
 export function formatearAtajo(combo: string): string {
-  if (!combo) return 'Sin atajo';
+  if (!combo) return tx('Sin atajo');
   return combo
     .split('+')
     .map((p) => p.replace(/^Key([A-Z])$/, '$1').replace(/^Digit(\d)$/, '$1').replace(/^Numpad(\d)$/, 'Num $1').replace(/^Escape$/, 'Esc'))
@@ -51,13 +52,13 @@ export function formatearAtajo(combo: string): string {
 /** Valida en la interfaz lo que el núcleo también rechaza. Devuelve el error o undefined. */
 export function validarAtajos(atajos: Record<AccionAtajo, string>): string | undefined {
   const usados = Object.values(atajos).filter(Boolean);
-  if (Object.entries(atajos).some(([k, v]) => k !== 'atajoAnalizar' && v === COPIA_JUEGO)) return 'Ctrl+C es la copia del juego: solo sirve para analizar';
+  if (Object.entries(atajos).some(([k, v]) => k !== 'atajoAnalizar' && v === COPIA_JUEGO)) return tx('Ctrl+C es la copia del juego: solo sirve para analizar');
   const analizar = atajos.atajoAnalizar;
-  if (analizar !== COPIA_JUEGO && /(^|\+)KeyC$/.test(analizar)) return 'Con la tecla C, el atajo de analizar solo puede ser Ctrl+C';
+  if (analizar !== COPIA_JUEGO && /(^|\+)KeyC$/.test(analizar)) return tx('Con la tecla C, el atajo de analizar solo puede ser Ctrl+C');
   if (analizar && !/^(.*\+)?F\d+$/.test(analizar) && !/(Ctrl|Alt|Super)\+/.test(analizar)) {
-    return 'Usa una tecla de función (F1…F12) o una combinación con Ctrl o Alt: una tecla suelta te impediría escribir en el juego';
+    return tx('Usa una tecla de función (F1…F12) o una combinación con Ctrl o Alt: una tecla suelta te impediría escribir en el juego');
   }
-  if (new Set(usados).size !== usados.length) return 'Dos acciones no pueden usar el mismo atajo';
+  if (new Set(usados).size !== usados.length) return tx('Dos acciones no pueden usar el mismo atajo');
   return undefined;
 }
 

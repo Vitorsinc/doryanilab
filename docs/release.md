@@ -1,4 +1,4 @@
-Versión de prueba de On my Path: overlay de precios para Path of Exile 2 (Windows 10/11, cliente en inglés).
+Versión de prueba de On my Path: overlay de precios para Path of Exile 2 (Windows 10/11, juego en inglés; la app, en español o inglés).
 
 **Instalar:** descarga `OnMyPath_<versión>_x64-setup.exe` y ejecútalo. Desde la 0.2 la app se actualiza sola. Si Windows SmartScreen avisa (el programa no está firmado): «Más información» > «Ejecutar de todas formas».
 
@@ -7,6 +7,7 @@ Versión de prueba de On my Path: overlay de precios para Path of Exile 2 (Windo
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/on-my-path/blob/main/docs/instalacion.md).
 
 Novedades de la 0.5.3:
+- La app también está en inglés: se elige en Ajustes > Idioma.
 - Stash: F8 en una pestaña de currency o especial muestra el precio sobre cada hueco y la suma a Patrimonio.
 - «Leer stash automáticamente» en Ajustes (desactivado por defecto).
 - Ritual: menos «?»; los objetos dudosos muestran un rango de precio.

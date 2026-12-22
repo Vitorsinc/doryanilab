@@ -9,6 +9,7 @@
 //! Algoritmo de puntuación (variantes de escala, Sobel+gris, penalización cromática, grupos de Omens
 //! y prototipos aprendidos) adaptado de Dev-Jahn/poe2-ritual-checker y saxe78/poe2pricer (MIT).
 
+use crate::tr;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::PathBuf;
@@ -1654,7 +1655,7 @@ fn mime_de_bytes(bytes: &[u8], url: &str) -> &'static str {
 #[tauri::command]
 pub async fn ritual_icono(app: AppHandle, url: String) -> Result<String, String> {
     if !url.starts_with("https://web.poecdn.com/") && !url.starts_with("https://assets.poe.ninja/") {
-        return Err("Origen de icono no permitido".into());
+        return Err(tr!("Origen de icono no permitido", "Icon source not allowed"));
     }
     let dir = carpeta_iconos(&app)?;
     let ruta = dir.join(format!("{}.bin", hash_url(&url)));
@@ -1682,7 +1683,7 @@ pub fn ritual_leer_cache(app: AppHandle) -> Result<String, String> {
 #[tauri::command]
 pub fn ritual_guardar_cache(app: AppHandle, contenido: String) -> Result<(), String> {
     if contenido.len() > 25 * 1024 * 1024 {
-        return Err("Caché de firmas demasiado grande".into());
+        return Err(tr!("Caché de firmas demasiado grande", "Signature cache is too large"));
     }
     let ruta = ruta_cache_firmas(&app)?;
     fs::write(ruta, contenido).map_err(|e| e.to_string())

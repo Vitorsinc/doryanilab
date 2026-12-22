@@ -1,6 +1,7 @@
 //! Captura de la ventana del juego: una por cada pulsación del atajo, guardada como PNG en el equipo.
 //! No se envía ninguna tecla al juego ni se lee su memoria: es una foto de lo que se ve en pantalla.
 
+use crate::tr;
 use std::fs;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
@@ -19,7 +20,7 @@ pub fn carpeta(app: &AppHandle) -> Result<PathBuf, String> {
 
 /// Captura el rectángulo (x, y, ancho, alto), lo guarda como PNG y devuelve también los píxeles RGB (para leerlos sin volver a capturar).
 pub fn guardar_con_pixeles(app: &AppHandle, (x, y, ancho, alto): (i32, i32, i32, i32)) -> Result<(PathBuf, Vec<u8>), String> {
-    let rgb = crate::sistema::capturar(x, y, ancho, alto).ok_or("No se pudo capturar la pantalla")?;
+    let rgb = crate::sistema::capturar(x, y, ancho, alto).ok_or_else(|| tr!("No se pudo capturar la pantalla", "Couldn't capture the screen"))?;
     let dir = carpeta(app)?;
     let ahora = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e| e.to_string())?.as_millis();
     let ruta = dir.join(format!("captura-{ahora}.png"));

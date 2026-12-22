@@ -1,5 +1,6 @@
 // Precios de poe.ninja (PoE2): currency y demás objetos del Currency Exchange, y únicos.
 // API: https://poe.ninja/docs/api. Los datos se actualizan más o menos cada hora; el núcleo los guarda en caché.
+import { LOCAL, tx } from './i18n';
 import type { Item } from './item';
 import type { Peticion } from './red';
 import { extraerSerie, type Serie } from './grafico';
@@ -91,7 +92,7 @@ export function abreviar(id: string): string {
 
 export function redondear(n: number): string {
   const d = n >= 100 ? 0 : n >= 10 ? 1 : 2;
-  return Number(n.toFixed(d)).toLocaleString('es-ES');
+  return Number(n.toFixed(d)).toLocaleString(LOCAL);
 }
 
 export interface PrecioNinja {
@@ -193,7 +194,7 @@ export class Ninja {
 
   static async ligas(http: Peticion): Promise<Liga[]> {
     const r = await http('GET', `${API}/leagues`);
-    if (r.estado !== 200) throw new Error(`poe.ninja ligas: HTTP ${r.estado}`);
+    if (r.estado !== 200) throw new Error(tx`poe.ninja ligas: HTTP ${r.estado}`);
     const b = r.cuerpo as unknown;
     const lista = Array.isArray(b) ? b : ((b as { leagues?: unknown[]; items?: unknown[] }).leagues ?? (b as { items?: unknown[] }).items ?? []);
     return (lista as Liga[]).filter((l) => l && (l.id || l.name)).map((l) => ({ id: l.id ?? l.name, name: l.name ?? l.id }));
@@ -303,7 +304,7 @@ export class Ninja {
         nombre: l.name,
         tipo,
         base: l.baseType,
-        variante: [l.variant, l.corrupted ? 'corrupto' : ''].filter(Boolean).join(', ') || undefined,
+        variante: [l.variant, l.corrupted ? tx('corrupto') : ''].filter(Boolean).join(', ') || undefined,
         valor: l.primaryValue,
         ofertas: l.listingCount,
         enlace: this.enlace(tipo, l.detailsId),

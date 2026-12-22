@@ -1,7 +1,10 @@
 // Datos de ejemplo para ver la interfaz en un navegador sin Tauri ni red (npm run web:dev).
 // Los precios son inventados.
+import { tx } from './i18n';
 import type { Peticion } from './red';
 import { ANILLO_AVANZADO, ANILLO_RARO, ARMADURA_RARA, EXALTED, MONTANTE_AVANZADO, PRECURSOR_TABLET, UNICO, WAYSTONE_PELIGROSO, WAYSTONE_PRECAUCION, WAYSTONE_SEGURO } from './test/ejemplos';
+
+const LIGA = tx('Liga de ejemplo');
 
 // ?item=arma (montante con DPS y P/S) · ?item=armadura (defensas) · ?item=waystone / ?item=tablet (chequeo de mapa).
 const ITEMS: Record<string, string> = {
@@ -16,8 +19,8 @@ export function itemDemo(nombre: string | null): string {
 export const httpDemo: Peticion = async (metodo, url) => {
   await new Promise((r) => setTimeout(r, 150));
   const ok = (cuerpo: unknown) => ({ estado: 200, cuerpo, cache: false });
-  if (url.endsWith('/economy/leagues')) return ok([{ id: 'demo', name: 'Liga de ejemplo' }]);
-  if (url.endsWith('/trade2/data/leagues')) return ok({ result: [{ id: 'Liga de ejemplo', text: 'Liga de ejemplo', realm: 'poe2' }] });
+  if (url.endsWith('/economy/leagues')) return ok([{ id: 'demo', name: LIGA }]);
+  if (url.endsWith('/trade2/data/leagues')) return ok({ result: [{ id: LIGA, text: LIGA, realm: 'poe2' }] });
   if (url.includes('type=Currency')) {
     return ok({
       core: { primary: 'divine', secondary: 'exalted', rates: { exalted: 400, chaos: 30 }, items: [{ id: 'divine', name: 'Divine Orb' }, { id: 'exalted', name: 'Exalted Orb' }] },
@@ -64,7 +67,7 @@ export const httpDemo: Peticion = async (metodo, url) => {
           price: { type: '~b/o', amount: m.amount, currency: m.currency },
           indexed: hace(m.mins),
           account: { name: m.vendedor, online: m.status === null ? null : { status: m.status } },
-          whisper: `@${m.vendedor} Hi, I would like to buy your ${m.name} ${m.base} listed for ${m.amount} ${m.currency} in Liga de ejemplo`,
+          whisper: `@${m.vendedor} Hi, I would like to buy your ${m.name} ${m.base} listed for ${m.amount} ${m.currency} in ${LIGA}`,
         },
         item: {
           name: m.name,

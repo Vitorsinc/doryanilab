@@ -1,5 +1,6 @@
 // Búsqueda en el trade oficial de PoE2 (trade2, no documentado). Una búsqueda por pulsación del usuario:
 // la interfaz solo llama a buscar() cuando se pulsa el botón, y el núcleo en Rust aplica los límites de GGG.
+import { tx } from './i18n';
 import type { Item, Mod } from './item';
 import { plantillaMod, valorMod } from './item';
 import type { Peticion } from './red';
@@ -164,7 +165,7 @@ export class Trade {
 
   static async ligas(http: Peticion): Promise<LigaTrade[]> {
     const r = await http('GET', `${API}/data/leagues`);
-    if (r.estado !== 200) throw new Error(`trade2 ligas: HTTP ${r.estado}`);
+    if (r.estado !== 200) throw new Error(tx`trade2 ligas: HTTP ${r.estado}`);
     const lista = ((r.cuerpo as { result?: LigaTrade[] }).result ?? []);
     return lista.filter((l) => !l.realm || l.realm === 'poe2');
   }
@@ -305,7 +306,7 @@ export class Trade {
   /** `consultaWeb`: si se pasa, el enlace del resultado abre esa consulta en la web en vez de la búsqueda hecha. */
   async buscar(consulta: unknown, cuantas = 10, consultaWeb?: unknown): Promise<ResultadoTrade> {
     const r = await this.http('POST', `${API}/search/poe2/${encodeURIComponent(this.liga)}`, consulta);
-    if (r.estado !== 200) throw new Error(mensajeError('búsqueda', r.estado, r.cuerpo));
+    if (r.estado !== 200) throw new Error(mensajeError(tx('búsqueda'), r.estado, r.cuerpo));
     const { id, result = [], total = 0 } = r.cuerpo as { id: string; result?: string[]; total?: number };
     const enlace = consultaWeb !== undefined ? this.enlaceWeb(consultaWeb) : `${WEB}/${encodeURIComponent(this.liga)}/${id}`;
     if (result.length === 0) return { total, ofertas: [], enlace };
@@ -413,7 +414,7 @@ export function textosMods(lista?: ModApi[]): string[] {
 
 function mensajeError(paso: string, estado: number, cuerpo: unknown): string {
   const msg = (cuerpo as { error?: { message?: string } })?.error?.message;
-  if (estado === 429) return `Trade: demasiadas peticiones, espera un poco (${msg ?? 'límite de GGG'})`;
+  if (estado === 429) return tx`Trade: demasiadas peticiones, espera un poco (${msg ?? tx('límite de GGG')})`;
   return `Trade (${paso}): HTTP ${estado}${msg ? ` · ${msg}` : ''}`;
 }
 
@@ -423,7 +424,7 @@ export function haceCuanto(iso?: string, ahora = Date.now()): string {
   const t = Date.parse(iso);
   if (!Number.isFinite(t)) return '—';
   const s = Math.max(0, Math.floor((ahora - t) / 1000));
-  if (s < 60) return 'ahora';
+  if (s < 60) return tx('ahora');
   const m = Math.floor(s / 60);
   if (m < 60) return `${m}m`;
   const h = Math.floor(m / 60);
@@ -431,6 +432,6 @@ export function haceCuanto(iso?: string, ahora = Date.now()): string {
   const d = Math.floor(h / 24);
   if (d < 30) return `${d}d`;
   const mes = Math.floor(d / 30);
-  if (mes < 12) return `${mes}mes`;
-  return `${Math.floor(d / 365)}a`;
+  if (mes < 12) return tx`${mes}mes`;
+  return tx`${Math.floor(d / 365)}a`;
 }

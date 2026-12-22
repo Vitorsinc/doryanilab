@@ -1,5 +1,6 @@
 // Barra de título propia: la barra superior de la app hace de barra de la ventana (arrastrar, doble clic para
 // maximizar y botones). Al cerrar, el núcleo solo oculta la ventana: la app sigue en la bandeja.
+import { tx } from '../i18n';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 
 const INTERACTIVO = 'button, a, input, label, select:not(:disabled), .topbar-popover';
@@ -16,7 +17,7 @@ export function iniciarBarraTitulo(): void {
     const max = await ventana.isMaximized();
     maximizar?.classList.toggle('is-max', max);
     if (maximizar) {
-      maximizar.title = max ? 'Restaurar' : 'Maximizar';
+      maximizar.title = max ? tx('Restaurar') : tx('Maximizar');
       maximizar.setAttribute('aria-label', maximizar.title);
     }
   };

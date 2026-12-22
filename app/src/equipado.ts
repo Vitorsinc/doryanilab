@@ -1,5 +1,6 @@
 // Equipo guardado a mano («Lo llevo puesto») y comparación básica sin Path of Building 2: diferencias de
 // propiedades del item (DPS del arma, defensas) y de sus mods. No calcula el DPS ni las defensas del personaje.
+import { tx } from './i18n';
 import { contarImplicitos, parsearItem, type Item } from './item';
 import {
   esEquipableParaPob,
@@ -89,16 +90,16 @@ export function nombrePieza(texto: string): string {
 }
 
 const PROPIEDADES: ReadonlyArray<{ id: string; etiqueta: string; valor: (p: Propiedades) => number | undefined; unidad?: '%' }> = [
-  { id: 'dps', etiqueta: 'DPS del arma', valor: (p) => p.arma?.dps },
-  { id: 'dpsFisico', etiqueta: 'DPS físico', valor: (p) => p.arma?.dpsFisico },
-  { id: 'dpsElemental', etiqueta: 'DPS elemental', valor: (p) => p.arma?.dpsElemental },
-  { id: 'critico', etiqueta: 'Prob. de crítico', valor: (p) => p.arma?.critico, unidad: '%' },
-  { id: 'aps', etiqueta: 'Ataques por segundo', valor: (p) => p.arma?.ataquesPorSegundo },
-  { id: 'armadura', etiqueta: 'Armadura', valor: (p) => p.armadura },
-  { id: 'evasion', etiqueta: 'Evasión', valor: (p) => p.evasion },
-  { id: 'escudo', etiqueta: 'Escudo de energía', valor: (p) => p.escudoEnergia },
-  { id: 'bloqueo', etiqueta: 'Bloqueo', valor: (p) => p.bloqueo, unidad: '%' },
-  { id: 'espiritu', etiqueta: 'Espíritu', valor: (p) => p.espiritu },
+  { id: 'dps', etiqueta: tx('DPS del arma'), valor: (p) => p.arma?.dps },
+  { id: 'dpsFisico', etiqueta: tx('DPS físico'), valor: (p) => p.arma?.dpsFisico },
+  { id: 'dpsElemental', etiqueta: tx('DPS elemental'), valor: (p) => p.arma?.dpsElemental },
+  { id: 'critico', etiqueta: tx('Prob. de crítico'), valor: (p) => p.arma?.critico, unidad: '%' },
+  { id: 'aps', etiqueta: tx('Ataques por segundo'), valor: (p) => p.arma?.ataquesPorSegundo },
+  { id: 'armadura', etiqueta: tx('Armadura'), valor: (p) => p.armadura },
+  { id: 'evasion', etiqueta: tx('Evasión'), valor: (p) => p.evasion },
+  { id: 'escudo', etiqueta: tx('Escudo de energía'), valor: (p) => p.escudoEnergia },
+  { id: 'bloqueo', etiqueta: tx('Bloqueo'), valor: (p) => p.bloqueo, unidad: '%' },
+  { id: 'espiritu', etiqueta: tx('Espíritu'), valor: (p) => p.espiritu },
 ];
 
 function lineasPropiedades(nuevo: Propiedades, actual: Propiedades): LineaMejora[] {
@@ -159,9 +160,9 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 export function etiquetaBasica(h: ResumenHuecoMejora): string {
   const b = h.basico;
   if (!b) return '';
-  if (b.mismo) return 'Equipado';
-  if (!b.suben && !b.bajan) return 'Mismos mods';
-  return [b.suben ? `${b.suben} ${b.suben === 1 ? 'sube' : 'suben'}` : '', b.bajan ? `${b.bajan} ${b.bajan === 1 ? 'baja' : 'bajan'}` : '']
+  if (b.mismo) return tx('Equipado');
+  if (!b.suben && !b.bajan) return tx('Mismos mods');
+  return [b.suben ? `${b.suben} ${b.suben === 1 ? tx('sube') : tx('suben')}` : '', b.bajan ? `${b.bajan} ${b.bajan === 1 ? tx('baja') : tx('bajan')}` : '']
     .filter(Boolean).join(' · ');
 }
 
@@ -171,7 +172,7 @@ export function modsComparadosHtml(item: Item, modsPieza: readonly string[], nPi
   const n = contarImplicitos(item.mods);
   const marcas = marcasContraItem(mods, modsPieza, n, nPieza);
   return mods.map((m, i) => `<div class="basica-mod">${esc(m)}${marcas[i]}</div>`).join('')
-    + faltanEnOfertaHtml(mods, modsPieza, 'Pierdes de lo equipado', n, nPieza);
+    + faltanEnOfertaHtml(mods, modsPieza, tx('Pierdes de lo equipado'), n, nPieza);
 }
 
 /** Botones «Lo llevo puesto» (uno por hueco posible), marcando el hueco que ya tiene este item. */
@@ -180,9 +181,9 @@ export function botonesEquipar(item: Item, equipado: Equipado): string {
   if (!huecos.length) return '';
   const botones = huecos.map((h) => {
     const puesto = equipado[h] === item.texto;
-    const texto = huecos.length === 1 ? (puesto ? '✓ Lo llevo puesto' : 'Lo llevo puesto') : `${puesto ? '✓ ' : ''}${traducirHueco(h)}`;
-    const titulo = equipado[h] && !puesto ? `Sustituye a ${nombrePieza(equipado[h])}` : 'Guardar como pieza equipada para comparar';
+    const texto = huecos.length === 1 ? (puesto ? tx('✓ Lo llevo puesto') : tx('Lo llevo puesto')) : `${puesto ? '✓ ' : ''}${traducirHueco(h)}`;
+    const titulo = equipado[h] && !puesto ? tx`Sustituye a ${nombrePieza(equipado[h])}` : tx('Guardar como pieza equipada para comparar');
     return `<button type="button" data-equipar="${esc(h)}" title="${esc(titulo)}"${puesto ? ' disabled' : ''}>${esc(texto)}</button>`;
   }).join('');
-  return `<div class="equipar">${huecos.length > 1 ? '<span class="equipar-etq">Lo llevo puesto en:</span>' : ''}${botones}</div>`;
+  return `<div class="equipar">${huecos.length > 1 ? `<span class="equipar-etq">${tx`Lo llevo puesto en:`}</span>` : ''}${botones}</div>`;
 }

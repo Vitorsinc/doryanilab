@@ -1,5 +1,6 @@
 // Chequeo de mods de mapa en PoE2: Waystones («Item Class: Waystones») y Tablets («Precursor Tablet»).
 // Extrae propiedades y mods del texto copiado y evalúa peligros, avisos y mods buenos según la lista del jugador.
+import { tx } from './i18n';
 import type { Item } from './item';
 
 export type NivelModMapa = 'peligro' | 'aviso' | 'opcional' | 'bueno';
@@ -63,36 +64,36 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
   {
     id: 'res-maximas',
     texto: 'maximum Player Resistances|Damage Penetrates .*Elemental Resistances',
-    etiqueta: 'Res. máximas / penetración',
-    categoria: 'Resistencias',
+    etiqueta: tx('Res. máximas / penetración'),
+    categoria: tx('Resistencias'),
     nivel: 'peligro',
   },
   {
     id: 'dano-extra',
     texto: 'Monsters deal .*Damage as Extra',
-    etiqueta: 'Monstruos con daño extra',
-    categoria: 'Daño',
+    etiqueta: tx('Monstruos con daño extra'),
+    categoria: tx('Daño'),
     nivel: 'peligro',
   },
   {
     id: 'critico-monstruos',
     texto: 'Monsters have .*(?:increased Critical Hit Chance|Critical Damage Bonus)',
-    etiqueta: 'Crítico de monstruos',
-    categoria: 'Daño',
+    etiqueta: tx('Crítico de monstruos'),
+    categoria: tx('Daño'),
     nivel: 'peligro',
   },
   {
     id: 'menos-recuperacion',
     texto: 'Players have .*less Recovery Rate',
-    etiqueta: 'Menos recuperación',
-    categoria: 'Recuperación',
+    etiqueta: tx('Menos recuperación'),
+    categoria: tx('Recuperación'),
     nivel: 'peligro',
   },
   {
     id: 'maldicion',
     texto: 'Players are (?:periodically )?Cursed with',
-    etiqueta: 'Maldición en jugadores',
-    categoria: 'Maldiciones',
+    etiqueta: tx('Maldición en jugadores'),
+    categoria: tx('Maldiciones'),
     nivel: 'peligro',
   },
 
@@ -100,85 +101,85 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
   {
     id: 'dano-monstruos',
     texto: 'increased Monster Damage',
-    etiqueta: 'Más daño de monstruos',
-    categoria: 'Daño',
+    etiqueta: tx('Más daño de monstruos'),
+    categoria: tx('Daño'),
     nivel: 'aviso',
   },
   {
     id: 'velocidad-monstruos',
     texto: 'Monsters have .*increased Attack, Cast and Movement Speed',
-    etiqueta: 'Monstruos más rápidos',
-    categoria: 'Daño',
+    etiqueta: tx('Monstruos más rápidos'),
+    categoria: tx('Daño'),
     nivel: 'aviso',
   },
   {
     id: 'menos-enfriamiento',
     texto: 'Players have .*less Cooldown Recovery Rate',
-    etiqueta: 'Enfriamientos más lentos',
-    categoria: 'Recuperación',
+    etiqueta: tx('Enfriamientos más lentos'),
+    categoria: tx('Recuperación'),
     nivel: 'aviso',
   },
   {
     id: 'menos-frascos',
     texto: 'Players gain .*reduced Flask Charges',
-    etiqueta: 'Menos cargas de frasco',
-    categoria: 'Recuperación',
+    etiqueta: tx('Menos cargas de frasco'),
+    categoria: tx('Recuperación'),
     nivel: 'aviso',
   },
   {
     id: 'suelo-danino',
     texto: 'Area has patches of (?:Ignited|Chilled|Shocked|Mana Siphoning) Ground',
-    etiqueta: 'Suelo elemental / drena maná',
-    categoria: 'Terreno',
+    etiqueta: tx('Suelo elemental / drena maná'),
+    categoria: tx('Terreno'),
     nivel: 'aviso',
   },
   {
     id: 'menos-critico',
     texto: 'Monsters take .*reduced Extra Damage from Critical Hits',
-    etiqueta: 'Resistencia a críticos',
-    categoria: 'Ofensivo',
+    etiqueta: tx('Resistencia a críticos'),
+    categoria: tx('Ofensivo'),
     nivel: 'aviso',
   },
   {
     id: 'armoured-evasive',
     texto: 'Monsters are (?:Armoured|Evasive)',
-    etiqueta: 'Monstruos con armadura / evasión',
-    categoria: 'Ofensivo',
+    etiqueta: tx('Monstruos con armadura / evasión'),
+    categoria: tx('Ofensivo'),
     nivel: 'aviso',
   },
   {
     id: 'marcado-muerte',
     texto: 'Players are Marked for Death',
-    etiqueta: 'Marcado para morir',
-    categoria: 'Profanado (Abyss)',
+    etiqueta: tx('Marcado para morir'),
+    categoria: tx('Profanado (Abyss)'),
     nivel: 'aviso',
   },
   {
     id: 'sin-dano',
     texto: 'Players and their Minions deal no damage for',
-    etiqueta: 'Sin daño 3 de cada 10 s',
-    categoria: 'Profanado (Abyss)',
+    etiqueta: tx('Sin daño 3 de cada 10 s'),
+    categoria: tx('Profanado (Abyss)'),
     nivel: 'aviso',
   },
   {
     id: 'lentitud-habilidades',
     texto: "less Movement and Skill Speed for each time they've used a Skill",
-    etiqueta: 'Más lento al usar habilidades',
-    categoria: 'Profanado (Abyss)',
+    etiqueta: tx('Más lento al usar habilidades'),
+    categoria: tx('Profanado (Abyss)'),
     nivel: 'aviso',
   },
   {
     id: 'enredaderas',
     texto: 'Monsters inflict .*Grasping Vines? on Hit',
-    etiqueta: 'Enredaderas al golpearte',
-    categoria: 'Profanado (Abyss)',
+    etiqueta: tx('Enredaderas al golpearte'),
+    categoria: tx('Profanado (Abyss)'),
     nivel: 'aviso',
   },
   {
     id: 'come-almas',
     texto: 'Eat the Souls of slain Monsters',
-    etiqueta: 'Raros que comen almas',
-    categoria: 'Profanado (Abyss)',
+    etiqueta: tx('Raros que comen almas'),
+    categoria: tx('Profanado (Abyss)'),
     nivel: 'aviso',
   },
 
@@ -186,71 +187,71 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
   {
     id: 'vida-monstruos',
     texto: 'more Monster Life',
-    etiqueta: 'Más vida de monstruos',
-    categoria: 'Ofensivo',
+    etiqueta: tx('Más vida de monstruos'),
+    categoria: tx('Ofensivo'),
     nivel: 'opcional',
   },
   {
     id: 'escudo-monstruos',
     texto: 'Monsters gain .*maximum Life as Extra maximum Energy Shield',
-    etiqueta: 'Escudo de energía extra',
-    categoria: 'Ofensivo',
+    etiqueta: tx('Escudo de energía extra'),
+    categoria: tx('Ofensivo'),
     nivel: 'opcional',
   },
   {
     id: 'res-monstruos',
     texto: 'Monster Elemental Resistances',
-    etiqueta: 'Resistencias de monstruos',
-    categoria: 'Ofensivo',
+    etiqueta: tx('Resistencias de monstruos'),
+    categoria: tx('Ofensivo'),
     nivel: 'opcional',
   },
   {
     id: 'menos-maldiciones',
     texto: 'less effect of Curses on Monsters',
-    etiqueta: 'Tus maldiciones, menos efecto',
-    categoria: 'Ofensivo',
+    etiqueta: tx('Tus maldiciones, menos efecto'),
+    categoria: tx('Ofensivo'),
     nivel: 'opcional',
   },
   {
     id: 'umbral',
     texto: 'Monsters have .*increased (?:Ailment|Stun) Threshold',
-    etiqueta: 'Umbral de estados / aturdir',
-    categoria: 'Ofensivo',
+    etiqueta: tx('Umbral de estados / aturdir'),
+    categoria: tx('Ofensivo'),
     nivel: 'opcional',
   },
   {
     id: 'estados-monstruos',
     texto: 'increased Elemental Ailment Application',
-    etiqueta: 'Te aplican más estados',
-    categoria: 'Daño',
+    etiqueta: tx('Te aplican más estados'),
+    categoria: tx('Daño'),
     nivel: 'opcional',
   },
   {
     id: 'veneno-sangrado',
     texto: 'Monsters have .*chance to (?:Poison|inflict Bleeding) on Hit',
-    etiqueta: 'Veneno / sangrado',
-    categoria: 'Daño',
+    etiqueta: tx('Veneno / sangrado'),
+    categoria: tx('Daño'),
     nivel: 'opcional',
   },
   {
     id: 'rompe-armadura',
     texto: 'Monsters Break Armour',
-    etiqueta: 'Rompen tu armadura',
-    categoria: 'Daño',
+    etiqueta: tx('Rompen tu armadura'),
+    categoria: tx('Daño'),
     nivel: 'opcional',
   },
   {
     id: 'aturdimiento',
     texto: 'Monsters have .*increased Stun Buildup',
-    etiqueta: 'Te aturden más',
-    categoria: 'Daño',
+    etiqueta: tx('Te aturden más'),
+    categoria: tx('Daño'),
     nivel: 'opcional',
   },
   {
     id: 'precision',
     texto: 'Monsters have .*increased Accuracy Rating',
-    etiqueta: 'Más precisión',
-    categoria: 'Daño',
+    etiqueta: tx('Más precisión'),
+    categoria: tx('Daño'),
     nivel: 'opcional',
   },
 
@@ -258,15 +259,15 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
   {
     id: 'packs-extra',
     texto: 'Area contains .*additional packs|(?:more|increased) Pack size',
-    etiqueta: 'Más monstruos',
-    categoria: 'Recompensa',
+    etiqueta: tx('Más monstruos'),
+    categoria: tx('Recompensa'),
     nivel: 'bueno',
   },
   {
     id: 'recompensa-extra',
     texto: '(?:more|increased) (?:Rarity|Quantity) of|(?:more|increased) (?:Waystones|Gold) found|increased Experience|more Magic and Rare Monsters|(?:Map|Area) contains .*additional (?:Abyss|Azmeri|Essence|Rare Chest|Shrine|Strongbox|Summoning)|Map has .*(?:increased (?:Magic Monsters|Monster Rarity|number of Rare Monsters)|chance to contain)',
-    etiqueta: 'Más recompensas / mecánicas',
-    categoria: 'Recompensa',
+    etiqueta: tx('Más recompensas / mecánicas'),
+    categoria: tx('Recompensa'),
     nivel: 'bueno',
   },
 ];
@@ -508,9 +509,9 @@ export function evaluarMapa(
 export function etiquetaVeredictoMapa(veredicto: VeredictoMapa): string {
   switch (veredicto) {
     case 'evitar':
-      return 'Evitar';
+      return tx('Evitar');
     case 'precaucion':
-      return 'Precaución';
+      return tx('Precaución');
     case 'ok':
       return 'OK';
   }
@@ -524,17 +525,17 @@ function fmtPorcentaje(n: number): string {
 export function formatearPropiedadesMapa(mapa: InfoMapa): Array<{ etiqueta: string; valor: string }> {
   const out: Array<{ etiqueta: string; valor: string }> = [];
   const p = mapa.propiedades;
-  if (mapa.tier !== undefined) out.push({ etiqueta: 'Tier', valor: `T${mapa.tier}` });
+  if (mapa.tier !== undefined) out.push({ etiqueta: tx('Tier'), valor: `T${mapa.tier}` });
   if (p.packSize !== undefined) out.push({ etiqueta: 'Pack size', valor: fmtPorcentaje(p.packSize) });
-  if (p.rareza !== undefined) out.push({ etiqueta: 'Rareza', valor: fmtPorcentaje(p.rareza) });
-  if (p.cantidad !== undefined) out.push({ etiqueta: 'Cantidad', valor: fmtPorcentaje(p.cantidad) });
-  if (p.magicos !== undefined) out.push({ etiqueta: 'Mágicos', valor: fmtPorcentaje(p.magicos) });
-  if (p.raros !== undefined) out.push({ etiqueta: 'Raros', valor: fmtPorcentaje(p.raros) });
-  if (p.rarezaMonstruos !== undefined) out.push({ etiqueta: 'Rareza monstruos', valor: fmtPorcentaje(p.rarezaMonstruos) });
-  if (p.efectividad !== undefined) out.push({ etiqueta: 'Efectividad', valor: fmtPorcentaje(p.efectividad) });
+  if (p.rareza !== undefined) out.push({ etiqueta: tx('Rareza'), valor: fmtPorcentaje(p.rareza) });
+  if (p.cantidad !== undefined) out.push({ etiqueta: tx('Cantidad'), valor: fmtPorcentaje(p.cantidad) });
+  if (p.magicos !== undefined) out.push({ etiqueta: tx('Mágicos'), valor: fmtPorcentaje(p.magicos) });
+  if (p.raros !== undefined) out.push({ etiqueta: tx('Raros'), valor: fmtPorcentaje(p.raros) });
+  if (p.rarezaMonstruos !== undefined) out.push({ etiqueta: tx('Rareza monstruos'), valor: fmtPorcentaje(p.rarezaMonstruos) });
+  if (p.efectividad !== undefined) out.push({ etiqueta: tx('Efectividad'), valor: fmtPorcentaje(p.efectividad) });
   if (p.dropWaystone !== undefined) out.push({ etiqueta: 'Waystones', valor: fmtPorcentaje(p.dropWaystone) });
   if (p.revives !== undefined) out.push({ etiqueta: 'Revives', valor: String(p.revives) });
-  if (p.usos !== undefined) out.push({ etiqueta: 'Usos', valor: String(p.usos) });
-  if (p.delirio !== undefined) out.push({ etiqueta: 'Delirio', valor: `${p.delirio}%` });
+  if (p.usos !== undefined) out.push({ etiqueta: tx('Usos'), valor: String(p.usos) });
+  if (p.delirio !== undefined) out.push({ etiqueta: tx('Delirio'), valor: `${p.delirio}%` });
   return out;
 }
