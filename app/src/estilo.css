@@ -157,6 +157,8 @@ input[type='checkbox'] { accent-color: #b8925a; }
 .tag { display: inline-block; padding: 0 4px; font-size: 11px; line-height: 15px; border-radius: 2px; vertical-align: middle; }
 .tag.corrupto { color: #e2645a; border: 1px solid rgba(210, 83, 74, 0.5); background: rgba(210, 83, 74, 0.12); }
 .tag.sin-id { color: #d4a65a; border: 1px solid rgba(212, 166, 90, 0.45); background: rgba(212, 166, 90, 0.1); }
+.tag.vendida { color: var(--tenue); border: 1px solid currentColor; }
+.oferta-fila.vendida { opacity: 0.55; }
 .tag.pila { margin-left: 4px; color: var(--tenue); border: 1px solid #3a2f1d; }
 
 .punto { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
@@ -181,11 +183,10 @@ body.lat-izq #app { margin-left: 340px; }
 .oferta-fila.seleccionada { background: rgba(201, 160, 74, 0.22); box-shadow: inset 3px 0 0 #c9a04a; }
 .oferta-fila.seleccionada:hover { background: rgba(201, 160, 74, 0.3); }
 .col-ojo { width: 28px; text-align: center; padding: 0; }
-/* Cada icono en su sitio aunque falte alguno: el sobre a la izquierda y el ojo a la derecha (con lo que vaya antes, pegado a él). */
 .tabla-ofertas .col-ojo { padding-inline: 0; text-align: right; }
-.tabla-ofertas .col-ojo [data-whisper] { float: left; }
-.ojo { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 18px; color: var(--tenue); cursor: help; }
-.ojo:hover { color: #f2cf73; }
+.ojo { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; color: var(--tenue); cursor: pointer; line-height: 1; }
+.ojo svg { display: block; }
+.ojo:hover, .ojo.fijado { color: #f2cf73; }
 .barra-seleccion { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; padding: 4px 6px; font-size: 13px;
   background: rgba(201, 160, 74, 0.12); border: 1px solid rgba(201, 160, 74, 0.4); }
 .barra-seleccion b { color: #f2cf73; }

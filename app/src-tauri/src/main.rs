@@ -162,14 +162,18 @@ fn ventana_etiquetas(app: &AppHandle) -> Option<WebviewWindow> {
 static GENERACION_ETIQUETAS: AtomicU64 = AtomicU64::new(0);
 /// Con las etiquetas puestas, cada cuánto se mira si el libro sigue abierto (dos veces seguidas distinto = cerrado).
 const INTERVALO_CIERRE: Duration = Duration::from_millis(200);
+/// Lo mismo con el stash, que se comprueba mucho más rápido: las etiquetas tienen que irse con la pestaña.
+const INTERVALO_CIERRE_STASH: Duration = Duration::from_millis(50);
+/// Con el stash leído con el atajo, cada cuántas comprobaciones se vuelve a leer para ver si han cambiado las cantidades.
+const RELEER_STASH: u32 = 8;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum OrigenEtiquetas {
     Libro,
     Ritual,
-    /// Stash leído con el atajo: se quitan al cerrarlo o si cambia alguna cantidad.
+    /// Stash leído con el atajo: se quitan al cerrarlo, al cambiar de pestaña o si cambia alguna cantidad.
     Stash,
-    /// Stash con la lectura automática: `vigilar_libro` las actualiza y las quita.
+    /// Stash con la lectura automática: se quitan igual y `vigilar_libro` las actualiza si cambia alguna cantidad.
     StashAuto,
     /// Opciones del Well of Souls: se quitan cuando su texto deja de verse.
     Pozo,
@@ -225,8 +229,11 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
     let app = app.clone();
     thread::spawn(move || {
         let mut distintas = 0u8;
+        let mut vueltas = 0u32;
+        let es_stash = matches!(origen, OrigenEtiquetas::Stash | OrigenEtiquetas::StashAuto);
         loop {
-            thread::sleep(INTERVALO_CIERRE);
+            thread::sleep(if es_stash { INTERVALO_CIERRE_STASH } else { INTERVALO_CIERRE });
+            vueltas = vueltas.wrapping_add(1);
             if GENERACION_ETIQUETAS.load(Ordering::SeqCst) != mia {
                 return;
             }
@@ -235,7 +242,7 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
                     OrigenEtiquetas::Libro => {
                         mirar_libro(rect).is_some_and(|rgb| ocr::diferencia(&firma, &firma_de(&rgb, rect)) < CAMBIO_LIBRO)
                     }
-                    OrigenEtiquetas::StashAuto => true,
+                    OrigenEtiquetas::StashAuto => sigue_el_stash(&app, rect),
                     OrigenEtiquetas::Pozo => {
                         let puestas = app.state::<Arc<Estado>>().pozo.lock().unwrap().clone();
                         // Al pasar el ratón cambia el brillo de una opción y su etiqueta puede tapar otra: basta con la mitad.
@@ -243,8 +250,12 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
                         !puestas.is_empty() && iguales.count() * 2 >= puestas.len()
                     }
                     OrigenEtiquetas::Stash => {
-                        let puesta = app.state::<Arc<Estado>>().stash.lock().unwrap().clone();
-                        mirar_stash(rect, true).zip(puesta).is_some_and(|(a, b)| a.equivale(&b))
+                        let releer = distintas > 0 || vueltas % RELEER_STASH == 0;
+                        sigue_el_stash(&app, rect)
+                            && (!releer || {
+                                let puesta = app.state::<Arc<Estado>>().stash.lock().unwrap().clone();
+                                mirar_stash(rect, true).zip(puesta).is_some_and(|(a, b)| a.equivale(&b))
+                            })
                     }
                     OrigenEtiquetas::Ritual => {
                         let cuad = app.state::<Arc<Estado>>().ritual.lock().unwrap().ultima_cuadricula();
@@ -771,12 +782,13 @@ fn vigilar_libro(app: AppHandle) {
                 if let Some(a) = &anterior {
                     lectura.completar(a);
                 }
+                // Antes de mostrar la capa: quien la vigila compara la pantalla con esta lectura.
+                *estado.stash.lock().unwrap() = Some(lectura.clone());
                 if !puesta {
                     quitar(&app, &mut puesto, &mut ultima_celda_hover);
                     mostrar_etiquetas(&app, rect, Vec::new(), OrigenEtiquetas::StashAuto);
                     puesto = Some((OrigenEtiquetas::StashAuto, Vec::new(), GENERACION_ETIQUETAS.load(Ordering::SeqCst)));
                 }
-                *estado.stash.lock().unwrap() = Some(lectura.clone());
                 let _ = app.emit("stash-leido", lectura);
                 continue;
             }
@@ -974,6 +986,13 @@ fn mirar_stash(rect: (i32, i32, i32, i32), parcial: bool) -> Option<stash::Lectu
     Some(lectura)
 }
 
+/// ¿Sigue abierta la pestaña del stash que se leyó? Comprobación rápida, sin volver a leerla.
+fn sigue_el_stash(app: &AppHandle, rect: (i32, i32, i32, i32)) -> bool {
+    let w = stash::ancho_panel(rect.2.max(0) as usize, rect.3.max(0) as usize);
+    let Some(pixeles) = sistema::capturar_bgra(rect.0, rect.1, w as i32, rect.3) else { return false };
+    app.state::<Arc<Estado>>().stash.lock().unwrap().as_ref().is_some_and(|l| l.sigue_en_pantalla(&pixeles, w, 4))
+}
+
 fn mirar_cabecera_ritual(rect: (i32, i32, i32, i32)) -> Option<(Vec<u8>, usize, usize)> {
     let (ancho, alto) = (rect.2.max(0) as usize, rect.3.max(0) as usize);
     let (x0, y0, x1, y1) = ritual::zona_cabecera(ancho, alto);
@@ -1066,7 +1085,7 @@ fn configurar_lectura_pozo(app: AppHandle, automatica: bool) {
 fn zonas_pozo(ancho: i32, alto: i32) -> [Zona; 2] {
     let a = alto as f32;
     let centro = (ancho as f32 - 0.615 * a) / 2.0;
-    [(-0.16, 0.25, 0.16, 0.32), (-0.27, 0.15, 0.56, 0.79)].map(|(x0, y0, x1, y1)| {
+    [(-0.18, 0.15, 0.18, 0.34), (-0.35, 0.04, 0.56, 0.79)].map(|(x0, y0, x1, y1)| {
         let x = ((centro + x0 * a) as i32).max(0);
         let y = (y0 * a) as i32;
         (x, y, ((centro + x1 * a) as i32).min(ancho) - x, (y1 * a) as i32 - y)
@@ -1633,6 +1652,7 @@ fn main() {
         .manage(pob::Pob::default())
         .setup(move |app| {
             pob_motor::preparar(app.handle());
+            app.state::<red::Red>().cargar_poesessid(app.handle());
 
             let cargadas = cargar_posiciones(app.handle());
             app.state::<Arc<Estado>>().panel.lock().unwrap().posiciones = cargadas;
@@ -1745,6 +1765,9 @@ fn main() {
             inventario_cargar_indice,
             red::http_json,
             red::trade_limites,
+            red::poesessid_estado,
+            red::poesessid_guardar,
+            red::poesessid_borrar,
             pob::pob_estado,
             pob::pob_build,
             pob::pob_reiniciar,
@@ -1833,12 +1856,18 @@ mod tests {
 
     #[test]
     fn el_pozo_se_busca_a_la_izquierda_del_inventario() {
-        // Captura real de 728×410: título centrado en (238, 117), opciones entre (133, 220) y (340, 318).
+        // Captura real de 728×410 (arco): título centrado en (238, 117), opciones entre (133, 220) y (340, 318).
         let [t, o] = super::zonas_pozo(728, 410);
         let dentro = |z: super::Zona, x: i32, y: i32| x >= z.0 && x <= z.0 + z.2 && y >= z.1 && y <= z.1 + z.3;
         assert!(dentro(t, 205, 112) && dentro(t, 272, 124));
         assert!(dentro(o, 133, 220) && dentro(o, 340, 318) && dentro(o, 437, 90));
         assert!(!dentro(o, 520, 200), "el inventario queda fuera");
+        // Captura real de 2000×1123 (anillo): título en (578..731, 224..238) y nombre de zona en (1149, 49).
+        let [t2, o2] = super::zonas_pozo(2000, 1123);
+        assert!(dentro(t2, 578, 224) && dentro(t2, 731, 238));
+        assert!(!dentro(t2, 1149, 49), "el nombre de la zona junto al mapa queda fuera del título");
+        assert!(dentro(o2, 463, 548) && dentro(o2, 848, 731));
+        assert!(!dentro(o2, 1400, 500), "el inventario queda fuera");
         assert!(super::ritual::es_titulo_pozo("THE WEIL 0F SOULS"));
         assert!(!super::ritual::es_titulo_pozo("Inventory"));
     }

@@ -3,7 +3,8 @@ import { COMA, LOCAL, MILES, PCT, cambiarIdioma, esIdioma, fechaCorta, fechaLarg
 import './principal.css';
 import './ui-moderna.css';
 import '../ofertas-mejora.css';
-import { iniciarUiModerna } from './ui-moderna';
+import { iniciarUiModerna, simboloVeredicto } from './ui-moderna';
+import { simboloVeredictoOverlay } from '../overlay-ui';
 import { FUENTES, guardarFuente, iniciarFuente, leerFuente, esFuente } from '../fuentes';
 import { TEMAS, esTema, guardarTema, iniciarTema, leerTema } from '../temas';
 import { invoke } from '@tauri-apps/api/core';
@@ -44,7 +45,6 @@ import { evaluarFavorito, guardarFavoritos, leerFavoritos, parsearObjetivo } fro
 import { iniciarLimites } from '../limites';
 import { esOrdenOfertas, guardarOrdenOfertas } from '../ofertas-mejora';
 import { resumirOfertas } from '../precio';
-import { textoSeleccion } from '../seleccion';
 import { NOTA_STASH_PUBLICO, serieHistoricoStash } from '../stash';
 import { WAYSTONE_PELIGROSO } from '../test/ejemplos';
 import { haceCuanto, rangoInvalido } from '../trade';
@@ -63,6 +63,7 @@ import { DIVISAS_TRADE, ESTADOS_TRADE, guardarAjustesTrade, leerAjustesTrade, re
 import { guardarPlan, leerPlan } from "../planificador";
 import { textoDeBase } from '../bases';
 import { crearBuscarMejora } from './buscar-mejora-vista';
+import { reiniciarLimiteMejora } from '../buscar-mejora';
 import { crearExchange } from './exchange-vista';
 import { crearGuardados } from './guardados-vista';
 import { crearVisto } from './visto-vista';
@@ -145,7 +146,11 @@ traducirPagina();
   };
 
   let DIV_TO_EX = 277.5;
+  let DIV_TO_CHAOS = 32.1;
   let tasaLista = !esTauri; // en la app, el 277,5 de ejemplo no vale hasta que llega el de poe.ninja
+  let tasaBarraModo: "ex" | "chaos" = (() => {
+    try { return localStorage.getItem("onmypath.tasaBarra") === "chaos" ? "chaos" : "ex"; } catch { return "ex"; }
+  })();
 
   const DIVISA_NOMBRE = {
     div: "Divine Orb",
@@ -386,7 +391,7 @@ traducirPagina();
     if (/\bex(alt(ados|ed)?)?(\/h)?\b/i.test(str)) {
       return `<span class="price-inline"><span>${str}</span>${iconoDivisa("ex", tamano)}</span>`;
     }
-    if (/\bchaos\b/i.test(str)) {
+    if (/\b(chaos|ch)\b|\d\s*c\b/i.test(str)) {
       return `<span class="price-inline"><span>${str}</span>${iconoDivisa("chaos", tamano)}</span>`;
     }
     return str;
@@ -874,6 +879,7 @@ traducirPagina();
   let basesPedidas = false;
   let realStash = null;
   let selectedRealStashTab = "";
+  let faltantesStashAbiertos = ""; // pestaña con los huecos por completar a la vista
   let realMapa = null;
   let mapasPeligroActual = leerMapasPeligroOverlay();
   const demoWaystoneItem = parsearItem(WAYSTONE_PELIGROSO);
@@ -881,8 +887,6 @@ traducirPagina();
   let realTradeMenuAbierto = null;
   let realTradeVerDerivados = false;
   let realTradeVerPropiedades = false;
-  let realTradeSeleccion = new Set();
-  let realTradeSeleccionCopiada = false;
   let realTradeWhisperCopiado = null;
   let realTradeUltimoTexto = "";
 
@@ -895,6 +899,12 @@ traducirPagina();
     el.classList.add("is-open");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove("is-open"), 2400);
+  }
+
+  /** Veredicto en las tablas del historial: el mismo símbolo que en el menú y el overlay, con el texto al pasar el ratón. */
+  function veredictoSimboloHtml(clase, etiqueta, simbolo) {
+    const texto = escHtml(etiqueta);
+    return `<span class="${clase} is-sym" role="img" title="${texto}" aria-label="${texto}">${simbolo}</span>`;
   }
 
   function verdictTagClass(v) {
@@ -1011,12 +1021,34 @@ traducirPagina();
     btn.addEventListener("click", () => switchView(btn.dataset.view));
   });
 
+  function renderTasaBarra() {
+    const rateSummary = document.getElementById("price-rate-summary");
+    if (!rateSummary) return;
+    const usarChaos = tasaBarraModo === "chaos";
+    const valor = usarChaos ? DIV_TO_CHAOS : DIV_TO_EX;
+    const sufijo = usarChaos ? "c" : "ex";
+    if (!tasaLista || !Number.isFinite(valor) || valor <= 0) {
+      rateSummary.textContent = `1 div = … ${sufijo}`;
+    } else {
+      rateSummary.innerHTML = `${precioConIcono("1 div", 15)} = ${precioConIcono(`${fmtComma(valor, 1)} ${sufijo}`, 15)}`;
+    }
+    rateSummary.title = usarChaos
+      ? tx("Cambiar a equivalencia Divine / Exalted")
+      : tx("Cambiar a equivalencia Divine / Chaos");
+  }
+
   // En la app, sin cambio todavía no se enseña el de ejemplo.
-  if (esTauri) document.getElementById("price-rate-summary").textContent = "1 div = … ex";
+  renderTasaBarra();
+  document.getElementById("price-rate-summary")?.addEventListener("click", () => {
+    tasaBarraModo = tasaBarraModo === "ex" ? "chaos" : "ex";
+    try { localStorage.setItem("onmypath.tasaBarra", tasaBarraModo); } catch { /* noop */ }
+    renderTasaBarra();
+  });
 
   uiModerna = iniciarUiModerna({
     irAVista: switchView,
     obtenerTasaDivEx: () => (tasaLista ? DIV_TO_EX : 0),
+    obtenerTasaDivChaos: () => (tasaLista ? DIV_TO_CHAOS : 0),
   });
 
   /* =======================================================================
@@ -1286,12 +1318,19 @@ traducirPagina();
     };
   }
 
+  /** Abre una oferta en el trade; si ya se ha vendido abre las parecidas, avisa y devuelve true. */
+  async function abrirOfertaTrade(oferta, similares) {
+    const vendida = (await controladorReal?.abrirOferta(oferta, similares)) ?? false;
+    if (vendida) showToast(tx("Esa oferta ya no está a la venta a ese precio: se abren las parecidas."));
+    return vendida;
+  }
+
   function renderTradeReal() {
     if (!esTauri) return;
     const filtersPanel = document.getElementById("price-filters-panel");
     const listingsPanel = document.getElementById("price-listings-panel");
     if (!filtersPanel || !listingsPanel) return;
-    const enItem = filtrosTradeEnItem(realCurrentItem);
+    const enItem = Boolean(realTrade?.item) && filtrosTradeEnItem(realCurrentItem);
     // Con los filtros marcados en el propio item, el panel (divisa, ofertas, buscar) va arriba a la derecha:
     // primero se configura y se busca, debajo sale la estimación y abajo los anuncios.
     const destino = enItem ? document.getElementById("price-right-col") : document.getElementById("price-filters-home");
@@ -1351,8 +1390,6 @@ traducirPagina();
       ajustes: st.ajustes,
       busqueda: st.busqueda,
       divisas: st.divisas || controladorReal?.obtenerNinja()?.divisas,
-      seleccion: realTradeSeleccion,
-      seleccionCopiada: realTradeSeleccionCopiada,
       whisperCopiado: realTradeWhisperCopiado,
       ofertasPob: st.ofertasPob,
     });
@@ -1622,6 +1659,8 @@ traducirPagina();
   }
 
   function renderPriceReal(item) {
+    const limpiarPrecio = document.getElementById("btn-limpiar-precio");
+    if (limpiarPrecio) limpiarPrecio.hidden = !item;
     const card = document.querySelector("#view-precio .item-card");
     const confBadge = document.getElementById("price-conf-badge");
     const rangeVal = document.getElementById("price-range-val");
@@ -2385,6 +2424,47 @@ traducirPagina();
   document.getElementById("btn-ajustes-archivos").addEventListener("click", () => void renderArchivos());
   void renderArchivos();
 
+  // Sesión opcional del trade (POESESSID): se guarda solo en disco desde Rust y solo se envía a pathofexile.com.
+  const inputPoesessid = document.getElementById("setting-poesessid") as HTMLInputElement | null;
+  const btnPoesessidGuardar = document.getElementById("btn-poesessid-guardar") as HTMLButtonElement | null;
+  const btnPoesessidBorrar = document.getElementById("btn-poesessid-borrar") as HTMLButtonElement | null;
+  const tagPoesessidEstado = document.getElementById("setting-poesessid-estado");
+  const pintarPoesessid = (activo: boolean) => {
+    if (tagPoesessidEstado) tagPoesessidEstado.textContent = activo ? tx("Guardado") : tx("No configurado");
+    if (btnPoesessidBorrar) btnPoesessidBorrar.disabled = !activo;
+  };
+  const leerPoesessid = async () => {
+    if (!esTauri) return pintarPoesessid(false);
+    pintarPoesessid(await invoke("poesessid_estado").catch(() => false));
+  };
+  btnPoesessidGuardar?.addEventListener("click", async () => {
+    if (!esTauri) return showToast(tx("Solo disponible en la aplicación de escritorio."));
+    const valor = inputPoesessid?.value.trim() ?? "";
+    if (!valor) return showToast(tx("Pega antes tu POESESSID."));
+    try {
+      await invoke("poesessid_guardar", { valor });
+      if (inputPoesessid) inputPoesessid.value = "";
+      reiniciarLimiteMejora();
+      pintarPoesessid(true);
+      showToast(tx("POESESSID guardado en tu PC."));
+    } catch (e) {
+      showToast(String(e));
+    }
+  });
+  btnPoesessidBorrar?.addEventListener("click", async () => {
+    if (!esTauri) return showToast(tx("Solo disponible en la aplicación de escritorio."));
+    try {
+      await invoke("poesessid_borrar");
+      if (inputPoesessid) inputPoesessid.value = "";
+      reiniciarLimiteMejora();
+      pintarPoesessid(false);
+      showToast(tx("POESESSID borrado."));
+    } catch (e) {
+      showToast(String(e));
+    }
+  });
+  void leerPoesessid();
+
   document.getElementById("btn-ajustes-update").addEventListener("click", () => {
     if (!esTauri) return showToast(tx("Solo disponible en la aplicación de escritorio."));
     if (actualizacionDisponible) void instalarActualizacionPrincipal();
@@ -2684,6 +2764,9 @@ traducirPagina();
 
   function renderMejoraReal() {
     if (!esTauri) return;
+
+    const limpiarMejora = document.getElementById("btn-limpiar-mejora");
+    if (limpiarMejora) limpiarMejora.hidden = !realMejora || realMejora.estado === "sin-item";
 
     const iconWrap = document.getElementById("verdict-item-icon");
     const badge = document.getElementById("verdict-badge");
@@ -4259,9 +4342,16 @@ traducirPagina();
         .join("");
     }
 
-    itemsBodyEl.innerHTML = pestanaActiva.items
+    // Los huecos por completar van recogidos tras un botón para que la lista empiece por lo que ya se conoce.
+    const faltantes = pestanaActiva.items.filter((it) => it.casilla?.falta.length);
+    const abiertos = faltantesStashAbiertos === selectedRealStashTab;
+    const filasFaltantes = faltantes.length
+      ? `<tr><td colspan="3"><button type="button" data-faltantes-stash aria-expanded="${abiertos}">${abiertos ? tx`Ocultar los que faltan (${faltantes.length})` : tx`Añadir los que faltan (${faltantes.length})`}</button></td></tr>${abiertos ? faltantes.map(filaDudosaStash).join("") : ""}`
+      : "";
+
+    itemsBodyEl.innerHTML = filasFaltantes + pestanaActiva.items
+      .filter((it) => !it.casilla?.falta.length)
       .map((it) => {
-        if (it.casilla?.falta.length) return filaDudosaStash(it);
         const rCls = it.rareza ? rarityColorClass(it.rareza) : "";
         const baseVisible = it.base && it.base !== it.nombre
           ? `<div class="stash-item-base">${escHtml(it.base)}</div>`
@@ -4292,6 +4382,13 @@ traducirPagina();
       })
       .join("");
   }
+
+  document.getElementById("stash-real-items-body")?.addEventListener("click", (e) => {
+    if (!e.target.closest("[data-faltantes-stash]")) return;
+    faltantesStashAbiertos = faltantesStashAbiertos === selectedRealStashTab ? "" : selectedRealStashTab;
+    renderStashReal();
+    document.querySelector("[data-faltantes-stash]")?.focus();
+  });
 
   document.getElementById("stash-real-items-body")?.addEventListener("submit", (e) => {
     const form = e.target.closest(".stash-corregir");
@@ -4889,7 +4986,7 @@ traducirPagina();
             </td>
             <td class="c-muted">${escHtml(baseMeta)}</td>
             <td class="ta-r num c-rare">${priceHtml}</td>
-            <td class="ta-c">${entry.veredicto ? `<span class="${verdictTagClass(etiquetaVeredicto(entry.veredicto))}">${escHtml(etiquetaVeredicto(entry.veredicto))}</span>` : '<span class="c-muted">—</span>'}</td>
+            <td class="ta-c">${entry.veredicto ? veredictoSimboloHtml(verdictTagClassReal(entry.veredicto), etiquetaVeredicto(entry.veredicto), simboloVeredictoOverlay(entry.veredicto)) : '<span class="c-muted">—</span>'}</td>
             <td class="ta-r">
               <button type="button" class="btn-trade-row" data-real-trade-idx="${idx}" ${buscando ? "disabled" : ""} title="${tx`Buscar en el trade`}" aria-label="${tx`Buscar ${escHtml(entry.nombre)} en el trade`}">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
@@ -4961,7 +5058,7 @@ traducirPagina();
             </td>
             <td class="c-muted">${escHtml(item.base)} · ilvl ${item.ilvl}</td>
             <td class="ta-r num c-rare">${precioConIcono(item.price, 16)}</td>
-            <td class="ta-c"><span class="${verdictTagClass(item.verdict)}">${escHtml(tx(item.verdict))}</span></td>
+            <td class="ta-c">${veredictoSimboloHtml(verdictTagClass(item.verdict), tx(item.verdict), simboloVeredicto(item.verdict)?.simbolo ?? "=")}</td>
             <td class="ta-r">
               <button type="button" class="btn-trade-row" data-trade-search="${item.id}" aria-label="${tx`Buscar ${safeName} en el trade`}" title="${tx`Buscar en el trade`}">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
@@ -5438,6 +5535,22 @@ traducirPagina();
     if (stashRealWrap) stashRealWrap.hidden = false;
     const btnToggleAffix = document.getElementById("btn-toggle-open-affix");
     if (btnToggleAffix) btnToggleAffix.style.display = "none";
+    document.getElementById("topbar-item-clear")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      guardarPlan(null);
+      realTradeUltimoTexto = "";
+      realCraftUltimoTexto = "";
+      controladorReal?.limpiarItemActual();
+      uiModerna?.cerrarInspector();
+    });
+    document.getElementById("btn-limpiar-precio")?.addEventListener("click", () => {
+      realTradeUltimoTexto = "";
+      controladorReal?.limpiarPrecio();
+      renderPriceReal(null);
+    });
+    document.getElementById("btn-limpiar-mejora")?.addEventListener("click", () => {
+      controladorReal?.limpiarMejora();
+    });
     document.getElementById("btn-limpiar-crafteo")?.addEventListener("click", () => {
       guardarPlan(null);
       realCraftUltimoTexto = "";
@@ -5486,9 +5599,14 @@ traducirPagina();
       abrirEnlace: (url) => void controladorReal?.abrirUrl(url),
     });
     buscarMejora = crearBuscarMejora(document.getElementById("buscar-mejora"), {
-      huecos: async () => (await controladorReal?.huecosMejora()) ?? null,
+      huecos: async () => {
+        void controladorReal?.obtenerNinja()?.cargarUnicos().catch(() => {});
+        return (await controladorReal?.huecosMejora()) ?? null;
+      },
       buscar: (o, alAvanzar) => controladorReal.buscarMejora(o, alAvanzar),
+      abrirOferta: abrirOfertaTrade,
       divisas: () => controladorReal?.obtenerNinja()?.divisas,
+      icono: (nombre, base) => controladorReal?.obtenerNinja()?.icono({ rareza: 'Unique', nombre, base }),
       abrirEnlace: (url) => void controladorReal?.abrirUrl(url),
       craftear: craftearOferta,
     });
@@ -5584,8 +5702,6 @@ traducirPagina();
         renderTradeReal();
       } else if (accion === "buscar") {
         realTradeMenuAbierto = null;
-        realTradeSeleccion = new Set();
-        realTradeSeleccionCopiada = false;
         realTradeWhisperCopiado = null;
         void controladorReal?.buscarEnTrade();
       }
@@ -5653,6 +5769,13 @@ traducirPagina();
         renderTradeReal();
         return;
       }
+      const ofertaEl = el.closest("[data-trade-oferta]");
+      if (ofertaEl) {
+        const b = realTrade?.busqueda;
+        const o = b && typeof b === "object" && "ofertas" in b ? b.ofertas[Number(ofertaEl.getAttribute("data-trade-oferta"))] : null;
+        if (o) void abrirOfertaTrade(o, b.enlace).then((vendida) => { if (vendida) renderTradeReal(); });
+        return;
+      }
       const craftearEl = el.closest("[data-trade-craftear]");
       if (craftearEl) {
         const b = realTrade?.busqueda;
@@ -5682,43 +5805,6 @@ traducirPagina();
           });
         }
         return;
-      }
-      const accion = el.closest("[data-trade-accion]")?.getAttribute("data-trade-accion");
-      if (accion === "limpiar-seleccion") {
-        realTradeSeleccion = new Set();
-        realTradeSeleccionCopiada = false;
-        renderTradeReal();
-        return;
-      }
-      if (accion === "copiar-seleccion") {
-        const ofertas =
-          realTrade?.busqueda && typeof realTrade.busqueda === "object" && "ofertas" in realTrade.busqueda
-            ? realTrade.busqueda.ofertas
-            : null;
-        const divisas = realTrade?.divisas || controladorReal?.obtenerNinja()?.divisas;
-        if (!ofertas || !divisas || !navigator.clipboard) return;
-        const texto = textoSeleccion(ofertas, realTradeSeleccion, divisas);
-        if (!texto) return;
-        void navigator.clipboard.writeText(texto).then(() => {
-          realTradeSeleccionCopiada = true;
-          renderTradeReal();
-          showToast(tx("Selección copiada al portapapeles"));
-          setTimeout(() => {
-            if (realTradeSeleccionCopiada) {
-              realTradeSeleccionCopiada = false;
-              renderTradeReal();
-            }
-          }, 1500);
-        });
-        return;
-      }
-      const ofertaEl = el.closest("[data-trade-oferta]");
-      if (ofertaEl) {
-        const idx = Number(ofertaEl.getAttribute("data-trade-oferta"));
-        if (realTradeSeleccion.has(idx)) realTradeSeleccion.delete(idx);
-        else realTradeSeleccion.add(idx);
-        realTradeSeleccionCopiada = false;
-        renderTradeReal();
       }
     });
 
@@ -5798,12 +5884,8 @@ traducirPagina();
           realTradeMenuAbierto = null;
           realTradeVerDerivados = false;
           realTradeVerPropiedades = false;
-          realTradeSeleccion = new Set();
-          realTradeSeleccionCopiada = false;
           realTradeWhisperCopiado = null;
         } else if (estado.busqueda === "buscando" || estado.busqueda === null) {
-          realTradeSeleccion = new Set();
-          realTradeSeleccionCopiada = false;
           realTradeWhisperCopiado = null;
         }
         renderTradeReal();
@@ -5837,10 +5919,13 @@ traducirPagina();
         if (tasas.divAEx) {
           DIV_TO_EX = tasas.divAEx;
           tasaLista = true;
-          const rateSummary = document.getElementById("price-rate-summary");
-          if (rateSummary) {
-            rateSummary.innerHTML = `${precioConIcono("1 div", 15)} = ${precioConIcono(`${fmtComma(tasas.divAEx, 1)} ex`, 15)}`;
-          }
+        }
+        if (tasas.divAChaos) {
+          DIV_TO_CHAOS = tasas.divAChaos;
+          tasaLista = true;
+        }
+        if (tasas.divAEx || tasas.divAChaos) {
+          renderTasaBarra();
         }
         if (tasas.filas.length) {
           DIVISAS_TASAS = tasas.filas;

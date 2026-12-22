@@ -42,15 +42,25 @@
       </button>
 
       <div class="status-strip" aria-label="Estado del sistema">
-        <button type="button" class="topbar-item-pill" id="topbar-item-pill" title="Abrir o cerrar inspector rápido del item activo" aria-expanded="false" hidden>
-          <span class="topbar-item-dot" id="topbar-item-dot" aria-hidden="true"></span>
-          <span class="topbar-item-name" id="topbar-item-name">Sin item</span>
-          <span class="topbar-item-meta num" id="topbar-item-meta"></span>
-          <span class="nav-badge" id="topbar-item-veredicto" hidden></span>
-        </button>
+        <div class="topbar-item-pill" id="topbar-item-pill" hidden>
+          <button type="button" class="topbar-item-main" id="topbar-item-toggle" title="Abrir o cerrar inspector rápido del item activo" aria-expanded="false">
+            <span class="topbar-item-dot" id="topbar-item-dot" aria-hidden="true"></span>
+            <span class="topbar-item-name" id="topbar-item-name">Sin item</span>
+            <span class="topbar-item-meta num" id="topbar-item-meta"></span>
+            <span class="nav-badge" id="topbar-item-veredicto" hidden></span>
+          </button>
+          <button type="button" class="topbar-item-clear" id="topbar-item-clear" title="Quitar item activo" aria-label="Quitar item activo">×</button>
+        </div>
 
         <div class="topbar-pop-wrap">
-          <button type="button" class="status-item status-rate-btn num" id="price-rate-summary" title="Abrir conversor rápido de divisas" aria-expanded="false" aria-haspopup="dialog"><span data-currency-text="1 div">1 div</span> = <span data-currency-text="277,5 ex">277,5 ex</span></button>
+          <button type="button" class="status-item status-rate-btn num" id="price-rate-summary" title="Cambiar a equivalencia Divine / Chaos"><span data-currency-text="1 div">1 div</span> = <span data-currency-text="277,5 ex">277,5 ex</span></button>
+          <button type="button" class="status-item status-rate-btn status-calc-btn" id="btn-rate-converter" title="Abrir conversor rápido de divisas" aria-label="Abrir conversor rápido de divisas" aria-expanded="false" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="4" y="2.5" width="16" height="19" rx="2"/>
+              <rect x="7.5" y="5.5" width="9" height="4" rx="0.8"/>
+              <path d="M8 13h2M14 13h2M8 16.5h2M14 16.5h2M11.5 13h1M11.5 16.5h1"/>
+            </svg>
+          </button>
           <div class="topbar-popover" id="rate-converter-popover" role="dialog" aria-label="Conversor rápido de divisas" hidden>
             <div class="topbar-pop-head">
               <span>Conversor rápido</span>
@@ -64,6 +74,10 @@
               <label class="rate-conv-field" for="conv-ex-input">
                 <span>Exalted</span>
                 <input type="number" id="conv-ex-input" step="1" min="0" value="277.5" />
+              </label>
+              <label class="rate-conv-field" for="conv-chaos-input">
+                <span>Chaos</span>
+                <input type="number" id="conv-chaos-input" step="1" min="0" value="32.1" />
               </label>
             </div>
             <div class="rate-conv-foot c-muted num" id="rate-conv-foot">Tasa activa: 1 div = 277,5 ex</div>
@@ -443,16 +457,23 @@
              =============================================================== -->
         <section class="view-section" id="view-precio" aria-labelledby="heading-precio">
           <div class="view-header">
-            <h1 class="view-title" id="heading-precio">Price Check</h1>
+            <div class="view-title-group">
+              <h1 class="view-title" id="heading-precio">Price Check</h1>
+              <button type="button" class="btn-icon-clear" id="btn-limpiar-precio" title="Quita el item y los resultados del trade" aria-label="Limpiar" hidden>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/>
+                </svg>
+              </button>
+            </div>
           </div>
 
           <div class="price-top-grid">
-            <!-- Tarjeta grande del item actual -->
+            <!-- Tarjeta fija del item actual con filtros integrados (izquierda) -->
             <article class="item-card" aria-label="Detalle del item actual">
               <!-- Rellenado por JS -->
             </article>
 
-            <!-- Bloque de precio y recomendación -->
+            <!-- Columna derecha: Estimación + Toolbar del trade + Ofertas + Compra al por mayor -->
             <div class="price-right-col" id="price-right-col">
             <div class="panel price-hero" id="price-hero-panel">
               <div>
@@ -515,58 +536,58 @@
                 <button type="button" id="btn-refresh-price">Volver a consultar (1 petición)</button>
               </div>
             </div>
+
+            <!-- Fila de filtros activables (en Tauri sube arriba de esta columna cuando los filtros van en el item) -->
+            <div id="price-filters-home"></div>
+            <div class="panel" id="price-filters-panel">
+              <div class="panel-title" style="margin-bottom: 4px;">
+                <span>Filtros de la búsqueda</span>
+                <span class="panel-title-right">
+                  <span class="tag tag-est">Datos de ejemplo</span>
+                  <span class="c-muted" style="font-size: var(--fs-sm);">Haz clic en un chip para activar o relajar el filtro</span>
+                </span>
+              </div>
+              <div class="chip-row" id="price-filter-chips" role="group" aria-label="Filtros de mods para tasación">
+                <button type="button" class="chip" data-filter="es" aria-pressed="true"><span class="chip-dot"></span>Escudo de Energía ≥ 50</button>
+                <button type="button" class="chip" data-filter="life" aria-pressed="true"><span class="chip-dot"></span>Vida máxima ≥ 75</button>
+                <button type="button" class="chip" data-filter="phys" aria-pressed="true"><span class="chip-dot"></span>Daño Físico ≥ 10–18</button>
+                <button type="button" class="chip" data-filter="as" aria-pressed="true"><span class="chip-dot"></span>Vel. de Ataque ≥ 10%</button>
+                <button type="button" class="chip" data-filter="lres" aria-pressed="true"><span class="chip-dot"></span>Res. Rayo ≥ 35%</button>
+                <button type="button" class="chip is-relaxed" data-filter="cres" aria-pressed="false"><span class="chip-dot"></span>Res. Frío ≥ 15% (relajado)</button>
+                <button type="button" class="chip" data-filter="ilvl" aria-pressed="true"><span class="chip-dot"></span>ilvl ≥ 78</button>
+              </div>
+            </div>
+
+            <!-- Tabla de anuncios comparables -->
+            <div class="panel" id="price-listings-panel">
+              <div class="panel-title">
+                <span>Anuncios comparables usados</span>
+                <span class="panel-title-right">
+                  <span class="tag tag-est">Datos de ejemplo</span>
+                  <span class="c-muted" style="font-size: var(--fs-sm);">Mostrando los 7 anuncios más cercanos ordenados por precio</span>
+                </span>
+              </div>
+              <div class="table-wrap">
+                <table class="poe-table">
+                  <thead>
+                    <tr>
+                      <th>Precio</th>
+                      <th>Vendedor</th>
+                      <th>Antigüedad</th>
+                      <th>Mods coincidentes</th>
+                    </tr>
+                  </thead>
+                  <tbody id="trade-listings-body">
+                    <!-- Rellenado por JS -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Compra al por mayor (bulk item exchange) -->
+            <div class="panel" id="price-exchange-panel"></div>
             </div>
           </div>
-
-          <!-- Fila de filtros activables (con los filtros en el item, el panel pasa a la columna derecha) -->
-          <div id="price-filters-home"></div>
-          <div class="panel" id="price-filters-panel" style="margin-bottom: 14px;">
-            <div class="panel-title" style="margin-bottom: 4px;">
-              <span>Filtros de la búsqueda</span>
-              <span class="panel-title-right">
-                <span class="tag tag-est">Datos de ejemplo</span>
-                <span class="c-muted" style="font-size: var(--fs-sm);">Haz clic en un chip para activar o relajar el filtro</span>
-              </span>
-            </div>
-            <div class="chip-row" id="price-filter-chips" role="group" aria-label="Filtros de mods para tasación">
-              <button type="button" class="chip" data-filter="es" aria-pressed="true"><span class="chip-dot"></span>Escudo de Energía ≥ 50</button>
-              <button type="button" class="chip" data-filter="life" aria-pressed="true"><span class="chip-dot"></span>Vida máxima ≥ 75</button>
-              <button type="button" class="chip" data-filter="phys" aria-pressed="true"><span class="chip-dot"></span>Daño Físico ≥ 10–18</button>
-              <button type="button" class="chip" data-filter="as" aria-pressed="true"><span class="chip-dot"></span>Vel. de Ataque ≥ 10%</button>
-              <button type="button" class="chip" data-filter="lres" aria-pressed="true"><span class="chip-dot"></span>Res. Rayo ≥ 35%</button>
-              <button type="button" class="chip is-relaxed" data-filter="cres" aria-pressed="false"><span class="chip-dot"></span>Res. Frío ≥ 15% (relajado)</button>
-              <button type="button" class="chip" data-filter="ilvl" aria-pressed="true"><span class="chip-dot"></span>ilvl ≥ 78</button>
-            </div>
-          </div>
-
-          <!-- Tabla de anuncios comparables -->
-          <div class="panel" id="price-listings-panel">
-            <div class="panel-title">
-              <span>Anuncios comparables usados</span>
-              <span class="panel-title-right">
-                <span class="tag tag-est">Datos de ejemplo</span>
-                <span class="c-muted" style="font-size: var(--fs-sm);">Mostrando los 7 anuncios más cercanos ordenados por precio</span>
-              </span>
-            </div>
-            <div class="table-wrap">
-              <table class="poe-table">
-                <thead>
-                  <tr>
-                    <th>Precio</th>
-                    <th>Vendedor</th>
-                    <th>Antigüedad</th>
-                    <th>Mods coincidentes</th>
-                  </tr>
-                </thead>
-                <tbody id="trade-listings-body">
-                  <!-- Rellenado por JS -->
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <!-- Compra al por mayor (bulk item exchange) -->
-          <div class="panel" id="price-exchange-panel"></div>
         </section>
 
         <!-- ===============================================================
@@ -577,12 +598,22 @@
             <div class="view-title-group">
               <h1 class="view-title" id="heading-mejora">Upgrade</h1>
               <span class="tag tag-est" id="mejora-demo-tag">Datos de ejemplo</span>
+              <button type="button" class="btn-icon-clear" id="btn-limpiar-mejora" title="Quita el item de la comparación" aria-label="Limpiar" hidden>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/>
+                </svg>
+              </button>
             </div>
             <p class="view-sub" id="mejora-view-sub">Simulación local con Path of Building 2 · Comparativa contra equipo actual</p>
           </div>
 
+          <nav class="omp-subtabs" id="mejora-subtabs" role="tablist" aria-label="Secciones de mejora">
+            <button type="button" class="omp-subtab is-active" role="tab" aria-selected="true" data-mejora-tab="comparar">Comparar item</button>
+            <button type="button" class="omp-subtab" role="tab" aria-selected="false" data-mejora-tab="buscar" id="mejora-tab-buscar" hidden>Buscar mejora en el trade</button>
+          </nav>
+
           <!-- Selector rápido para probar los 4 niveles de veredicto y huecos dobles -->
-          <div class="preset-bar" id="mejora-preset-bar" role="group" aria-label="Items de ejemplo para comparación">
+          <div class="preset-bar" id="mejora-preset-bar" data-mejora-panel="comparar" role="group" aria-label="Items de ejemplo para comparación">
             <button type="button" class="is-active" data-compare-preset="ring_upgrade" data-preset-icon="Amethyst Ring">Sol Band · Amethyst Ring (2 huecos · Mejora)</button>
             <button type="button" data-compare-preset="gloves_sidegrade" data-preset-icon="Vaal Mitts">Doom Grip · Vaal Mitts (1 hueco · Lateral)</button>
             <button type="button" data-compare-preset="boots_downgrade" data-preset-icon="Sekhema Sandals">Dread Treads · Sekhema Sandals (1 hueco · Empeora)</button>
@@ -590,7 +621,7 @@
           </div>
 
           <!-- Veredicto grande -->
-          <div class="panel verdict-banner">
+          <div class="panel verdict-banner" data-mejora-panel="comparar">
             <div class="verdict-left">
               <div id="verdict-item-icon"></div>
               <div class="verdict-word v-mejora" id="verdict-badge">Mejora</div>
@@ -609,18 +640,18 @@
           </div>
 
           <!-- Columnas de comparación (2 columnas si es anillo, 1 si es hueco único) -->
-          <div class="compare-grid" id="compare-columns">
+          <div class="compare-grid" id="compare-columns" data-mejora-panel="comparar">
             <!-- Rellenado dinámicamente por JS -->
           </div>
 
           <!-- Buscar en el trade lo que más mejora un hueco (buscar-mejora-vista.ts) -->
-          <div class="panel" id="buscar-mejora" hidden></div>
+          <div class="panel is-subtab-hidden" id="buscar-mejora" data-mejora-panel="buscar" hidden></div>
 
           <!-- Nota de PoB2 -->
           <!-- Sin PoB2: piezas guardadas con «Lo llevo puesto» -->
-          <div class="panel" id="equipo-guardado" hidden></div>
+          <div class="panel" id="equipo-guardado" data-mejora-panel="comparar" hidden></div>
 
-          <div class="panel pob-note" id="mejora-pob-note">
+          <div class="panel pob-note" id="mejora-pob-note" data-mejora-panel="comparar">
             <span>Calculado con tu build de PoB2: <strong style="color: var(--text-main);" id="pob-build-note">Ranger Deadeye (archivo builds/Deadeye.xml)</strong></span>
             <span id="pob-build-meta">Configuración activa: Jefe de mapa (Pináculo) · Cargas de frenesí activas · PoB2 0.26.0</span>
           </div>
@@ -1225,6 +1256,7 @@
           <div class="settings-layout">
             <nav class="settings-subnav" id="ajustes-subnav" role="tablist" aria-label="Categorías de ajustes">
               <button type="button" class="settings-subtab is-active" role="tab" aria-selected="true" data-ajustes-tab="overlay">Overlay y datos</button>
+              <button type="button" class="settings-subtab" role="tab" aria-selected="false" data-ajustes-tab="lectura">Lectura de pantalla</button>
               <button type="button" class="settings-subtab" role="tab" aria-selected="false" data-ajustes-tab="atajos">Atajos de teclado</button>
               <button type="button" class="settings-subtab" role="tab" aria-selected="false" data-ajustes-tab="chat">Chat y comercio</button>
               <button type="button" class="settings-subtab" role="tab" aria-selected="false" data-ajustes-tab="pob">Path of Building 2</button>
@@ -1275,8 +1307,13 @@
               <div class="opacity-preview" id="overlay-preview">
                 Vista previa del overlay · <span class="c-rare">Doom Grip</span> · 1,8–2,4 div · Opacidad <span class="num" id="preview-op-text">96 %</span>
               </div>
+            </div>
 
-              <label class="setting-row" for="setting-lectura-libro" style="margin-top: 8px;">
+            <!-- Sección Lectura de pantalla -->
+            <div class="panel settings-full" data-ajustes-panel="lectura">
+              <div class="panel-title"><span>Lectura de pantalla</span></div>
+
+              <label class="setting-row" for="setting-lectura-libro">
                 <span>
                   <span>Leer Expedición automáticamente</span><br>
                   <span class="setting-desc" id="setting-lectura-libro-desc">Sin marcar: pulsa F8 con el libro abierto. Solo lee la pantalla.</span>
@@ -1284,7 +1321,7 @@
                 <input type="checkbox" id="setting-lectura-libro">
               </label>
 
-              <label class="setting-row" for="setting-lectura-ritual" style="margin-top: 8px;">
+              <label class="setting-row" for="setting-lectura-ritual">
                 <span>
                   <span>Leer Ritual automáticamente <span class="tag tag-est">Beta</span></span><br>
                   <span class="setting-desc" id="setting-lectura-ritual-desc">Sin marcar: pulsa F8 con el altar abierto. Solo lee la pantalla.</span>
@@ -1292,7 +1329,7 @@
                 <input type="checkbox" id="setting-lectura-ritual">
               </label>
 
-              <label class="setting-row" for="setting-lectura-pozo" style="margin-top: 8px;">
+              <label class="setting-row" for="setting-lectura-pozo">
                 <span>
                   <span>Leer Well of Souls automáticamente <span class="tag tag-est">Beta</span></span><br>
                   <span class="setting-desc">Tier de cada opción. Sin marcar: pulsa <span data-tecla-captura>F8</span> con las opciones a la vista. Solo lee la pantalla.</span>
@@ -1300,7 +1337,7 @@
                 <input type="checkbox" id="setting-lectura-pozo">
               </label>
 
-              <label class="setting-row" for="setting-lectura-stash" style="margin-top: 8px;">
+              <label class="setting-row" for="setting-lectura-stash">
                 <span>
                   <span>Leer stash automáticamente <span class="tag tag-est">Beta</span></span><br>
                   <span class="setting-desc">Currency y pestañas especiales. Sin marcar: pulsa <span data-tecla-captura>F8</span> con la pestaña abierta. Solo lee la pantalla.</span>
@@ -1308,7 +1345,7 @@
                 <input type="checkbox" id="setting-lectura-stash">
               </label>
 
-              <label class="setting-row" for="setting-lectura-inventario" style="margin-top: 8px;">
+              <label class="setting-row" for="setting-lectura-inventario">
                 <span>
                   <span>Registrar el loot de cada mapa <span class="tag tag-est">Beta</span></span><br>
                   <span class="setting-desc">Compara tu inventario antes y después del mapa. Ábrelo en el escondite al volver y antes de salir (con el atajo, pulsa <span data-tecla-captura>F8</span>). Solo lee la pantalla.</span>
@@ -1470,6 +1507,17 @@
                   <div class="setting-desc">Se comprueba al abrir la app y cada media hora. Solo se instala cuando tú lo pides.</div>
                 </div>
                 <button type="button" id="btn-ajustes-update">Comprobar actualizaciones</button>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div>Sesión del trade (POESESSID) <span class="tag tag-est" id="setting-poesessid-estado">No configurado</span></div>
+                  <div class="setting-desc">Opcional. Permite búsquedas ponderadas exactas en «Buscar mejora» (el trade de GGG las bloquea sin sesión). Se guarda cifrado en tu PC y solo se envía a pathofexile.com.</div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                  <input type="password" id="setting-poesessid" placeholder="Pega tu POESESSID" autocomplete="off" aria-label="POESESSID" style="width: 190px;">
+                  <button type="button" id="btn-poesessid-guardar">Guardar</button>
+                  <button type="button" id="btn-poesessid-borrar" disabled>Borrar</button>
+                </div>
               </div>
             </div>
 

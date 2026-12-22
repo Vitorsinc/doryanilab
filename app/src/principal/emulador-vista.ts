@@ -66,12 +66,16 @@ export interface ControladorEmulador {
   ponerEquipado(piezas: PiezaEquipada[] | null): void;
 }
 
+export type MenuEmulador = 'omen' | 'material';
+
 export interface DatosVistaEmulador {
   mods: RespuestaModsPob | null;
   estado: EstadoEmulador | null;
   omen: string;
   /** Material elegido en el desplegable. */
   material?: string;
+  /** Desplegable personalizado abierto actualmente (si lo hay). */
+  menuAbierto?: MenuEmulador | null;
   /** Piezas con las que se compara; vacío si no hay ninguna guardada. */
   equipado?: PiezaEquipada[] | null;
   /** Hueco elegido cuando hay varios (anillos, armas). */
@@ -290,32 +294,96 @@ function renderRevelar(datos: DatosVistaEmulador): string {
   </div>`;
 }
 
+interface OpcionDesplegable {
+  valor: string;
+  nombre: string;
+  detalle?: string;
+}
+
+interface GrupoDesplegable {
+  etiqueta: string;
+  opciones: OpcionDesplegable[];
+}
+
+function renderDesplegable(
+  tipo: MenuEmulador,
+  accionElegir: string,
+  titulo: string,
+  vacio: string,
+  valorActual: string,
+  grupos: GrupoDesplegable[],
+  abierto: boolean,
+  icono?: IconoMoneda,
+): string {
+  const elegido = grupos.flatMap((g) => g.opciones).find((o) => o.valor === valorActual);
+  const textoBoton = elegido
+    ? `${elegido.nombre}${elegido.detalle ? ` — ${elegido.detalle}` : ''}`
+    : vacio;
+  const icoElegido = elegido ? imagenesMonedas([elegido.nombre], icono) : '';
+
+  const menuHtml = abierto
+    ? `<div class="emu-desp-menu" role="listbox" aria-label="${esc(titulo)}">
+        <button type="button" role="option" class="emu-desp-op is-vacio${!elegido ? ' is-sel' : ''}" aria-selected="${!elegido}" data-emu="${accionElegir}" data-valor="">
+          <span class="emu-desp-op-ico"></span>
+          <span class="emu-desp-op-texto"><span class="emu-desp-op-nombre">${esc(vacio)}</span></span>
+        </button>
+        ${grupos
+          .map(
+            (g) => `<div class="emu-desp-grupo">${esc(g.etiqueta)}</div>${g.opciones
+              .map((o) => {
+                const sel = o.valor === valorActual;
+                return `<button type="button" role="option" class="emu-desp-op${sel ? ' is-sel' : ''}" aria-selected="${sel}" data-emu="${accionElegir}" data-valor="${esc(o.valor)}">
+                  <span class="emu-desp-op-ico">${imagenesMonedas([o.nombre], icono)}</span>
+                  <span class="emu-desp-op-texto">
+                    <span class="emu-desp-op-nombre">${esc(o.nombre)}</span>${o.detalle ? `<span class="emu-desp-op-detalle"> — ${esc(o.detalle)}</span>` : ''}
+                  </span>
+                </button>`;
+              })
+              .join('')}`,
+          )
+          .join('')}
+      </div>`
+    : '';
+
+  return `<div class="emu-omen-campo">
+    <span class="emu-campo-etiqueta">${esc(titulo)}</span>
+    <div class="emu-desp${abierto ? ' is-abierto' : ''}" data-emu-desp="${tipo}">
+      <button type="button" class="emu-desp-btn" data-emu="abrir-desp" data-desp="${tipo}" aria-haspopup="listbox" aria-expanded="${abierto}">
+        ${icoElegido ? `<span class="emu-desp-ico">${icoElegido}</span>` : ''}
+        <span class="emu-desp-texto${elegido ? '' : ' is-vacio'}">${esc(textoBoton)}</span>
+        <span class="emu-desp-flecha" aria-hidden="true">${abierto ? '▴' : '▾'}</span>
+      </button>
+      ${menuHtml}
+    </div>
+  </div>`;
+}
+
 function renderMateriales(datos: DatosVistaEmulador): string {
   const lista = materialesDe(datos.mods!, datos.estado!.nivelItem);
   if (!lista.length) return '';
   const elegido = lista.find((m) => m.nombre === datos.material);
-  const grupos = GRUPOS_MATERIAL.map((g) => {
-    const suyos = lista.filter((m) => m.familia === g.familia);
-    return suyos.length
-      ? `<optgroup label="${esc(g.etiqueta)}">${suyos.map((m) => `<option value="${esc(m.nombre)}"${m === elegido ? ' selected' : ''}>${esc(m.nombre)} — ${esc(m.detalle)}</option>`).join('')}</optgroup>`
-      : '';
-  }).join('');
+  const grupos: GrupoDesplegable[] = GRUPOS_MATERIAL.map((g) => ({
+    etiqueta: g.etiqueta,
+    opciones: lista
+      .filter((m) => m.familia === g.familia)
+      .map((m) => ({ valor: m.nombre, nombre: m.nombre, detalle: m.detalle })),
+  })).filter((g) => g.opciones.length > 0);
   const precio = elegido && elegido.familia !== 'catalizador' ? datos.precio?.(elegido.nombre) : undefined;
   const omen = omenDeMaterial(elegido, datos);
   const boton = elegido?.familia === 'forja'
     ? `<div class="emu-gasto-nota">${tx`Pulsa «Marcar» en los mods que quieras cambiar y luego «Reforjar». El item no debe tener ya un mod fracturado.`}</div>`
     : `<button type="button" class="${omen ? 'is-con-omen' : ''}" data-emu="material"${elegido && !datos.estado!.revelar ? '' : ' disabled'}>${omen ? tx`Aplicar con ${esc(omen)}` : tx`Aplicar`}</button>`;
   return `<div class="emu-material">
-    <label class="emu-omen-campo">
-      <span>${tx`Esencias, huesos, forja y otros materiales`}</span>
-      <span class="emu-omen-fila">
-        ${elegido ? `<span class="emu-omen-ico">${imagenesMonedas([elegido.nombre], datos.icono)}</span>` : ''}
-        <select data-emu="elegir-material">
-          <option value=""${elegido ? '' : ' selected'}>${tx`Elige un material`}</option>
-          ${grupos}
-        </select>
-      </span>
-    </label>
+    ${renderDesplegable(
+      'material',
+      'elegir-material',
+      tx('Esencias, huesos, forja y otros materiales'),
+      tx('Elige un material'),
+      datos.material ?? '',
+      grupos,
+      datos.menuAbierto === 'material',
+      datos.icono,
+    )}
     ${elegido ? `<div class="emu-material-detalle">${esc(elegido.detalle)}${precio !== undefined ? ` · ${esc((datos.formatear ?? formatearPrecioDefecto)(precio))}` : ''}</div>` : ''}
     ${boton}
   </div>`;
@@ -325,40 +393,37 @@ function omenDeMaterial(m: MaterialEmulador | undefined, datos: DatosVistaEmulad
   return omensDeMaterial(m, claseDeBase(datos.mods!) ?? '').find((o) => o.nombre === datos.omen.trim())?.nombre;
 }
 
-function renderSelectorOmen({ omen: omenActivo, icono, mods }: DatosVistaEmulador): string {
+function renderSelectorOmen({ omen: omenActivo, icono, mods, menuAbierto }: DatosVistaEmulador): string {
   const lista = materialesDe(mods!, mods!.nivelItem);
   const clase = claseDeBase(mods!) ?? '';
   const deMaterial = OMENS_MATERIALES.filter((o) => lista.some((m) => omensDeMaterial(m, clase).includes(o)));
-  const extra = ([['esencia', tx('Esencias')], ['hueso', tx('Huesos de Abyss')]] as const).map(([familia, etiqueta]) => {
-    const suyos = deMaterial.filter((o) => o.familia === familia);
-    return suyos.length
-      ? `<optgroup label="${esc(etiqueta)}">${suyos.map((o) => `<option value="${esc(o.nombre)}"${o.nombre === omenActivo ? ' selected' : ''}>${esc(o.nombre)} — ${esc(o.descripcion)}</option>`).join('')}</optgroup>`
-      : '';
-  }).join('');
-  const optgroups = GRUPOS_OMEN.map((g) => {
-    const opciones = OMENS_EMULADOR.filter((o) => o.familia === g.familia)
-      .map((o) => {
-        const sel = o.nombre === omenActivo ? ' selected' : '';
-        return `<option value="${esc(o.nombre)}"${sel}>${esc(o.nombre)} — ${esc(o.descripcion)}</option>`;
-      })
-      .join('');
-    return `<optgroup label="${esc(g.etiqueta)}">${opciones}</optgroup>`;
-  }).join('');
+  const grupos: GrupoDesplegable[] = [
+    ...GRUPOS_OMEN.map((g) => ({
+      etiqueta: g.etiqueta,
+      opciones: OMENS_EMULADOR.filter((o) => o.familia === g.familia).map((o) => ({
+        valor: o.nombre,
+        nombre: o.nombre,
+        detalle: o.descripcion,
+      })),
+    })),
+    ...([['esencia', tx('Esencias')], ['hueso', tx('Huesos de Abyss')]] as const).map(([familia, etiqueta]) => ({
+      etiqueta,
+      opciones: deMaterial
+        .filter((o) => o.familia === familia)
+        .map((o) => ({ valor: o.nombre, nombre: o.nombre, detalle: o.descripcion })),
+    })),
+  ].filter((g) => g.opciones.length > 0);
 
-  const iconoHtml = omenActivo
-    ? `<span class="emu-omen-ico">${imagenesMonedas([omenActivo], icono)}</span>`
-    : '';
-
-  return `<label class="emu-omen-campo">
-    <span>${tx`Omen activo (opcional)`}</span>
-    <span class="emu-omen-fila">
-      ${iconoHtml}
-      <select data-emu="omen">
-        <option value=""${omenActivo ? '' : ' selected'}>${tx`Sin omen`}</option>
-        ${optgroups}${extra}
-      </select>
-    </span>
-  </label>`;
+  return renderDesplegable(
+    'omen',
+    'elegir-omen',
+    tx('Omen activo (opcional)'),
+    tx('Sin omen'),
+    omenActivo,
+    grupos,
+    menuAbierto === 'omen',
+    icono,
+  );
 }
 
 function renderBotonOrbe(
@@ -535,6 +600,7 @@ export function crearEmulador(
   let estado: EstadoEmulador | null = null;
   let omenActivo = '';
   let material = '';
+  let menuAbierto: MenuEmulador | null = null;
   let equipado: PiezaEquipada[] | null = null;
   let hueco = '';
   let calculo: CalculoCraft | undefined;
@@ -569,6 +635,22 @@ export function crearEmulador(
     }, ESPERA_CALCULO_MS);
   }
 
+  function colocarMenuAbierto(): void {
+    if (!menuAbierto || typeof contenedor.querySelector !== 'function' || typeof window === 'undefined') return;
+    const caja = contenedor.querySelector<HTMLElement>('.emu-desp.is-abierto');
+    const btn = caja?.querySelector<HTMLElement>('.emu-desp-btn');
+    const menu = caja?.querySelector<HTMLElement>('.emu-desp-menu');
+    if (!btn || !menu) return;
+    const rect = btn.getBoundingClientRect();
+    const abajo = window.innerHeight - rect.bottom - 12;
+    const arriba = rect.top - 12;
+    const haciaArriba = abajo < 260 && arriba > abajo;
+    menu.classList.toggle('is-arriba', haciaArriba);
+    const disponible = haciaArriba ? arriba : abajo;
+    menu.style.maxHeight = `${Math.max(160, Math.min(460, Math.floor(disponible)))}px`;
+    menu.querySelector<HTMLElement>('.emu-desp-op.is-sel')?.scrollIntoView?.({ block: 'nearest' });
+  }
+
   function pintar(): void {
     programarCalculo();
     contenedor.innerHTML = emuladorHtml({
@@ -576,6 +658,7 @@ export function crearEmulador(
       estado,
       omen: omenActivo,
       material,
+      menuAbierto,
       equipado,
       hueco,
       calculo,
@@ -584,6 +667,7 @@ export function crearEmulador(
       precio: opciones.precio,
       formatear: opciones.formatear,
     });
+    colocarMenuAbierto();
   }
 
   function poner(res: ResultadoAplicar): void {
@@ -601,6 +685,28 @@ export function crearEmulador(
     if ((target as HTMLButtonElement).disabled) return;
 
     const accion = target.dataset.emu;
+    if (accion === 'abrir-desp') {
+      e.stopPropagation?.();
+      const desp = target.dataset.desp as MenuEmulador | undefined;
+      if (!desp) return;
+      menuAbierto = menuAbierto === desp ? null : desp;
+      pintar();
+      return;
+    }
+
+    if (accion === 'elegir-omen' || accion === 'elegir-material') {
+      e.stopPropagation?.();
+      const valor = target.dataset.valor ?? '';
+      if (accion === 'elegir-omen') omenActivo = valor;
+      else material = valor;
+      menuAbierto = null;
+      error = '';
+      pintar();
+      return;
+    }
+
+    menuAbierto = null;
+
     if (accion === 'orbe') {
       if (!modsActual || !estado) return;
       const moneda = target.dataset.moneda;
@@ -653,16 +759,23 @@ export function crearEmulador(
     }
   });
 
-  contenedor.addEventListener('change', (e) => {
-    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-emu]');
-    if (!target || !contenedor.contains(target)) return;
-    const valor = (target as HTMLSelectElement).value;
-    if (target.dataset.emu === 'omen') omenActivo = valor;
-    else if (target.dataset.emu === 'elegir-material') material = valor;
-    else return;
-    error = '';
-    pintar();
-  });
+  if (typeof document !== 'undefined') {
+    document.addEventListener('click', (e) => {
+      if (!menuAbierto) return;
+      const nodo = e.target as Node | null;
+      const dentro = nodo instanceof Element && !!nodo.closest('.emu-desp');
+      if (!dentro) {
+        menuAbierto = null;
+        pintar();
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (!menuAbierto || e.key !== 'Escape') return;
+      e.stopPropagation();
+      menuAbierto = null;
+      pintar();
+    });
+  }
 
   pintar();
 
@@ -677,6 +790,7 @@ export function crearEmulador(
         modsActual = null;
         estado = null;
         omenActivo = '';
+        menuAbierto = null;
         error = '';
         pintar();
         return;
@@ -692,6 +806,7 @@ export function crearEmulador(
         estado = estadoInicial(mods.nivelItem, mods.tipo);
         omenActivo = '';
         material = '';
+        menuAbierto = null;
         error = '';
       }
       pintar();

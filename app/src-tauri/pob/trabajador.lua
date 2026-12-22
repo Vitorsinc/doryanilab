@@ -60,6 +60,7 @@ end
 local build
 local buildCargada -- { ruta, mtime } de la build cargada, para no recargarla en cada item
 local ofertas = {} -- ofertas del trade ya calculadas con esta build: el overlay y la ventana principal piden las mismas
+local contextos = {} -- calculadora de cada set de armas de esta build (ver contextoSet)
 
 local function leerArchivo(ruta)
   local f, err = io.open(ruta, "rb")
@@ -94,6 +95,7 @@ local function cargar(ruta, mtime)
   if not (build and build.calcsTab) then error(tr("PoB2 no pudo cargar la build", "PoB2 couldn't load the build")) end
   buildCargada = { ruta = ruta, mtime = mtime }
   ofertas = {}
+  contextos = {}
 end
 
 local STATS = {
@@ -102,10 +104,10 @@ local STATS = {
   "Str", "Dex", "Int",
 }
 
-local function copiarStats(salidaCalc)
+local function copiarStats(salidaCalc, sinDps)
   local t = {}
   for _, k in ipairs(STATS) do
-    if type(salidaCalc[k]) == "number" then t[k] = salidaCalc[k] end
+    if type(salidaCalc[k]) == "number" and not (sinDps and k:find("DPS$")) then t[k] = salidaCalc[k] end
   end
   return t
 end
@@ -120,15 +122,140 @@ local function infoBuild()
   }
 end
 
+-- Cuántos sets de armas tiene la build: 2, o 3 con la pasiva que da otro. 1 si PoB2 es antiguo y no calcula por sets.
+local function numeroSets()
+  local itemsTab = build.itemsTab
+  if not (build.skillsTab.GetSocketGroupWeaponSet and itemsTab.activeItemSet.weaponSet) then return 1 end
+  return itemsTab.GetWeaponSetCount and itemsTab:GetWeaponSetCount() or 2
+end
+
+-- Un grupo de habilidades se guarda por lo que es y no por su índice: al probar un arma, PoB2 quita y vuelve a añadir los
+-- grupos de las habilidades que da el equipo, y los índices se mueven.
+local function refGrupo(grupo)
+  local gema = grupo and grupo.gemList[1]
+  return grupo and { grupo = grupo, source = grupo.source, slot = grupo.slot, skillId = gema and gema.skillId }
+end
+
+local function indiceGrupo(ref)
+  for i, g in ipairs(build.skillsTab.socketGroupList) do
+    if g == ref.grupo then return i end
+  end
+  for i, g in ipairs(build.skillsTab.socketGroupList) do
+    if ref.source and g.source == ref.source and g.slot == ref.slot and g.gemList[1] and g.gemList[1].skillId == ref.skillId then return i end
+  end
+end
+
+-- Ejecuta `fn` con un set de armas en la mano y una habilidad principal, y deja la build como estaba.
+local function conSet(set, ref, fn)
+  local itemSet = build.itemsTab.activeItemSet
+  local setAntes, refAntes = itemSet.weaponSet, refGrupo(build.skillsTab.socketGroupList[build.mainSocketGroup])
+  itemSet.weaponSet = set
+  local ok, resultado = pcall(function()
+    if ref then
+      -- Si el cálculo anterior quitó su grupo, uno con el equipo de la build lo repone.
+      if not indiceGrupo(ref) then build.calcsTab.calcs.initEnv(build, "CALCULATOR") end
+      build.mainSocketGroup = indiceGrupo(ref) or build.mainSocketGroup
+    end
+    return fn()
+  end)
+  itemSet.weaponSet = setAntes
+  if refAntes then
+    if not indiceGrupo(refAntes) then build.calcsTab.calcs.initEnv(build, "CALCULATOR") end
+    build.mainSocketGroup = indiceGrupo(refAntes) or build.mainSocketGroup
+  end
+  if not ok then error(resultado, 0) end
+  return resultado
+end
+
+local function dpsHabilidad(stats)
+  return math.max(stats.CombinedDPS or 0, stats.TotalDPS or 0)
+end
+
+-- PoB2 solo calcula con el set de la habilidad principal: un arma de otro set no cambiaría nada. Aquí cada set se calcula
+-- con él en la mano y con la habilidad principal o, si no hace daño con ese set, con la suya que más haga (las que da
+-- el equipo y el ataque básico, solo si no hay gemas). El Full DPS solo vale si alguna de sus habilidades usa ese set.
+-- `en` ejecuta con ese set puesto; `habilidad`, la usada si no es la principal.
+local function contextoSet(set)
+  if contextos[set] then return contextos[set] end
+  local skillsTab = build.skillsTab
+  local principal = refGrupo(skillsTab.socketGroupList[build.mainSocketGroup])
+
+  -- Lo que se usa con este set en la mano (lo que vale para varios sigue al set activo).
+  local usan, usaPrincipal, conFull = {}, false, false
+  conSet(set, principal, function()
+    for i, g in ipairs(skillsTab.socketGroupList) do
+      if g.enabled and skillsTab:GetSocketGroupWeaponSet(g) == set then
+        if i == build.mainSocketGroup then usaPrincipal = true else usan[#usan + 1] = refGrupo(g) end
+        if g.includeInFullDPS then conFull = true end
+      end
+    end
+  end)
+
+  local function probar(ref)
+    return conSet(set, ref, function()
+      local calc, base = build.calcsTab.calcs.getMiscCalculator(build)
+      local g = skillsTab.socketGroupList[build.mainSocketGroup]
+      local activa = g and g.displaySkillList and g.displaySkillList[g.mainActiveSkill or 1]
+      local efecto = activa and activa.activeEffect and activa.activeEffect.grantedEffect
+      return { crudo = calc, base = base, ref = ref, nombre = efecto and efecto.name or g and g.displayLabel }
+    end)
+  end
+
+  local ctx = (usaPrincipal or #usan == 0) and probar(principal) or nil
+  for _, deGema in ipairs({ true, false }) do
+    if ctx and dpsHabilidad(ctx.base) > 0 then break end
+    for _, ref in ipairs(usan) do
+      if (ref.source == nil) == deGema then
+        local otro = probar(ref)
+        if not ctx or dpsHabilidad(otro.base) > dpsHabilidad(ctx.base) then ctx = otro end
+      end
+    end
+  end
+
+  -- Si ninguna habilidad usa este set, se fuerza: se ven la vida, las resistencias y demás de sus armas, pero no el DPS.
+  local forzado = not usaPrincipal and #usan == 0 and set or nil
+  if forzado then ctx.base = conSet(set, ctx.ref, function() return ctx.crudo({ weaponSet = forzado }, false) end) end
+  ctx.sinDps = forzado ~= nil
+  if not conFull then ctx.base.FullDPS = nil end
+  ctx.calc = function(cambio)
+    cambio.weaponSet = forzado
+    return ctx.crudo(cambio, conFull)
+  end
+  ctx.en = function(fn) return conSet(set, ctx.ref, fn) end
+  if ctx.ref ~= principal and not ((ctx.base.FullDPS or 0) > 0) then ctx.habilidad = ctx.nombre end
+  contextos[set] = ctx
+  return ctx
+end
+
+-- Calculadora para un hueco: la de su set si es de arma y la normal de PoB2 en los demás.
+local function contextoHueco(nombre)
+  local slot = build.itemsTab.slots[nombre]
+  if slot and slot.weaponSet and numeroSets() > 1 then return contextoSet(slot.weaponSet) end
+  local calc, base = build.calcsTab:GetMiscCalculator()
+  return { calc = calc, base = base, en = function(fn) return fn() end }
+end
+
+local function piezaDe(hueco)
+  local slot = build.itemsTab.slots[hueco]
+  return slot, slot and build.itemsTab.items[slot.selItemId or 0]
+end
+
 local function huecosValidos(item)
   local itemsTab = build.itemsTab
+  local sets = numeroSets()
   local huecos = {}
+  local setConArmas = {}
   for _, slot in ipairs(itemsTab.orderedSlots) do
-    local nombre = slot.slotName
-    -- Solo los huecos principales: sin los de cambio de arma («Swap», «Weapon 1 Set 3»), joyas del árbol ni huecos hijos.
-    if not slot.nodeId and not slot.parentSlot and not nombre:find("Swap") and not nombre:find(" Set ")
-      and itemsTab:IsItemValidForSlot(item, nombre) then
-      huecos[#huecos + 1] = nombre
+    if slot.weaponSet and not slot.parentSlot and select(2, piezaDe(slot.slotName)) then setConArmas[slot.weaponSet] = true end
+  end
+  for _, slot in ipairs(itemsTab.orderedSlots) do
+    -- Sin joyas del árbol, huecos hijos ni sets sin armas (salvo el primero, si no hay ninguno).
+    local set = slot.weaponSet or 1
+    local esDeSet = slot.weaponSet or slot.slotName:find("^Weapon %d")
+    if not slot.nodeId and not slot.parentSlot
+      and (not esDeSet or set <= sets and (setConArmas[set] or set == 1 and not next(setConArmas)))
+      and itemsTab:IsItemValidForSlot(item, slot.slotName) then
+      huecos[#huecos + 1] = slot.slotName
     end
   end
   return huecos
@@ -242,28 +369,32 @@ local function delta(peticion)
   local clave = peticion.oferta and ((peticion.huecos and table.concat(peticion.huecos, ",") or "") .. "\n" .. peticion.texto)
   if clave and ofertas[clave] then return ofertas[clave] end
   local item = peticion.craft and itemCraft(peticion.craft) or leerItem(peticion.texto)
-  local calc, base = build.calcsTab:GetMiscCalculator()
-  local itemsTab = build.itemsTab
+  local _, base = build.calcsTab:GetMiscCalculator()
   local huecos = {}
   for _, nombre in ipairs(peticion.huecos or huecosValidos(item)) do
-    local actual = itemsTab.items[itemsTab.slots[nombre] and itemsTab.slots[nombre].selItemId or 0]
+    local slot, actual = piezaDe(nombre)
+    local ctx = contextoHueco(nombre)
     local nuevo = peticion.craft and itemCraft(peticion.craft, actual) or peticion.oferta and itemOferta(peticion.texto, nombre) or item
-    local despues = calc({ repSlotName = nombre, repItem = nuevo })
+    local despues = ctx.en(function() return ctx.calc({ repSlotName = nombre, repItem = nuevo }) end)
     local mods_act, n_imp = nil, nil
     if actual then mods_act, n_imp = lineasItem(actual) end
     huecos[#huecos + 1] = {
       hueco = nombre,
+      set = slot and slot.weaponSet or nil,
+      base = copiarStats(ctx.base, ctx.sinDps),
+      habilidad = ctx.habilidad,
       actual = actual and actual.name or nil,
       mods = mods_act,
       nImplicitos = n_imp,
       propiedades = actual and propiedadesItem(actual) or nil,
-      despues = copiarStats(despues),
+      despues = copiarStats(despues, ctx.sinDps),
     }
   end
-  -- Huecos vacíos en la build (p. ej. un tercer anillo sin desbloquear) solo si no hay otro ocupado.
-  local ocupados = {}
-  for _, h in ipairs(huecos) do if h.actual then ocupados[#ocupados + 1] = h end end
-  if #ocupados > 0 then huecos = ocupados end
+  -- Huecos vacíos en la build (p. ej. un tercer anillo sin desbloquear) solo si no hay otro ocupado en el mismo set.
+  local hayOcupado, visibles = {}, {}
+  for _, h in ipairs(huecos) do if h.actual then hayOcupado[h.set or 0] = true end end
+  for _, h in ipairs(huecos) do if h.actual or not hayOcupado[h.set or 0] then visibles[#visibles + 1] = h end end
+  huecos = visibles
   local respuesta = { item = item.name, base = copiarStats(base), huecos = huecos, build = infoBuild() }
   if clave then
     ofertas.n = (ofertas.n or 0) + 1
@@ -275,19 +406,15 @@ end
 
 -- «Buscar mejora»: huecos con equipo para los que se puede buscar. Un arma vacía no dice qué tipo de arma quiere la build.
 local HUECOS_MEJORA = {
-  "Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Ring 3", "Belt",
+  "Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap", "Weapon 1 Set 3", "Weapon 2 Set 3", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Ring 3", "Belt",
 }
-
-local function piezaDe(hueco)
-  local slot = build.itemsTab.slots[hueco]
-  return slot, slot and build.itemsTab.items[slot.selItemId or 0]
-end
 
 local function huecosMejora()
   local lista = {}
+  local sets = numeroSets()
   for _, hueco in ipairs(HUECOS_MEJORA) do
     local slot, actual = piezaDe(hueco)
-    if slot and (actual or not (hueco:find("^Weapon") or hueco == "Ring 3")) then
+    if slot and (slot.weaponSet or 1) <= sets and (actual or not (hueco:find("^Weapon") or hueco == "Ring 3")) then
       lista[#lista + 1] = { hueco = hueco, actual = actual and actual.name or nil }
     end
   end
@@ -302,7 +429,11 @@ local function pesosMejora(peticion)
   local prioridad = {}
   for stat, peso in pairs(peticion.pesos) do prioridad[#prioridad + 1] = { stat = stat, weightMult = peso } end
 
-  local ok, resultado = pcall(function()
+  local contexto = contextoHueco(peticion.hueco)
+  local calcsTab = build.calcsTab
+  local calculadora = calcsTab.miscCalculator
+  calcsTab.miscCalculator = { contexto.calc, contexto.base } -- la que pide el generador
+  local ok, resultado = pcall(contexto.en, function()
     local gen = new("TradeQueryGenerator"):TradeQueryGenerator({ itemsTab = build.itemsTab })
     gen:StartQuery(slot, { statWeights = prioridad, includeCorrupted = false, includeRunes = false })
     local ctx = gen.calcContext
@@ -329,6 +460,7 @@ local function pesosMejora(peticion)
     table.sort(mods, function(a, b) return a.aporte == b.aporte and a.id < b.id or a.aporte > b.aporte end)
     return { categoria = ctx.itemCategoryQueryStr, mods = mods, suma = suma }
   end)
+  calcsTab.miscCalculator = calculadora
   if not ok then
     error(tr("esta versión de PoB2 no ha podido calcular qué mods te mejoran: ", "this PoB2 version couldn't work out which mods improve you: ") .. tostring(resultado), 0)
   end

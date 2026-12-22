@@ -55,6 +55,27 @@ export async function listarBasesIncluidas(): Promise<BasePob[]> {
   return (await datos()).bases;
 }
 
+let cachePoolsPozo: Array<Pick<RespuestaModsPob, 'pool' | 'abyss'>> | undefined;
+
+/** Una copia de cada combinación única (pool, abyss) incluida en la app, para reconocer el Well of Souls sin ver la base. */
+export async function poolsUnicosDelPozo(): Promise<Array<Pick<RespuestaModsPob, 'pool' | 'abyss'>>> {
+  if (cachePoolsPozo) return cachePoolsPozo;
+  const d = await datos();
+  const vistos = new Set<string>();
+  const salida: Array<Pick<RespuestaModsPob, 'pool' | 'abyss'>> = [];
+  for (const b of d.bases) {
+    const clave = `${b.pool}|${b.abyss}`;
+    if (vistos.has(clave)) continue;
+    vistos.add(clave);
+    salida.push({
+      pool: d.pools[b.pool].map((i) => d.mods[i]),
+      abyss: d.abyss[b.abyss].map((i) => d.mods[i]),
+    });
+  }
+  cachePoolsPozo = salida;
+  return salida;
+}
+
 interface DatosPesos {
   fecha: string;
   /** Peso habitual de cada mod. */

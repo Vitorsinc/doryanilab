@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { modsDeBase } from './bases';
-import { baseEnPantalla, esqueleto, etiquetasDelPozo, familiasDelPozo, lineasDeOpciones, rangosDe, reconocerOpciones, valoresLeidos } from './pozo';
+import { modsDeBase, poolsUnicosDelPozo } from './bases';
+import { baseEnPantalla, esqueleto, etiquetasDelPozo, etiquetasSinBase, familiasDelPozo, lineasDeOpciones, rangosDe, reconocerOpciones, valoresLeidos } from './pozo';
 
 const linea = (texto: string, y: number) => ({ texto, x: 100, y, ancho: 300, alto: 20 });
 const anillo = async () => familiasDelPozo((await modsDeBase({ base: 'Gold Ring', nivelItem: 100, rareza: 'Rare' }))!);
@@ -68,5 +68,36 @@ describe('Well of Souls', () => {
   it('sin ver la base no se fía de la de otro item', async () => {
     expect(reconocerOpciones(lineasDeOpciones(captura, 728, 410), await anillo(), true)).toEqual([]);
     expect(baseEnPantalla([linea('Gold Ring', 1), linea('Ruby Ring', 2)], ['Gold Ring', 'Ruby Ring'])).toBeUndefined();
+  });
+
+  // Captura real de Vitor (2000×1123) con anillo, sin tooltip abierto y con el nombre de zona arriba a la derecha.
+  const capturaAnillo = ([
+    ['The Well of Souls', 1149, 49, 143, 15],
+    ['Monster Level: 22', 1150, 74, 142, 15],
+    ['INVENTORY', 1592, 64, 127, 18],
+    ['THE WELL OF SOULS', 578, 224, 153, 14],
+    ['+59 TO MAXIMUM MANA', 553, 548, 204, 16],
+    ['ADDS 1 TO 28 LIGHTNING DAMAGE TO ATTACKS', 463, 633, 385, 14],
+    ['+11 TO EVASION RATING', 556, 717, 197, 14],
+    ['CONFIRM', 613, 789, 82, 11],
+  ] as Array<[string, number, number, number, number]>).map(([texto, x, y, ancho, alto]) => ({ texto, x, y, ancho, alto }));
+
+  it('ignora el nombre de zona junto al mapa y el botón CONFIRM, y etiqueta incluso sin ver la base', async () => {
+    const lineas = lineasDeOpciones(capturaAnillo, 2000, 1123);
+    expect(lineas.map((l) => l.texto)).toEqual([
+      '+59 TO MAXIMUM MANA',
+      'ADDS 1 TO 28 LIGHTNING DAMAGE TO ATTACKS',
+      '+11 TO EVASION RATING',
+    ]);
+    // Con base conocida (anillo)
+    const conBase = etiquetasDelPozo(reconocerOpciones(lineas, await anillo(), true));
+    expect(conBase).toHaveLength(3);
+    expect(conBase.every((e) => e.estado === 'ok' && /^T\d+\/\d+$/.test(e.texto))).toBe(true);
+    // Sin haber copiado el item ni pasado el ratón por encima
+    const catalogos = (await poolsUnicosDelPozo()).map(familiasDelPozo);
+    const sinBase = etiquetasSinBase(lineas, catalogos);
+    expect(sinBase).toHaveLength(3);
+    expect(sinBase.map((e) => e.y)).toEqual([548, 633, 717]);
+    expect(sinBase.every((e) => e.estado === 'ok' && /^T\d+/.test(e.texto))).toBe(true);
   });
 });

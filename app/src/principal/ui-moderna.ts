@@ -21,6 +21,7 @@ export interface ComandoPaleta {
 export interface OpcionesUiModerna {
   irAVista: (vista: string) => void;
   obtenerTasaDivEx: () => number;
+  obtenerTasaDivChaos?: () => number;
 }
 
 export interface ControladorUiModerna {
@@ -51,6 +52,40 @@ export function convertirDivAEx(div: number, tasa: number): number {
 export function convertirExADiv(ex: number, tasa: number): number {
   if (!Number.isFinite(ex) || !Number.isFinite(tasa) || ex < 0 || tasa <= 0) return 0;
   return Math.round((ex / tasa) * 100) / 100;
+}
+
+export function convertirDivisas(
+  desde: 'div' | 'ex' | 'chaos',
+  valor: number,
+  tasaEx: number,
+  tasaChaos: number,
+): { div: number | null; ex: number | null; chaos: number | null } {
+  if (!Number.isFinite(valor) || valor < 0) return { div: null, ex: null, chaos: null };
+  const hayEx = Number.isFinite(tasaEx) && tasaEx > 0;
+  const hayChaos = Number.isFinite(tasaChaos) && tasaChaos > 0;
+  if (desde === 'div') {
+    return {
+      div: valor,
+      ex: hayEx ? convertirDivAEx(valor, tasaEx) : null,
+      chaos: hayChaos ? convertirDivAEx(valor, tasaChaos) : null,
+    };
+  }
+  if (desde === 'ex') {
+    if (!hayEx) return { div: null, ex: valor, chaos: null };
+    const divExacto = valor / tasaEx;
+    return {
+      div: convertirExADiv(valor, tasaEx),
+      ex: valor,
+      chaos: hayChaos ? convertirDivAEx(divExacto, tasaChaos) : null,
+    };
+  }
+  if (!hayChaos) return { div: null, ex: null, chaos: valor };
+  const divExacto = valor / tasaChaos;
+  return {
+    div: convertirExADiv(valor, tasaChaos),
+    ex: hayEx ? convertirDivAEx(divExacto, tasaEx) : null,
+    chaos: valor,
+  };
 }
 
 export function extraerTasaDivEx(texto: string | null | undefined, respaldo = 0): number {
@@ -169,6 +204,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
   const workspaceEl = document.getElementById('workspace');
   const btnSidebar = document.getElementById('btn-toggle-sidebar');
   const pillItem = document.getElementById('topbar-item-pill');
+  const toggleItem = document.getElementById('topbar-item-toggle') ?? pillItem;
   const btnCloseInspector = document.getElementById('btn-close-inspector');
 
   // 1. Barra lateral colapsable
@@ -190,7 +226,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
   const sincronizarEstadoInspector = () => {
     const abierto = Boolean(workspaceEl && !workspaceEl.classList.contains('hide-inspector'));
     pillItem?.classList.toggle('is-open', abierto);
-    pillItem?.setAttribute('aria-expanded', abierto ? 'true' : 'false');
+    toggleItem?.setAttribute('aria-expanded', abierto ? 'true' : 'false');
   };
 
   const abrirInspector = () => {
@@ -209,7 +245,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     else cerrarInspector();
   };
 
-  pillItem?.addEventListener('click', alternarInspector);
+  toggleItem?.addEventListener('click', alternarInspector);
   btnCloseInspector?.addEventListener('click', cerrarInspector);
 
   // Abrir el inspector automáticamente al hacer clic sobre una fila del Historial
@@ -310,9 +346,11 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
 
   // 4. Conversor rápido de divisas en la barra superior
   const btnRate = document.getElementById('price-rate-summary');
+  const btnCalc = document.getElementById('btn-rate-converter');
   const popRate = document.getElementById('rate-converter-popover');
   const inputDiv = document.getElementById('conv-div-input') as HTMLInputElement | null;
   const inputEx = document.getElementById('conv-ex-input') as HTMLInputElement | null;
+  const inputChaos = document.getElementById('conv-chaos-input') as HTMLInputElement | null;
   const footRate = document.getElementById('rate-conv-foot');
 
   const tasaActual = (): number => {
@@ -321,38 +359,41 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     return extraerTasaDivEx(btnRate?.textContent);
   };
 
-  const refrescarConversor = (desde: 'div' | 'ex' = 'div') => {
-    const tasa = tasaActual();
+  const tasaChaosActual = (): number => {
+    const t = opciones.obtenerTasaDivChaos?.() ?? 0;
+    return Number.isFinite(t) && t > 0 ? t : 0;
+  };
+
+  const refrescarConversor = (desde: 'div' | 'ex' | 'chaos' = 'div') => {
+    const tasaEx = tasaActual();
+    const tasaChaos = tasaChaosActual();
     if (footRate) {
-      footRate.textContent = tasa > 0
-        ? tx`Tasa activa: 1 div = ${tasa.toFixed(1).replace('.', COMA)} ex`
+      const partes: string[] = [];
+      if (tasaEx > 0) partes.push(`${tasaEx.toFixed(1).replace('.', COMA)} ex`);
+      if (tasaChaos > 0) partes.push(`${tasaChaos.toFixed(1).replace('.', COMA)} c`);
+      footRate.textContent = partes.length
+        ? tx`Tasa activa: 1 div = ${partes.join(' · ')}`
         : tx('Aún no hay cambio de poe.ninja');
     }
-    if (!inputDiv || !inputEx) return;
-    if (tasa <= 0) {
-      (desde === 'div' ? inputEx : inputDiv).value = '';
-      return;
-    }
-    if (desde === 'div') {
-      const d = Number.parseFloat(inputDiv.value);
-      inputEx.value = Number.isFinite(d) ? String(convertirDivAEx(d, tasa)) : '';
-    } else {
-      const e = Number.parseFloat(inputEx.value);
-      inputDiv.value = Number.isFinite(e) ? String(convertirExADiv(e, tasa)) : '';
-    }
+    const origen = desde === 'div' ? inputDiv : desde === 'ex' ? inputEx : inputChaos;
+    const valor = Number.parseFloat(origen?.value ?? '');
+    const res = convertirDivisas(desde, valor, tasaEx, tasaChaos);
+    if (desde !== 'div' && inputDiv) inputDiv.value = res.div === null ? '' : String(res.div);
+    if (desde !== 'ex' && inputEx) inputEx.value = res.ex === null ? '' : String(res.ex);
+    if (desde !== 'chaos' && inputChaos) inputChaos.value = res.chaos === null ? '' : String(res.chaos);
   };
 
   const cerrarConversor = () => {
     if (!popRate || popRate.hidden) return;
     popRate.hidden = true;
-    btnRate?.setAttribute('aria-expanded', 'false');
+    btnCalc?.setAttribute('aria-expanded', 'false');
   };
 
   const alternarConversor = () => {
     if (!popRate) return;
     const abrir = popRate.hidden;
     popRate.hidden = !abrir;
-    btnRate?.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+    btnCalc?.setAttribute('aria-expanded', abrir ? 'true' : 'false');
     if (abrir) {
       refrescarConversor('div');
       inputDiv?.focus();
@@ -360,17 +401,18 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     }
   };
 
-  btnRate?.addEventListener('click', (e) => {
+  btnCalc?.addEventListener('click', (e) => {
     e.stopPropagation();
     alternarConversor();
   });
 
   inputDiv?.addEventListener('input', () => refrescarConversor('div'));
   inputEx?.addEventListener('input', () => refrescarConversor('ex'));
+  inputChaos?.addEventListener('input', () => refrescarConversor('chaos'));
 
   document.addEventListener('click', (e) => {
     const t = e.target as Node | null;
-    if (popRate && !popRate.hidden && t && !popRate.contains(t) && t !== btnRate && !btnRate?.contains(t)) {
+    if (popRate && !popRate.hidden && t && !popRate.contains(t) && t !== btnCalc && !btnCalc?.contains(t)) {
       cerrarConversor();
     }
   });
@@ -394,6 +436,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     { id: 'v-stash', titulo: tx('Ir a Patrimonio'), categoria: tx('Economía'), palabrasClave: tx('stash pestanas valor riqueza capturas'), ejecutar: () => opciones.irAVista('stash') },
     { id: 'v-historial', titulo: tx('Ir a Historial de consultas'), categoria: tx('Archivo'), palabrasClave: tx('recientes items copiados'), ejecutar: () => opciones.irAVista('historial') },
     { id: 'v-aj-overlay', titulo: tx('Ajustes › Overlay, fuente y liga'), categoria: tx('Ajustes'), palabrasClave: tx('opacidad tipografia poe.ninja'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('overlay'); } },
+    { id: 'v-aj-lectura', titulo: tx('Ajustes › Lectura de pantalla'), categoria: tx('Ajustes'), palabrasClave: tx('expedicion ritual pozo well of souls stash loot captura f8'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('lectura'); } },
     { id: 'v-aj-chat', titulo: tx('Ajustes › Chat y comercio'), categoria: tx('Ajustes'), palabrasClave: tx('whisper hideout comandos ofertas tarjetas'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('chat'); } },
     { id: 'v-aj-atajos', titulo: tx('Ajustes › Atajos de teclado'), categoria: tx('Ajustes'), palabrasClave: tx('hotkeys teclas ctrl'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('atajos'); } },
     { id: 'v-aj-pob', titulo: tx('Ajustes › Path of Building 2'), categoria: tx('Ajustes'), palabrasClave: tx('build xml ruta'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('pob'); } },
@@ -572,6 +615,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
       const t = (rateEl.textContent ?? '').trim();
       rateEl.hidden = !t || t === '—' || t === '-';
     }
+    sincronizarTabBuscarMejora();
   };
 
   let timerSync: number | null = null;
@@ -597,6 +641,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
       'history-table-body',
       'price-rate-summary',
       'home-session-rate',
+      'buscar-mejora',
     ];
     for (const id of nodosObservados) {
       const el = document.getElementById(id);
@@ -611,6 +656,40 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
       }
     }
   }
+
+  // -------------------------------------------------------------------------
+  // 2c. Subpestañas de Upgrade (Comparar item / Buscar mejora en el trade)
+  // -------------------------------------------------------------------------
+  let tabMejoraActiva = 'comparar';
+  const activarSubtabMejora = (tabId: string) => {
+    const botones = document.querySelectorAll<HTMLButtonElement>('#mejora-subtabs [data-mejora-tab]');
+    const paneles = document.querySelectorAll<HTMLElement>('[data-mejora-panel]');
+    if (!botones.length || !paneles.length) return;
+    tabMejoraActiva = tabId;
+    botones.forEach((b) => {
+      const activo = b.dataset.mejoraTab === tabId;
+      b.classList.toggle('is-active', activo);
+      b.setAttribute('aria-selected', activo ? 'true' : 'false');
+    });
+    paneles.forEach((p) => {
+      p.classList.toggle('is-subtab-hidden', p.dataset.mejoraPanel !== tabId);
+    });
+  };
+  document.getElementById('mejora-subtabs')?.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-mejora-tab]');
+    if (btn?.dataset.mejoraTab) activarSubtabMejora(btn.dataset.mejoraTab);
+  });
+
+  const sincronizarTabBuscarMejora = () => {
+    const panelBuscar = document.getElementById('buscar-mejora');
+    const tabBuscar = document.getElementById('mejora-tab-buscar');
+    const barra = document.getElementById('mejora-subtabs');
+    if (!panelBuscar || !tabBuscar || !barra) return;
+    const disponible = !panelBuscar.hidden;
+    tabBuscar.hidden = !disponible;
+    barra.hidden = !disponible;
+    if (!disponible && tabMejoraActiva === 'buscar') activarSubtabMejora('comparar');
+  };
 
   // -------------------------------------------------------------------------
   // 2b. Pestañas de Mercado · 7 días en Inicio (Subidas / Bajadas / Divisas)

@@ -86,7 +86,7 @@ Implicits: 0
 describe('equipo de un código de PoB2', () => {
   it('saca las piezas del conjunto activo, en su hueco', async () => {
     const { equipado, omitidas } = await equipoDeBuild(XML);
-    expect(Object.keys(equipado).sort()).toEqual(['Flask 1', 'Gloves', 'Ring 1', 'Weapon 1']);
+    expect(Object.keys(equipado).sort()).toEqual(['Flask 1', 'Gloves', 'Ring 1', 'Weapon 1', 'Weapon 1 Swap']);
     expect(omitidas).toEqual(['Boots']);
     const otro = await equipoDeBuild(XML.replace('activeItemSet="2"', 'activeItemSet="1"'));
     expect(parsearItem(otro.equipado.Gloves)).toMatchObject({ clase: 'Gloves', rareza: 'Magic', nombre: 'Sturdy Detailed Mitts of Skill' });

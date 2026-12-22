@@ -130,13 +130,53 @@ describe('emuladorHtml: estado vacío e item normal inicial', () => {
     expect(botonMoneda(html, 'Chaos Orb')).toContain(' disabled');
     expect(botonMoneda(html, 'Orb of Annulment')).toContain(' disabled');
 
-    // Desplegable de omens válidos
-    expect(html).toContain('<select data-emu="omen">');
+    // Desplegable de omens válidos (cerrado por defecto, lista al abrirlo)
+    expect(html).toContain('data-emu="abrir-desp" data-desp="omen"');
     expect(html).toContain('Sin omen');
-    expect(html).toContain('Omen of Sinistral Exaltation');
-    expect(html).toContain('Omen of Whittling');
-    expect(html).toContain('Omen of Dextral Coronation');
-    expect(html).toContain('Omen of Greater Annulment');
+
+    const htmlAbierto = emuladorHtml({
+      mods,
+      estado,
+      omen: '',
+      menuAbierto: 'omen',
+      icono: (m) => (m === 'Omen of Whittling' ? 'https://web.poecdn.com/whittling.png' : undefined),
+    });
+    expect(htmlAbierto).toContain('Omen of Sinistral Exaltation');
+    expect(htmlAbierto).toContain('Omen of Whittling');
+    expect(htmlAbierto).toContain('https://web.poecdn.com/whittling.png');
+    expect(htmlAbierto).toContain('Omen of Dextral Coronation');
+    expect(htmlAbierto).toContain('Omen of Greater Annulment');
+  });
+
+  it('muestra iconos de esencias y materiales en el desplegable abierto y en el botón elegido', () => {
+    const mods: RespuestaModsPob = {
+      ...crearRespuesta('Sapphire Ring', 80),
+      esencias: [
+        {
+          nombre: 'Greater Essence of Insulation',
+          nivel: 3,
+          mod: mod('EssFire', 'Suffix', 'FireRes', 1, ['+(31-35)% to Fire Resistance']),
+        },
+      ],
+    };
+    const estado = estadoInicial(80);
+    const icono = (m: string) =>
+      m === 'Greater Essence of Insulation' ? 'https://web.poecdn.com/insulation.png' : undefined;
+
+    const abierto = emuladorHtml({ mods, estado, omen: '', menuAbierto: 'material', icono });
+    expect(abierto).toContain('data-emu="elegir-material" data-valor="Greater Essence of Insulation"');
+    expect(abierto).toContain('https://web.poecdn.com/insulation.png');
+    expect(abierto).toContain('+(31-35)% to Fire Resistance');
+
+    const elegido = emuladorHtml({
+      mods,
+      estado,
+      omen: '',
+      material: 'Greater Essence of Insulation',
+      icono,
+    });
+    expect(elegido).toContain('emu-desp-ico');
+    expect(elegido).toContain('https://web.poecdn.com/insulation.png');
   });
 });
 
@@ -251,7 +291,9 @@ describe('crearEmulador: eventos delegados y persistencia ante misma base/nivel'
     expect(mock.innerHTML).toContain('+(70-79) to maximum Life');
 
     // Seleccionar Omen of Dextral Coronation y pulsar Regal Orb -> Rare con Fire1
-    mock.disparar('change', { emu: 'omen' }, { value: 'Omen of Dextral Coronation' });
+    mock.disparar('click', { emu: 'abrir-desp', desp: 'omen' });
+    expect(mock.innerHTML).toContain('Omen of Dextral Coronation');
+    mock.disparar('click', { emu: 'elegir-omen', valor: 'Omen of Dextral Coronation' });
     mock.disparar('click', { emu: 'orbe', moneda: 'Regal Orb' });
     expect(mock.innerHTML).toContain('Raro');
     expect(mock.innerHTML).toContain('+(36-41)% to Fire Resistance');
@@ -338,7 +380,7 @@ describe('comparación con lo equipado', () => {
     expect(c.innerHTML).toContain('Mejora');
 
     // Elegir un omen repinta, pero el item es el mismo.
-    c.disparar('change', { emu: 'omen' }, { value: '' });
+    c.disparar('click', { emu: 'elegir-omen', valor: '' });
     await vi.advanceTimersByTimeAsync(ESPERA_CALCULO_MS);
     expect(calcular).toHaveBeenCalledTimes(1);
 

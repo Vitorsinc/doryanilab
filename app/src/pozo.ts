@@ -93,15 +93,26 @@ function tierDe(familia: FamiliaMod, valores: number[]): number | undefined {
 
 /**
  * Las líneas de la caja de opciones. El panel sale centrado en lo que deja libre el inventario y escala con el alto de la
- * ventana; medido en una captura de Vitor. Fuera queda la descripción del item, que lleva mods parecidos.
+ * ventana; medido en capturas de Vitor. Fuera quedan la descripción del item (mods parecidos), el botón CONFIRM y el
+ * nombre de la zona «The Well of Souls» junto al minimapa.
  */
 export function lineasDeOpciones(lineas: readonly LineaOcr[], ancho: number, alto: number): LineaOcr[] {
-  const titulo = lineas.find((l) => parecido(esqueleto(l.texto), 'the well of souls') >= 0.7);
-  const x = titulo ? titulo.x + titulo.ancho / 2 : (ancho - 0.615 * alto) / 2;
-  const y = titulo ? titulo.y + titulo.alto / 2 : 0.285 * alto;
+  const centro = (ancho - 0.615 * alto) / 2;
+  const titulo = lineas.find((l) => {
+    const cx = l.x + l.ancho / 2;
+    const cy = l.y + l.alto / 2;
+    return parecido(esqueleto(l.texto), 'the well of souls') >= 0.7
+      && Math.abs(cx - centro) <= 0.25 * alto
+      && cy >= 0.14 * alto && cy <= 0.36 * alto;
+  });
+  const x = titulo ? titulo.x + titulo.ancho / 2 : centro;
+  const yMin = titulo ? titulo.y + titulo.alto / 2 + 0.2 * alto : 0.42 * alto;
+  const yMax = titulo ? titulo.y + titulo.alto / 2 + 0.48 * alto : 0.76 * alto;
   return lineas.filter((l) => {
     const cy = l.y + l.alto / 2;
-    return Math.abs(l.x + l.ancho / 2 - x) <= 0.27 * alto && cy >= y + 0.22 * alto && cy <= y + 0.5 * alto;
+    return Math.abs(l.x + l.ancho / 2 - x) <= 0.27 * alto
+      && cy >= yMin && cy <= yMax
+      && parecido(esqueleto(l.texto), 'confirm') < 0.75;
   });
 }
 
@@ -155,5 +166,36 @@ export function etiquetasDelPozo(opciones: readonly OpcionPozo[]): EtiquetaRune[
     estado: tier ? 'ok' : 'desconocido',
     mejor: tier === 1,
   }));
+}
+
+/**
+ * Cuando no se ha visto la base (sin copiar el item ni pasar el ratón), prueba contra todos los pools de mods y combina
+ * las clases compatibles: si todas dan el mismo tier muestra `T5/9`, y si difieren muestra el rango `T5–6`.
+ */
+export function etiquetasSinBase(
+  lineas: readonly LineaOcr[],
+  catalogos: readonly (readonly FamiliaMod[])[],
+): EtiquetaRune[] {
+  const encajes = catalogos.map((f) => reconocerOpciones(lineas, f, true)).filter((ops) => ops.length >= MINIMO_OPCIONES);
+  if (!encajes.length) return [];
+  const maxOps = Math.max(...encajes.map((e) => e.length));
+  const mejores = encajes.filter((e) => e.length === maxOps);
+  return mejores[0].map((ref, idx) => {
+    const pares = mejores
+      .map((ops) => ops[idx])
+      .filter((o) => o.tier !== undefined)
+      .map((o) => [o.tier!, o.familia.tiers.length] as const);
+    if (!pares.length) {
+      return { x: ref.x, y: ref.y, ancho: ref.ancho, alto: ref.alto, texto: '?', estado: 'desconocido', mejor: false };
+    }
+    const tiers = pares.map(([t]) => t);
+    const totales = new Set(pares.map(([, n]) => n));
+    const min = Math.min(...tiers);
+    const max = Math.max(...tiers);
+    const texto = min === max
+      ? (totales.size === 1 ? `T${min}/${pares[0][1]}` : `T${min}`)
+      : `T${min}–${max}`;
+    return { x: ref.x, y: ref.y, ancho: ref.ancho, alto: ref.alto, texto, estado: 'ok', mejor: max === 1 };
+  });
 }
 

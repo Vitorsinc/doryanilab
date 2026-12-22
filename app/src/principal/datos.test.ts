@@ -547,8 +547,6 @@ describe('búsqueda en el trade desde la ventana principal (trade-vista)', () =>
       filtros,
       ajustes: AJUSTES_TRADE_DEFECTO,
       busqueda: { error: 'Error: Trade: demasiadas peticiones, espera un poco (límite de GGG)' },
-      seleccion: new Set(),
-      seleccionCopiada: false,
       whisperCopiado: null,
     });
     expect(htmlError).toContain('Trade: demasiadas peticiones, espera un poco');
@@ -575,8 +573,6 @@ describe('búsqueda en el trade desde la ventana principal (trade-vista)', () =>
         ],
       },
       divisas,
-      seleccion: new Set(),
-      seleccionCopiada: false,
       whisperCopiado: null,
     });
 

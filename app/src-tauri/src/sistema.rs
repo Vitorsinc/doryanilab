@@ -4,7 +4,8 @@
 
 #[cfg(windows)]
 mod imp {
-    use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
+    use windows_sys::Win32::Foundation::{LocalFree, HWND, POINT, RECT};
+    use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
     use windows_sys::Win32::Graphics::Gdi::{
         BitBlt, ClientToScreen, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC, SelectObject, BITMAPINFO,
         BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, SRCCOPY,
@@ -98,6 +99,11 @@ mod imp {
 
     /// Copia una zona de la pantalla en píxeles RGB (3 bytes por píxel, de arriba abajo).
     pub fn capturar(x: i32, y: i32, ancho: i32, alto: i32) -> Option<Vec<u8>> {
+        Some(capturar_bgra(x, y, ancho, alto)?.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]).collect())
+    }
+
+    /// Como `capturar`, pero con los píxeles como los da Windows (azul, verde, rojo y un byte sin uso): es más rápido.
+    pub fn capturar_bgra(x: i32, y: i32, ancho: i32, alto: i32) -> Option<Vec<u8>> {
         if ancho <= 0 || alto <= 0 || ancho > 16384 || alto > 16384 {
             return None;
         }
@@ -133,7 +139,7 @@ mod imp {
             ReleaseDC(std::ptr::null_mut(), pantalla);
             lineas
         };
-        (lineas == alto).then(|| bgra.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]).collect())
+        (lineas == alto).then_some(bgra)
     }
 
     pub fn secuencia_portapapeles() -> u32 {
@@ -206,6 +212,35 @@ mod imp {
         }
     }
 
+    /// Cifra unos datos con la cuenta de Windows del usuario (DPAPI): solo se descifran con esa misma cuenta.
+    pub fn cifrar(datos: &[u8]) -> Option<Vec<u8>> {
+        dpapi(datos, true)
+    }
+
+    /// Lo contrario de `cifrar`. None si los datos están dañados o los cifró otra cuenta.
+    pub fn descifrar(datos: &[u8]) -> Option<Vec<u8>> {
+        dpapi(datos, false)
+    }
+
+    fn dpapi(datos: &[u8], cifrar: bool) -> Option<Vec<u8>> {
+        let entrada = CRYPT_INTEGER_BLOB { cbData: datos.len().try_into().ok()?, pbData: datos.as_ptr().cast_mut() };
+        let mut salida = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
+        // SAFETY: `entrada` apunta a `datos`, que Windows solo lee. `salida` la reserva Windows: se copia y se libera una vez.
+        unsafe {
+            let bien = if cifrar {
+                CryptProtectData(&entrada, std::ptr::null(), std::ptr::null(), std::ptr::null(), std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut salida)
+            } else {
+                CryptUnprotectData(&entrada, std::ptr::null_mut(), std::ptr::null(), std::ptr::null(), std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut salida)
+            };
+            if bien == 0 || salida.pbData.is_null() {
+                return None;
+            }
+            let copia = std::slice::from_raw_parts(salida.pbData, salida.cbData as usize).to_vec();
+            LocalFree(salida.pbData.cast());
+            Some(copia)
+        }
+    }
+
     pub fn abrir_en_navegador(url: &str) {
         let ancho: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
         let verbo: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
@@ -242,6 +277,15 @@ mod imp {
         let _ = std::process::Command::new("xdg-open").arg(url).spawn();
     }
     pub fn pitido() {}
+    pub fn cifrar(_datos: &[u8]) -> Option<Vec<u8>> {
+        None
+    }
+    pub fn descifrar(_datos: &[u8]) -> Option<Vec<u8>> {
+        None
+    }
+    pub fn capturar_bgra(_x: i32, _y: i32, _ancho: i32, _alto: i32) -> Option<Vec<u8>> {
+        None
+    }
     pub fn capturar(_x: i32, _y: i32, _ancho: i32, _alto: i32) -> Option<Vec<u8>> {
         None
     }

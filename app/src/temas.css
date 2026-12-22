@@ -459,6 +459,24 @@ html[data-tema]:not([data-tema='poe2']) .btn {
   color: var(--text-main);
 }
 
+html[data-tema]:not([data-tema='poe2']) .topbar-item-pill .topbar-item-main,
+html[data-tema]:not([data-tema='poe2']) .topbar-item-pill .topbar-item-clear {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+html[data-tema]:not([data-tema='poe2']) .topbar-item-pill .topbar-item-clear {
+  border-left: 1px solid var(--omp-line);
+  color: var(--text-muted);
+}
+
+html[data-tema]:not([data-tema='poe2']) .topbar-item-pill .topbar-item-clear:hover {
+  background: var(--t-accent-soft);
+  color: var(--text-strong);
+}
+
 html[data-tema]:not([data-tema='poe2']) button:hover,
 html[data-tema]:not([data-tema='poe2']) .btn:hover {
   background: var(--bg-control-hover);
