@@ -162,14 +162,18 @@ fn ventana_etiquetas(app: &AppHandle) -> Option<WebviewWindow> {
 static GENERACION_ETIQUETAS: AtomicU64 = AtomicU64::new(0);
 /// Con las etiquetas puestas, cada cuánto se mira si el libro sigue abierto (dos veces seguidas distinto = cerrado).
 const INTERVALO_CIERRE: Duration = Duration::from_millis(200);
+/// Lo mismo con el stash, que se comprueba mucho más rápido: las etiquetas tienen que irse con la pestaña.
+const INTERVALO_CIERRE_STASH: Duration = Duration::from_millis(50);
+/// Con el stash leído con el atajo, cada cuántas comprobaciones se vuelve a leer para ver si han cambiado las cantidades.
+const RELEER_STASH: u32 = 8;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum OrigenEtiquetas {
     Libro,
     Ritual,
-    /// Stash leído con el atajo: se quitan al cerrarlo o si cambia alguna cantidad.
+    /// Stash leído con el atajo: se quitan al cerrarlo, al cambiar de pestaña o si cambia alguna cantidad.
     Stash,
-    /// Stash con la lectura automática: `vigilar_libro` las actualiza y las quita.
+    /// Stash con la lectura automática: se quitan igual y `vigilar_libro` las actualiza si cambia alguna cantidad.
     StashAuto,
     /// Opciones del Well of Souls: se quitan cuando su texto deja de verse.
     Pozo,
@@ -225,8 +229,11 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
     let app = app.clone();
     thread::spawn(move || {
         let mut distintas = 0u8;
+        let mut vueltas = 0u32;
+        let es_stash = matches!(origen, OrigenEtiquetas::Stash | OrigenEtiquetas::StashAuto);
         loop {
-            thread::sleep(INTERVALO_CIERRE);
+            thread::sleep(if es_stash { INTERVALO_CIERRE_STASH } else { INTERVALO_CIERRE });
+            vueltas = vueltas.wrapping_add(1);
             if GENERACION_ETIQUETAS.load(Ordering::SeqCst) != mia {
                 return;
             }
@@ -235,7 +242,7 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
                     OrigenEtiquetas::Libro => {
                         mirar_libro(rect).is_some_and(|rgb| ocr::diferencia(&firma, &firma_de(&rgb, rect)) < CAMBIO_LIBRO)
                     }
-                    OrigenEtiquetas::StashAuto => true,
+                    OrigenEtiquetas::StashAuto => sigue_el_stash(&app, rect),
                     OrigenEtiquetas::Pozo => {
                         let puestas = app.state::<Arc<Estado>>().pozo.lock().unwrap().clone();
                         // Al pasar el ratón cambia el brillo de una opción y su etiqueta puede tapar otra: basta con la mitad.
@@ -243,8 +250,12 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
                         !puestas.is_empty() && iguales.count() * 2 >= puestas.len()
                     }
                     OrigenEtiquetas::Stash => {
-                        let puesta = app.state::<Arc<Estado>>().stash.lock().unwrap().clone();
-                        mirar_stash(rect, true).zip(puesta).is_some_and(|(a, b)| a.equivale(&b))
+                        let releer = distintas > 0 || vueltas % RELEER_STASH == 0;
+                        sigue_el_stash(&app, rect)
+                            && (!releer || {
+                                let puesta = app.state::<Arc<Estado>>().stash.lock().unwrap().clone();
+                                mirar_stash(rect, true).zip(puesta).is_some_and(|(a, b)| a.equivale(&b))
+                            })
                     }
                     OrigenEtiquetas::Ritual => {
                         let cuad = app.state::<Arc<Estado>>().ritual.lock().unwrap().ultima_cuadricula();
@@ -771,12 +782,13 @@ fn vigilar_libro(app: AppHandle) {
                 if let Some(a) = &anterior {
                     lectura.completar(a);
                 }
+                // Antes de mostrar la capa: quien la vigila compara la pantalla con esta lectura.
+                *estado.stash.lock().unwrap() = Some(lectura.clone());
                 if !puesta {
                     quitar(&app, &mut puesto, &mut ultima_celda_hover);
                     mostrar_etiquetas(&app, rect, Vec::new(), OrigenEtiquetas::StashAuto);
                     puesto = Some((OrigenEtiquetas::StashAuto, Vec::new(), GENERACION_ETIQUETAS.load(Ordering::SeqCst)));
                 }
-                *estado.stash.lock().unwrap() = Some(lectura.clone());
                 let _ = app.emit("stash-leido", lectura);
                 continue;
             }
@@ -972,6 +984,13 @@ fn mirar_stash(rect: (i32, i32, i32, i32), parcial: bool) -> Option<stash::Lectu
     let mut lectura = stash::leer(&rgb, w, alto, parcial)?;
     lectura.ancho = ancho;
     Some(lectura)
+}
+
+/// ¿Sigue abierta la pestaña del stash que se leyó? Comprobación rápida, sin volver a leerla.
+fn sigue_el_stash(app: &AppHandle, rect: (i32, i32, i32, i32)) -> bool {
+    let w = stash::ancho_panel(rect.2.max(0) as usize, rect.3.max(0) as usize);
+    let Some(pixeles) = sistema::capturar_bgra(rect.0, rect.1, w as i32, rect.3) else { return false };
+    app.state::<Arc<Estado>>().stash.lock().unwrap().as_ref().is_some_and(|l| l.sigue_en_pantalla(&pixeles, w, 4))
 }
 
 fn mirar_cabecera_ritual(rect: (i32, i32, i32, i32)) -> Option<(Vec<u8>, usize, usize)> {

@@ -267,6 +267,7 @@ let verCrafteo = false; // sección plegable «▸ Crafteo» (cerrada por defect
 let craftGrupo = '';
 let craftTierMin = 1;
 let seqRuneshape = 0; // descarta respuestas de capturas anteriores de Expedición
+let vecesOcultas = 0; // para no pintar los precios de una pestaña del stash que ya se ha cerrado
 
 const app = document.getElementById('app')!;
 aplicarArteRarezas();
@@ -759,6 +760,7 @@ async function procesarRitualResuelto(res: ResultadoRitualRust) {
 /** Pestaña del stash leída de la pantalla: la guarda para Patrimonio y escribe el precio sobre cada hueco. */
 async function procesarStash(lectura: LecturaStash) {
   const mio = ++seqRuneshape;
+  const ocultas = vecesOcultas;
   const { ancho, alto } = lectura;
   if (!ninja?.todosLosExchange().length) {
     emitirEtiquetas({ ancho, alto, etiquetas: [etiquetaDePanel(lectura, tx`${lectura.nombre}: buscando precios…`, 'cargando')] });
@@ -767,7 +769,7 @@ async function procesarStash(lectura: LecturaStash) {
   // Se guarda aunque ya haya otra lectura en marcha: puede ser de otra pestaña.
   const captura = guardarLectura(ajustes.ligaTrade || ajustes.ligaNinja, lectura);
   await ninja!.cargarExchange();
-  if (mio !== seqRuneshape) return;
+  if (mio !== seqRuneshape || ocultas !== vecesOcultas) return;
   if (!ninja!.todosLosExchange().length) {
     emitirEtiquetas({ ancho, alto, etiquetas: [etiquetaDePanel(lectura, tx`${lectura.nombre}: poe.ninja no responde`, 'desconocido')] });
     ninja = undefined; // para volver a intentarlo en la próxima lectura
@@ -2099,6 +2101,7 @@ async function arrancar() {
     await listen<ResultadoRitualRust>('ritual-resuelto', (e) => {
       void procesarRitualResuelto(e.payload);
     });
+    await listen('etiquetas-ocultas', () => { vecesOcultas++; });
     await listen<LecturaStash>('stash-leido', (e) => {
       void procesarStash(e.payload);
     });

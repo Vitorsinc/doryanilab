@@ -98,6 +98,11 @@ mod imp {
 
     /// Copia una zona de la pantalla en píxeles RGB (3 bytes por píxel, de arriba abajo).
     pub fn capturar(x: i32, y: i32, ancho: i32, alto: i32) -> Option<Vec<u8>> {
+        Some(capturar_bgra(x, y, ancho, alto)?.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]).collect())
+    }
+
+    /// Como `capturar`, pero con los píxeles como los da Windows (azul, verde, rojo y un byte sin uso): es más rápido.
+    pub fn capturar_bgra(x: i32, y: i32, ancho: i32, alto: i32) -> Option<Vec<u8>> {
         if ancho <= 0 || alto <= 0 || ancho > 16384 || alto > 16384 {
             return None;
         }
@@ -133,7 +138,7 @@ mod imp {
             ReleaseDC(std::ptr::null_mut(), pantalla);
             lineas
         };
-        (lineas == alto).then(|| bgra.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]).collect())
+        (lineas == alto).then_some(bgra)
     }
 
     pub fn secuencia_portapapeles() -> u32 {
@@ -242,6 +247,9 @@ mod imp {
         let _ = std::process::Command::new("xdg-open").arg(url).spawn();
     }
     pub fn pitido() {}
+    pub fn capturar_bgra(_x: i32, _y: i32, _ancho: i32, _alto: i32) -> Option<Vec<u8>> {
+        None
+    }
     pub fn capturar(_x: i32, _y: i32, _ancho: i32, _alto: i32) -> Option<Vec<u8>> {
         None
     }

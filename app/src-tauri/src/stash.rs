@@ -44,6 +44,12 @@ const LADO_ICONO: usize = 16;
 /// Diferencia media por canal hasta la que dos iconos son el mismo. Los frascos solo cambian en el tapón: en capturas reales
 /// se diferencian en 2,5 o más, y el mismo objeto leído dos veces, en menos de 1.
 const ICONO_IGUAL: u32 = 2;
+/// Columnas y filas de la muestra de un hueco.
+const HUELLA: (usize, usize) = (10, 6);
+/// Diferencia de brillo hasta la que un punto de la muestra sigue igual.
+const PUNTO_IGUAL: u8 = 12;
+/// Parte de los huecos que tiene que seguir igual. Es poca porque un tooltip puede tapar más de la mitad.
+const HUELLAS_MIN: f64 = 0.3;
 
 #[derive(Deserialize, Serialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "kebab-case")]
@@ -88,6 +94,9 @@ pub struct Casilla {
     pub aproximada: bool,
     /// Icono de un hueco libre ocupado (RGB de 16×16 en base64).
     pub icono: Option<String>,
+    /// Muestra de la parte de arriba del hueco (nuestras etiquetas van en la de abajo), para saber si sigue en pantalla.
+    #[serde(skip)]
+    huella: Vec<u8>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -108,6 +117,26 @@ impl LecturaStash {
             })
     }
 
+    /// ¿Sigue en pantalla la pestaña leída? Solo compara unos puntos de cada hueco, así que es mucho más rápido que volver a
+    /// leer. `pixeles` empieza en la esquina de la ventana del juego, con `canales` bytes por píxel y el verde en segundo lugar.
+    pub fn sigue_en_pantalla(&self, pixeles: &[u8], ancho: usize, canales: usize) -> bool {
+        self.parte_igual(pixeles, ancho, canales) >= HUELLAS_MIN
+    }
+
+    fn parte_igual(&self, pixeles: &[u8], ancho: usize, canales: usize) -> f64 {
+        let (mut total, mut iguales) = (0u32, 0u32);
+        for c in self.casillas.iter().filter(|c| !c.huella.is_empty()) {
+            let ahora = huella_del_hueco(pixeles, ancho, canales, self.alto, (c.x, c.y, c.lado));
+            total += 1;
+            // Basta con cuatro de cada cinco puntos: con la escala de Windows muy alta, la etiqueta puede llegar a rozar la muestra.
+            let puntos = c.huella.iter().zip(&ahora).filter(|(a, b)| a.abs_diff(**b) <= PUNTO_IGUAL).count();
+            if puntos * 5 >= c.huella.len() * 4 {
+                iguales += 1;
+            }
+        }
+        if total == 0 { 0.0 } else { iguales as f64 / total as f64 }
+    }
+
     /// true si ahora se ve algún hueco que en la lectura anterior estaba tapado.
     pub fn descubre(&self, anterior: &LecturaStash) -> bool {
         self.pestana != anterior.pestana || self.casillas.iter().zip(&anterior.casillas).any(|(c, a)| c.visible && !a.visible)
@@ -124,6 +153,27 @@ impl LecturaStash {
             }
         }
     }
+}
+
+/// Verde de `HUELLA` puntos repartidos por el marco y el tercio de arriba del hueco. `(x, y, lado)`: su caja interior.
+fn huella_del_hueco(pixeles: &[u8], ancho: usize, canales: usize, alto: usize, (x, y, lado): (i32, i32, i32)) -> Vec<u8> {
+    let marco = (MARCO * alto / ALTO_REF) as i32;
+    let (columnas, filas) = HUELLA;
+    let mut v = Vec::with_capacity(columnas * filas);
+    for f in 0..filas as i32 {
+        let py = y - marco + (marco + lado / 3) * f / (filas as i32 - 1);
+        for c in 0..columnas as i32 {
+            let px = x - marco + (lado + 2 * marco) * c / (columnas as i32 - 1);
+            if px < 0 || py < 0 || px as usize >= ancho {
+                return Vec::new();
+            }
+            match pixeles.get((py as usize * ancho + px as usize) * canales + 1) {
+                Some(&g) => v.push(g),
+                None => return Vec::new(),
+            }
+        }
+    }
+    v
 }
 
 fn iconos_iguales(a: Option<&str>, b: Option<&str>) -> bool {
@@ -295,17 +345,19 @@ pub fn leer(rgb: &[u8], ancho: usize, alto: usize, parcial: bool) -> Option<Lect
             }
             let icono = (*tipo == TipoHueco::Libre && ocupado).then(|| icono_del_hueco(img, *x, *y, *lado, escala));
             let interior = |v: usize| ((v + MARCO) as f32 * real).round() as i32;
+            let caja = (interior(*x), interior(*y), ((lado - 2 * MARCO) as f32 * real).round() as i32);
             Casilla {
                 id: format!("{x},{y}"),
-                x: interior(*x),
-                y: interior(*y),
-                lado: ((lado - 2 * MARCO) as f32 * real).round() as i32,
+                x: caja.0,
+                y: caja.1,
+                lado: caja.2,
                 tipo: *tipo,
                 objeto: objeto.clone(),
                 visible,
                 cantidad,
                 aproximada,
                 icono,
+                huella: if visible { huella_del_hueco(rgb, ancho, 3, alto, caja) } else { Vec::new() },
             }
         })
         .collect();
@@ -1105,6 +1157,25 @@ mod tests {
         for malo in ["05", "K", "1.2", "1K2", "1.25K", ".5K", "99999999999"] {
             assert_eq!(interpretar(malo), (None, false), "{malo}");
         }
+    }
+
+    #[test]
+    fn la_comprobacion_rapida_nota_el_cambio_de_pestana() {
+        let (rgb, w) = dibujar("currency", &[("40,193", "12"), ("490,283", "57")]);
+        let l = leer(&rgb, w, ALTO_REF, false).unwrap();
+        assert!(l.sigue_en_pantalla(&rgb, w, 3));
+        // Con un tooltip sobre la parte de arriba sigue siendo la misma; con otra pestaña o el stash cerrado, no.
+        let mut tapada = rgb.clone();
+        tapada[180 * w * 3..500 * w * 3].fill(10);
+        assert!(l.sigue_en_pantalla(&tapada, w, 3));
+        for otra in datos().pestanas.iter().filter(|p| p.id != "currency") {
+            assert!(!l.sigue_en_pantalla(&dibujar(&otra.id, &[]).0, w, 3), "{}", otra.id);
+        }
+        assert!(!l.sigue_en_pantalla(&vec![40; rgb.len()], w, 3));
+        assert!(!l.sigue_en_pantalla(&[], w, 3));
+        // Windows da los píxeles en BGRA.
+        let bgra: Vec<u8> = rgb.chunks_exact(3).flat_map(|p| [p[2], p[1], p[0], 0]).collect();
+        assert!(l.sigue_en_pantalla(&bgra, w, 4));
     }
 
     /// Contrasta el lector con capturas reales. `OMP_MUESTRAS_STASH` = carpeta con `nombre.png` y `nombre.json`:
