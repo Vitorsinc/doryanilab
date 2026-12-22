@@ -13,6 +13,8 @@ Novedades de la 0.5.3:
 - Mapas (Beta): loot de cada mapa comparando tu inventario antes y después; se activa en Mapas o en Ajustes.
 - Craft: todas las esencias, aleaciones, líquidos, huesos de Abyss, Fracturing Orb, forja, catalizadores y flux.
 - Ritual: menos «?»; los objetos dudosos muestran un rango de precio.
+- Chat: F5 para ir a tu escondite y atajos para otros comandos, en Ajustes > Chat y comercio.
+- Tarjetas (Beta) para gestionar las compras y ventas por whisper.
 
 Novedades de la 0.5.2:
 - Ritual (Beta): valor de Omens, divisas y únicos sobre el altar, con F8 o en automático.

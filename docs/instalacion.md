@@ -60,6 +60,9 @@ Para publicar una versión nueva: sube el número de versión en `app/package.js
 - **PoB2:** al guardar la build en Path of Building 2, la app la relee en unos 2 minutos (o al analizar el siguiente item). Para hacerlo al momento: **Ajustes > Path of Building 2 > Actualizar datos**.
 - **Ctrl+rueda** sobre el panel cambia la opacidad del fondo; también en ⚙ Ajustes.
 - El idioma de la app (español o inglés) se elige en Ajustes, tanto en el panel como en la ventana principal. El juego tiene que seguir en inglés.
+- **Comandos de chat:** con el juego delante, **F5** te lleva a tu escondite (`/hideout`). En **Ajustes > Chat y comercio** se cambia esa tecla, se asignan otras a salir a la selección de personaje, invitar, comerciar, `/remaining`… y se añaden comandos propios.
+- **Tarjetas de compraventa (Beta):** cuando alguien te escribe para comprarte algo, o tú escribes a un vendedor, sale una tarjeta con el objeto, el precio y botones para invitar, comerciar, responder, dar las gracias y expulsar (o ir a su escondite y salir del grupo). Se arrastran por la barra de arriba y se quitan solas a los 30 minutos. La compra inmediata no usa whispers, así que no sale. Se apagan en el mismo sitio.
+- El botón ✉ de una oferta del panel envía el whisper al vendedor; si el juego no está delante, solo lo copia.
 - En ⚙ Ajustes se elige la liga. Por defecto se usa la liga actual que indica poe.ninja.
 
 ### De dónde sale cada precio
@@ -83,14 +86,16 @@ Para los raros, el panel puntúa cada mod de 0 a 5 (lo buscado que suele ser y l
 ## Reglas que sigue
 
 - Lee el portapapeles una sola vez por cada Ctrl+C (o atajo de analizar) que pulsas, y solo con el juego activo. Para saber que has copiado algo mira el contador de cambios del portapapeles de Windows, que no lee su contenido.
-- Por defecto se analiza con el Ctrl+C del propio juego. Si eliges otra tecla (Ajustes > Atajos de teclado), solo funciona esa y cada pulsación envía al juego un único Ctrl+C. No le envía nada más ni lee su memoria.
+- Por defecto se analiza con el Ctrl+C del propio juego. Si eliges otra tecla (Ajustes > Atajos de teclado), solo funciona esa y cada pulsación envía al juego un único Ctrl+C. Nunca lee su memoria.
+- Chat: cada atajo o botón que pulsas envía una sola línea (un comando o un mensaje). Nada se envía solo. Para enviarla se pega desde el portapapeles, que después recupera el texto que tenía.
+- `Client.txt`: con las tarjetas activadas se leen las líneas nuevas del registro del juego. Solo se muestran las ofertas de compra; el resto de la conversación se descarta y no se guarda nada.
 - «Registrar el loot de cada mapa» está apagado por defecto. Con el atajo de captura lee la pantalla una vez por pulsación. «Al abrir el inventario» la mira sola cada poco mientras juegas: las [normas de GGG](https://www.pathofexile.com/developer/docs) piden una pulsación manual por lectura, así que esa opción queda bajo tu responsabilidad.
 - poe.ninja: User-Agent identificable y caché de 15 minutos, como pide su documentación.
 - Trade: una búsqueda (2 peticiones) por item analizado o pulsación del botón (si repites el mismo item en 5 minutos, se reutiliza el resultado), respetando las cabeceras `X-Rate-Limit-*` y `Retry-After` de GGG.
 
 ## Limitaciones conocidas
 
-- Solo cliente en inglés.
+- Solo cliente en inglés; las tarjetas de compraventa también necesitan que la oferta esté en inglés.
 - Aún no hay comparación con lo equipado (PoB2), tiers de crafteo ni vista para el segundo monitor.
 - Los mods que no se encuentran en el trade aparecen tachados y no se usan en la búsqueda.
 - No se ha podido probar contra poe.ninja ni el trade reales desde el entorno de desarrollo: es lo primero que hay que confirmar en tu PC.

@@ -3,13 +3,15 @@
 //! Flujo: con el juego activo, el usuario pulsa Ctrl+C sobre un item. El juego copia el texto del item
 //! al portapapeles; el núcleo ve que el portapapeles ha cambiado (sin leerlo), lo lee UNA vez y muestra
 //! el panel; Esc o la ✕ lo cierran. Si el usuario configura otro atajo para analizar, cada pulsación envía al juego
-//! un único Ctrl+C (como Awakened PoE Trade); es lo único que se le envía. Nunca se lee su memoria.
+//! un único Ctrl+C (como Awakened PoE Trade). Aparte de eso solo se le envía una línea de chat por cada atajo o clic del
+//! usuario (chat.rs). Nunca se lee su memoria.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod actualizar;
 mod archivos;
 mod arranque;
 mod captura;
+mod chat;
 mod idioma;
 mod inventario;
 mod ocr;
@@ -1109,10 +1111,16 @@ fn vigilar_portapapeles(app: AppHandle) {
                 let _ = app.run_on_main_thread(move || {
                     sincronizar_analizar(&app2);
                     sincronizar_captura(&app2);
+                    chat::sincronizar_comandos(&app2);
+                    chat::sincronizar_tarjetas(&app2);
                 });
             }
             let actual = sistema::secuencia_portapapeles();
             if actual == ultima {
+                continue;
+            }
+            // El texto que se pega en el chat, y el que se devuelve después, no son copias del usuario.
+            if app.state::<chat::Chat>().es_mio(actual) {
                 continue;
             }
             ultima = actual;
@@ -1475,7 +1483,7 @@ fn main() {
         // El overlay tiene su propio sistema de posición por monitor (posicion-panel.json).
         .plugin(
             tauri_plugin_window_state::Builder::new()
-                .with_denylist(&["overlay", "etiquetas"])
+                .with_denylist(&["overlay", "etiquetas", "tarjetas"])
                 .with_state_flags(estado_ventana())
                 .build(),
         )
@@ -1504,11 +1512,14 @@ fn main() {
                         // Una lectura del portapapeles por pulsación del usuario, como «Mostrar el último item».
                         let texto = app.clipboard().read_text().unwrap_or_default();
                         mostrar_o_principal(app, texto, "atajo");
+                    } else {
+                        chat::pulsado(app, shortcut);
                     }
                 })
                 .build(),
         )
         .manage(estado)
+        .manage(chat::Chat::default())
         .manage(red::Red::new())
         .manage(pob::Pob::default())
         .setup(move |app| {
@@ -1546,6 +1557,18 @@ fn main() {
                                 p.posiciones_sucias = true;
                             }
                         }
+                    }
+                });
+            }
+
+            if let Some(v) = app.get_webview_window("tarjetas") {
+                if let Some(h) = hwnd(&v) {
+                    sistema::no_activar(h, true);
+                }
+                let app_ev = app.handle().clone();
+                v.on_window_event(move |event| {
+                    if let WindowEvent::Moved(pos) = event {
+                        chat::movida(&app_ev, pos.x, pos.y);
                     }
                 });
             }
@@ -1599,6 +1622,7 @@ fn main() {
             vigilar_libro(app.handle().clone());
             vigilar_inventario(app.handle().clone());
             vigilar_raton(app.handle().clone());
+            chat::vigilar(app.handle().clone());
             actualizar::vigilar(app.handle().clone());
             Ok(())
         })
@@ -1625,6 +1649,11 @@ fn main() {
             ajustar_menu,
             configurar_atajos,
             configurar_captura,
+            chat::chat_enviar,
+            chat::configurar_comandos,
+            chat::configurar_tarjetas,
+            chat::ajustar_tarjetas,
+            chat::sonar_aviso,
             configurar_idioma,
             abrir_capturas,
             ritual::ritual_icono,
