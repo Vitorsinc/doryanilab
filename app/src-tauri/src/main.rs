@@ -10,6 +10,7 @@ mod actualizar;
 mod arranque;
 mod captura;
 mod idioma;
+mod inventario;
 mod ocr;
 mod pob;
 mod registro;
@@ -20,7 +21,7 @@ mod stash;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -100,8 +101,33 @@ struct Estado {
     lectura_stash_auto: AtomicBool,
     /// Última lectura del stash enviada a la interfaz, para saber si algo ha cambiado.
     stash: Mutex<Option<stash::LecturaStash>>,
+    /// Seguimiento del loot: `INVENTARIO_*`. Apagado por defecto.
+    lectura_inventario: AtomicU8,
+    inventario: Mutex<Inventario>,
     /// Motor nativo de reconocimiento de Ritual (índice precompilado, prototipos aprendidos y memoria de celdas).
     ritual: Mutex<ritual::MotorRitual>,
+}
+
+/// Modos de lectura del inventario para el loot de cada mapa.
+const INVENTARIO_NO: u8 = 0;
+/// Solo con el atajo de captura.
+const INVENTARIO_TECLA: u8 = 1;
+/// Al abrirlo el usuario, mirando la pantalla cada poco.
+const INVENTARIO_AUTO: u8 = 2;
+
+#[derive(Default)]
+struct Inventario {
+    reconocedor: Arc<inventario::Reconocedor>,
+    /// Última foto hecha antes de tener los iconos: se lee en cuanto llegan.
+    pendiente: Option<(registro::EventoArea, inventario::Foto)>,
+}
+
+/// Lectura del inventario enviada a la interfaz, con la zona en la que se hizo.
+#[derive(Serialize, Clone)]
+struct InventarioLeido {
+    zona: registro::EventoArea,
+    #[serde(flatten)]
+    lectura: inventario::LecturaInventario,
 }
 
 #[derive(Serialize, Clone)]
@@ -456,6 +482,16 @@ fn capturar(app: &AppHandle) {
                 // La misma foto sirve para leer el stash, el libro de runas de Expedición o el altar de Ritual: sin segunda captura.
                 let (ancho, alto) = (rect.2 as usize, rect.3 as usize);
                 let mut reconocido = false;
+                // El inventario suele estar abierto a la vez que el stash: se lee aparte y no impide leer lo demás.
+                if app.state::<Arc<Estado>>().lectura_inventario.load(Ordering::Relaxed) != INVENTARIO_NO {
+                    if let Some(foto) = inventario::recortar(&rgb, ancho, alto).filter(|f| f.abierto()) {
+                        if raton_sobre_objeto(&app, rect, &foto) {
+                            let _ = app.emit("inventario-tapado", ());
+                        } else {
+                            leer_inventario(&app, foto);
+                        }
+                    }
+                }
                 if let Some(lectura) = stash::leer(&rgb, ancho, alto, true) {
                     *app.state::<Arc<Estado>>().stash.lock().unwrap() = Some(lectura.clone());
                     mostrar_etiquetas(&app, rect, Vec::new(), OrigenEtiquetas::Stash);
@@ -957,6 +993,107 @@ fn configurar_lectura_stash(app: AppHandle, automatica: bool) {
     app.state::<Arc<Estado>>().lectura_stash_auto.store(automatica, Ordering::Relaxed);
 }
 
+/// Cada cuánto se mira si el inventario está abierto y si ha cambiado.
+const INTERVALO_INVENTARIO: Duration = Duration::from_millis(350);
+/// Una lectura solo vale si, pasado este tiempo, se ve lo mismo (evita leer a medio abrirse o a medio mover un objeto).
+const CONFIRMAR_INVENTARIO: Duration = Duration::from_millis(150);
+
+fn mirar_inventario(rect: (i32, i32, i32, i32)) -> Option<inventario::Foto> {
+    let (x, y, w, h) = inventario::zona(rect.2, rect.3)?;
+    let rgb = sistema::capturar(rect.0 + x, rect.1 + y, w, h)?;
+    Some(inventario::Foto { rgb, ancho: w as usize, alto: h as usize, alto_ventana: rect.3 as usize }).filter(|f| f.abierto())
+}
+
+/// La descripción del objeto que está bajo el ratón tapa otras casillas.
+fn raton_sobre_objeto(app: &AppHandle, rect: (i32, i32, i32, i32), foto: &inventario::Foto) -> bool {
+    let Some((x, y, _, _)) = inventario::zona(rect.2, rect.3) else { return false };
+    app.cursor_position().is_ok_and(|p| foto.hay_objeto_en(p.x as i32 - rect.0 - x, p.y as i32 - rect.1 - y))
+}
+
+/// Lee la foto y manda el resultado a la interfaz. Dentro de un mapa no hace nada: el loot se mide entre mapas.
+fn leer_inventario(app: &AppHandle, foto: inventario::Foto) {
+    let Some(zona) = registro::area_actual().filter(|z| registro::es_refugio(&z.area)) else { return };
+    let estado = app.state::<Arc<Estado>>();
+    let reconocedor = {
+        let mut inv = estado.inventario.lock().unwrap();
+        if !inv.reconocedor.listo() {
+            inv.pendiente = Some((zona, foto));
+            drop(inv);
+            let _ = app.emit("inventario-sin-indice", ());
+            return;
+        }
+        inv.reconocedor.clone()
+    };
+    if let Some(lectura) = reconocedor.leer(&foto) {
+        let _ = app.emit("inventario-leido", InventarioLeido { zona, lectura });
+    }
+}
+
+/// Lectura automática del inventario (opción del usuario, apagada por defecto): cuando él lo abre y cada vez que cambia lo que
+/// hay dentro. Solo mira esa parte de la pantalla con el juego activo; no envía teclas ni lee la memoria del juego.
+fn vigilar_inventario(app: AppHandle) {
+    thread::spawn(move || {
+        // Lo último leído desde que se abrió.
+        let mut leido: Option<Vec<u8>> = None;
+        loop {
+            thread::sleep(INTERVALO_INVENTARIO);
+            let estado = app.state::<Arc<Estado>>();
+            if estado.lectura_inventario.load(Ordering::Relaxed) != INVENTARIO_AUTO {
+                leido = None;
+                continue;
+            }
+            // Con el panel del overlay abierto podría quedar tapado.
+            if estado.panel.lock().unwrap().visible {
+                continue;
+            }
+            let Some(rect) = sistema::rect_juego_activo() else { continue };
+            let Some(foto) = mirar_inventario(rect) else {
+                leido = None;
+                continue;
+            };
+            let firma = foto.firma();
+            if leido.as_ref().is_some_and(|l| !inventario::ha_cambiado(l, &firma)) || raton_sobre_objeto(&app, rect, &foto) {
+                continue;
+            }
+            thread::sleep(CONFIRMAR_INVENTARIO);
+            let Some(foto) = mirar_inventario(rect).filter(|f| !inventario::ha_cambiado(&f.firma(), &firma)) else { continue };
+            if raton_sobre_objeto(&app, rect, &foto) {
+                continue;
+            }
+            leido = Some(firma);
+            leer_inventario(&app, foto);
+        }
+    });
+}
+
+/// `modo`: «no», «tecla» (solo con el atajo de captura) o «auto».
+#[tauri::command]
+fn configurar_lectura_inventario(app: AppHandle, modo: String) {
+    let modo = match modo.as_str() {
+        "auto" => INVENTARIO_AUTO,
+        "tecla" => INVENTARIO_TECLA,
+        _ => INVENTARIO_NO,
+    };
+    app.state::<Arc<Estado>>().lectura_inventario.store(modo, Ordering::Relaxed);
+}
+
+/// Carga los iconos con los que se reconoce el inventario y lee la foto que los estuviera esperando.
+#[tauri::command(async)]
+fn inventario_cargar_indice(app: AppHandle, entradas: Vec<ritual::EntradaIndice>) {
+    let reconocedor = Arc::new(inventario::Reconocedor::nuevo(entradas));
+    let estado = app.state::<Arc<Estado>>();
+    let pendiente = {
+        let mut inv = estado.inventario.lock().unwrap();
+        inv.reconocedor = reconocedor.clone();
+        inv.pendiente.take()
+    };
+    if let Some((zona, foto)) = pendiente {
+        if let Some(lectura) = reconocedor.leer(&foto) {
+            let _ = app.emit("inventario-leido", InventarioLeido { zona, lectura });
+        }
+    }
+}
+
 /// Vigila el número de secuencia del portapapeles. Solo lee el portapapeles cuando ha cambiado y el
 /// juego está activo, es decir, una lectura por cada copia del usuario (Ctrl+C o su atajo de analizar).
 fn vigilar_portapapeles(app: AppHandle) {
@@ -1322,6 +1459,8 @@ fn main() {
         lectura_libro_auto: AtomicBool::new(false),
         lectura_ritual_auto: AtomicBool::new(false),
         lectura_stash_auto: AtomicBool::new(false),
+        lectura_inventario: AtomicU8::new(INVENTARIO_NO),
+        inventario: Mutex::new(Inventario::default()),
         stash: Mutex::new(None),
         ritual: Mutex::new(ritual::MotorRitual::default()),
     });
@@ -1457,6 +1596,7 @@ fn main() {
 
             vigilar_portapapeles(app.handle().clone());
             vigilar_libro(app.handle().clone());
+            vigilar_inventario(app.handle().clone());
             vigilar_raton(app.handle().clone());
             actualizar::vigilar(app.handle().clone());
             Ok(())
@@ -1465,6 +1605,8 @@ fn main() {
             configurar_lectura_libro,
             configurar_lectura_ritual,
             configurar_lectura_stash,
+            configurar_lectura_inventario,
+            inventario_cargar_indice,
             red::http_json,
             red::trade_limites,
             pob::pob_estado,

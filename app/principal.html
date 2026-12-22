@@ -317,7 +317,7 @@
                         <th id="home-maps-th-tablet">Tablet</th>
                         <th class="ta-r">Tiempo</th>
                         <th class="ta-c">Muertes</th>
-                        <th class="ta-r">Beneficio neto</th>
+                        <th class="ta-r" id="home-maps-th-loot">Beneficio neto</th>
                       </tr>
                     </thead>
                     <tbody id="home-maps-body">
@@ -1126,6 +1126,16 @@
                 </div>
               </span>
             </div>
+            <div class="mapas-loot-barra" id="mapas-loot-barra" hidden>
+              <label>Registrar el loot <span class="tag tag-est">Beta</span>
+                <select id="mapas-lectura-inventario">
+                  <option value="no">No</option>
+                  <option value="tecla">Con el atajo de captura</option>
+                  <option value="auto">Al abrir el inventario</option>
+                </select>
+              </label>
+              <span class="c-muted" id="mapas-loot-estado"></span>
+            </div>
             <div class="table-wrap">
               <table class="poe-table">
                 <thead id="maps-table-head">
@@ -1274,6 +1284,18 @@
                   <span class="setting-desc">Currency y pestañas especiales. Sin marcar: pulsa <span data-tecla-captura>F8</span> con la pestaña abierta. Solo lee la pantalla.</span>
                 </span>
                 <input type="checkbox" id="setting-lectura-stash">
+              </label>
+
+              <label class="setting-row" for="setting-lectura-inventario" style="margin-top: 8px;">
+                <span>
+                  <span>Registrar el loot de cada mapa <span class="tag tag-est">Beta</span></span><br>
+                  <span class="setting-desc">Compara tu inventario antes y después del mapa. Ábrelo en el escondite al volver y antes de salir (con el atajo, pulsa <span data-tecla-captura>F8</span>). Solo lee la pantalla.</span>
+                </span>
+                <select id="setting-lectura-inventario">
+                  <option value="no">No</option>
+                  <option value="tecla">Con el atajo de captura</option>
+                  <option value="auto">Al abrir el inventario</option>
+                </select>
               </label>
             </div>
 

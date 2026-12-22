@@ -29,6 +29,7 @@ import { iconosCargados, urlIconoSegura } from '../iconos';
 import { iconoBase } from '../iconos-bases';
 import retratosClase from '../datos-retratos-clase.json';
 import { actualizarBase, ajustarBase, calcularBeneficio, CLAVE_BASE_SESION, formatearDuracion, leerBase, mapasDeSesion, resumirSesion } from '../sesion';
+import { CLAVE_LOOT, leerModoLoot, leerRegistroLoot, lootDeSesion, lootPorHora } from '../loot';
 import { parsearItem } from '../item';
 import {
   esMapa,
@@ -2991,6 +2992,22 @@ traducirPagina();
       nota.textContent = `${resumen.mapas} ${resumen.mapas === 1 ? "mapa" : "mapas"}${muertes} · ${base}`;
     }
   }
+  // Loot medido con el inventario (loot.ts): el overlay guarda las lecturas y aquí se comparan.
+  function lootActual() {
+    return sesionRust?.sesion ? lootDeSesion(sesionRust.sesion, leerRegistroLoot()) : null;
+  }
+  function formatearLoot(valor) {
+    return controladorReal?.obtenerNinja()?.divisas?.formatear(valor) ?? formatearEnPrimaria(valor);
+  }
+  /** Lo que no se ha podido sumar y a qué mapas corresponde. */
+  function notasLoot(l) {
+    return [
+      l.mapas.length > 1 ? tx`Incluye los ${l.mapas.length - 1} anteriores sin lectura` : "",
+      l.dudosos ? tx`${l.dudosos} sin sumar: precio o cantidad dudosos` : "",
+      l.sinIdentificar ? tx`${l.sinIdentificar} casillas con equipo u objetos sin precio` : "",
+    ].filter(Boolean);
+  }
+
   // «Mapas de la sesión» real: mapas distintos desde Client.txt; el beneficio medio solo si hay
   // beneficio de Patrimonio en esta sesión (no se sabe qué deja cada mapa por separado).
   function renderMapasSesionReal() {
@@ -3019,6 +3036,15 @@ traducirPagina();
     const thTier = document.getElementById("home-maps-th-tier");
     if (thTier) thTier.textContent = tx("Nivel");
     document.getElementById("home-maps-th-tablet")?.remove();
+    const thLoot = document.getElementById("home-maps-th-loot");
+    if (thLoot) thLoot.textContent = tx("Loot");
+    const loot = lootActual();
+    const celdaLoot = (m) => {
+      const l = loot?.porMapa.get(m.clave);
+      return l
+        ? `<td class="ta-r num c-good" title="${escHtml(notasLoot(l).join(" · "))}">${precioConIcono(formatearLoot(l.valor))}</td>`
+        : `<td class="ta-r c-muted">—</td>`;
+    };
     const ultimos = mapas.slice(-3).reverse();
     body.innerHTML = ultimos.length
       ? ultimos.map((m) => `<tr>
@@ -3026,7 +3052,7 @@ traducirPagina();
           <td class="num">${m.nivel}</td>
           <td class="ta-r num">${mmss(m.segundos)}</td>
           <td class="ta-c num ${m.muertes ? "c-bad" : ""}">${m.muertes}</td>
-          <td class="ta-r c-muted">—</td>
+          ${celdaLoot(m)}
         </tr>`).join("")
       : `<tr><td colspan="5" class="ta-c c-muted" style="padding: 12px;">${sesionRust?.archivo ? tx("Aún no has entrado en ningún mapa en esta sesión.") : tx("No se encontró logs/Client.txt.")}</td></tr>`;
   }
@@ -4289,6 +4315,28 @@ traducirPagina();
 
   /* Vista Mapas con datos reales: Client.txt (mapas, tiempos, muertes) + Patrimonio (beneficio). */
   let filtroMapasReal = "all";
+  /** Mapa con el detalle del loot desplegado. */
+  let lootAbierto = null;
+  let inventarioTapado = false;
+  function renderEstadoLoot(loot) {
+    const barra = document.getElementById("mapas-loot-barra");
+    const estado = document.getElementById("mapas-loot-estado");
+    if (!barra || !estado) return;
+    barra.hidden = false;
+    const modo = leerModoLoot(leerAjustesOverlay().lecturaInventario);
+    const combo = leerAtajos(leerAjustesOverlay()).atajoCaptura;
+    const tecla = combo ? formatearAtajo(combo) : tx("el atajo de captura");
+    if (modo === "no") estado.textContent = tx("Compara tu inventario antes y después de cada mapa.");
+    else if (inventarioTapado) estado.textContent = tx("El ratón tapaba el inventario: apártalo de los objetos y repite.");
+    else if (loot?.ultimaLectura) {
+      const hora = new Date(loot.ultimaLectura).toLocaleTimeString(LOCAL, { hour: "2-digit", minute: "2-digit" });
+      estado.textContent = tx`Última lectura a las ${hora}.`;
+    } else {
+      estado.textContent = modo === "auto"
+        ? tx("Abre el inventario en el escondite antes de salir al mapa y al volver.")
+        : tx`Abre el inventario en el escondite y pulsa ${tecla} antes de salir al mapa y al volver.`;
+    }
+  }
   function renderVistaMapasReal() {
     if (!esTauri) return;
     for (const id of ["mapas-demo-tag", "mapas-tabla-demo-tag"]) document.getElementById(id)?.remove();
@@ -4298,6 +4346,8 @@ traducirPagina();
     const ben = resumen
       ? calcularBeneficio(leerBase(localStorage), sesionRust.sesion.inicio, realStash?.ligaTrade || "", lectura?.total, lectura ? Date.parse(lectura.fecha) : Date.now())
       : { valor: null };
+    const loot = lootActual();
+    renderEstadoLoot(loot);
     const horas = resumen ? resumen.totalS / 3600 : 0;
     const mmss = (seg) => `${Math.floor(seg / 60)}m ${String(Math.round(seg % 60)).padStart(2, "0")}s`;
     const signo = (v) => `${v >= 0 ? "+" : "−"}${formatearEnPrimaria(Math.abs(v))}`;
@@ -4315,7 +4365,7 @@ traducirPagina();
       const sinBen = tx("Fija «Mi cuenta» en Patrimonio para medirlo");
       const porHora = ben.valor !== null && horas >= 0.1 ? ben.valor / horas : null;
       const rapido = mapas.filter((m) => m.segundos >= 30).sort((a, b) => a.segundos - b.segundos)[0];
-      kpis.innerHTML = [
+      const paneles = [
         panel(tx("Beneficio por hora"), porHora !== null ? precioConIcono(`${signo(porHora)}/h`) : "—", porHora !== null && porHora < 0 ? "c-bad" : "c-good",
           porHora !== null ? tx`${mapas.length} mapas · ${fmtComma(horas, 1)} h de sesión` : sinBen),
         panel(tx("Beneficio de la sesión"), ben.valor !== null ? precioConIcono(signo(ben.valor)) : "—", ben.valor !== null && ben.valor < 0 ? "c-bad" : "c-rare",
@@ -4323,7 +4373,14 @@ traducirPagina();
         panel(tx("Mapa más rápido"), rapido ? escHtml(rapido.nombre) : "—", "c-good",
           rapido ? tx`${mmss(rapido.segundos)} · nivel ${rapido.nivel}${rapido.muertes ? ` ${tx`· ${rapido.muertes} muerte${rapido.muertes === 1 ? "" : "s"}`}` : ""}` : tx("Aún sin mapas en esta sesión"),
           "font-size: var(--fs-md); margin-top: 8px;"),
-      ].join("");
+      ];
+      if (loot?.cubiertos.size) {
+        const ritmo = lootPorHora(loot, mapas);
+        paneles.push(panel(tx("Loot de los mapas"), precioConIcono(formatearLoot(loot.total)), "c-rare",
+          `${ritmo !== null ? tx`${formatearLoot(ritmo)}/h dentro del mapa · ` : ""}${tx`${loot.cubiertos.size} de ${mapas.length} mapas medidos`}`));
+      }
+      kpis.classList.toggle("con-loot", paneles.length > 3);
+      kpis.innerHTML = paneles.join("");
     }
 
     // En lugar de Tablets (el registro no las recoge), reparto del tiempo de la sesión por tipo de zona.
@@ -4350,7 +4407,7 @@ traducirPagina();
     }
 
     const head = document.getElementById("maps-table-head");
-    if (head) head.innerHTML = `<tr><th>${tx`Mapa`}</th><th>${tx`Nivel`}</th><th>${tx`Entrada`}</th><th class="ta-r">${tx`Tiempo`}</th><th class="ta-c">${tx`Muertes`}</th></tr>`;
+    if (head) head.innerHTML = `<tr><th>${tx`Mapa`}</th><th>${tx`Nivel`}</th><th>${tx`Entrada`}</th><th class="ta-r">${tx`Tiempo`}</th><th class="ta-c">${tx`Muertes`}</th><th class="ta-r">${tx`Loot`}</th></tr>`;
     const filtros = document.getElementById("mapas-filtros");
     if (filtros) {
       const conMuertes = mapas.filter((m) => m.muertes > 0).length;
@@ -4363,14 +4420,28 @@ traducirPagina();
     const body = document.getElementById("maps-table-body");
     if (body) {
       body.innerHTML = lista.length
-        ? lista.map((m) => `<tr>
+        ? lista.map((m) => {
+            const l = loot?.porMapa.get(m.clave);
+            const abierto = l && lootAbierto === m.clave;
+            const celda = l
+              ? `<button type="button" class="btn-link num" data-loot-mapa="${escHtml(m.clave)}" aria-expanded="${abierto}">${precioConIcono(formatearLoot(l.valor))}</button>`
+              : `<span class="c-muted" title="${loot?.cubiertos.has(m.clave) ? tx("Sumado en el mapa siguiente") : tx("Falta la lectura de antes o la de después")}">—</span>`;
+            const detalle = abierto
+              ? `<tr><td colspan="6"><div class="loot-detalle">${
+                  l.objetos.map((o) => `<span>${o.cantidad} × ${escHtml(o.nombre)} <span class="num c-muted">${precioConIcono(formatearLoot(o.valor * o.cantidad))}</span></span>`).join("")
+                  || tx("Nada con precio.")
+                }${notasLoot(l).map((n) => `<span class="c-muted">${escHtml(n)}</span>`).join("")}</div></td></tr>`
+              : "";
+            return `<tr>
             <td><strong style="color: var(--text-strong);">${escHtml(m.nombre)}</strong></td>
             <td><span class="tag num">${m.nivel}</span></td>
             <td class="c-muted num">${new Date(m.inicioMs).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</td>
             <td class="ta-r num">${mmss(m.segundos)}</td>
             <td class="ta-c num ${m.muertes ? "c-bad" : "c-muted"}">${m.muertes}</td>
-          </tr>`).join("")
-        : `<tr><td colspan="5" class="ta-c c-muted" style="padding: 12px;">${sesionRust?.archivo ? tx("Aún no has entrado en ningún mapa en esta sesión.") : tx("No se encontró logs/Client.txt.")}</td></tr>`;
+            <td class="ta-r">${celda}</td>
+          </tr>${detalle}`;
+          }).join("")
+        : `<tr><td colspan="6" class="ta-c c-muted" style="padding: 12px;">${sesionRust?.archivo ? tx("Aún no has entrado en ningún mapa en esta sesión.") : tx("No se encontró logs/Client.txt.")}</td></tr>`;
     }
   }
 
@@ -4380,6 +4451,15 @@ traducirPagina();
     if (!b) return;
     filtroMapasReal = b.getAttribute("data-map-filter");
     renderVistaMapasReal();
+  });
+
+  document.getElementById("maps-table-body")?.addEventListener("click", (e) => {
+    const b = e.target instanceof Element ? e.target.closest("[data-loot-mapa]") : null;
+    if (!b) return;
+    const clave = b.getAttribute("data-loot-mapa");
+    lootAbierto = lootAbierto === clave ? null : clave;
+    renderVistaMapasReal();
+    document.querySelector(`[data-loot-mapa="${CSS.escape(clave)}"]`)?.focus();
   });
 
   function renderMaps(filterMode) {
@@ -4943,6 +5023,32 @@ traducirPagina();
     });
   }
 
+  // Lectura del inventario para el loot: el mismo desplegable en Ajustes y en Mapas. El overlay aplica el cambio al núcleo.
+  const selsInventario = ["setting-lectura-inventario", "mapas-lectura-inventario"].map((id) => document.getElementById(id)).filter(Boolean);
+  function pintarLecturaInventario() {
+    const modo = leerModoLoot(leerAjustesOverlay().lecturaInventario);
+    for (const sel of selsInventario) sel.value = modo;
+    if (esTauri) renderVistaMapasReal();
+  }
+  pintarLecturaInventario();
+  for (const sel of selsInventario) {
+    sel.addEventListener("change", () => {
+      const raw = leerAjustesOverlay();
+      const a = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+      a.lecturaInventario = leerModoLoot(sel.value);
+      localStorage.setItem("ajustes", JSON.stringify(a));
+      inventarioTapado = false;
+      pintarLecturaInventario();
+    });
+  }
+  window.addEventListener("storage", (ev) => {
+    if (ev.key === "ajustes") pintarLecturaInventario();
+    if (ev.key === CLAVE_LOOT) {
+      inventarioTapado = false;
+      void refrescarSesion();
+    }
+  });
+
   function aplicarFondoClase(ascendencia) {
     const banner = document.querySelector(".char-banner");
     if (!banner) return;
@@ -5060,6 +5166,7 @@ traducirPagina();
     document.getElementById("btn-abrir-capturas")?.addEventListener("click", () => {
       void invoke("abrir_capturas").catch((e) => showToast(String(e)));
     });
+    void listen("inventario-tapado", () => { inventarioTapado = true; renderVistaMapasReal(); });
     void listen("captura-guardada", () => showToast(tx("Captura guardada")));
     void listen("captura-error", (ev) => showToast(tx`No se pudo capturar: ${ev.payload}`));
 

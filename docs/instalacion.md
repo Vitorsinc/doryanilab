@@ -84,6 +84,7 @@ Para los raros, el panel puntúa cada mod de 0 a 5 (lo buscado que suele ser y l
 
 - Lee el portapapeles una sola vez por cada Ctrl+C (o atajo de analizar) que pulsas, y solo con el juego activo. Para saber que has copiado algo mira el contador de cambios del portapapeles de Windows, que no lee su contenido.
 - Por defecto se analiza con el Ctrl+C del propio juego. Si eliges otra tecla (Ajustes > Atajos de teclado), solo funciona esa y cada pulsación envía al juego un único Ctrl+C. No le envía nada más ni lee su memoria.
+- «Registrar el loot de cada mapa» está apagado por defecto. Con el atajo de captura lee la pantalla una vez por pulsación. «Al abrir el inventario» la mira sola cada poco mientras juegas: las [normas de GGG](https://www.pathofexile.com/developer/docs) piden una pulsación manual por lectura, así que esa opción queda bajo tu responsabilidad.
 - poe.ninja: User-Agent identificable y caché de 15 minutos, como pide su documentación.
 - Trade: una búsqueda (2 peticiones) por item analizado o pulsación del botón (si repites el mismo item en 5 minutos, se reutiliza el resultado), respetando las cabeceras `X-Rate-Limit-*` y `Retry-After` de GGG.
 

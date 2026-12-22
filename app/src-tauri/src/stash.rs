@@ -316,13 +316,18 @@ pub fn leer(rgb: &[u8], ancho: usize, alto: usize, parcial: bool) -> Option<Lect
 fn reducir_panel(img: Imagen) -> Vec<u8> {
     let ancho = ancho_panel(img.ancho, img.alto);
     let nuevo = (ancho as f32 * ALTO_REF as f32 / img.alto as f32).round() as usize;
-    let mut salida = vec![0u8; nuevo * ALTO_REF * 3];
+    reducir(img, ancho, nuevo, ALTO_REF)
+}
+
+/// Las primeras `ancho` columnas de `img`, reducidas a `nw`×`nh`.
+fn reducir(img: Imagen, ancho: usize, nw: usize, nh: usize) -> Vec<u8> {
+    let mut salida = vec![0u8; nw * nh * 3];
     for canal in 0..3 {
         let mut plano = Vec::with_capacity(ancho * img.alto);
         for y in 0..img.alto {
             plano.extend(img.rgb[y * img.ancho * 3..(y * img.ancho + ancho) * 3].iter().skip(canal).step_by(3).map(|&v| v as f32));
         }
-        for (i, v) in reescalar(&plano, ancho, img.alto, nuevo, ALTO_REF, Reescalado::Area).iter().enumerate() {
+        for (i, v) in reescalar(&plano, ancho, img.alto, nw, nh, Reescalado::Area).iter().enumerate() {
             salida[i * 3 + canal] = v.round() as u8;
         }
     }
@@ -478,7 +483,20 @@ fn icono_del_hueco(img: Imagen, x: usize, y: usize, lado: usize, escala: f32) ->
 fn leer_cantidad(img: Imagen, x: usize, y: usize, reducida: bool, pequenos: &[Juego], tamano: &mut Option<usize>) -> (Option<u32>, bool) {
     let escala = img.alto as f32 / ALTO_REF as f32;
     let px = |v: f32| (v * escala).round() as usize;
-    let (rx, ry) = (px((x + 8) as f32), px((y + 8) as f32));
+    leer_en(img, px((x + 8) as f32), px((y + 8) as f32), escala, reducida, pequenos, tamano)
+}
+
+/// Igual, con la esquina de la zona del número ya en píxeles de `img`. `escala` es la de la interfaz del juego.
+fn leer_en(
+    img: Imagen,
+    rx: usize,
+    ry: usize,
+    escala: f32,
+    reducida: bool,
+    pequenos: &[Juego],
+    tamano: &mut Option<usize>,
+) -> (Option<u32>, bool) {
+    let px = |v: f32| (v * escala).round() as usize;
     let (rw, rh) = (px(64.0), px(34.0 * TEXTO_MAX));
     let zona = Zona { img, x: rx, y: ry, w: rw.min(img.ancho - rx), h: rh.min(img.alto - ry), escala };
     // Por debajo de 1440p los dígitos miden unos 10 px y no se pueden recortar: se buscan en su sitio.
@@ -492,6 +510,45 @@ fn leer_cantidad(img: Imagen, x: usize, y: usize, reducida: bool, pequenos: &[Ju
         Some(t) => interpretar(&t),
         None => (None, false),
     }
+}
+
+/// Cantidades de casillas sueltas de un recorte de la pantalla (el inventario). `esquinas`: esquina superior izquierda del
+/// interior de cada casilla en píxeles del recorte; `alto_ventana`: alto del juego, que fija el tamaño del texto.
+pub fn leer_pilas(rgb: &[u8], ancho: usize, alto: usize, alto_ventana: usize, esquinas: &[(f32, f32)]) -> Vec<Option<u32>> {
+    if alto_ventana == 0 || rgb.len() < ancho * alto * 3 {
+        return vec![None; esquinas.len()];
+    }
+    let real = alto_ventana as f32 / ALTO_REF as f32;
+    let reducida = real > 1.0;
+    // El número se busca desde un poco antes de la casilla: sin este margen negro, en la primera fila quedaría cortado.
+    let margen = (MARCO as f32 * real).ceil() as usize;
+    let (dentro, ancho, alto) = (ancho, ancho + margen, alto + margen);
+    let mut con_margen = vec![0u8; ancho * alto * 3];
+    for (fila, destino) in rgb.chunks_exact(dentro * 3).zip(con_margen.chunks_exact_mut(ancho * 3).skip(margen)) {
+        destino[margen * 3..].copy_from_slice(fila);
+    }
+    let rgb = &con_margen[..];
+    let datos_reducidos;
+    let img = if reducida {
+        let (w, h) = ((ancho as f32 / real).round() as usize, (alto as f32 / real).round() as usize);
+        datos_reducidos = reducir(Imagen { rgb, ancho, alto }, ancho, w, h);
+        Imagen { rgb: &datos_reducidos, ancho: w, alto: h }
+    } else {
+        Imagen { rgb, ancho, alto }
+    };
+    let escala = real.min(1.0);
+    let divisor = real.max(1.0);
+    let pequenos = if escala < 1.0 { juegos_pequenos(escala) } else { Vec::new() };
+    let mut tamano = None;
+    // El número empieza a la misma distancia del interior de la casilla que en el stash.
+    let borde = (MARCO as f32 - 8.0) * escala;
+    esquinas
+        .iter()
+        .map(|&(x, y)| {
+            let px = |v: f32, max: usize| (((v + margen as f32) / divisor - borde).round().max(0.0) as usize).min(max - 1);
+            leer_en(img, px(x, img.ancho), px(y, img.alto), escala, reducida, &pequenos, &mut tamano).0
+        })
+        .collect()
 }
 
 /// «57» → 57; «21.6K» → 21600 aproximado; vacío → 0.
