@@ -2,6 +2,7 @@
 import { COMA, LOCAL, MILES, PCT, cambiarIdioma, esIdioma, fechaCorta, fechaLarga, opcionesIdioma, seguirIdioma, traducirPagina, tx } from '../i18n';
 import './principal.css';
 import './ui-moderna.css';
+import '../ofertas-mejora.css';
 import { iniciarUiModerna } from './ui-moderna';
 import { FUENTES, guardarFuente, iniciarFuente, leerFuente, esFuente } from '../fuentes';
 import { TEMAS, esTema, guardarTema, iniciarTema, leerTema } from '../temas';
@@ -41,6 +42,7 @@ import { traducirHueco, etiquetaVeredicto, formatearValorLinea, marcaPropiedad, 
 import { abreviar, precioEn, redondear } from '../ninja';
 import { evaluarFavorito, guardarFavoritos, leerFavoritos, parsearObjetivo } from '../favoritos';
 import { iniciarLimites } from '../limites';
+import { esOrdenOfertas, guardarOrdenOfertas } from '../ofertas-mejora';
 import { resumirOfertas } from '../precio';
 import { textoSeleccion } from '../seleccion';
 import { NOTA_STASH_PUBLICO, serieHistoricoStash } from '../stash';
@@ -60,6 +62,7 @@ import { formatearAtajo, leerAtajos, teclaAnalizar } from '../atajos';
 import { DIVISAS_TRADE, ESTADOS_TRADE, guardarAjustesTrade, leerAjustesTrade, renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosTrade } from './trade-vista';
 import { guardarPlan, leerPlan } from "../planificador";
 import { textoDeBase } from '../bases';
+import { crearBuscarMejora } from './buscar-mejora-vista';
 import { crearExchange } from './exchange-vista';
 import { crearGuardados } from './guardados-vista';
 import { crearRecetas } from './recetas-vista';
@@ -861,6 +864,8 @@ traducirPagina();
   let recetas = null;
   let guardados = null;
   let exchange = null;
+  let buscarMejora = null;
+  let buscarMejoraPob = ""; // build y versión de PoB2 con las que se leyeron los huecos
   let basesPedidas = false;
   let realStash = null;
   let selectedRealStashTab = "";
@@ -1321,6 +1326,7 @@ traducirPagina();
       seleccion: realTradeSeleccion,
       seleccionCopiada: realTradeSeleccionCopiada,
       whisperCopiado: realTradeWhisperCopiado,
+      ofertasPob: st.ofertasPob,
     });
   }
 
@@ -5451,6 +5457,12 @@ traducirPagina();
       formatear: (v) => controladorReal?.obtenerNinja()?.divisas.formatear(v) ?? String(v),
       abrirEnlace: (url) => void controladorReal?.abrirUrl(url),
     });
+    buscarMejora = crearBuscarMejora(document.getElementById("buscar-mejora"), {
+      huecos: async () => (await controladorReal?.huecosMejora()) ?? null,
+      buscar: (o, alAvanzar) => controladorReal.buscarMejora(o, alAvanzar),
+      divisas: () => controladorReal?.obtenerNinja()?.divisas,
+      abrirEnlace: (url) => void controladorReal?.abrirUrl(url),
+    });
     // El planificador real sustituye al de ejemplo y queda oculto hasta que haya un item crafteable.
     const plannerGrid = document.getElementById("craft-planner-grid");
     if (plannerGrid) {
@@ -5605,6 +5617,12 @@ traducirPagina();
         if (url) controladorReal?.abrirUrl(url);
         return;
       }
+      const orden = el.closest("[data-orden-ofertas]")?.getAttribute("data-orden-ofertas");
+      if (esOrdenOfertas(orden)) {
+        guardarOrdenOfertas(orden);
+        renderTradeReal();
+        return;
+      }
       const whisperEl = el.closest("[data-trade-whisper]");
       if (whisperEl) {
         e.stopPropagation();
@@ -5701,6 +5719,11 @@ traducirPagina();
         renderAvisosPob();
         renderAjustesPobReal();
         renderMejoraReal();
+        const clave = JSON.stringify([buildPob, estado.instalado, estado.version, estado.builds.find((b) => b.ruta === buildPob)?.modificada]);
+        if (clave !== buscarMejoraPob) {
+          buscarMejoraPob = clave;
+          void buscarMejora?.actualizar();
+        }
       },
       alCambiarMejora(mejora) {
         realMejora = mejora;
@@ -5795,6 +5818,7 @@ traducirPagina();
       }
     }).then((ctrl) => {
       controladorReal = ctrl;
+      void buscarMejora?.actualizar(); // el estado de PoB2 pudo llegar antes que el controlador
     }).catch((err) => {
       console.error(tx("Error al iniciar datos reales:"), err);
       const rs = document.getElementById("home-rates-status");

@@ -508,7 +508,7 @@ export function marcaPropiedad(linea: LineaPropiedad, ref: ReferenciaEquipado | 
   return ` <span class="cmp-delta ${gana ? 'sube' : 'baja'}" title="${escAttr(titulo)}">(${delta > 0 ? '+' : MENOS}${cifra}${unidad})</span>`;
 }
 
-const escAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+export const escAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 export function fmtDelta(d: number, pct: boolean): string {
   const abs = Math.abs(d);

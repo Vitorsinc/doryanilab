@@ -484,6 +484,9 @@ Implicits: 1
             json!({ "cmd": "mods", "texto": guantes }),
             json!({ "cmd": "delta", "build": ruta, "mtime": 1, "craft": { "base": "Detailed Mitts", "nivel": 80, "lineas": ["+(100-120) to maximum Life", "+(20-30)% to Fire Resistance"] } }),
             json!({ "cmd": "delta", "build": ruta, "mtime": 1, "craft": { "base": "Sapphire Ring", "nivel": 80, "lineas": ["+(100-120) to maximum Life"] } }),
+            json!({ "cmd": "delta", "oferta": true, "huecos": ["Gloves"], "build": ruta, "mtime": 1, "texto": "Rarity: RARE\nTrade Grip\nDetailed Mitts\nItem Level: 80\nSockets: S\nImplicits: 0\n+100 to maximum Life" }),
+            json!({ "cmd": "huecos", "build": ruta, "mtime": 1 }),
+            json!({ "cmd": "pesos", "build": ruta, "mtime": 1, "hueco": "Gloves", "pesos": { "FullDPS": 1.0, "TotalEHP": 0.5 } }),
         ] {
             writeln!(entrada, "{p}").unwrap();
         }
@@ -493,7 +496,7 @@ Implicits: 1
         for r in &resp {
             eprintln!("{}", r.to_string().chars().take(900).collect::<String>());
         }
-        assert_eq!(resp.len(), 4, "{salida}");
+        assert_eq!(resp.len(), 7, "{salida}");
         let (antes, despues) = (&resp[0]["base"], &resp[0]["huecos"][0]["despues"]);
         assert_eq!(resp[0]["huecos"][0]["hueco"], "Gloves");
         assert_eq!(despues["Life"].as_f64().unwrap() - antes["Life"].as_f64().unwrap(), 38.0);
@@ -510,5 +513,15 @@ Implicits: 1
         assert_eq!(resp[3]["huecos"][0]["hueco"], "Ring 1");
         assert_eq!(cambio(&resp[3], "Life"), 110.0);
         assert_eq!(cambio(&resp[3], "ColdResist"), 25.0);
+
+        // Oferta del trade con el engarce vacío: se queda la runa de los guantes puestos.
+        assert_eq!(cambio(&resp[4], "Life"), 18.0);
+        assert_eq!(cambio(&resp[4], "ColdResist"), 0.0);
+        // «Buscar mejora»: huecos sin armas vacías, y pesos con los ids del trade.
+        let huecos: Vec<&str> = resp[5]["huecos"].as_array().unwrap().iter().map(|h| h["hueco"].as_str().unwrap()).collect();
+        assert!(huecos.contains(&"Gloves") && huecos.contains(&"Ring 1") && !huecos.contains(&"Weapon 1"), "{huecos:?}");
+        assert_eq!(resp[6]["categoria"], "armour.gloves");
+        let vida = resp[6]["mods"].as_array().unwrap().iter().find(|m| m["id"] == "explicit.stat_3299347043");
+        assert!(vida.is_some_and(|m| m["peso"].as_f64().unwrap() > 0.0));
     }
 }

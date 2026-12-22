@@ -13,6 +13,7 @@ import { limitesHtml } from '../limites';
 import { abreviar, type Divisas, precioEn, redondear } from '../ninja';
 import { resumirOfertas } from '../precio';
 import { formatearPropiedades, leerPropiedades } from '../propiedades';
+import { celdaMejoraHtml, leerOrdenOfertas, type MejoraOferta, ordenarOfertas, type OrdenOfertas, type Prioridad, selectorOrdenHtml } from '../ofertas-mejora';
 import { ayudaFiltro } from '../pesos';
 import { etiquetaAfijoTier } from '../overlay-ui';
 import { filtrosDerivados } from '../pseudo';
@@ -25,6 +26,7 @@ import {
   type ResultadoTrade,
   type Trade,
 } from '../trade';
+import type { OfertasPob } from './datos';
 
 export type EstadoTrade = 'available' | 'securable' | 'onlineleague' | 'online' | 'any';
 export type MenuTrade = 'divisa' | 'estado' | 'tiempo';
@@ -483,6 +485,7 @@ export interface OpcionesRenderResultadosTrade {
   seleccion: Set<number>;
   seleccionCopiada: boolean;
   whisperCopiado: number | null;
+  ofertasPob?: OfertasPob;
 }
 
 function barraSeleccionHtml(
@@ -509,7 +512,7 @@ function barraSeleccionHtml(
   </div>`;
 }
 
-function modsOfertaHtml(o: Oferta, buscados: string[], misMods: string[], nMios: number): string {
+function modsOfertaHtml(o: Oferta, buscados: string[], misMods: string[], nMios?: number, tituloFaltan?: string): string {
   const mods = o.mods ?? [];
   if (!mods.length) return '<span class="c-muted">—</span>';
   const n = o.nImplicitos ?? 0;
@@ -522,12 +525,100 @@ function modsOfertaHtml(o: Oferta, buscados: string[], misMods: string[], nMios:
   const implicitos = mods.slice(0, n).map((m, idx) => linea(m, idx)).join('');
   const explicitos = mods.slice(n).map((m, idx) => linea(m, idx + n)).join('');
   const titulo = buscados.length ? ` title="${esc(tx`${aciertos} de ${buscados.length} mods buscados`)}"` : '';
-  return `<div class="trade-oferta-mods"${titulo}>${implicitos}${implicitos && explicitos ? '<div class="trade-oferta-mods-sep"></div>' : ''}${explicitos}${faltanEnOfertaHtml(mods, misMods, undefined, n, nMios)}</div>`;
+  return `<div class="trade-oferta-mods"${titulo}>${implicitos}${implicitos && explicitos ? '<div class="trade-oferta-mods-sep"></div>' : ''}${explicitos}${faltanEnOfertaHtml(mods, misMods, tituloFaltan, n, nMios)}</div>`;
+}
+
+export interface OpcionesTablaOfertas {
+  ofertas: Oferta[];
+  orden: OrdenOfertas;
+  mejoras?: MejoraOferta[] | null;
+  prioridad?: Prioridad;
+  divisas?: Divisas;
+  /** Filas marcadas; sin él, las filas no se pueden marcar. */
+  seleccion?: Set<number>;
+  whisperCopiado: number | null;
+  /** Mods de la búsqueda, para señalar los que coinciden. */
+  buscados: string[];
+  /** Mods con los que se compara cada oferta, y cuántos de los primeros no son explícitos. */
+  misMods: string[];
+  nMios?: number;
+  tituloFaltan?: string;
+}
+
+/** Tabla de ofertas del trade. `data-trade-oferta` y `data-trade-whisper` llevan la posición en `ofertas`, sea cual sea el orden. */
+export function tablaOfertasHtml(opts: OpcionesTablaOfertas): string {
+  const { ofertas, orden, mejoras, divisas, seleccion, whisperCopiado, buscados, misMods, nMios } = opts;
+  const filas = ordenarOfertas(ofertas, mejoras, orden, divisas, opts.prioridad)
+    .map((i) => {
+      const o = ofertas[i];
+      const sel = seleccion?.has(i) ?? false;
+      const pila = o.cantidadPila ? `<span class="trade-tag pila">×${o.cantidadPila}</span>` : '';
+      const badges = [
+        o.ilvl ? `<span class="trade-ilvl">i${o.ilvl}</span>` : '',
+        o.corrupto ? `<span class="trade-tag corrupto" title="${tx`Corrupto`}">C</span>` : '',
+        o.sinIdentificar ? `<span class="trade-tag sin-id" title="${tx`Sin identificar`}">?</span>` : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const nombreItem = o.nombreItem || o.baseItem || '';
+      const iconoItem = urlIconoSegura(o.icono);
+      const estado = o.estado ?? 'online';
+      const estadoTitulo = {
+        online: tx('Conectado'),
+        afk: 'AFK',
+        dnd: tx('No molestar'),
+        offline: tx('Desconectado'),
+      }[estado];
+      const whisper = o.whisper
+        ? `<button type="button" class="trade-whisper-btn${whisperCopiado === i ? ' is-copied' : ''}" data-trade-whisper="${i}" title="${whisperCopiado === i ? tx('Whisper copiado') : tx('Copiar whisper')}" aria-label="${tx`Copiar whisper de ${esc(o.vendedor ?? tx('vendedor'))}`}">${whisperCopiado === i ? '✓' : '✉'}</button>`
+        : '<span class="c-muted">—</span>';
+
+      return `<tr class="trade-oferta-fila${sel ? ' is-selected' : ''}" data-trade-oferta="${i}" aria-selected="${sel}">
+        <td class="trade-col-precio num">${precioOfertaHtml(o, divisas)}${pila}</td>
+        <td class="trade-col-item">
+          <div class="trade-item-cell">
+            ${iconoItem ? `<img class="trade-item-ico" src="${esc(iconoItem)}" alt="" draggable="false">` : ''}
+            <div class="trade-item-meta">
+              ${nombreItem ? `<div class="trade-item-nombre" title="${esc(nombreItem)}">${esc(nombreItem)}</div>` : ''}
+              <div class="trade-item-badges">${badges || '<span class="c-muted">—</span>'}</div>
+            </div>
+          </div>
+        </td>
+        ${mejoras ? `<td class="trade-col-mejora">${celdaMejoraHtml(mejoras[i])}</td>` : ''}
+        <td class="trade-col-mods">${modsOfertaHtml(o, buscados, misMods, nMios, opts.tituloFaltan)}</td>
+        <td class="ta-r num c-muted trade-col-hace">${esc(haceCuanto(o.hace))}</td>
+        <td class="trade-col-vendedor" title="${esc(o.vendedor ?? '')}">
+          <span class="punto ${estado}" title="${esc(estadoTitulo)}"></span>
+          <span class="vendedor-txt">${esc(o.vendedor ?? '—')}</span>
+        </td>
+        <td class="ta-c trade-col-accion">${whisper}</td>
+      </tr>`;
+    })
+    .join('');
+
+  return `
+    <div class="table-wrap">
+      <table class="poe-table trade-ofertas-tabla">
+        <thead>
+          <tr>
+            <th>${tx`Precio`}</th>
+            <th>Item</th>
+            ${mejoras ? `<th>${tx`Tu build`}</th>` : ''}
+            <th>Mods</th>
+            <th class="ta-r">${tx`Hace`}</th>
+            <th>${tx`Vendedor`}</th>
+            <th class="ta-c">Whisper</th>
+          </tr>
+        </thead>
+        <tbody>${filas}</tbody>
+      </table>
+    </div>
+  `;
 }
 
 /** Renderiza el panel de resultados y ofertas del trade oficial en la vista Precio. */
 export function renderPanelResultadosTrade(opts: OpcionesRenderResultadosTrade): string {
-  const { item, filtros, ajustes, busqueda, divisas, seleccion, seleccionCopiada, whisperCopiado } = opts;
+  const { item, filtros, ajustes, busqueda, divisas, seleccion, seleccionCopiada, whisperCopiado, ofertasPob } = opts;
 
   if (!item) {
     return `
@@ -591,74 +682,17 @@ export function renderPanelResultadosTrade(opts: OpcionesRenderResultadosTrade):
   }
 
   const buscados = filtros.filter((f) => f.activo && !f.derivado && !f.propiedad).map((f) => f.mod.texto);
-  const misMods = item.mods.map((m) => m.texto);
-  const filas = busqueda.ofertas
-    .map((o, i) => {
-      const sel = seleccion.has(i);
-      const pila = o.cantidadPila ? `<span class="trade-tag pila">×${o.cantidadPila}</span>` : '';
-      const badges = [
-        o.ilvl ? `<span class="trade-ilvl">i${o.ilvl}</span>` : '',
-        o.corrupto ? `<span class="trade-tag corrupto" title="${tx`Corrupto`}">C</span>` : '',
-        o.sinIdentificar ? `<span class="trade-tag sin-id" title="${tx`Sin identificar`}">?</span>` : '',
-      ]
-        .filter(Boolean)
-        .join(' ');
-      const nombreItem = o.nombreItem || o.baseItem || '';
-      const iconoItem = urlIconoSegura(o.icono);
-      const estado = o.estado ?? 'online';
-      const estadoTitulo = {
-        online: tx('Conectado'),
-        afk: 'AFK',
-        dnd: tx('No molestar'),
-        offline: tx('Desconectado'),
-      }[estado];
-      const whisper = o.whisper
-        ? `<button type="button" class="trade-whisper-btn${whisperCopiado === i ? ' is-copied' : ''}" data-trade-whisper="${i}" title="${whisperCopiado === i ? tx('Whisper copiado') : tx('Copiar whisper')}" aria-label="${tx`Copiar whisper de ${esc(o.vendedor ?? tx('vendedor'))}`}">${whisperCopiado === i ? '✓' : '✉'}</button>`
-        : '<span class="c-muted">—</span>';
-
-      return `<tr class="trade-oferta-fila${sel ? ' is-selected' : ''}" data-trade-oferta="${i}" aria-selected="${sel}">
-        <td class="trade-col-precio num">${precioOfertaHtml(o, divisas)}${pila}</td>
-        <td class="trade-col-item">
-          <div class="trade-item-cell">
-            ${iconoItem ? `<img class="trade-item-ico" src="${esc(iconoItem)}" alt="" draggable="false">` : ''}
-            <div class="trade-item-meta">
-              ${nombreItem ? `<div class="trade-item-nombre" title="${esc(nombreItem)}">${esc(nombreItem)}</div>` : ''}
-              <div class="trade-item-badges">${badges || '<span class="c-muted">—</span>'}</div>
-            </div>
-          </div>
-        </td>
-        <td class="trade-col-mods">${modsOfertaHtml(o, buscados, misMods, contarImplicitos(item.mods))}</td>
-        <td class="ta-r num c-muted trade-col-hace">${esc(haceCuanto(o.hace))}</td>
-        <td class="trade-col-vendedor" title="${esc(o.vendedor ?? '')}">
-          <span class="punto ${estado}" title="${esc(estadoTitulo)}"></span>
-          <span class="vendedor-txt">${esc(o.vendedor ?? '—')}</span>
-        </td>
-        <td class="ta-c trade-col-accion">${whisper}</td>
-      </tr>`;
-    })
-    .join('');
+  const orden = leerOrdenOfertas();
+  const mejoras = ofertasPob?.mejoras;
 
   return `
     <div class="panel-title">
       <span>${tx`Ofertas del trade oficial`}</span>
-      <span class="c-muted num" style="font-size: var(--fs-sm);">${tx`Mostrando ${busqueda.ofertas.length} de ${busqueda.total.toLocaleString(LOCAL)}, de más barata a más cara ·`} <a class="ninja-link" data-trade-url="${esc(busqueda.enlace)}">${tx`abrir en el trade`}</a></span>
+      <span class="c-muted num" style="font-size: var(--fs-sm);">${tx`Mostrando las ${busqueda.ofertas.length} más baratas de ${busqueda.total.toLocaleString(LOCAL)} ·`} <a class="ninja-link" data-trade-url="${esc(busqueda.enlace)}">${tx`abrir en el trade`}</a></span>
     </div>
     ${resumenHtml}
+    ${ofertasPob ? selectorOrdenHtml(orden, ofertasPob.estado, 'data-orden-ofertas') : ''}
     ${barraSeleccionHtml(busqueda.ofertas, seleccion, seleccionCopiada, divisas)}
-    <div class="table-wrap">
-      <table class="poe-table trade-ofertas-tabla">
-        <thead>
-          <tr>
-            <th>${tx`Precio`}</th>
-            <th>Item</th>
-            <th>Mods</th>
-            <th class="ta-r">${tx`Hace`}</th>
-            <th>${tx`Vendedor`}</th>
-            <th class="ta-c">Whisper</th>
-          </tr>
-        </thead>
-        <tbody>${filas}</tbody>
-      </table>
-    </div>
+    ${tablaOfertasHtml({ ofertas: busqueda.ofertas, orden, mejoras, divisas, seleccion, whisperCopiado, buscados, misMods: item.mods.map((m) => m.texto), nMios: contarImplicitos(item.mods) })}
   `;
 }

@@ -59,6 +59,7 @@ end
 
 local build
 local buildCargada -- { ruta, mtime } de la build cargada, para no recargarla en cada item
+local ofertas = {} -- ofertas del trade ya calculadas con esta build: el overlay y la ventana principal piden las mismas
 
 local function leerArchivo(ruta)
   local f, err = io.open(ruta, "rb")
@@ -92,6 +93,7 @@ local function cargar(ruta, mtime)
   build = __mainObject__.main.modes["BUILD"]
   if not (build and build.calcsTab) then error(tr("PoB2 no pudo cargar la build", "PoB2 couldn't load the build")) end
   buildCargada = { ruta = ruta, mtime = mtime }
+  ofertas = {}
 end
 
 local STATS = {
@@ -224,14 +226,28 @@ local function itemCraft(craft, actual)
   return leerItem(table.concat(texto, "\n"))
 end
 
+-- Oferta del trade tal como quedaría puesta. Como el buscador de PoB2, si no trae runas (o pasiva de instilling, en un
+-- amuleto) y se le pueden poner, lleva las de la pieza que sustituye.
+local function itemOferta(texto, hueco)
+  local item = leerItem(texto)
+  local itemsTab = build.itemsTab
+  if itemsTab.CopyAnointsAndAugments then
+    -- Si la versión de PoB2 lo hace de otra forma, se calcula la oferta sin tocar.
+    if not pcall(itemsTab.CopyAnointsAndAugments, itemsTab, item, true, false, hueco) then return leerItem(texto) end
+  end
+  return item
+end
+
 local function delta(peticion)
+  local clave = peticion.oferta and ((peticion.huecos and table.concat(peticion.huecos, ",") or "") .. "\n" .. peticion.texto)
+  if clave and ofertas[clave] then return ofertas[clave] end
   local item = peticion.craft and itemCraft(peticion.craft) or leerItem(peticion.texto)
   local calc, base = build.calcsTab:GetMiscCalculator()
   local itemsTab = build.itemsTab
   local huecos = {}
   for _, nombre in ipairs(peticion.huecos or huecosValidos(item)) do
     local actual = itemsTab.items[itemsTab.slots[nombre] and itemsTab.slots[nombre].selItemId or 0]
-    local nuevo = peticion.craft and itemCraft(peticion.craft, actual) or item
+    local nuevo = peticion.craft and itemCraft(peticion.craft, actual) or peticion.oferta and itemOferta(peticion.texto, nombre) or item
     local despues = calc({ repSlotName = nombre, repItem = nuevo })
     local mods_act, n_imp = nil, nil
     if actual then mods_act, n_imp = lineasItem(actual) end
@@ -248,7 +264,78 @@ local function delta(peticion)
   local ocupados = {}
   for _, h in ipairs(huecos) do if h.actual then ocupados[#ocupados + 1] = h end end
   if #ocupados > 0 then huecos = ocupados end
-  return { item = item.name, base = copiarStats(base), huecos = huecos, build = infoBuild() }
+  local respuesta = { item = item.name, base = copiarStats(base), huecos = huecos, build = infoBuild() }
+  if clave then
+    ofertas.n = (ofertas.n or 0) + 1
+    if ofertas.n > 200 then ofertas = { n = 1 } end
+    ofertas[clave] = respuesta
+  end
+  return respuesta
+end
+
+-- «Buscar mejora»: huecos con equipo para los que se puede buscar. Un arma vacía no dice qué tipo de arma quiere la build.
+local HUECOS_MEJORA = {
+  "Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Ring 3", "Belt",
+}
+
+local function piezaDe(hueco)
+  local slot = build.itemsTab.slots[hueco]
+  return slot, slot and build.itemsTab.items[slot.selItemId or 0]
+end
+
+local function huecosMejora()
+  local lista = {}
+  for _, hueco in ipairs(HUECOS_MEJORA) do
+    local slot, actual = piezaDe(hueco)
+    if slot and (actual or not (hueco:find("^Weapon") or hueco == "Ring 3")) then
+      lista[#lista + 1] = { hueco = hueco, actual = actual and actual.name or nil }
+    end
+  end
+  return { huecos = lista, build = infoBuild() }
+end
+
+-- Lo que vale cada mod para la build en un hueco, con el generador de búsquedas de PoB2 (TradeQueryGenerator.lua): prueba
+-- los mods uno a uno en una pieza vacía. `pesos` = { FullDPS = 1, TotalEHP = 0.5 }. No usa la red.
+local function pesosMejora(peticion)
+  local slot, actual = piezaDe(peticion.hueco)
+  if not slot then error(tr("la build no tiene ese hueco", "the build doesn't have that slot")) end
+  local prioridad = {}
+  for stat, peso in pairs(peticion.pesos) do prioridad[#prioridad + 1] = { stat = stat, weightMult = peso } end
+
+  local ok, resultado = pcall(function()
+    local gen = new("TradeQueryGenerator"):TradeQueryGenerator({ itemsTab = build.itemsTab })
+    gen:StartQuery(slot, { statWeights = prioridad, includeCorrupted = false, includeRunes = false })
+    local ctx = gen.calcContext
+    if not ctx.co then return nil end
+    main:ClosePopup()
+    while coroutine.status(ctx.co) ~= "dead" do
+      local sigue, err = coroutine.resume(ctx.co, gen)
+      if not sigue then error(err, 0) end
+    end
+    -- Lo que suma la pieza puesta, con la misma escala que los pesos.
+    local suma = 0
+    if actual then
+      local prueba = ctx.testItem
+      prueba.explicitModLines = {}
+      for _, campo in ipairs({ "explicitModLines", "implicitModLines" }) do
+        for _, m in ipairs(actual[campo] or {}) do table.insert(prueba.explicitModLines, m) end
+      end
+      prueba:BuildAndParseRaw()
+      local con = ctx.calcFunc({ repSlotName = slot.slotName, repItem = prueba })
+      suma = gen.WeightedRatioOutputs(ctx.baseOutput, con, prioridad) * 1000 - ctx.baseStatValue
+    end
+    local mods = {}
+    for _, m in ipairs(gen.modWeights) do mods[#mods + 1] = { id = m.tradeModId, peso = m.weight, aporte = m.meanStatDiff } end
+    table.sort(mods, function(a, b) return a.aporte == b.aporte and a.id < b.id or a.aporte > b.aporte end)
+    return { categoria = ctx.itemCategoryQueryStr, mods = mods, suma = suma }
+  end)
+  if not ok then
+    error(tr("esta versión de PoB2 no ha podido calcular qué mods te mejoran: ", "this PoB2 version couldn't work out which mods improve you: ") .. tostring(resultado), 0)
+  end
+  if not resultado then error(tr("PoB2 no sabe buscar mejoras para ese hueco", "PoB2 can't search upgrades for that slot"), 0) end
+  resultado.hueco = peticion.hueco
+  resultado.build = infoBuild()
+  return resultado
 end
 
 -- Fase 3 (crafteo): mods que pueden salir en la base del item, con su nivel, peso y texto con rangos.
@@ -316,6 +403,8 @@ for linea in io.lines() do
     cargar(peticion.build, peticion.mtime)
     if peticion.cmd == "build" then return { build = infoBuild() } end
     if peticion.cmd == "delta" then return delta(peticion) end
+    if peticion.cmd == "huecos" then return huecosMejora() end
+    if peticion.cmd == "pesos" then return pesosMejora(peticion) end
     error(tr("orden desconocida: ", "unknown command: ") .. tostring(peticion.cmd))
   end)
   if ok then responder(resultado) else responder({ error = tostring(resultado) }) end

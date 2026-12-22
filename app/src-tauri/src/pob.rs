@@ -316,6 +316,30 @@ pub async fn pob_delta(app: AppHandle, pob: tauri::State<'_, Pob>, build: String
     en_segundo_plano(pob.inner().clone(), peticion).await
 }
 
+/// Como `pob_delta`, con una oferta del trade (texto en el formato de PoB2). `huecos`: solo esos; sin ellos, donde quepa.
+#[tauri::command]
+pub async fn pob_delta_trade(app: AppHandle, pob: tauri::State<'_, Pob>, build: String, texto: String, huecos: Option<Vec<String>>) -> Result<Value, String> {
+    let ruta = ruta_valida(&app, &build)?;
+    let peticion = json!({ "cmd": "delta", "oferta": true, "build": ruta.to_string_lossy(), "mtime": segundos(&ruta), "texto": texto, "huecos": huecos });
+    en_segundo_plano(pob.inner().clone(), peticion).await
+}
+
+/// Huecos de la build para los que se puede buscar una mejora, con la pieza puesta en cada uno.
+#[tauri::command]
+pub async fn pob_huecos(app: AppHandle, pob: tauri::State<'_, Pob>, build: String) -> Result<Value, String> {
+    let ruta = ruta_valida(&app, &build)?;
+    let peticion = json!({ "cmd": "huecos", "build": ruta.to_string_lossy(), "mtime": segundos(&ruta) });
+    en_segundo_plano(pob.inner().clone(), peticion).await
+}
+
+/// Cuánto vale cada mod del trade para la build en un hueco. `pesos`: lo que importa cada estadística de PoB2.
+#[tauri::command]
+pub async fn pob_pesos(app: AppHandle, pob: tauri::State<'_, Pob>, build: String, hueco: String, pesos: std::collections::BTreeMap<String, f64>) -> Result<Value, String> {
+    let ruta = ruta_valida(&app, &build)?;
+    let peticion = json!({ "cmd": "pesos", "build": ruta.to_string_lossy(), "mtime": segundos(&ruta), "hueco": hueco, "pesos": pesos });
+    en_segundo_plano(pob.inner().clone(), peticion).await
+}
+
 /// Item virtual del emulador de crafteo: su base y sus mods, con los rangos de cada tier.
 #[derive(Serialize, serde::Deserialize)]
 pub struct CraftPob {

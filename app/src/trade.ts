@@ -82,6 +82,10 @@ export interface Oferta {
   nImplicitos?: number;
   /** Icono del item (URL del CDN de GGG), si el trade lo trae. */
   icono?: string;
+  /** El item en el formato de texto de PoB2, para calcular cuánto mejora la build. */
+  textoPob?: string;
+  /** Suma ponderada que da el trade en una búsqueda por pesos. */
+  suma?: number;
 }
 
 export interface ResultadoTrade {
@@ -193,6 +197,15 @@ export class Trade {
         this.stats.set(clave, lista);
       }
     }
+  }
+
+  /** Texto de una estadística por su id («explicit.stat_…»), sin la marca de local. */
+  textoStat(id: string): string | undefined {
+    for (const lista of this.stats.values()) {
+      const e = lista.find((s) => s.id === id);
+      if (e) return e.text.replace(/\s*\(Local\)$/i, '');
+    }
+    return undefined;
   }
 
   /** Busca la estadística del trade para un mod. Devuelve también si el valor hay que invertirlo. */
@@ -311,8 +324,6 @@ export class Trade {
     const enlace = consultaWeb !== undefined ? this.enlaceWeb(consultaWeb) : `${WEB}/${encodeURIComponent(this.liga)}/${id}`;
     if (result.length === 0) return { total, ofertas: [], enlace };
 
-    const f = await this.http('GET', `${API}/fetch/${result.slice(0, cuantas).join(',')}?query=${id}`);
-    if (f.estado !== 200) throw new Error(mensajeError('detalle', f.estado, f.cuerpo));
     type Resultado = {
       listing?: {
         price?: { type?: string; amount: number; currency: string };
@@ -322,6 +333,13 @@ export class Trade {
       };
       item?: {
         name?: string;
+        rarity?: string;
+        mirrored?: boolean;
+        doubleCorrupted?: boolean;
+        sanctified?: boolean;
+        properties?: PropiedadApi[];
+        sockets?: unknown[];
+        pseudoMods?: ModApi[];
         icon?: string;
         typeLine?: string;
         baseType?: string;
@@ -338,8 +356,19 @@ export class Trade {
         craftedMods?: ModApi[];
       };
     };
+    // GGG da como mucho 10 anuncios por petición.
+    const detalles: Resultado[] = [];
+    const ids = result.slice(0, cuantas);
+    for (let i = 0; i < ids.length; i += 10) {
+      const f = await this.http('GET', `${API}/fetch/${ids.slice(i, i + 10).join(',')}?query=${id}`);
+      if (f.estado !== 200) {
+        if (detalles.length) break; // con los primeros ya se puede trabajar
+        throw new Error(mensajeError('detalle', f.estado, f.cuerpo));
+      }
+      detalles.push(...((f.cuerpo as { result?: Resultado[] }).result ?? []));
+    }
     const ofertas: Oferta[] = [];
-    for (const x of ((f.cuerpo as { result?: Resultado[] }).result ?? [])) {
+    for (const x of detalles) {
       const p = x?.listing?.price;
       if (!p) continue;
       const cuenta = x.listing?.account;
@@ -381,6 +410,10 @@ export class Trade {
       if (mods.length) oferta.mods = mods;
       if (previos.length) oferta.nImplicitos = previos.length;
       if (typeof it?.icon === 'string' && it.icon) oferta.icono = it.icon;
+      const textoPob = it && textoParaPob(it);
+      if (textoPob) oferta.textoPob = textoPob;
+      const suma = /Sum:\s*(-?[\d.]+)/.exec(textosMods(it?.pseudoMods)[0] ?? '')?.[1];
+      if (suma) oferta.suma = Number(suma);
       ofertas.push(oferta);
     }
     return { total, ofertas, enlace };
@@ -410,6 +443,61 @@ export function textosMods(lista?: ModApi[]): string[] {
     if (t) salida.push(t);
   }
   return salida;
+}
+
+interface PropiedadApi { name?: unknown; values?: unknown }
+
+/** Lo que hace falta de un item del trade para dárselo a PoB2. */
+export interface ItemApiPob {
+  name?: string;
+  rarity?: string;
+  typeLine?: string;
+  baseType?: string;
+  ilvl?: number;
+  identified?: boolean;
+  corrupted?: boolean;
+  doubleCorrupted?: boolean;
+  mirrored?: boolean;
+  sanctified?: boolean;
+  properties?: PropiedadApi[];
+  sockets?: unknown[];
+  enchantMods?: ModApi[];
+  implicitMods?: ModApi[];
+  runeMods?: ModApi[];
+  fracturedMods?: ModApi[];
+  explicitMods?: ModApi[];
+  desecratedMods?: ModApi[];
+  craftedMods?: ModApi[];
+}
+
+/** Propiedad del trade → cabecera del texto de PoB2. */
+const PROPIEDADES_POB: Record<string, string> = {
+  Armour: 'Armour', 'Evasion Rating': 'Evasion', 'Energy Shield': 'Energy Shield', Spirit: 'Spirit', Quality: 'Quality',
+  'Charm Slots': 'Charm Slots', Radius: 'Radius', 'Limited to': 'Limited to',
+};
+
+/** Item del trade en el formato de texto de PoB2 (como TradeQueryRequests.lua), o undefined si está sin identificar. */
+export function textoParaPob(it: ItemApiPob): string | undefined {
+  const base = it.typeLine || it.baseType;
+  if (!base || it.identified === false) return undefined;
+  const lineas = [`Rarity: ${(it.rarity ?? 'Rare').toUpperCase()}`, ...(it.name ? [it.name] : []), base];
+  for (const p of Array.isArray(it.properties) ? it.properties : []) {
+    const cabecera = typeof p?.name === 'string' ? PROPIEDADES_POB[limpiarMarcado(p.name)] : undefined;
+    const valor = Array.isArray(p?.values) && Array.isArray(p.values[0]) ? p.values[0][0] : undefined;
+    if (cabecera && typeof valor === 'string') lineas.push(`${cabecera}: ${cabecera === 'Quality' ? valor.replace(/[+%]/g, '') : valor}`);
+  }
+  if (it.ilvl) lineas.push(`Item Level: ${it.ilvl}`);
+  if (Array.isArray(it.sockets) && it.sockets.length) lineas.push(`Sockets: ${it.sockets.map(() => 'S').join(' ')}`);
+  const mods = (lista: ModApi[] | undefined, marca = '') => textosMods(lista).flatMap((t) => t.split('\n')).map((t) => marca + t);
+  const implicitos = [...mods(it.enchantMods, '{enchant}'), ...mods(it.runeMods, '{enchant}{rune}'), ...mods(it.implicitMods)];
+  lineas.push(
+    `Implicits: ${implicitos.length}`, ...implicitos,
+    ...mods(it.fracturedMods, '{fractured}'), ...mods(it.explicitMods), ...mods(it.desecratedMods, '{desecrated}'), ...mods(it.craftedMods, '{crafted}'),
+  );
+  if (it.mirrored) lineas.push('Mirrored');
+  if (it.corrupted) lineas.push(it.doubleCorrupted ? 'Twice Corrupted' : 'Corrupted');
+  if (it.sanctified) lineas.push('Sanctified');
+  return lineas.join('\n');
 }
 
 export function mensajeError(paso: string, estado: number, cuerpo: unknown): string {

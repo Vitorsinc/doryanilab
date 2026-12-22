@@ -1,0 +1,32 @@
+/* Lo que PoB2 dice de cada oferta del trade: lo usan el overlay y la ventana principal. */
+.of-orden { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 4px 0 6px; font-size: 12px; }
+.of-orden-etq { margin-right: 2px; opacity: 0.75; }
+.of-orden-op {
+  padding: 1px 7px; font: inherit; color: inherit; background: transparent;
+  border: 1px solid rgba(150, 120, 70, 0.4); border-radius: 3px; cursor: pointer;
+}
+.of-orden-op:hover { border-color: #c9a04a; }
+.of-orden-op.activo { border-color: #c9a04a; background: rgba(201, 160, 74, 0.2); font-weight: 600; }
+.of-orden-aviso { margin-left: auto; font-style: italic; opacity: 0.75; }
+
+.of-mejora { display: inline-flex; flex-direction: column; line-height: 1.25; cursor: help; }
+.of-mejora-dato { white-space: nowrap; font-size: 12px; font-variant-numeric: tabular-nums; }
+.of-mejora-dato i { display: inline-block; min-width: 25px; font-style: normal; font-size: 10px; opacity: 0.65; color: var(--of-tenue, inherit); }
+.of-mejora-dato.sube, .of-det-fila .sube { color: var(--good, #6fbf73); }
+.of-mejora-dato.baja, .of-det-fila .baja { color: var(--bad, #d2534a); }
+.of-mejora-dato.igual, .of-mejora-nada { opacity: 0.6; }
+
+.of-detalle { margin-top: 6px; padding-top: 5px; border-top: 1px solid rgba(150, 120, 70, 0.35); font-size: 12.5px; }
+.of-det-tit { margin-bottom: 2px; opacity: 0.8; }
+.of-det-fila { display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
+
+/* Overlay: hueco para la columna nueva. */
+.tabla-ofertas.con-mejora .col-precio { width: 23%; }
+.tabla-ofertas.con-mejora .col-info { width: 15%; }
+.tabla-ofertas.con-mejora .col-mejora { width: 22%; }
+.tabla-ofertas.con-mejora .col-hace { width: 10%; }
+.tabla-ofertas.con-mejora .col-vendedor { width: 19%; }
+
+/* Ventana principal: con la columna nueva, los mods ceden sitio al botón de whisper. */
+.price-right-col .trade-col-mejora + .trade-col-mods { min-width: 180px; }
+.price-right-col .trade-ofertas-tabla:has(.trade-col-mejora) :is(td, th) { padding-inline: 7px; }

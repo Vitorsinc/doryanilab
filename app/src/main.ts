@@ -5,6 +5,7 @@ import './estilo.css';
 import './derivados.css';
 import './propiedades.css';
 import './mejora.css';
+import './ofertas-mejora.css';
 import { alCambiarEquipado, botonesEquipar, guardarSiPuesta, compararBasica, etiquetaBasica, guardarPieza, huecosPosibles, leerEquipado, modsComparadosHtml } from './equipado';
 import './crafteo.css';
 import './mapas.css';
@@ -101,6 +102,10 @@ import {
 import { baseEnPantalla, etiquetasDelPozo, familiasDelPozo, lineasDeOpciones, reconocerOpciones } from './pozo';
 import type { EtiquetaRune, PayloadEtiquetas } from './etiquetas-pos';
 import { iniciarLimites, limitesHtml } from './limites';
+import {
+  calcularOfertas, celdaMejoraHtml, detalleMejoraHtml, esOrdenOfertas, guardarOrdenOfertas, leerOrdenOfertas, type MejoraOferta, ordenarOfertas,
+  selectorOrdenHtml,
+} from './ofertas-mejora';
 import { resumirOfertas, type Valoracion, valorar } from './precio';
 import { formatearPropiedades, leerPropiedades } from './propiedades';
 import { filtrosDerivados } from './pseudo';
@@ -231,6 +236,8 @@ let valoracion: Valoracion | 'cargando' | { error: string } = 'cargando';
 let filtros: Filtro[] = [];
 let busqueda: ResultadoTrade | 'buscando' | { error: string } | null = null;
 let seleccion = new Set<number>(); // filas marcadas de la lista de ofertas
+/** Lo que PoB2 dice de cada oferta de la lista; null sin PoB2 o sin calcular. */
+let ofertasPob: { estado: 'calculando' | 'listo' | { error: string }; mejoras: MejoraOferta[] | null } | null = null;
 let seleccionCopiada = false;
 let whisperCopiado: number | null = null;
 /** El último whisper se envió al juego (true) o solo se copió. */
@@ -352,11 +359,34 @@ function mejoraBasica(actual: Item | null): ResumenHuecoMejora[] | null {
   return actual && huecosPosibles(actual).length ? compararBasica(actual, leerEquipado()) : null;
 }
 
+let seqOfertas = 0;
+
+/** Calcula con PoB2 las ofertas que ya se ven. No hace peticiones al trade. */
+async function calcularOfertasPob(): Promise<void> {
+  const mio = ++seqOfertas;
+  const [actual, b] = [item, busqueda];
+  ofertasPob = null;
+  if (!usaPob() || !esEquipableParaPob(actual) || !b || typeof b !== 'object' || !('ofertas' in b) || !b.ofertas.length) return;
+  ofertasPob = { estado: 'calculando', mejoras: null };
+  pintar();
+  const vigente = () => mio === seqOfertas && item === actual && busqueda === b;
+  try {
+    const mejoras = await calcularOfertas(b.ofertas, (texto) => invoke<RespuestaDeltaPob>('pob_delta_trade', { build: ajustes.buildPob, texto }), vigente);
+    if (!mejoras) return;
+    ofertasPob = { estado: 'listo', mejoras };
+  } catch (e) {
+    if (!vigente()) return;
+    ofertasPob = { estado: { error: String(e) }, mejoras: null };
+  }
+  pintar();
+}
+
 async function calcularMejora(actual: Item | null) {
   const mio = ++seqMejora;
   huecosExpandidos = new Set();
   if (!usaPob() || !esEquipableParaPob(actual)) {
     mejora = usaPob() ? null : mejoraBasica(actual);
+    if (!usaPob()) { seqOfertas++; ofertasPob = null; } // se ha quitado la build
     pintar();
     return;
   }
@@ -370,6 +400,7 @@ async function calcularMejora(actual: Item | null) {
     mejora = { error: String(e) };
   }
   pintar();
+  void calcularOfertasPob(); // si ya hay ofertas: la build o PoB2 pueden haber cambiado
 }
 
 const planOverlay = crearPlanOverlay(() => pintar(), async () => {
@@ -759,6 +790,7 @@ async function buscarEnTrade(automatica = false) {
   const mio = ++seqBusqueda;
   const [actual, t] = [item, trade];
   busqueda = 'buscando';
+  ofertasPob = null;
   seleccion = new Set();
   whisperCopiado = null;
   menuAbierto = null;
@@ -782,6 +814,7 @@ async function buscarEnTrade(automatica = false) {
   if (mio !== seqBusqueda) return;
   busqueda = resultado;
   pintar();
+  void calcularOfertasPob();
 }
 
 function abrir(url: string) {
@@ -1382,6 +1415,7 @@ function mostrarTooltip(idx: number) {
     ${implicitos}${implicitos && explicitos ? '<div class="tip-sep"></div>' : ''}${explicitos}
     ${!implicitos && !explicitos ? `<div class="dim">${tx`Sin mods`}</div>` : ''}
     ${faltanEnOfertaHtml(mods, misMods, undefined, n, nMios)}
+    ${detalleMejoraHtml(ofertasPob?.mejoras?.[idx])}
     ${buscados.length ? `<div class="tip-pie">${tx`${aciertos} de ${buscados.length} mods buscados`}</div>` : ''}`;
   if (!tarjeta) { document.body.appendChild(el); tarjeta = el; }
   if (!esTauri) { document.body.classList.add('lat-der'); return; }
@@ -1395,7 +1429,9 @@ function mostrarTooltip(idx: number) {
 
 function listaOfertas(ofertas: Oferta[]): string {
   if (!ofertas.length) return '';
-  const filas = ofertas.map((o, i) => {
+  const mejoras = ofertasPob?.mejoras;
+  const filas = ordenarOfertas(ofertas, mejoras, leerOrdenOfertas(), ninja?.divisas).map((i) => {
+    const o = ofertas[i];
     const sel = seleccion.has(i);
     const pila = o.cantidadPila ? `<span class="tag pila">×${o.cantidadPila}</span>` : '';
     const badges = [
@@ -1413,15 +1449,16 @@ function listaOfertas(ofertas: Oferta[]): string {
     return `<tr class="oferta-fila click ${sel ? 'seleccionada' : ''}" data-oferta="${i}" aria-selected="${sel}">
       <td class="col-precio">${precioHtml(o)}${pila}</td>
       <td class="col-info">${badges || '<span class="dim">—</span>'}</td>
+      ${mejoras ? `<td class="col-mejora">${celdaMejoraHtml(mejoras[i])}</td>` : ''}
       <td class="col-hace r">${esc(haceCuanto(o.hace))}</td>
       <td class="col-vendedor" title="${esc(o.vendedor ?? '')}"><span class="punto ${estado}" title="${estadoTitulo}"></span><span class="vendedor-txt">${esc(o.vendedor ?? '—')}</span></td>
       <td class="col-ojo">${whisper}<span class="ojo" data-ojo="${i}" title="${tx`Ver el objeto`}">${OJO}</span></td>
     </tr>`;
   }).join('');
 
-  return `${barraSeleccion(ofertas)}<div class="resultados">
-    <table class="tabla-ofertas">
-      <thead><tr><th>${tx`Precio`}</th><th>Item</th><th class="r">${tx`Hace`}</th><th>${tx`Vendedor`}</th><th class="col-ojo"></th></tr></thead>
+  return `${barraSeleccion(ofertas)}${ofertasPob ? selectorOrdenHtml(leerOrdenOfertas(), ofertasPob.estado, 'data-orden-ofertas') : ''}<div class="resultados">
+    <table class="tabla-ofertas${mejoras ? ' con-mejora' : ''}">
+      <thead><tr><th>${tx`Precio`}</th><th>Item</th>${mejoras ? `<th>${tx`Tu build`}</th>` : ''}<th class="r">${tx`Hace`}</th><th>${tx`Vendedor`}</th><th class="col-ojo"></th></tr></thead>
       <tbody>${filas}</tbody>
     </table>
   </div>`;
@@ -1724,6 +1761,8 @@ app.addEventListener('click', (e) => {
     seleccionCopiada = false;
     return pintar();
   }
+  const orden = el.closest('[data-orden-ofertas]')?.getAttribute('data-orden-ofertas');
+  if (esOrdenOfertas(orden)) { guardarOrdenOfertas(orden); return pintar(); }
   switch (el.closest('[data-accion]')?.getAttribute('data-accion')) {
     case 'buscar': return void buscarEnTrade();
     case 'alternar-base': baseItem = !(baseItem ?? ajustes.mismaBase); return pintar();
