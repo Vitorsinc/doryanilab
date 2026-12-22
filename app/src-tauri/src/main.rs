@@ -15,6 +15,7 @@ mod registro;
 mod red;
 mod ritual;
 mod sistema;
+mod stash;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -94,6 +95,10 @@ struct Estado {
     lectura_libro_auto: AtomicBool,
     /// true = el altar de Ritual («FAVOURS») se lee solo, mirando la pantalla cada poco (apagada por defecto).
     lectura_ritual_auto: AtomicBool,
+    /// true = las pestañas del stash con huecos fijos se leen solas al abrirlas (apagada por defecto).
+    lectura_stash_auto: AtomicBool,
+    /// Última lectura del stash enviada a la interfaz, para saber si algo ha cambiado.
+    stash: Mutex<Option<stash::LecturaStash>>,
     /// Motor nativo de reconocimiento de Ritual (índice precompilado, prototipos aprendidos y memoria de celdas).
     ritual: Mutex<ritual::MotorRitual>,
 }
@@ -125,6 +130,10 @@ const INTERVALO_CIERRE: Duration = Duration::from_millis(200);
 enum OrigenEtiquetas {
     Libro,
     Ritual,
+    /// Stash leído con el atajo: se quitan al cerrarlo o si cambia alguna cantidad.
+    Stash,
+    /// Stash con la lectura automática: `vigilar_libro` las actualiza y las quita.
+    StashAuto,
 }
 
 /// Cubre el rectángulo del juego (x, y, ancho, alto en píxeles físicos) con la capa de etiquetas, sin darle el foco.
@@ -154,6 +163,11 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
                 && match origen {
                     OrigenEtiquetas::Libro => {
                         mirar_libro(rect).is_some_and(|rgb| ocr::diferencia(&firma, &firma_de(&rgb, rect)) < CAMBIO_LIBRO)
+                    }
+                    OrigenEtiquetas::StashAuto => true,
+                    OrigenEtiquetas::Stash => {
+                        let puesta = app.state::<Arc<Estado>>().stash.lock().unwrap().clone();
+                        mirar_stash(rect, true).zip(puesta).is_some_and(|(a, b)| a.equivale(&b))
                     }
                     OrigenEtiquetas::Ritual => {
                         let cuad = app.state::<Arc<Estado>>().ritual.lock().unwrap().ultima_cuadricula();
@@ -438,9 +452,15 @@ fn capturar(app: &AppHandle) {
             Ok((ruta, rgb)) => {
                 sistema::pitido();
                 let _ = app.emit("captura-guardada", ruta.to_string_lossy().into_owned());
-                // La misma foto sirve para leer el libro de runas de Expedición o el altar de Ritual: sin segunda captura.
+                // La misma foto sirve para leer el stash, el libro de runas de Expedición o el altar de Ritual: sin segunda captura.
                 let (ancho, alto) = (rect.2 as usize, rect.3 as usize);
                 let mut reconocido = false;
+                if let Some(lectura) = stash::leer(&rgb, ancho, alto, true) {
+                    *app.state::<Arc<Estado>>().stash.lock().unwrap() = Some(lectura.clone());
+                    mostrar_etiquetas(&app, rect, Vec::new(), OrigenEtiquetas::Stash);
+                    let _ = app.emit("stash-leido", lectura);
+                    return;
+                }
                 if let Ok(lineas) = ocr::leer(&rgb, ancho, alto, ocr::zona_libro(ancho, alto)) {
                     if ocr::es_libro_de_runas(&lineas, true) {
                         // Cubre el juego con la capa de etiquetas y le pasa lo leído a la interfaz, que calcula el valor
@@ -589,8 +609,12 @@ const FALLOS_PARA_QUITAR: u8 = 2;
 const CAMBIO_LIBRO: f32 = 2.0;
 /// Intervalo rápido de comprobación de hover sobre el altar de Ritual cuando ya está abierto.
 const INTERVALO_HOVER_RITUAL: Duration = Duration::from_millis(250);
+/// Con una pestaña del stash leída, cada cuánto se mira si han cambiado las cantidades o se ha cerrado.
+const INTERVALO_STASH: Duration = Duration::from_millis(350);
+/// Una lectura del stash solo vale si otra, pasado este tiempo, dice lo mismo (evita leer a medio abrirse).
+const CONFIRMAR_STASH: Duration = Duration::from_millis(120);
 
-/// Lectura automática del libro de runas y del altar de Ritual (opción del usuario, apagada por defecto). Solo mira
+/// Lectura automática del libro de runas, del altar de Ritual y del stash (opciones del usuario, apagadas por defecto). Solo mira
 /// la pantalla mientras el juego es la ventana activa; no envía teclas ni lee la memoria del juego.
 fn vigilar_libro(app: AppHandle) {
     // Etiquetas puestas: origen, firma leída y generación de la capa en ese momento.
@@ -607,16 +631,17 @@ fn vigilar_libro(app: AppHandle) {
     };
     thread::spawn(move || loop {
         // Con el altar de Ritual abierto comprobamos el hover cada 250 ms para resolver «?» al instante.
-        let espera = if matches!(&puesto, Some((OrigenEtiquetas::Ritual, _, _))) {
-            INTERVALO_HOVER_RITUAL
-        } else {
-            INTERVALO_LIBRO
+        let espera = match &puesto {
+            Some((OrigenEtiquetas::Ritual, _, _)) => INTERVALO_HOVER_RITUAL,
+            Some((OrigenEtiquetas::StashAuto, _, _)) => INTERVALO_STASH,
+            _ => INTERVALO_LIBRO,
         };
         thread::sleep(espera);
         let estado = app.state::<Arc<Estado>>();
         let auto_libro = estado.lectura_libro_auto.load(Ordering::Relaxed);
         let auto_ritual = estado.lectura_ritual_auto.load(Ordering::Relaxed);
-        let rect = if auto_libro || auto_ritual { sistema::rect_juego_activo() } else { None };
+        let auto_stash = estado.lectura_stash_auto.load(Ordering::Relaxed);
+        let rect = if auto_libro || auto_ritual || auto_stash { sistema::rect_juego_activo() } else { None };
         let Some(rect) = rect else {
             quitar(&app, &mut puesto, &mut ultima_celda_hover);
             fallos = 0;
@@ -627,6 +652,43 @@ fn vigilar_libro(app: AppHandle) {
             continue;
         }
         let visibles = GENERACION_ETIQUETAS.load(Ordering::SeqCst);
+
+        // 0. Stash: es lo más barato de reconocer y no puede coincidir con el libro ni con el altar.
+        if auto_stash {
+            let abierta = matches!(&puesto, Some((OrigenEtiquetas::StashAuto, _, _)));
+            let lectura = mirar_stash(rect, abierta).or_else(|| {
+                if !abierta {
+                    return None;
+                }
+                thread::sleep(CONFIRMAR_STASH);
+                mirar_stash(rect, true)
+            });
+            if let Some(lectura) = lectura {
+                fallos = 0;
+                let puesta = matches!(&puesto, Some((OrigenEtiquetas::StashAuto, _, g)) if *g == visibles);
+                let anterior = estado.stash.lock().unwrap().clone().filter(|_| puesta);
+                if anterior.as_ref().is_some_and(|a| lectura.equivale(a) && !lectura.descubre(a)) {
+                    continue;
+                }
+                thread::sleep(CONFIRMAR_STASH);
+                let Some(mut lectura) = mirar_stash(rect, true).filter(|l| l.equivale(&lectura)) else { continue };
+                if let Some(a) = &anterior {
+                    lectura.completar(a);
+                }
+                if !puesta {
+                    quitar(&app, &mut puesto, &mut ultima_celda_hover);
+                    mostrar_etiquetas(&app, rect, Vec::new(), OrigenEtiquetas::StashAuto);
+                    puesto = Some((OrigenEtiquetas::StashAuto, Vec::new(), GENERACION_ETIQUETAS.load(Ordering::SeqCst)));
+                }
+                *estado.stash.lock().unwrap() = Some(lectura.clone());
+                let _ = app.emit("stash-leido", lectura);
+                continue;
+            }
+        }
+        if matches!(&puesto, Some((OrigenEtiquetas::StashAuto, _, _))) {
+            quitar(&app, &mut puesto, &mut ultima_celda_hover);
+            continue;
+        }
 
         // 1. Si Ritual ya está abierto, comprobar primero el hover sobre celdas «?» (incluso si el
         //    tooltip tapa momentáneamente la cabecera) y después si la cabecera sigue abierta.
@@ -797,6 +859,16 @@ fn ritual_aprender(app: AppHandle, nombre: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Lee la pestaña del stash abierta mirando solo la parte de la pantalla que ocupa el panel.
+fn mirar_stash(rect: (i32, i32, i32, i32), parcial: bool) -> Option<stash::LecturaStash> {
+    let (ancho, alto) = (rect.2.max(0) as usize, rect.3.max(0) as usize);
+    let w = stash::ancho_panel(ancho, alto);
+    let rgb = sistema::capturar(rect.0, rect.1, w as i32, rect.3)?;
+    let mut lectura = stash::leer(&rgb, w, alto, parcial)?;
+    lectura.ancho = ancho;
+    Some(lectura)
+}
+
 fn mirar_cabecera_ritual(rect: (i32, i32, i32, i32)) -> Option<(Vec<u8>, usize, usize)> {
     let (ancho, alto) = (rect.2.max(0) as usize, rect.3.max(0) as usize);
     let (x0, y0, x1, y1) = ritual::zona_cabecera(ancho, alto);
@@ -876,6 +948,12 @@ fn configurar_lectura_libro(app: AppHandle, automatica: bool) {
 #[tauri::command]
 fn configurar_lectura_ritual(app: AppHandle, automatica: bool) {
     app.state::<Arc<Estado>>().lectura_ritual_auto.store(automatica, Ordering::Relaxed);
+}
+
+/// Activa o desactiva la lectura automática de las pestañas del stash.
+#[tauri::command]
+fn configurar_lectura_stash(app: AppHandle, automatica: bool) {
+    app.state::<Arc<Estado>>().lectura_stash_auto.store(automatica, Ordering::Relaxed);
 }
 
 /// Vigila el número de secuencia del portapapeles. Solo lee el portapapeles cuando ha cambiado y el
@@ -1226,6 +1304,8 @@ fn main() {
         captura: Mutex::new((None, None)),
         lectura_libro_auto: AtomicBool::new(false),
         lectura_ritual_auto: AtomicBool::new(false),
+        lectura_stash_auto: AtomicBool::new(false),
+        stash: Mutex::new(None),
         ritual: Mutex::new(ritual::MotorRitual::default()),
     });
 
@@ -1367,6 +1447,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             configurar_lectura_libro,
             configurar_lectura_ritual,
+            configurar_lectura_stash,
             red::http_json,
             red::trade_limites,
             pob::pob_estado,

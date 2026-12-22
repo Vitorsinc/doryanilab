@@ -27,7 +27,7 @@ import { formatearCambio, svgSparkline } from '../grafico';
 import { iconosCargados, urlIconoSegura } from '../iconos';
 import { iconoBase } from '../iconos-bases';
 import retratosClase from '../datos-retratos-clase.json';
-import { actualizarBase, calcularBeneficio, CLAVE_BASE_SESION, formatearDuracion, leerBase, mapasDeSesion, resumirSesion } from '../sesion';
+import { actualizarBase, ajustarBase, calcularBeneficio, CLAVE_BASE_SESION, formatearDuracion, leerBase, mapasDeSesion, resumirSesion } from '../sesion';
 import { parsearItem } from '../item';
 import {
   esMapa,
@@ -2894,7 +2894,8 @@ import { crearPlanPrincipal } from './plan-principal';
     const inicioMs = new Date(inicio.replace(/\//g, "-").replace(" ", "T")).getTime();
     if (Date.parse(lectura.fecha) < inicioMs) return;
     const base = leerBase(localStorage);
-    const nueva = actualizarBase(base, inicio, realStash.ligaTrade, lectura.total, lectura.fecha);
+    let nueva = actualizarBase(base, inicio, realStash.ligaTrade, lectura.total, lectura.fecha);
+    if (nueva === base && realStash.cambios) nueva = ajustarBase(base, realStash.cambios, inicioMs);
     if (nueva !== base) localStorage.setItem(CLAVE_BASE_SESION, JSON.stringify(nueva));
   }
   function renderSesionReal() {
@@ -3737,9 +3738,9 @@ import { crearPlanPrincipal } from './plan-principal';
       deltaEl.className = "tag";
       deltaEl.textContent = "Sin lecturas";
       subEl.textContent = ligaTrade
-        ? `Pestañas públicas (${ligaTrade}) · Pulsa «Actualizar» en Patrimonio.`
-        : "Abre Patrimonio y pulsa «Actualizar» para valorar tus pestañas públicas.";
-      chartBox.innerHTML = '<div class="empty-item-box" style="padding: 16px 8px;">El gráfico aparecerá tras tu primera actualización en Patrimonio.</div>';
+        ? `${ligaTrade} · Lee una pestaña del stash en el juego o pulsa «Actualizar» en Patrimonio.`
+        : "Lee una pestaña del stash en el juego o pulsa «Actualizar» en Patrimonio.";
+      chartBox.innerHTML = '<div class="empty-item-box" style="padding: 16px 8px;">El gráfico aparecerá tras tu primera lectura.</div>';
       return;
     }
 
@@ -3783,6 +3784,47 @@ import { crearPlanPrincipal } from './plan-principal';
     `;
   }
 
+  function textoPendientesStash(val) {
+    const dudosos = val.pestañas.reduce((s, p) => s + (p.captura?.dudosos ?? 0), 0);
+    return (dudosos > 0 ? ` · ${dudosos} «?» sin contar` : "") + (val.sinValorar > 0 ? ` · ${val.sinValorar} sin precio` : "");
+  }
+
+  function haceTiempoStash(iso) {
+    const edad = haceCuanto(iso);
+    return edad === "ahora" ? "ahora" : `hace ${edad}`;
+  }
+
+  /** Precio de una unidad (muchas valen mucho menos de 1 div: se enseña en la moneda menor). */
+  function precioUnidadStash(it) {
+    return controladorReal?.obtenerNinja()?.divisas.formatear(it.precio.cantidad) ?? formatearEnPrimaria(it.precio.cantidad);
+  }
+
+  /** Fila de un hueco que no se ha podido leer del todo, con los campos para completarlo. */
+  function filaDudosaStash(it) {
+    const { id, falta } = it.casilla;
+    const pideNombre = falta.includes("nombre");
+    const pideCantidad = falta.includes("cantidad");
+    const conocido = it.nombre === "Objeto sin identificar" ? "" : it.nombre;
+    const [x, y] = id.split(",").map(Number);
+    const lugar = `hueco ${x < 330 ? "de la izquierda" : x < 550 ? "del centro" : "de la derecha"}, ${y < 450 ? "arriba" : y < 720 ? "a media altura" : "abajo"}`;
+    return `
+      <tr>
+        <td colspan="3">
+          <form class="stash-corregir" data-casilla="${escHtml(id)}">
+            <span class="tag tag-warn">?</span>
+            ${pideNombre
+              ? `<input type="text" name="nombre" list="stash-nombres" value="${escHtml(conocido)}" placeholder="¿Qué objeto es?" aria-label="Objeto" required>`
+              : `<strong>${escHtml(it.nombre)}</strong>`}
+            ${pideCantidad
+              ? '<input type="number" name="cantidad" min="1" step="1" placeholder="Cantidad" aria-label="Cantidad" required>'
+              : `<span class="num">× ${it.cantidad.toLocaleString("es-ES")}</span>`}
+            <button type="submit">${pideNombre && conocido ? "Confirmar" : "Guardar"}</button>
+            <span class="stash-item-base">${escHtml(lugar)}</span>
+          </form>
+        </td>
+      </tr>`;
+  }
+
   function renderStashReal() {
     if (!esTauri) return;
     const subView = document.getElementById("stash-view-sub");
@@ -3813,7 +3855,7 @@ import { crearPlanPrincipal } from './plan-principal';
     };
     const ligaTrade = st.ligaTrade || "Sin liga";
     if (subView) {
-      subView.textContent = `Pestañas públicas del trade oficial · Liga ${ligaTrade}`;
+      subView.textContent = `Pestañas leídas en el juego y pestañas públicas del trade · Liga ${ligaTrade}`;
     }
 
     if (inputEl && document.activeElement !== inputEl && inputEl.value !== (st.cuentaPoe || "")) {
@@ -3884,15 +3926,14 @@ import { crearPlanPrincipal } from './plan-principal';
           ? `Leyendo listados públicos en lotes de 10 (${l}/${t}) respetando los límites de GGG…`
           : `Consultando listados públicos de ${st.cuentaPoe} en ${ligaTrade}…`;
       } else if (val && st.actualizado) {
-        const extraSinVal = val.sinValorar > 0
-          ? ` · ${val.sinValorar} sin tasa de cambio conocida`
-          : "";
-        statusEl.textContent = `Actualizado a las ${st.actualizado} · ${st.cuentaPoe}${extraSinVal}`;
+        statusEl.textContent = `Actualizado a las ${st.actualizado}${textoPendientesStash(val)}`;
+      } else if (val) {
+        statusEl.textContent = `Últimas lecturas guardadas${textoPendientesStash(val)}`;
       } else if (historico.length > 0) {
         const ult = historico[historico.length - 1];
         statusEl.textContent = `Mostrando último total guardado (${formatearFechaLargaStash(ult.fecha)}). Pulsa «Actualizar» para ver el desglose por pestaña.`;
       } else {
-        statusEl.textContent = "Introduce tu cuenta (Nombre#1234) y pulsa «Actualizar». No se realizan consultas automáticas.";
+        statusEl.textContent = "Abre una pestaña del stash en el juego, o introduce tu cuenta (Nombre#1234) y pulsa «Actualizar».";
       }
     }
 
@@ -3918,7 +3959,7 @@ import { crearPlanPrincipal } from './plan-principal';
       const serie = serieHistoricoStash(historico);
       if (!serie) {
         chartReadoutEl.textContent = "Sin histórico en esta liga";
-        sparkEl.innerHTML = '<div class="empty-item-box">Pulsa «Actualizar» para registrar el primer punto del histórico.</div>';
+        sparkEl.innerHTML = '<div class="empty-item-box">Lee una pestaña o pulsa «Actualizar» para registrar el primer punto.</div>';
         datesEl.innerHTML = "";
       } else {
         const primero = historico[0];
@@ -3947,8 +3988,8 @@ import { crearPlanPrincipal } from './plan-principal';
     if (!tabsBodyEl || !itemsBodyEl) return;
 
     if (!val) {
-      if (tabsSubEl) tabsSubEl.textContent = "Pulsa «Actualizar» para leer tus pestañas";
-      tabsBodyEl.innerHTML = '<tr><td colspan="3" class="ta-c c-muted" style="padding: 18px;">Aún no has actualizado tu stash en esta sesión.</td></tr>';
+      if (tabsSubEl) tabsSubEl.textContent = "Abre una pestaña en el juego o pulsa «Actualizar»";
+      tabsBodyEl.innerHTML = '<tr><td colspan="3" class="ta-c c-muted" style="padding: 18px;">Todavía no hay ninguna pestaña leída.</td></tr>';
       if (itemsTitleEl) itemsTitleEl.textContent = "Items de la pestaña";
       if (itemsSubEl) itemsSubEl.textContent = "";
       itemsBodyEl.innerHTML = '<tr><td colspan="3" class="ta-c c-muted" style="padding: 18px;">Aquí aparecerán los items de la pestaña seleccionada.</td></tr>';
@@ -3964,8 +4005,10 @@ import { crearPlanPrincipal } from './plan-principal';
       return;
     }
 
-    if (!val.pestañas.some((p) => p.nombre === selectedRealStashTab)) {
-      selectedRealStashTab = val.pestañas[0].nombre;
+    // Una pestaña pública y una leída en el juego pueden llamarse igual.
+    const claveTab = (p) => (p.captura ? `captura:${p.captura.id}` : `publica:${p.nombre}`);
+    if (!val.pestañas.some((p) => claveTab(p) === selectedRealStashTab)) {
+      selectedRealStashTab = claveTab(val.pestañas[0]);
     }
 
     if (tabsSubEl) {
@@ -3974,13 +4017,16 @@ import { crearPlanPrincipal } from './plan-principal';
 
     tabsBodyEl.innerHTML = val.pestañas
       .map((p, idx) => {
-        const activa = p.nombre === selectedRealStashTab;
+        const activa = claveTab(p) === selectedRealStashTab;
+        const detalle = p.captura
+          ? `<div class="stash-item-base">Leída en el juego ${escHtml(haceTiempoStash(p.captura.fecha))}${p.captura.dudosos ? ` · ${p.captura.dudosos} «?»` : ""}${p.captura.publica ? ` · sin lo que ya vendes en «${escHtml(p.captura.publica)}»` : ""}</div>`
+          : '<div class="stash-item-base">Pública</div>';
         const valorHtml = p.valor > 0
           ? precioConIcono(formatearEnPrimaria(p.valor), 16)
           : '<span class="c-muted">—</span>';
         return `
           <tr class="${activa ? "is-selected" : ""}" data-real-stash-idx="${idx}" style="cursor: pointer;">
-            <td style="color: var(--text-strong); font-weight: 600;">${escHtml(p.nombre)}</td>
+            <td style="color: var(--text-strong); font-weight: 600;">${escHtml(p.nombre)}${detalle}</td>
             <td class="ta-r num c-muted">${p.items.length}</td>
             <td class="ta-r num c-rare" style="font-weight: 600;">${valorHtml}</td>
           </tr>
@@ -3993,21 +4039,40 @@ import { crearPlanPrincipal } from './plan-principal';
         const idx = Number(row.dataset.realStashIdx);
         const tab = val.pestañas[idx];
         if (tab) {
-          selectedRealStashTab = tab.nombre;
+          selectedRealStashTab = claveTab(tab);
           renderStashReal();
         }
       });
     });
 
-    const pestanaActiva = val.pestañas.find((p) => p.nombre === selectedRealStashTab) || val.pestañas[0];
+    const pestanaActiva = val.pestañas.find((p) => claveTab(p) === selectedRealStashTab) || val.pestañas[0];
     if (itemsTitleEl) itemsTitleEl.textContent = `Pestaña: ${pestanaActiva.nombre}`;
     if (itemsSubEl) {
       const n = pestanaActiva.items.length;
       itemsSubEl.textContent = `${n} ${n === 1 ? "item" : "items"} · ${formatearEnPrimaria(pestanaActiva.valor)}`;
+      if (pestanaActiva.captura) {
+        const quitar = document.createElement("button");
+        quitar.type = "button";
+        quitar.textContent = "Quitar lectura";
+        quitar.title = "Deja de contar esta pestaña hasta que la vuelvas a leer";
+        quitar.style.marginLeft = "8px";
+        quitar.addEventListener("click", () => controladorReal?.quitarCapturaStash(pestanaActiva.captura.id));
+        itemsSubEl.append(quitar);
+      }
+    }
+
+    // No se repinta la lista mientras se está escribiendo en ella.
+    if (itemsBodyEl.contains(document.activeElement) && document.activeElement?.tagName === "INPUT") return;
+    const sugerencias = document.getElementById("stash-nombres");
+    if (sugerencias && pestanaActiva.captura?.dudosos) {
+      sugerencias.innerHTML = (controladorReal?.obtenerNinja()?.todosLosExchange() ?? [])
+        .map((p) => `<option value="${escHtml(p.nombre)}"></option>`)
+        .join("");
     }
 
     itemsBodyEl.innerHTML = pestanaActiva.items
       .map((it) => {
+        if (it.casilla?.falta.length) return filaDudosaStash(it);
         const rCls = it.rareza ? rarityColorClass(it.rareza) : "";
         const baseVisible = it.base && it.base !== it.nombre
           ? `<div class="stash-item-base">${escHtml(it.base)}</div>`
@@ -4028,9 +4093,9 @@ import { crearPlanPrincipal } from './plan-principal';
                 </span>
               </span>
             </td>
-            <td class="ta-r num">${it.cantidad}</td>
+            <td class="ta-r num">${it.casilla?.aproximada ? "≈ " : ""}${it.cantidad}</td>
             <td class="ta-r num c-rare" style="font-weight: 600;">
-              ${precioListadoHtml(it.precio, 16)}
+              ${it.casilla ? (it.valorPrimaria === undefined ? '<span class="c-muted">sin precio</span>' : escHtml(precioUnidadStash(it))) : precioListadoHtml(it.precio, 16)}
               ${subPrecio}
             </td>
           </tr>
@@ -4038,6 +4103,20 @@ import { crearPlanPrincipal } from './plan-principal';
       })
       .join("");
   }
+
+  document.getElementById("stash-real-items-body")?.addEventListener("submit", (e) => {
+    const form = e.target.closest(".stash-corregir");
+    if (!form || !selectedRealStashTab.startsWith("captura:")) return;
+    e.preventDefault();
+    const datosForm = new FormData(form);
+    const nombre = String(datosForm.get("nombre") ?? "").trim();
+    const cantidad = Number(datosForm.get("cantidad") ?? 0);
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    controladorReal?.corregirCasillaStash(selectedRealStashTab.slice("captura:".length), form.dataset.casilla, {
+      ...(nombre ? { nombre } : {}),
+      ...(cantidad > 0 ? { cantidad } : {}),
+    });
+  });
 
   document.getElementById("stash-account-input")?.addEventListener("change", (e) => {
     if (!esTauri) return;
@@ -4753,6 +4832,7 @@ import { crearPlanPrincipal } from './plan-principal';
     pintarDivisaDefecto();
     pintarLecturaLibro();
     pintarLecturaRitual();
+    pintarLecturaStash();
   });
 
   const opacitySlider = document.getElementById("setting-opacity");
@@ -4806,6 +4886,7 @@ import { crearPlanPrincipal } from './plan-principal';
   document.getElementById("ajustes-subnav")?.addEventListener("click", () => {
     pintarLecturaLibro();
     pintarLecturaRitual();
+    pintarLecturaStash();
   });
 
   // Lectura automática del altar de Ritual (compartida con el overlay en localStorage 'ajustes').
@@ -4829,6 +4910,28 @@ import { crearPlanPrincipal } from './plan-principal';
     localStorage.setItem("ajustes", JSON.stringify(a));
     if (esTauri) void invoke("configurar_lectura_ritual", { automatica }).catch(() => {});
   });
+
+  // Lectura automática de las pestañas del stash: la misma casilla en Ajustes y en Patrimonio.
+  const chksLecturaStash = ["setting-lectura-stash", "stash-lectura-auto"].map((id) => document.getElementById(id)).filter(Boolean);
+  const pintarLecturaStash = () => {
+    const guardados = leerAjustesOverlay();
+    const comboCaptura = leerAtajos(guardados).atajoCaptura;
+    const teclaCaptura = comboCaptura ? formatearAtajo(comboCaptura) : "el atajo de captura";
+    for (const chk of chksLecturaStash) chk.checked = guardados.lecturaStashAutomatica === true;
+    document.querySelectorAll("[data-tecla-captura]").forEach((el) => { el.textContent = teclaCaptura; });
+  };
+  pintarLecturaStash();
+  for (const chk of chksLecturaStash) {
+    chk.addEventListener("change", () => {
+      const automatica = chk.checked;
+      const raw = leerAjustesOverlay();
+      const a = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+      a.lecturaStashAutomatica = automatica;
+      localStorage.setItem("ajustes", JSON.stringify(a));
+      if (esTauri) void invoke("configurar_lectura_stash", { automatica }).catch(() => {});
+      pintarLecturaStash();
+    });
+  }
 
   function aplicarFondoClase(ascendencia) {
     const banner = document.querySelector(".char-banner");

@@ -48,6 +48,18 @@ import {
   valorar as valorarStash,
   type ValoracionStash,
 } from '../stash';
+import {
+  CLAVE_CAPTURAS_STASH,
+  combinar,
+  corregirCasilla,
+  guardarPublicas,
+  leerCapturas,
+  leerNombres,
+  leerPublicas,
+  quitarCaptura,
+  valorarCaptura,
+} from '../stash-capturas';
+import type { CambioFuente } from '../sesion';
 import { type Filtro, parsearLimite, type ResultadoTrade, Trade } from '../trade';
 import {
   actualizarIconoHistorial,
@@ -163,6 +175,10 @@ export interface EstadoStashReal {
   valoracion?: ValoracionStash;
   historico: EntradaHistoricoStash[];
   actualizado?: string;
+  /** Fecha de la última lectura de las pestañas públicas, si hay. */
+  fechaPublicas?: string;
+  /** Pestañas cuyo valor cambia con esta lectura. */
+  cambios?: CambioFuente[];
   error?: string;
 }
 
@@ -218,6 +234,10 @@ export interface ControladorPrincipal {
   actualizarPob: () => Promise<EstadoPob>;
   guardarCuentaPoe: (cuenta: string) => void;
   actualizarStash: (cuentaOverride?: string) => Promise<void>;
+  /** Dice qué hay (o cuánto) en un hueco dudoso de una pestaña leída por captura. */
+  corregirCasillaStash: (pestana: string, casilla: string, correccion: { nombre?: string; cantidad?: number }) => void;
+  /** Olvida la lectura por captura de una pestaña. */
+  quitarCapturaStash: (pestana: string) => void;
   guardarMapasPeligro: (ids: string[]) => void;
   actualizarAjusteTrade: (parcial: Partial<AjustesTradeEditable>) => void;
   fijarDivisaPorDefecto: (divisa: string) => void;
@@ -1029,8 +1049,68 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     await buscarEnTrade();
   }
 
+  /** Valor de cada pestaña en el último cálculo, para saber cuánto cambia con el siguiente. */
+  let aportaciones: { liga: string; valores: Map<string, { valor: number; fecha: string }> } = { liga: '', valores: new Map() };
+  let seqStash = 0;
+
+  /**
+   * Suma la última lectura de las pestañas públicas y las leídas por captura. Si no es al arrancar, apunta el total en el
+   * histórico.
+   */
+  async function recalcularStash(motivo: 'inicio' | 'lectura' | 'correccion'): Promise<void> {
+    const registrar = motivo !== 'inicio';
+    if (estadoStash.estado === 'leyendo') return; // al terminar de leer las públicas se recalcula todo
+    const mio = ++seqStash;
+    const n = await asegurarNinja();
+    ligaTrade ||= liga;
+    const capturas = Object.entries(leerCapturas(ligaTrade));
+    const guardadas = leerPublicas(ligaTrade);
+    const publicas = guardadas?.cuenta === cuentaPoe ? guardadas : undefined;
+    if (!registrar && !capturas.length && !publicas) return;
+    await (capturas.length ? n.cargarExchange() : n.cargarDivisas());
+    if (mio !== seqStash) return;
+    if (capturas.length && !n.todosLosExchange().length) {
+      ninja = undefined; // para volver a intentarlo la próxima vez
+      notificarStash({ ...estadoStash, estado: 'error', ligaTrade, error: 'poe.ninja no responde: no se pueden valorar las pestañas leídas.' });
+      return;
+    }
+    const nombres = leerNombres();
+    const valoracion = combinar(
+      publicas && valorarStash(publicas.items, n.divisas),
+      capturas.map(([id, c]) => valorarCaptura(id, c, nombres, n)),
+      n.divisas.primaria,
+    );
+
+    const valores = new Map<string, { valor: number; fecha: string }>();
+    for (const p of valoracion.pestañas) {
+      const clave = p.captura?.id ?? 'públicas';
+      valores.set(clave, { valor: (valores.get(clave)?.valor ?? 0) + p.valor, fecha: p.captura?.fecha ?? publicas?.fecha ?? '' });
+    }
+    const antes = aportaciones.liga === ligaTrade ? aportaciones.valores : new Map<string, { valor: number; fecha: string }>();
+    const cambios = [...new Set([...antes.keys(), ...valores.keys()])].map((k): CambioFuente => ({
+      antes: antes.get(k),
+      valor: valores.get(k)?.valor ?? 0,
+      ajeno: motivo === 'correccion' || !valores.has(k),
+    }));
+    aportaciones = { liga: ligaTrade, valores };
+
+    notificarStash({
+      ...estadoStash,
+      estado: 'listo',
+      ligaTrade,
+      cuentaPoe,
+      progreso: undefined,
+      error: undefined,
+      valoracion,
+      historico: registrar ? registrarHistoricoLiga(ligaTrade, valoracion.total) : obtenerHistoricoLiga(ligaTrade),
+      fechaPublicas: publicas?.fecha,
+      actualizado: registrar ? formatearHora() : undefined,
+      cambios: registrar ? cambios : undefined,
+    });
+  }
+
   function notificarStash(estado: EstadoStashReal): void {
-    estadoStash = estado;
+    estadoStash = { ...estado, cambios: undefined }; // los cambios se avisan una sola vez
     cb.alCambiarStash?.(estado);
   }
 
@@ -1128,19 +1208,9 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
         });
       });
 
-      const valoracion = valorarStash(res.items, n.divisas);
-      const historico = registrarHistoricoLiga(ligaTrade, valoracion.total);
-      notificarStash({
-        estado: 'listo',
-        ligaTrade,
-        cuentaPoe,
-        totalListados: res.total,
-        leidos: res.leidos,
-        avisoLimite: res.aviso,
-        valoracion,
-        historico,
-        actualizado: formatearHora(),
-      });
+      guardarPublicas(ligaTrade, { cuenta: cuentaPoe, fecha: new Date().toISOString(), items: res.items });
+      estadoStash = { ...estadoStash, estado: 'reposo', totalListados: res.total, leidos: res.leidos, avisoLimite: res.aviso };
+      await recalcularStash('lectura');
     } catch (e) {
       const mensaje = e instanceof Error ? e.message : String(e);
       notificarStash({
@@ -1583,6 +1653,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   if (liga) cb.alCambiarLiga(liga);
   cb.alCambiarHistorial(historial);
   cb.alCambiarStash?.(estadoStash);
+  void recalcularStash('inicio').catch(() => {});
   ultimoMapa = buscarUltimoMapaEnHistorial();
   notificarMapa();
   if (historial.length > 0) {
@@ -1597,6 +1668,10 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     if (!buildPob || !estadoPob.instalado) void calcularMejoraActual();
   });
   window.addEventListener('storage', (ev) => {
+    if (ev.key === CLAVE_CAPTURAS_STASH) {
+      void recalcularStash('lectura').catch(() => {});
+      return;
+    }
     if (ev.key === CLAVE_HISTORICO_STASH) {
       notificarStash({
         ...estadoStash,
@@ -1626,6 +1701,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
         ...(cambioLigaTrade ? { valoracion: undefined, avisoLimite: undefined, error: undefined } : {}),
         historico: obtenerHistoricoLiga(ligaTrade),
       });
+      void recalcularStash('inicio').catch(() => {});
     }
     const nuevaBuild = leerBuildPobOverlay();
     if (nuevaBuild !== buildPob) {
@@ -1714,6 +1790,14 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     actualizarPob,
     guardarCuentaPoe,
     actualizarStash,
+    corregirCasillaStash(pestana, casilla, correccion) {
+      corregirCasilla(ligaTrade, pestana, casilla, correccion);
+      void recalcularStash('correccion').catch(() => {});
+    },
+    quitarCapturaStash(pestana) {
+      quitarCaptura(ligaTrade, pestana);
+      void recalcularStash('correccion').catch(() => {});
+    },
     guardarMapasPeligro,
     actualizarAjusteTrade,
     fijarDivisaPorDefecto,

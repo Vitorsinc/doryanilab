@@ -131,6 +131,25 @@ export function actualizarBase(
   return { inicio: inicioSesion, liga, total, fecha };
 }
 
+/** Cuánto aportaba a Patrimonio una pestaña (o el conjunto de las públicas) antes y después de una lectura. */
+export interface CambioFuente {
+  antes?: { valor: number; fecha: string };
+  valor: number;
+  /** El cambio no viene del juego: se ha corregido un hueco o se ha quitado la pestaña. */
+  ajeno?: boolean;
+}
+
+/**
+ * Leer por primera vez en la sesión algo que ya estaba en el stash, o corregirlo, no es beneficio: la diferencia pasa al
+ * punto de partida.
+ */
+export function ajustarBase(base: BaseSesion, cambios: readonly CambioFuente[], inicioMs: number): BaseSesion {
+  const ajeno = cambios
+    .filter((c) => c.ajeno || !c.antes || Date.parse(c.antes.fecha) < inicioMs)
+    .reduce((s, c) => s + c.valor - (c.antes?.valor ?? 0), 0);
+  return ajeno === 0 ? base : { ...base, total: base.total + ajeno };
+}
+
 export interface BeneficioSesion {
   /** Beneficio en la divisa primaria (null si aún no hay punto de partida de esta sesión). */
   valor: number | null;

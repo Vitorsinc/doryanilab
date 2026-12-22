@@ -11,7 +11,7 @@ export const LIMITE_TRADE_STASH = 100;
 export const TAMANO_LOTE_FETCH = 10;
 export const CLAVE_HISTORICO_STASH = 'onmypath.stash.historico';
 export const LIMITE_HISTORICO_STASH = 365;
-export const NOTA_STASH_PUBLICO = 'Solo cuenta lo que tengas a la venta en pestañas públicas. Precio = el que pusiste tú.';
+export const NOTA_STASH_PUBLICO = 'De las pestañas públicas solo cuenta lo que tengas a la venta, al precio que pusiste tú. Lo leído en el juego va a precio de poe.ninja.';
 
 export type RarezaListado = 'normal' | 'magic' | 'rare' | 'unique' | 'currency' | 'gem';
 
@@ -30,6 +30,8 @@ export interface ListadoStash {
   valorPrimaria?: number;
   indexado: string;
   rareza?: RarezaListado;
+  /** Solo en las pestañas leídas por captura: hueco del que sale y qué falta por saber para poder contarlo. */
+  casilla?: { id: string; falta: ('nombre' | 'cantidad')[]; aproximada: boolean };
 }
 
 export interface ResultadoListadosStash {
@@ -49,6 +51,8 @@ export interface PestanaValorada {
   valor: number;
   /** Número de items cuya divisa no tiene cambio conocido en `divisas`. */
   sinValorar: number;
+  /** Solo en las leídas por captura. `publica` = pestaña del trade que es esta misma. */
+  captura?: { id: string; fecha: string; dudosos: number; publica?: string };
 }
 
 export interface ValoracionStash {

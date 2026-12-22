@@ -925,14 +925,14 @@
             <div class="panel stash-real-top">
               <div class="stash-real-head">
                 <div class="stash-real-summary">
-                  <div class="c-muted" style="font-size: var(--fs-sm); font-family: var(--font-display); font-variant: small-caps;">Valor total en pestañas públicas</div>
+                  <div class="c-muted" style="font-size: var(--fs-sm); font-family: var(--font-display); font-variant: small-caps;">Valor total</div>
                   <div class="stash-real-metrics">
                     <span class="big-metric num" id="stash-real-total">—</span>
                     <span class="c-currency num" id="stash-real-secondary"></span>
                     <span class="tag num" id="stash-real-count">Sin lectura</span>
                   </div>
                   <div class="c-muted" id="stash-real-status" style="font-size: var(--fs-sm); margin-top: 3px;">
-                    Introduce tu cuenta y pulsa «Actualizar» para consultar tus listados del trade.
+                    Abre una pestaña del stash en el juego, o introduce tu cuenta y pulsa «Actualizar».
                   </div>
                 </div>
 
@@ -948,8 +948,9 @@
               <div id="stash-real-alerts" class="stash-alerts" hidden></div>
 
               <div class="stash-notes-strip">
-                <span id="stash-fixed-note">Solo cuenta lo que tengas a la venta en pestañas públicas. Precio = el que pusiste tú.</span>
-                <span class="c-muted">Lectura por capturas en preparación: pulsa <span class="kbd">F8</span> (o tu atajo) en el juego para guardar una.
+                <span id="stash-fixed-note">De las pestañas públicas solo cuenta lo que tengas a la venta, al precio que pusiste tú. Lo leído en el juego va a precio de poe.ninja.</span>
+                <span class="c-muted">Currency y pestañas especiales: ábrelas en el juego y pulsa <span class="kbd" data-tecla-captura>F8</span>.
+                  <label><input type="checkbox" id="stash-lectura-auto"> Leerlas solas al abrirlas</label>
                   <button type="button" id="btn-abrir-capturas">Abrir carpeta de capturas</button></span>
               </div>
             </div>
@@ -966,7 +967,7 @@
             <div class="stash-real-grid">
               <div class="panel">
                 <div class="panel-title">
-                  <span>Pestañas públicas</span>
+                  <span>Pestañas</span>
                   <span class="c-muted" id="stash-real-tabs-sub" style="font-family: var(--font-body); font-variant: normal; font-size: var(--fs-sm);">Pulsa una pestaña para ver sus items</span>
                 </div>
                 <div class="table-wrap">
@@ -999,6 +1000,7 @@
                     </thead>
                     <tbody id="stash-real-items-body"></tbody>
                   </table>
+                  <datalist id="stash-nombres"></datalist>
                 </div>
               </div>
             </div>
@@ -1256,6 +1258,14 @@
                   <span class="setting-desc" id="setting-lectura-ritual-desc">Sin marcar: pulsa F8 con el altar abierto. Solo lee la pantalla.</span>
                 </span>
                 <input type="checkbox" id="setting-lectura-ritual">
+              </label>
+
+              <label class="setting-row" for="setting-lectura-stash" style="margin-top: 8px;">
+                <span>
+                  <span>Leer stash automáticamente <span class="tag tag-est">Beta</span></span><br>
+                  <span class="setting-desc">Currency y pestañas especiales. Sin marcar: pulsa <span data-tecla-captura>F8</span> con la pestaña abierta. Solo lee la pantalla.</span>
+                </span>
+                <input type="checkbox" id="setting-lectura-stash">
               </label>
             </div>
 
