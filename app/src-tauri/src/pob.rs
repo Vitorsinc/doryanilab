@@ -172,7 +172,7 @@ impl Pob {
 // ---------- Builds ----------
 
 /// Carpetas donde PoB2 guarda las builds (Documentos, también si están en OneDrive).
-fn carpetas_builds() -> Vec<PathBuf> {
+pub(crate) fn carpetas_builds() -> Vec<PathBuf> {
     let mut v = Vec::new();
     for var in ["USERPROFILE", "OneDrive"] {
         if let Ok(base) = std::env::var(var) {

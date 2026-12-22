@@ -28,33 +28,41 @@ pub struct EstadoZona {
     pub zona: Option<Zona>,
 }
 
+/// Bibliotecas de Steam: las carpetas por defecto y las que lista `steamapps\libraryfolders.vdf`.
+pub(crate) fn bibliotecas_steam() -> Vec<PathBuf> {
+    let mut steam = vec![PathBuf::from(r"C:\Program Files (x86)\Steam"), PathBuf::from(r"C:\Program Files\Steam")];
+    for raiz in steam.clone() {
+        if let Ok(vdf) = std::fs::read_to_string(raiz.join(r"steamapps\libraryfolders.vdf")) {
+            steam.extend(rutas_vdf(&vdf));
+        }
+    }
+    steam.dedup();
+    steam
+}
+
+/// Valores «path» de un `libraryfolders.vdf`.
+pub(crate) fn rutas_vdf(vdf: &str) -> Vec<PathBuf> {
+    vdf.lines()
+        .filter_map(|linea| linea.trim().strip_prefix("\"path\""))
+        .map(|resto| resto.trim().trim_matches('"').replace("\\\\", "\\"))
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .collect()
+}
+
 /// Carpetas de instalación posibles de PoE2: cliente independiente y bibliotecas de Steam.
-fn candidatos() -> Vec<PathBuf> {
+pub(crate) fn candidatos() -> Vec<PathBuf> {
     let mut rutas = Vec::new();
     for base in [r"C:\Program Files (x86)\Grinding Gear Games", r"C:\Program Files\Grinding Gear Games"] {
         rutas.push(PathBuf::from(base).join("Path of Exile 2"));
     }
-    let mut steam = vec![PathBuf::from(r"C:\Program Files (x86)\Steam"), PathBuf::from(r"C:\Program Files\Steam")];
-    for raiz in steam.clone() {
-        if let Ok(vdf) = std::fs::read_to_string(raiz.join(r"steamapps\libraryfolders.vdf")) {
-            for linea in vdf.lines() {
-                let l = linea.trim();
-                if let Some(resto) = l.strip_prefix("\"path\"") {
-                    let valor = resto.trim().trim_matches('"').replace("\\\\", "\\");
-                    if !valor.is_empty() {
-                        steam.push(PathBuf::from(valor));
-                    }
-                }
-            }
-        }
-    }
-    for lib in steam {
+    for lib in bibliotecas_steam() {
         rutas.push(lib.join(r"steamapps\common\Path of Exile 2"));
     }
     rutas
 }
 
-fn buscar_registro() -> Option<PathBuf> {
+pub(crate) fn buscar_registro() -> Option<PathBuf> {
     candidatos()
         .into_iter()
         .map(|d| d.join("logs").join("Client.txt"))
