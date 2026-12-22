@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actualizarBase, calcularBeneficio, formatearDuracion, muertesPersonaje, resumirSesion, tipoArea } from './sesion';
+import { actualizarBase, ajustarBase, calcularBeneficio, formatearDuracion, muertesPersonaje, resumirSesion, tipoArea } from './sesion';
 
 describe('sesión desde Client.txt', () => {
   it('clasifica las áreas', () => {
@@ -99,5 +99,24 @@ describe('mapas de la sesión', () => {
       ['Mausoleum', 18, 1],
       ['Savanna', 40, 0],
     ]);
+  });
+});
+
+describe('ajustarBase', () => {
+  const base = { inicio: '2026/12/19 00:00:00', liga: 'L', total: 100, fecha: '2026-12-19T00:05:00.000Z' };
+  const inicio = Date.parse('2026-12-19T00:00:00.000Z');
+  const antes = (valor: number, hora: string) => ({ valor, fecha: `2026-12-${hora}:00.000Z` });
+
+  it('lo leído por primera vez en la sesión no es beneficio', () => {
+    expect(ajustarBase(base, [{ valor: 40 }], inicio).total).toBe(140);
+    expect(ajustarBase(base, [{ antes: antes(30, '18T20:00'), valor: 40 }], inicio).total).toBe(110);
+  });
+
+  it('lo que cambia entre dos lecturas de la sesión sí lo es', () => {
+    expect(ajustarBase(base, [{ antes: antes(30, '19T00:10'), valor: 40 }], inicio)).toBe(base);
+  });
+
+  it('corregir un hueco o quitar una pestaña no cambia el beneficio', () => {
+    expect(ajustarBase(base, [{ antes: antes(30, '19T00:10'), valor: 0, ajeno: true }], inicio).total).toBe(70);
   });
 });

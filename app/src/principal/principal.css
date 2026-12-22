@@ -2152,6 +2152,28 @@ svg.spark.igual { color: #C8A86B; }
   line-height: 1.2;
 }
 
+.stash-corregir {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.stash-corregir input {
+  padding: 5px 8px;
+  color: var(--text-strong);
+  background: #140E09;
+  border: 1px solid var(--border-bronze);
+  border-radius: var(--radius);
+  font: inherit;
+}
+.stash-corregir input[type="text"] {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.stash-corregir input[type="number"] {
+  width: 100px;
+}
+
 /* =========================================================================
    VISTA 5: MAPAS
    ========================================================================= */

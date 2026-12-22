@@ -87,6 +87,14 @@ import {
   serializarCacheFirmas,
   type FirmaIcono,
 } from './ritual';
+import {
+  etiquetaDePanel,
+  etiquetasDeLectura,
+  guardarLectura,
+  leerNombres,
+  type LecturaStash,
+  valorarCaptura,
+} from './stash-capturas';
 import type { EtiquetaRune, PayloadEtiquetas } from './etiquetas-pos';
 import { iniciarLimites, limitesHtml } from './limites';
 import { resumirOfertas, type Valoracion, valorar } from './precio';
@@ -126,12 +134,14 @@ interface Ajustes {
   lecturaLibroAutomatica: boolean;
   /** Lectura automática del altar de Ritual («FAVOURS», apagada por defecto). */
   lecturaRitualAutomatica: boolean;
+  /** Lectura automática de las pestañas del stash con huecos fijos (apagada por defecto). */
+  lecturaStashAutomatica: boolean;
 }
 
 const POR_DEFECTO: Ajustes = {
   ligaNinja: '', ligaTrade: '', opacidad: 0.94, soloJuego: true, tomarFoco: false, fijado: true,
   tolerancia: 0, estado: 'securable', mismaBase: false, modoPrecio: 'rapido', divisa: '', tiempo: '', buildPob: '',
-  mapasPeligro: idsPeligroPorDefecto(), lecturaLibroAutomatica: false, lecturaRitualAutomatica: false,
+  mapasPeligro: idsPeligroPorDefecto(), lecturaLibroAutomatica: false, lecturaRitualAutomatica: false, lecturaStashAutomatica: false,
 };
 
 type EstadoTrade = 'available' | 'securable' | 'onlineleague' | 'online' | 'any';
@@ -196,6 +206,7 @@ let ajustes: Ajustes = { ...POR_DEFECTO, ...guardados, fijadoMigrado: true, esta
 ajustes.mapasPeligro = normalizarMapasPeligro(ajustes.mapasPeligro);
 ajustes.lecturaLibroAutomatica = guardados.lecturaLibroAutomatica === true;
 ajustes.lecturaRitualAutomatica = guardados.lecturaRitualAutomatica === true;
+ajustes.lecturaStashAutomatica = guardados.lecturaStashAutomatica === true;
 let ninja: Ninja | undefined;
 let trade: Trade | undefined;
 let ligasNinja: Liga[] = [];
@@ -653,6 +664,28 @@ async function procesarRitualResuelto(res: ResultadoRitualRust) {
     if (mio !== seqRuneshape) return;
   }
   emitirEtiquetasRitual(res);
+}
+
+/** Pestaña del stash leída de la pantalla: la guarda para Patrimonio y escribe el precio sobre cada hueco. */
+async function procesarStash(lectura: LecturaStash) {
+  const mio = ++seqRuneshape;
+  const { ancho, alto } = lectura;
+  if (!ninja?.todosLosExchange().length) {
+    emitirEtiquetas({ ancho, alto, etiquetas: [etiquetaDePanel(lectura, `${lectura.nombre}: buscando precios…`, 'cargando')] });
+  }
+  await prepararLigas();
+  // Se guarda aunque ya haya otra lectura en marcha: puede ser de otra pestaña.
+  const captura = guardarLectura(ajustes.ligaTrade || ajustes.ligaNinja, lectura);
+  await ninja!.cargarExchange();
+  if (mio !== seqRuneshape) return;
+  if (!ninja!.todosLosExchange().length) {
+    emitirEtiquetas({ ancho, alto, etiquetas: [etiquetaDePanel(lectura, `${lectura.nombre}: poe.ninja no responde`, 'desconocido')] });
+    ninja = undefined; // para volver a intentarlo en la próxima lectura
+    return;
+  }
+  const valorada = valorarCaptura(lectura.pestana, captura, leerNombres(), ninja!);
+  const moneda = monedaPreferida(ajustes.divisa);
+  emitirEtiquetas({ ancho, alto, etiquetas: etiquetasDeLectura(lectura, valorada, (v) => precioEn(ninja!.divisas, v, moneda).texto) });
 }
 
 // Búsqueda del item al analizarlo: espera un momento por si se copian varios seguidos (solo se busca el último) y, si se
@@ -1374,6 +1407,8 @@ function seccionAjustes(): string {
       <div class="nota mejora-nota" style="text-align:left">Sin marcar: pulsa ${esc(teclaCaptura)} con el libro abierto. Solo lee la pantalla.</div>
       ${check('lecturaRitualAutomatica', 'Leer Ritual automáticamente (Beta)')}
       <div class="nota mejora-nota" style="text-align:left">Sin marcar: pulsa ${esc(teclaCaptura)} con el altar abierto. Solo lee la pantalla.</div>
+      ${check('lecturaStashAutomatica', 'Leer stash automáticamente (Beta)')}
+      <div class="nota mejora-nota" style="text-align:left">Currency y pestañas especiales. Sin marcar: pulsa ${esc(teclaCaptura)} con la pestaña abierta. Solo lee la pantalla.</div>
       <div class="nota">Arrastra por la cabecera para mover el panel; se recuerda por monitor</div>
       <div class="acciones">
         <button data-accion="restablecer-posicion">Restablecer posición</button>
@@ -1804,6 +1839,9 @@ app.addEventListener('change', (e) => {
     void invoke('configurar_lectura_ritual', { automatica: ajustes.lecturaRitualAutomatica }).catch(() => {});
     if (ajustes.lecturaRitualAutomatica) void prepararIndiceRitual();
   }
+  if (k === 'lecturaStashAutomatica' && esTauri) {
+    void invoke('configurar_lectura_stash', { automatica: ajustes.lecturaStashAutomatica }).catch(() => {});
+  }
   if (k === 'buildPob') {
     if (item && esEquipableParaPob(item)) void calcularMejora(item);
     else {
@@ -1873,6 +1911,7 @@ async function arrancar() {
     // El núcleo arranca siempre con las lecturas automáticas apagadas: se aplican los valores guardados.
     void invoke('configurar_lectura_libro', { automatica: ajustes.lecturaLibroAutomatica }).catch(() => {});
     void invoke('configurar_lectura_ritual', { automatica: ajustes.lecturaRitualAutomatica }).catch(() => {});
+    void invoke('configurar_lectura_stash', { automatica: ajustes.lecturaStashAutomatica }).catch(() => {});
     // Precalienta el motor nativo de Ritual en segundo plano si la lectura automática está activada.
     if (ajustes.lecturaRitualAutomatica) {
       setTimeout(() => { void prepararIndiceRitual(); }, 2500);
@@ -1906,6 +1945,7 @@ async function arrancar() {
         if (typeof nuevos.mismaBase === 'boolean') ajustes.mismaBase = nuevos.mismaBase;
         ajustes.lecturaLibroAutomatica = nuevos.lecturaLibroAutomatica === true;
         ajustes.lecturaRitualAutomatica = nuevos.lecturaRitualAutomatica === true;
+        ajustes.lecturaStashAutomatica = nuevos.lecturaStashAutomatica === true;
         // Atajos cambiados en la ventana principal: sin copiarlos aquí, el próximo guardar() los perdería.
         Object.assign(ajustes, leerAtajos(nuevos as Record<string, unknown>));
         if (vista === 'ajustes') repintar = true;
@@ -1934,6 +1974,9 @@ async function arrancar() {
     });
     await listen<ResultadoRitualRust>('ritual-resuelto', (e) => {
       void procesarRitualResuelto(e.payload);
+    });
+    await listen<LecturaStash>('stash-leido', (e) => {
+      void procesarStash(e.payload);
     });
     await listen<{ version: string }>('actualizacion-disponible', (e) => {
       // Se repite cada media hora: si ya se avisó de esa versión o se está descargando, no se repinta nada.
