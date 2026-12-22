@@ -59,6 +59,15 @@ export function precioEn(divisas: Divisas, valorPrimaria: number, moneda?: strin
   return habitual.endsWith(` ${abreviar(moneda)}`) || enHabitual < 1 ? { texto } : { texto, equivale: habitual };
 }
 
+/** Horquilla compacta para un objeto dudoso: «0,3–12 ex», o «3 ex–2 div» si cada extremo sale en una moneda. */
+export function textoRango(divisas: Divisas, minimo: number, maximo: number, moneda?: string): string {
+  const a = precioEn(divisas, minimo, moneda).texto;
+  const b = precioEn(divisas, maximo, moneda).texto;
+  if (a === b) return a;
+  const [cantidad, unidad] = a.split(' ');
+  return b.endsWith(` ${unidad}`) ? `${cantidad}–${b}` : `${a}–${b}`;
+}
+
 /** Moneda elegida en Ajustes para los precios de poe.ninja. Las opciones que no son una moneda de referencia no la fijan. */
 export function monedaPreferida(divisaElegida: string): string | undefined {
   return ['exalted', 'divine', 'chaos'].includes(divisaElegida) ? divisaElegida : undefined;

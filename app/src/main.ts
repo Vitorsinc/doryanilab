@@ -76,7 +76,7 @@ import {
   faltanEnOfertaHtml,
   marcasContraItem,
 } from './mejora';
-import { abreviar, type Liga, Ninja, monedaPreferida, precioEn, type PrecioNinja, redondear } from './ninja';
+import { abreviar, type Liga, Ninja, monedaPreferida, precioEn, type PrecioNinja, redondear, textoRango } from './ninja';
 import { cajasAlineadas, leerFilas, marcarMejor, valorarFilas, type CapturaTexto } from './runeshape';
 import {
   RES_CELDA_DEFECTO,
@@ -508,6 +508,9 @@ interface ItemRitualRust {
   cantidad: number;
   valor_total: number;
   incierto: boolean;
+  /** Si es incierto, entre qué valores está. */
+  valor_min: number;
+  valor_max: number;
   puntuacion: number;
   x: number;
   y: number;
@@ -538,7 +541,9 @@ function emitirEtiquetasRitual(res: ResultadoRitualRust) {
     y: it.y,
     ancho: it.ancho,
     alto: it.alto,
-    texto: it.incierto ? '?' : precioEn(ninja!.divisas, it.valor_total, moneda).texto,
+    texto: it.incierto
+      ? textoRango(ninja!.divisas, it.valor_min, it.valor_max, moneda)
+      : precioEn(ninja!.divisas, it.valor_total, moneda).texto,
     estado: it.incierto ? 'desconocido' : 'ok',
     mejor: !it.incierto && maximo > 0 && maximo - it.valor_total <= tol,
     modo: 'celda',

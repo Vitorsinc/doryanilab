@@ -46,6 +46,17 @@ const SCORE_MIN_MULTI: f32 = 0.55;
 const MARGEN_MIN_MULTI: f32 = 0.10;
 const SCORE_MIN_APRENDIDO: f32 = 0.80;
 const MARGEN_MIN_APRENDIDO: f32 = 0.04;
+/// Parecido mínimo con un Omen en gris ya enseñado con el ratón para reconocerlo solo.
+const SCORE_MIN_GRIS_APRENDIDO: f32 = 0.90;
+/// Ventaja mínima del ganador al desempatar Omens en gris del mismo modelo 3D.
+const MARGEN_MIN_GRUPO: f32 = 0.08;
+/// Dos Omens cuyas zonas distintas se parecen más que esto en gris no se pueden separar a la vista.
+const PARECIDO_INDISTINGUIBLE: f32 = 0.95;
+/// Parte de las celdas recordadas que debe seguir igual para dar por hecho que es el mismo altar (sin reroll).
+const MISMO_ALTAR_MIN: f32 = 0.6;
+const PARECIDO_MEMORIA: f32 = 0.82;
+/// Por debajo de este valor total (en divines) no se avisa de la duda: no cambia qué objeto coger.
+const VALOR_CALDERILLA: f64 = 0.01;
 const MAX_PROTOTIPOS: usize = 400;
 const VERSION_PROTOTIPOS: u32 = 2;
 
@@ -91,6 +102,9 @@ pub struct PrototipoGuardado {
     pub cw: usize,
     pub ch: usize,
     pub rgb_b64: String,
+    /// Omen de grupo visto sin color (falta Tribute): solo se compara con otros Omens en gris.
+    #[serde(default)]
+    pub gris: bool,
 }
 
 /// Objeto reconocido en la cuadrícula, listo para pintar su etiqueta en la interfaz.
@@ -106,6 +120,9 @@ pub struct ItemDetectado {
     pub cantidad: u32,
     pub valor_total: f64,
     pub incierto: bool,
+    /// Si es incierto, entre qué valores (con la pila) están los objetos posibles.
+    pub valor_min: f64,
+    pub valor_max: f64,
     pub puntuacion: f32,
     pub x: i32,
     pub y: i32,
@@ -143,8 +160,8 @@ struct ItemIndice {
     cw: usize,
     ch: usize,
     grupo_omen: Option<String>,
-    /// Luminancia base (escala 1.0) para el discriminador de chispas de grupos de Omens.
-    gray_base: Vec<f32>,
+    /// Luminancia y máscara de cada variante de escala, para el discriminador de chispas de grupos de Omens.
+    grises: Vec<(Vec<f32>, Vec<f32>)>,
 }
 
 struct Referencia {
@@ -167,6 +184,8 @@ struct CeldaMemorizada {
     ch: usize,
     gray: Vec<f32>,
     item: ItemDetectado,
+    /// El nombre viene del tooltip o de Ctrl+C: manda sobre lo que diga el reconocimiento visual.
+    confirmado: bool,
 }
 
 /// Motor nativo de reconocimiento de Ritual: mantiene el índice precompilado, los prototipos aprendidos,
@@ -177,6 +196,8 @@ pub struct MotorRitual {
     por_tamano: Vec<((usize, usize), Vec<Referencia>)>,
     grupos_omen: HashMap<String, Vec<usize>>,
     prototipos: Vec<PrototipoGuardado>,
+    /// Omens de grupo en gris enseñados con el ratón: (índice del objeto, luminancia).
+    grises_aprendidos: Vec<(usize, Vec<f32>)>,
     memoria: HashMap<(usize, usize), CeldaMemorizada>,
     ultima: Option<EscenaRitual>,
 }
@@ -217,6 +238,7 @@ impl MotorRitual {
     pub fn cargar_indice(&mut self, entradas: Vec<EntradaIndice>, prototipos_disco: Vec<PrototipoGuardado>) -> usize {
         self.items.clear();
         self.grupos_omen.clear();
+        self.grises_aprendidos.clear();
         self.prototipos = prototipos_disco;
 
         let mut mapa_tam: HashMap<(usize, usize), Vec<Referencia>> = HashMap::new();
@@ -233,7 +255,6 @@ impl MotorRitual {
                 continue;
             }
             let grupo_omen = grupo_omen_de_url(&ent.icono);
-            let gray_base = luminancia_premultiplicada(&rgba, w * h);
             let idx = self.items.len();
             por_nombre.insert(ent.nombre.to_ascii_lowercase(), idx);
             if let Some(ref g) = grupo_omen {
@@ -249,9 +270,14 @@ impl MotorRitual {
             };
 
             let lista = mapa_tam.entry((ent.cw, ent.ch)).or_default();
+            let mut grises = Vec::new();
             for &(scale, sx, sy) in variantes {
                 let tr = transformar_rgba(&rgba, w, h, scale, sx, sy);
-                lista.push(compilar_rgba(idx, ent.cw, ent.ch, &tr));
+                let referencia = compilar_rgba(idx, ent.cw, ent.ch, &tr);
+                if grupo_omen.is_some() {
+                    grises.push((referencia.gray.clone(), referencia.mask.clone()));
+                }
+                lista.push(referencia);
             }
 
             self.items.push(ItemIndice {
@@ -262,7 +288,7 @@ impl MotorRitual {
                 cw: ent.cw,
                 ch: ent.ch,
                 grupo_omen,
-                gray_base,
+                grises,
             });
         }
 
@@ -273,6 +299,10 @@ impl MotorRitual {
             let w = proto.cw * RES_CELDA;
             let h = proto.ch * RES_CELDA;
             if rgb.len() != w * h * 3 {
+                continue;
+            }
+            if proto.gris {
+                self.grises_aprendidos.push((idx, describir_rgb(&rgb, w, h).gray));
                 continue;
             }
             mapa_tam
@@ -327,47 +357,7 @@ impl MotorRitual {
         if !self.listo() {
             return None;
         }
-        let normalizadas: Vec<String> = lineas_tooltip
-            .iter()
-            .map(|l| normalizar_texto(l))
-            .filter(|s| !s.is_empty())
-            .collect();
-        if normalizadas.is_empty() {
-            return None;
-        }
-        let unido = normalizadas.join(" ");
-
-        // 1. Coincidencia exacta por nombre completo (más largo primero).
-        let mut orden: Vec<usize> = (0..self.items.len()).collect();
-        orden.sort_by(|&a, &b| self.items[b].nombre.len().cmp(&self.items[a].nombre.len()));
-        let idx_item = orden
-            .iter()
-            .copied()
-            .find(|&i| {
-                let n = normalizar_texto(&self.items[i].nombre);
-                n.len() >= 4 && (normalizadas.iter().any(|l| l.contains(&n)) || unido.contains(&n))
-            })
-            // 2. Tolerancia a pequeños fallos de OCR en la fuente Fontin (p. ej. 1/I, 0/O, falta una letra).
-            .or_else(|| {
-                let mut mejor: Option<(usize, usize)> = None;
-                for &i in &orden {
-                    let n = normalizar_texto(&self.items[i].nombre);
-                    if n.len() < 6 {
-                        continue;
-                    }
-                    let max_d = if n.len() >= 10 { 2 } else { 1 };
-                    for l in &normalizadas {
-                        if l.len().abs_diff(n.len()) > max_d {
-                            continue;
-                        }
-                        let d = distancia(l, &n);
-                        if d <= max_d && mejor.is_none_or(|(_, bd)| d < bd) {
-                            mejor = Some((i, d));
-                        }
-                    }
-                }
-                mejor.map(|(i, _)| i)
-            })?;
+        let idx_item = self.objeto_del_tooltip(lineas_tooltip)?;
 
         let escena = self.ultima.as_mut()?;
         let info = self.items[idx_item].clone();
@@ -390,6 +380,8 @@ impl MotorRitual {
                 cantidad: it_prev.cantidad,
                 valor_total: info.valor * it_prev.cantidad as f64,
                 incierto: false,
+                valor_min: info.valor * it_prev.cantidad as f64,
+                valor_max: info.valor * it_prev.cantidad as f64,
                 puntuacion: 1.0,
                 x: it_prev.x,
                 y: it_prev.y,
@@ -412,6 +404,8 @@ impl MotorRitual {
                 cantidad,
                 valor_total: info.valor * cantidad as f64,
                 incierto: false,
+                valor_min: info.valor * cantidad as f64,
+                valor_max: info.valor * cantidad as f64,
                 puntuacion: 1.0,
                 x: (escena.cuadricula.x0 + col as f32 * escena.cuadricula.celda).round() as i32,
                 y: (escena.cuadricula.y0 + fila as f32 * escena.cuadricula.celda).round() as i32,
@@ -429,7 +423,7 @@ impl MotorRitual {
         let roi = describir_rgb(&recorte_rgb, resuelto.cw * RES_CELDA, resuelto.ch * RES_CELDA);
         self.memoria.insert(
             (resuelto.col, resuelto.fila),
-            CeldaMemorizada { cw: resuelto.cw, ch: resuelto.ch, gray: roi.gray, item: resuelto.clone() },
+            CeldaMemorizada { cw: resuelto.cw, ch: resuelto.ch, gray: roi.gray.clone(), item: resuelto.clone(), confirmado: true },
         );
 
         let mut guardar_protos = None;
@@ -438,14 +432,13 @@ impl MotorRitual {
             && resuelto.ch == 1
             && celda_es_gris(&escena.mini_rgb, COLUMNAS * RES_CELDA, resuelto.col, resuelto.fila);
 
-        // No guardamos un prototipo en gris de un Omen de grupo (para no contaminar otros colores del grupo),
-        // pero sí aprendemos cualquier otro ítem o cualquier Omen visto en color.
-        if !es_grupo_gris && resuelto.cw == info.cw && resuelto.ch == info.ch {
+        // Los Omens de grupo vistos en gris se guardan aparte, para no contaminar otros colores del grupo.
+        if resuelto.cw == info.cw && resuelto.ch == info.ch {
             let rgb_b64 = codificar_base64(&recorte_rgb);
             let existentes = self
                 .prototipos
                 .iter()
-                .filter(|p| p.nombre.eq_ignore_ascii_case(&info.nombre) && p.cw == resuelto.cw && p.ch == resuelto.ch)
+                .filter(|p| p.nombre.eq_ignore_ascii_case(&info.nombre) && p.cw == resuelto.cw && p.ch == resuelto.ch && p.gris == es_grupo_gris)
                 .count();
             if existentes < 2 {
                 let nuevo = PrototipoGuardado {
@@ -453,13 +446,16 @@ impl MotorRitual {
                     cw: resuelto.cw,
                     ch: resuelto.ch,
                     rgb_b64,
+                    gris: es_grupo_gris,
                 };
                 self.prototipos.push(nuevo);
                 if self.prototipos.len() > MAX_PROTOTIPOS {
                     self.prototipos.remove(0);
                 }
                 let ref_nueva = compilar_prototipo_rgb(idx_item, resuelto.cw, resuelto.ch, &recorte_rgb);
-                if let Some((_, lista)) = self.por_tamano.iter_mut().find(|(k, _)| *k == (resuelto.cw, resuelto.ch)) {
+                if es_grupo_gris {
+                    self.grises_aprendidos.push((idx_item, roi.gray));
+                } else if let Some((_, lista)) = self.por_tamano.iter_mut().find(|(k, _)| *k == (resuelto.cw, resuelto.ch)) {
                     lista.push(ref_nueva);
                 } else {
                     self.por_tamano.push(((resuelto.cw, resuelto.ch), vec![ref_nueva]));
@@ -479,6 +475,44 @@ impl MotorRitual {
             items: escena.items.clone(),
         };
         Some((resultado, guardar_protos))
+    }
+
+    /// Objeto cuyo nombre es el título del tooltip. Se compara con líneas enteras (y parejas seguidas, por si el título
+    /// ocupa dos): las descripciones nombran otros objetos («your next Exalted Orb will…») y no deben contar.
+    fn objeto_del_tooltip(&self, lineas: &[String]) -> Option<usize> {
+        let mut textos: Vec<String> = lineas.iter().map(|l| normalizar_texto(l)).filter(|s| !s.is_empty()).collect();
+        let parejas: Vec<String> = textos.windows(2).map(|p| format!("{} {}", p[0], p[1])).collect();
+        textos.extend(parejas);
+
+        let mut mejor: Option<(usize, usize, usize)> = None; // (objeto, distancia, largo)
+        for (i, item) in self.items.iter().enumerate() {
+            let n = normalizar_texto(&item.nombre);
+            if n.len() < 4 {
+                continue;
+            }
+            let max_d = match n.len() {
+                0..=5 => 0,
+                6..=9 => 1,
+                10..=19 => 2,
+                _ => 3,
+            };
+            for t in &textos {
+                // Admite restos cortos del OCR alrededor del título («14x», un marco leído como letra).
+                let d = if t.len() <= n.len() + 4 && t.contains(&n) {
+                    0
+                } else if t.len().abs_diff(n.len()) <= max_d {
+                    distancia(t, &n)
+                } else {
+                    continue;
+                };
+                // Entre varios posibles, el nombre más largo descontando los fallos.
+                let puntos = |d: usize, largo: usize| largo as isize - 3 * d as isize;
+                if d <= max_d && mejor.is_none_or(|(_, bd, bl)| puntos(d, n.len()) > puntos(bd, bl)) {
+                    mejor = Some((i, d, n.len()));
+                }
+            }
+        }
+        mejor.map(|(i, _, _)| i)
     }
 
     fn identificar(&self, escena: &EscenaRitual) -> Vec<ItemDetectado> {
@@ -584,30 +618,28 @@ impl MotorRitual {
                     1
                 };
                 let mut idx_ganador = p.idx_item;
-                let mut incierto = false;
+                let mut posibles = Vec::new();
 
-                if p.cw == 1 && p.ch == 1 && !p.por_prototipo {
-                    if let Some(ref grupo) = self.items[idx_ganador].grupo_omen {
-                        if celda_es_gris(&escena.mini_rgb, grid_w, p.col, p.fila) {
-                            let roi_rgb = extraer_sub_rgb(&escena.mini_rgb, grid_w, p.col, p.fila, 1, 1);
-                            let roi = describir_rgb(&roi_rgb, RES_CELDA, RES_CELDA);
-                            if let Some(claro) = self.desempatar_grupo_omen(&roi, grupo) {
-                                idx_ganador = claro;
-                            } else {
-                                incierto = true;
-                            }
-                        }
-                    } else if p.margen < MARGEN_MIN_1X1 {
-                        if let Some(v2) = p.segundo_valor {
-                            let v1 = self.items[idx_ganador].valor;
-                            let min_v = v1.min(v2);
-                            let max_v = v1.max(v2);
-                            if max_v > (min_v * 2.5).max(0.1) {
-                                incierto = true;
-                            }
-                        }
+                if p.cw == 1 && p.ch == 1 {
+                    let grupo_gris = self.items[idx_ganador]
+                        .grupo_omen
+                        .as_ref()
+                        .filter(|_| celda_es_gris(&escena.mini_rgb, grid_w, p.col, p.fila));
+                    if let Some(grupo) = grupo_gris {
+                        let roi_rgb = extraer_sub_rgb(&escena.mini_rgb, grid_w, p.col, p.fila, 1, 1);
+                        let roi = describir_rgb(&roi_rgb, RES_CELDA, RES_CELDA);
+                        posibles = self.desempatar_grupo_omen(&roi, grupo);
+                        idx_ganador = posibles.first().copied().unwrap_or(idx_ganador);
+                    } else {
+                        posibles = p.parecidos;
                     }
                 }
+                // Con precios parecidos (o de calderilla) da igual cuál sea: solo se duda si cambia la decisión.
+                let valor = |i: &usize| self.items[*i].valor;
+                let v0 = self.items[idx_ganador].valor;
+                let min_v = posibles.iter().map(valor).fold(v0, f64::min);
+                let max_v = posibles.iter().map(valor).fold(v0, f64::max);
+                let incierto = max_v > (min_v * 2.5).max(VALOR_CALDERILLA / cantidad as f64);
 
                 let info = &self.items[idx_ganador];
                 ItemDetectado {
@@ -621,6 +653,8 @@ impl MotorRitual {
                     cantidad,
                     valor_total: info.valor * cantidad as f64,
                     incierto,
+                    valor_min: min_v * cantidad as f64,
+                    valor_max: max_v * cantidad as f64,
                     puntuacion: p.score,
                     x: (escena.cuadricula.x0 + p.col as f32 * escena.cuadricula.celda).round() as i32,
                     y: (escena.cuadricula.y0 + p.fila as f32 * escena.cuadricula.celda).round() as i32,
@@ -681,6 +715,12 @@ impl MotorRitual {
 
         let (idx1, s1, por_proto) = orden[0];
         let icono1 = &self.items[idx1].icono;
+        // Objetos entre los que no se puede elegir: los que comparten dibujo y, si no hay prototipo real, los que casi empatan.
+        let parecidos: Vec<usize> = orden
+            .iter()
+            .filter(|(i, s, _)| &self.items[*i].icono == icono1 || (!por_proto && self.items[idx1].grupo_omen.is_none() && s1 - s < MARGEN_MIN_1X1))
+            .map(|(i, _, _)| *i)
+            .collect();
         let segundo = orden.iter().skip(1).find(|(i, _, _)| &self.items[*i].icono != icono1);
         let margen = s1 - segundo.map(|x| x.1).unwrap_or(0.0);
 
@@ -700,19 +740,30 @@ impl MotorRitual {
             ch: *ch,
             idx_item: idx1,
             score: s1,
-            margen,
-            segundo_valor: segundo.map(|(i, _, _)| self.items[*i].valor),
-            por_prototipo: por_proto,
+            parecidos,
         })
     }
 
-    fn desempatar_grupo_omen(&self, roi: &DescriptorRoi, grupo: &str) -> Option<usize> {
-        let miembros = self.grupos_omen.get(grupo)?;
+    /// Omens del grupo que puede ser una celda en gris, del más al menos probable (uno solo = identificado).
+    /// Compara únicamente los píxeles en los que difieren los miembros, a la escala con la que el juego dibuja el icono:
+    /// a otra escala las chispas no caen en su sitio y el desempate falla.
+    fn desempatar_grupo_omen(&self, roi: &DescriptorRoi, grupo: &str) -> Vec<usize> {
+        let Some(miembros) = self.grupos_omen.get(grupo) else { return Vec::new() };
         if miembros.len() < 2 {
-            return miembros.first().copied();
+            return miembros.clone();
         }
-        let n = RES_CELDA * RES_CELDA;
-        let mut diff_mask = vec![0.0f32; n];
+        let parecido = |v: usize| {
+            miembros
+                .iter()
+                .map(|&m| correlacion_ponderada(&roi.gray, &self.items[m].grises[v].0, &self.items[m].grises[v].1))
+                .fold(f32::NEG_INFINITY, f32::max)
+        };
+        let variante = (0..miembros.iter().map(|&m| self.items[m].grises.len()).min().unwrap_or(0))
+            .max_by(|&a, &b| parecido(a).total_cmp(&parecido(b)))
+            .unwrap_or(0);
+        let gris = |m: usize| &self.items[m].grises[variante].0;
+
+        let mut distinto = vec![0.0f32; RES_CELDA * RES_CELDA];
         let mut activos = 0usize;
         for y in 1..RES_CELDA - 1 {
             for x in 1..RES_CELDA - 1 {
@@ -721,37 +772,72 @@ impl MotorRitual {
                 }
                 let i = y * RES_CELDA + x;
                 let (mut mn, mut mx) = (255.0f32, 0.0f32);
-                for &m_idx in miembros {
-                    let v = self.items[m_idx].gray_base[i];
-                    mn = mn.min(v);
-                    mx = mx.max(v);
+                for &m in miembros {
+                    mn = mn.min(gris(m)[i]);
+                    mx = mx.max(gris(m)[i]);
                 }
                 if mx - mn > 10.0 {
-                    diff_mask[i] = mx - mn;
+                    distinto[i] = mx - mn;
                     activos += 1;
                 }
             }
         }
         if activos < 10 {
-            return None;
+            return miembros.clone();
         }
 
-        let mut puntuados: Vec<(usize, f32)> = miembros
-            .iter()
-            .map(|&m_idx| (m_idx, correlacion_ponderada(&roi.gray, &self.items[m_idx].gray_base, &diff_mask)))
-            .collect();
-        puntuados.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-        if puntuados[0].1 >= 0.30 && puntuados[0].1 - puntuados[1].1 >= 0.08 {
-            Some(puntuados[0].0)
-        } else {
-            None
+        // 1. Omens en gris ya enseñados con el ratón. Se añaden los compañeros que en gris son iguales y aún no se han visto.
+        let mut vistos: Vec<(usize, f32)> = Vec::new();
+        for (idx, gray) in &self.grises_aprendidos {
+            if !miembros.contains(idx) {
+                continue;
+            }
+            let s = correlacion_ponderada(&roi.gray, gray, &distinto);
+            match vistos.iter_mut().find(|(i, _)| i == idx) {
+                Some(v) => v.1 = v.1.max(s),
+                None => vistos.push((*idx, s)),
+            }
         }
+        vistos.sort_by(|a, b| b.1.total_cmp(&a.1));
+        if let Some(&(ganador, s1)) = vistos.first().filter(|v| v.1 >= SCORE_MIN_GRIS_APRENDIDO) {
+            let mut posibles: Vec<usize> = vistos.iter().filter(|v| s1 - v.1 < MARGEN_MIN_APRENDIDO).map(|v| v.0).collect();
+            posibles.extend(miembros.iter().copied().filter(|&m| {
+                !vistos.iter().any(|v| v.0 == m)
+                    && correlacion_ponderada(gris(m), gris(ganador), &distinto) >= PARECIDO_INDISTINGUIBLE
+            }));
+            return posibles;
+        }
+
+        // 2. Iconos del catálogo.
+        let mut puntuados: Vec<(usize, f32)> =
+            miembros.iter().map(|&m| (m, correlacion_ponderada(&roi.gray, gris(m), &distinto))).collect();
+        puntuados.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let s1 = puntuados[0].1;
+        if s1 < 0.30 {
+            return puntuados.into_iter().map(|p| p.0).collect();
+        }
+        puntuados.into_iter().filter(|p| s1 - p.1 < MARGEN_MIN_GRUPO).map(|p| p.0).collect()
     }
 
     fn aplicar_memoria(&mut self, escena: &EscenaRitual, items: Vec<ItemDetectado>) -> Vec<ItemDetectado> {
         let grid_w = COLUMNAS * RES_CELDA;
         let mut activos: HashSet<(usize, usize)> = HashSet::new();
         let mut salida = Vec::with_capacity(items.len());
+
+        // Tras un reroll la memoria no vale: en gris, otro Omen del mismo modelo en la misma celda es casi idéntico.
+        let (mut iguales, mut comparadas) = (0usize, 0usize);
+        for (&(col, fila), prev) in &self.memoria {
+            if !escena.ocupadas[fila * COLUMNAS + col] {
+                continue; // comprado: no dice nada del resto
+            }
+            let sub = extraer_sub_rgb(&escena.mini_rgb, grid_w, col, fila, prev.cw, prev.ch);
+            let gray = describir_rgb(&sub, prev.cw * RES_CELDA, prev.ch * RES_CELDA).gray;
+            comparadas += 1;
+            iguales += usize::from(correlacion_ponderada(&gray, &prev.gray, &vec![1.0f32; gray.len()]) >= PARECIDO_MEMORIA);
+        }
+        if (iguales as f32) < comparadas as f32 * MISMO_ALTAR_MIN {
+            self.memoria.clear();
+        }
 
         for it in items {
             let clave = (it.col, it.fila);
@@ -760,24 +846,28 @@ impl MotorRitual {
             let roi = describir_rgb(&sub, it.cw * RES_CELDA, it.ch * RES_CELDA);
             let mask = vec![1.0f32; roi.gray.len()];
 
-            if it.incierto {
-                if let Some(prev) = self.memoria.get(&clave) {
-                    if prev.cw == it.cw && prev.ch == it.ch && correlacion_ponderada(&roi.gray, &prev.gray, &mask) >= 0.82 {
-                        salida.push(ItemDetectado {
-                            nombre: prev.item.nombre.clone(),
-                            tipo: prev.item.tipo.clone(),
-                            valor_unitario: prev.item.valor_unitario,
-                            valor_total: prev.item.valor_unitario * it.cantidad as f64,
-                            incierto: false,
-                            ..it
-                        });
-                        continue;
-                    }
+            let previa = self.memoria.get(&clave).filter(|prev| {
+                prev.cw == it.cw && prev.ch == it.ch && correlacion_ponderada(&roi.gray, &prev.gray, &mask) >= PARECIDO_MEMORIA
+            });
+            if it.incierto || previa.is_some_and(|p| p.confirmado) {
+                if let Some(prev) = previa {
+                    let total = prev.item.valor_unitario * it.cantidad as f64;
+                    salida.push(ItemDetectado {
+                        nombre: prev.item.nombre.clone(),
+                        tipo: prev.item.tipo.clone(),
+                        valor_unitario: prev.item.valor_unitario,
+                        valor_total: total,
+                        valor_min: total,
+                        valor_max: total,
+                        incierto: false,
+                        ..it
+                    });
+                    continue;
                 }
             } else {
                 self.memoria.insert(
                     clave,
-                    CeldaMemorizada { cw: it.cw, ch: it.ch, gray: roi.gray, item: it.clone() },
+                    CeldaMemorizada { cw: it.cw, ch: it.ch, gray: roi.gray, item: it.clone(), confirmado: false },
                 );
             }
             salida.push(it);
@@ -795,9 +885,8 @@ struct Propuesta {
     ch: usize,
     idx_item: usize,
     score: f32,
-    margen: f32,
-    segundo_valor: Option<f64>,
-    por_prototipo: bool,
+    /// Objetos (con el ganador) que la imagen no permite separar.
+    parecidos: Vec<usize>,
 }
 
 fn normalizar_texto(s: &str) -> String {
@@ -839,15 +928,6 @@ fn es_esquina_1x1(cw: usize, ch: usize, x: usize, y: usize, w: usize, h: usize) 
     let dx = (w as f32 * 0.62).floor() as usize;
     let dy = (h as f32 * 0.62).floor() as usize;
     (x < mx && y < my) || (x >= dx && y >= dy)
-}
-
-fn luminancia_premultiplicada(rgba: &[u8], n: usize) -> Vec<f32> {
-    let mut g = Vec::with_capacity(n);
-    for p in rgba.chunks_exact(4) {
-        let a = p[3] as f32 / 255.0;
-        g.push(a * (0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32));
-    }
-    g
 }
 
 fn calcular_sobel(gray: &[f32], w: usize, h: usize) -> Vec<f32> {
@@ -1762,6 +1842,201 @@ mod tests {
         // Aprende prototipo desde tooltip sobre la casilla (0, 0) y verifica que se guarda.
         let (_, protos) = motor.resolver_y_aprender(0, 0, &["OMEN OF GAMBLING".into()]).unwrap();
         assert_eq!(protos.unwrap().len(), 1);
+    }
+
+    /// Omen de un mismo modelo 3D (`voodooomens1`): dibujo común y chispas propias en una zona distinta para cada uno.
+    fn crear_omen_de_grupo(chispas: &[(usize, usize)], tinte: [f32; 3]) -> Vec<u8> {
+        let mut rgba = vec![0u8; RES_CELDA * RES_CELDA * 4];
+        for y in 2..RES_CELDA - 2 {
+            for x in 2..RES_CELDA - 2 {
+                let i = (y * RES_CELDA + x) * 4;
+                let mut v = 90.0 + 45.0 * (x as f32 * 0.55).sin() * (y as f32 * 0.45).cos();
+                if chispas.iter().any(|&(cx, cy)| x.abs_diff(cx) + y.abs_diff(cy) <= 1) {
+                    v += 90.0;
+                }
+                for c in 0..3 {
+                    rgba[i + c] = (v * tinte[c]).clamp(0.0, 255.0) as u8;
+                }
+                rgba[i + 3] = 255;
+            }
+        }
+        rgba
+    }
+
+    const CHISPAS_A: &[(usize, usize)] = &[(6, 12), (12, 5), (9, 17)];
+    const CHISPAS_B: &[(usize, usize)] = &[(16, 9), (18, 6), (12, 13)];
+
+    fn omen(nombre: &str, color: &str, valor: f64, rgba: &[u8]) -> EntradaIndice {
+        EntradaIndice {
+            nombre: nombre.into(),
+            tipo: "Ritual".into(),
+            valor,
+            icono: format!("https://assets.poe.ninja/voodooomens1{color}.webp"),
+            cw: 1,
+            ch: 1,
+            rgba_b64: codificar_base64(rgba),
+        }
+    }
+
+    /// Escena con los iconos dados en la fila 0, a la escala con la que los dibuja el juego y, si se pide, sin color.
+    fn escena_con(iconos: &[&[u8]], escala: f32, gris: bool) -> EscenaRitual {
+        let grid_w = COLUMNAS * RES_CELDA;
+        let mut mini_rgb = vec![10u8; grid_w * FILAS * RES_CELDA * 3];
+        let mut ocupadas = vec![false; COLUMNAS * FILAS];
+        for (col, icono) in iconos.iter().enumerate() {
+            ocupadas[col] = true;
+            let tr = transformar_rgba(icono, RES_CELDA, RES_CELDA, escala, 0.0, 0.0);
+            for y in 0..RES_CELDA {
+                for x in 0..RES_CELDA {
+                    let i4 = (y * RES_CELDA + x) * 4;
+                    if tr[i4 + 3] < 128 {
+                        continue;
+                    }
+                    let gi = (y * grid_w + col * RES_CELDA + x) * 3;
+                    let (r, g, b) = (tr[i4] as f32, tr[i4 + 1] as f32, tr[i4 + 2] as f32);
+                    let l = (0.299 * r + 0.587 * g + 0.114 * b) as u8;
+                    mini_rgb[gi..gi + 3].copy_from_slice(&if gris { [l, l, l] } else { [tr[i4], tr[i4 + 1], tr[i4 + 2]] });
+                }
+            }
+        }
+        EscenaRitual {
+            ancho: 1920,
+            alto: 1080,
+            cuadricula: Cuadricula { x0: 306.0, y0: 266.0, celda: 52.7 },
+            ocupadas,
+            pilas: vec![0; COLUMNAS * FILAS],
+            mini_rgb,
+            items: Vec::new(),
+        }
+    }
+
+    const ROJO: [f32; 3] = [1.0, 0.6, 0.5];
+    const AZUL: [f32; 3] = [0.5, 0.7, 1.0];
+
+    /// Con chispas finas repartidas por el icono, cuántos Omens en gris (300 parejas al azar) salen bien, mal o con «?».
+    fn aciertos_en_gris(escala: f32) -> (usize, usize, usize) {
+        let mut semilla = 12345u32;
+        let mut azar = |n: u32| {
+            semilla = semilla.wrapping_mul(1664525).wrapping_add(1013904223);
+            ((semilla >> 16) % n) as usize
+        };
+        let (mut bien, mut mal, mut dudas) = (0, 0, 0);
+        for _ in 0..300 {
+            let mut chispas = || (0..6).map(|_| (3 + azar(18), 3 + azar(18))).collect::<Vec<_>>();
+            let a = crear_omen_de_grupo(&chispas(), ROJO);
+            let b = crear_omen_de_grupo(&chispas(), AZUL);
+            let mut motor = MotorRitual::default();
+            motor.cargar_indice(vec![omen("Omen of Whittling", "red", 2.0, &a), omen("Omen of Refreshment", "blue", 0.01, &b)], Vec::new());
+            let res = motor.procesar_escena(escena_con(&[&a, &b], escala, true));
+            for (i, nombre) in ["Omen of Whittling", "Omen of Refreshment"].iter().enumerate() {
+                match res.items.iter().find(|it| it.col == i) {
+                    Some(it) if !it.incierto && it.nombre == *nombre => bien += 1,
+                    Some(it) if !it.incierto => mal += 1,
+                    _ => dudas += 1,
+                }
+            }
+        }
+        (bien, mal, dudas)
+    }
+
+    #[test]
+    fn omen_en_gris_reducido_se_distingue_por_sus_chispas_sin_pasar_el_raton() {
+        for escala in [1.0, 0.78] {
+            let (bien, mal, dudas) = aciertos_en_gris(escala);
+            println!("escala {escala}: {bien} bien, {mal} mal, {dudas} con «?»");
+            assert!(bien >= 590 && mal == 0, "a escala {escala}: {bien} bien, {mal} mal, {dudas} con «?»");
+        }
+    }
+
+    #[test]
+    fn la_memoria_no_pasa_un_precio_viejo_a_otro_omen_tras_un_reroll() {
+        let a = crear_omen_de_grupo(CHISPAS_A, ROJO);
+        // Mismo dibujo en gris, distinto color: en gris no hay forma de saber cuál es.
+        let gemelo = crear_omen_de_grupo(CHISPAS_A, [0.62, 0.70, 0.74]);
+        let (x, y, z) = (crear_rgba(1, 1, 2.0), crear_rgba(1, 1, 7.0), crear_rgba(1, 1, 4.0));
+        let divisa = |n: &str, r: &[u8]| EntradaIndice {
+            tipo: "Currency".into(),
+            icono: format!("https://assets.poe.ninja/{n}.webp"),
+            ..omen(n, "", 1.0, r)
+        };
+        let mut motor = MotorRitual::default();
+        motor.cargar_indice(
+            vec![omen("Omen of Light", "a", 5.0, &a), omen("Omen of Gambling", "b", 0.001, &gemelo), divisa("X Orb", &x), divisa("Y Orb", &y), divisa("Z Orb", &z)],
+            Vec::new(),
+        );
+        // En gris y resuelto con el ratón: al releer el mismo altar se conserva.
+        assert!(motor.procesar_escena(escena_con(&[&a, &x, &y], 1.0, true)).items[0].incierto);
+        motor.resolver_y_aprender(0, 0, &["OMEN OF LIGHT".into()]).unwrap();
+        let mismo = motor.procesar_escena(escena_con(&[&a, &x, &y], 1.0, true));
+        assert!(!mismo.items[0].incierto);
+        assert_eq!(mismo.items[0].nombre, "Omen of Light");
+        // Tras el reroll cambia el resto del altar: lo de antes ya no vale.
+        let otro = motor.procesar_escena(escena_con(&[&gemelo, &z, &x], 1.0, true));
+        assert!(otro.items[0].incierto, "heredó el precio del altar anterior: {:?}", otro.items[0]);
+    }
+
+    #[test]
+    fn un_omen_en_gris_ensenado_con_el_raton_se_reconoce_solo_en_el_siguiente_altar() {
+        // Lo que dibuja el juego se parece por igual a los dos iconos del catálogo.
+        let (a, b) = (crear_omen_de_grupo(CHISPAS_A, ROJO), crear_omen_de_grupo(CHISPAS_B, AZUL));
+        let en_juego = crear_omen_de_grupo(&[(6, 12), (16, 9)], ROJO);
+        let catalogo = || vec![omen("Omen of Light", "a", 5.0, &a), omen("Omen of Gambling", "b", 0.001, &b)];
+        let mut motor = MotorRitual::default();
+        motor.cargar_indice(catalogo(), Vec::new());
+        let antes = motor.procesar_escena(escena_con(&[&en_juego], 1.0, true));
+        assert!(antes.items[0].incierto);
+        assert_eq!((antes.items[0].valor_min, antes.items[0].valor_max), (0.001, 5.0));
+        let (_, protos) = motor.resolver_y_aprender(0, 0, &["OMEN OF LIGHT".into()]).unwrap();
+
+        // Sesión nueva: solo queda lo guardado en disco.
+        let mut otra = MotorRitual::default();
+        otra.cargar_indice(catalogo(), protos.expect("se guarda aunque esté en gris"));
+        let despues = otra.procesar_escena(escena_con(&[&en_juego], 1.0, true));
+        assert!(!despues.items[0].incierto);
+        assert_eq!(despues.items[0].nombre, "Omen of Light");
+    }
+
+    #[test]
+    fn ensenar_un_omen_no_hace_pasar_por_el_a_su_gemelo_en_gris() {
+        let (a, gemelo) = (crear_omen_de_grupo(CHISPAS_A, ROJO), crear_omen_de_grupo(CHISPAS_A, [0.62, 0.70, 0.74]));
+        let c = crear_omen_de_grupo(CHISPAS_B, AZUL);
+        let mut motor = MotorRitual::default();
+        motor.cargar_indice(
+            vec![omen("Omen of Light", "a", 5.0, &a), omen("Omen of Gambling", "b", 0.001, &gemelo), omen("Omen of Whittling", "c", 2.0, &c)],
+            Vec::new(),
+        );
+        motor.procesar_escena(escena_con(&[&a], 1.0, true));
+        motor.resolver_y_aprender(0, 0, &["OMEN OF LIGHT".into()]).unwrap();
+        motor.memoria.clear();
+        let res = motor.procesar_escena(escena_con(&[&gemelo], 1.0, true));
+        assert!(res.items[0].incierto);
+        assert_eq!((res.items[0].valor_min, res.items[0].valor_max), (0.001, 5.0));
+    }
+
+    #[test]
+    fn dos_objetos_con_el_mismo_icono_y_precio_muy_distinto_quedan_en_duda() {
+        let a = crear_rgba(1, 1, 2.0);
+        let mut motor = MotorRitual::default();
+        let entrada = |n: &str, v: f64| EntradaIndice { tipo: "Currency".into(), icono: "https://assets.poe.ninja/mismo.webp".into(), ..omen(n, "", v, &a) };
+        motor.cargar_indice(vec![entrada("Lesser Orb", 0.01), entrada("Perfect Orb", 3.0)], Vec::new());
+        let res = motor.procesar_escena(escena_con(&[&a], 1.0, false));
+        assert!(res.items[0].incierto);
+        assert_eq!((res.items[0].valor_min, res.items[0].valor_max), (0.01, 3.0));
+    }
+
+    #[test]
+    fn el_tooltip_se_identifica_por_su_titulo_y_no_por_lo_que_menciona_la_descripcion() {
+        let mut motor = MotorRitual::default();
+        let (a, b) = (crear_rgba(1, 1, 2.0), crear_rgba(1, 1, 7.0));
+        let ex = EntradaIndice { tipo: "Currency".into(), icono: "https://assets.poe.ninja/ex.webp".into(), ..omen("Exalted Orb", "", 0.01, &b) };
+        motor.cargar_indice(vec![omen("Omen of Greater Exaltation", "a", 1.5, &a), ex], Vec::new());
+        motor.procesar_escena(escena_con(&[&a], 1.0, false));
+        // El OCR falla dos letras del título y la descripción nombra otro objeto del catálogo.
+        let lineas = ["0MEN OF GREATER EXALTATI0N", "While this item is active in your inventory your", "next Exalted Orb will add two random modifiers"];
+        let (res, _) = motor.resolver_y_aprender(0, 0, &lineas.map(String::from)).unwrap();
+        assert_eq!(res.items[0].nombre, "Omen of Greater Exaltation");
+        // Sin título legible no se inventa nada.
+        assert!(motor.resolver_y_aprender(0, 0, &lineas[1..].iter().map(|s| s.to_string()).collect::<Vec<_>>()).is_none());
     }
 
     #[test]
