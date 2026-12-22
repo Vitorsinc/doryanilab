@@ -1165,7 +1165,7 @@ function precioNinjaHtml(valorPrimaria: number): string {
   return `<span class="oferta-precio ${claseDivisa(idMoneda)}">${num} ${esc(abreviar(idMoneda))}</span>`;
 }
 
-/** Banda compacta de 1 línea con la referencia de poe.ninja para únicos (sobre los mods y el trade). */
+/** Banda compacta de 1 línea con la referencia de poe.ninja para únicos (debajo de «Buscar»). */
 function bandaNinjaUnico(variantes: PrecioNinja[]): string {
   const p = variantes[0];
   if (!p) return '';
@@ -1214,7 +1214,7 @@ function seccionPrecio(): string {
         <div class="nota">${esc(v.precio.tipo)} · <a data-url="${esc(v.precio.enlace)}">${tx`ver en poe.ninja`}</a></div>
         <div class="acciones"><button data-accion="a-trade">${tx`Ver ofertas en el trade`}</button></div></div>`;
     case 'unico':
-      return `${bandaNinjaUnico(v.variantes)}${seccionTrade()}`;
+      return seccionTrade(bandaNinjaUnico(v.variantes));
     case 'trade':
       return seccionTrade();
   }
@@ -1295,7 +1295,8 @@ function barraTrade(): string {
   </div>`;
 }
 
-function seccionTrade(): string {
+/** Filtros, botón «Buscar» y ofertas. `bajoBuscar`: referencia de precio que va entre el botón y las ofertas. */
+function seccionTrade(bajoBuscar = ''): string {
   if (!item) return '';
   const propias = filtros.map((f, i) => (f.derivado || f.propiedad ? '' : filaFiltro(f, i))).join('');
   const derivados = filtros.map((f, i) => (f.derivado ? filaFiltro(f, i) : '')).join('');
@@ -1334,6 +1335,7 @@ function seccionTrade(): string {
     ${barraTrade()}
     ${selectorModo()}
     <div class="acciones"><button data-accion="buscar" ${busqueda === 'buscando' ? 'disabled' : ''}>${tx`Buscar`}</button></div>
+    ${bajoBuscar}
     ${resultado ? `<div style="margin-top:8px">${resultado}</div>` : ''}</div>`;
 }
 
@@ -1458,7 +1460,7 @@ function listaOfertas(ofertas: Oferta[]): string {
 
   return `${barraSeleccion(ofertas)}${ofertasPob ? selectorOrdenHtml(leerOrdenOfertas(), ofertasPob.estado, 'data-orden-ofertas') : ''}<div class="resultados">
     <table class="tabla-ofertas${mejoras ? ' con-mejora' : ''}">
-      <thead><tr><th>${tx`Precio`}</th><th>Item</th>${mejoras ? `<th>${tx`Tu build`}</th>` : ''}<th class="r">${tx`Hace`}</th><th>${tx`Vendedor`}</th><th class="col-ojo"></th></tr></thead>
+      <thead><tr><th class="col-precio">${tx`Precio`}</th><th class="col-info">Item</th>${mejoras ? `<th class="col-mejora">${tx`Tu build`}</th>` : ''}<th class="col-hace r">${tx`Hace`}</th><th class="col-vendedor">${tx`Vendedor`}</th><th class="col-ojo"></th></tr></thead>
       <tbody>${filas}</tbody>
     </table>
   </div>`;

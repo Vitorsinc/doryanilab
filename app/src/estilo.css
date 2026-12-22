@@ -135,7 +135,7 @@ input[type='checkbox'] { accent-color: #b8925a; }
 .tabla-ofertas thead th { position: sticky; top: 0; background: #120f0b; color: var(--tenue); font: 500 11px var(--titulo);
   letter-spacing: 0.05em; text-align: left; padding: 3px 4px; border-bottom: 1px solid #3a2f1d; z-index: 1; }
 .tabla-ofertas thead th.r { text-align: right; }
-.tabla-ofertas td { padding: 4px 4px; vertical-align: middle; border-bottom: 1px solid rgba(110, 85, 50, 0.16); }
+.tabla-ofertas td { padding: 2px 4px; line-height: 18px; vertical-align: middle; border-bottom: 1px solid rgba(110, 85, 50, 0.16); }
 
 .oferta-fila.click { cursor: pointer; }
 .oferta-fila.click:hover { background: rgba(184, 146, 90, 0.1); }
