@@ -1,6 +1,6 @@
 // Interfaz del planificador de crafteo para la ventana principal (interior de #craft-planner-grid).
 // Renderiza los dos paneles («Planificador de ruta» y «¿Merece la pena?») y gestiona sus eventos delegados.
-import { COMA, tx } from '../i18n';
+import { COMA, PCT, tx } from '../i18n';
 import './plan-vista.css';
 import {
   formatearProbabilidad,
@@ -45,6 +45,10 @@ export interface DatosPlan {
   formatear: (valorPrimaria: number) => string;
   compra: Compra;
   icono?: IconoMoneda;
+  /** Coste sin cada objetivo, por orden y según se calculan; undefined en el que no tiene ruta. */
+  alternativas?: { costes: Array<number | undefined>; total: number };
+  /** Lo que pedían por el item del que se copiaron los objetivos, en la divisa primaria. */
+  precioVisto?: number;
   /** Lo que hay en las pestañas del stash leídas; undefined si no se ha leído ninguna. */
   existencias?: Existencias;
   /** Moneda elegida para los precios: id de poe.ninja, o '' para la automática. */
@@ -134,6 +138,12 @@ function etiquetaObjetivo(crafteo: EstadoCrafteo, o: Pick<ObjetivoPlan, 'grupo' 
   if (tiers.length > 0) return tiers[0].lineas.join(' / ');
   const cualquiera = poolCompleto(crafteo.modsPob).find((m) => m.grupo === o.grupo && m.tipo === o.tipo);
   return cualquiera ? cualquiera.lineas.join(' / ') : o.grupo;
+}
+
+/** El mod con los números del peor tier que vale: los del item que se copia. */
+function etiquetaTier(crafteo: EstadoCrafteo, o: ObjetivoPlan): string {
+  const tiers = tiersObjetivo(poolCompleto(crafteo.modsPob), o, ilvlDe(crafteo));
+  return tiers[Math.min(o.tierMin, tiers.length) - 1]?.lineas.join(' / ') ?? etiquetaObjetivo(crafteo, o);
 }
 
 function esResultadoOk(r: DatosPlan['resultado']): r is ResultadoPlan {
@@ -257,6 +267,11 @@ function renderPanelIzquierdo(
     ? `<div class="plan-aviso-base" role="status">${tx`El plan guardado es para ${esc(d.plan.base)}. Al añadir un mod se empezará un plan nuevo para esta base.`}</div>`
     : '';
 
+  const visto = planDeOtraBase ? undefined : d.plan?.visto;
+  const vistoHtml = visto
+    ? `<div class="plan-visto">${tx`Mods copiados de ${esc(visto.nombre)}, cada uno en su tier o mejor, desde una base de su mismo nivel.`}${visto.fuera?.length ? `<div class="c-warn">${tx`No entra en el plan: ${visto.fuera.map(esc).join(' · ')}`}</div>` : ''}</div>`
+    : '';
+
   const listaObjetivosHtml = objetivos.length
     ? `<ul class="plan-objetivos">${objetivos
         .map((o, i) => {
@@ -350,6 +365,7 @@ function renderPanelIzquierdo(
       ${renderCompartirHtml(planGuardado)}
 
       ${avisoBaseHtml}
+      ${vistoHtml}
 
       <div class="plan-controles">
         <label class="plan-campo">
@@ -382,6 +398,62 @@ function renderPanelIzquierdo(
   `;
 }
 
+/** Craftear frente a comprar a ese precio. */
+function diferenciaHtml(d: DatosPlan, precio: number): string {
+  const res = d.resultado;
+  if (!esResultadoOk(res)) return '';
+  const craftMasBarato = res.costeMedio < precio;
+  const dif = Math.abs(precio - res.costeMedio);
+  const difTxt = craftMasBarato
+    ? tx`Ahorro de ~${d.formatear(dif)}`
+    : res.costeMedio === precio
+      ? tx('Mismo coste estimado')
+      : tx`Craftear cuesta ~${d.formatear(dif)} más`;
+  return `
+    <div class="cost-row plan-fila-sec">
+      <span class="c-muted">${tx`Diferencia`}</span>
+      <strong class="${craftMasBarato ? 'c-good' : 'c-bad'} num">${conIcono(difTxt, d.icono)}</strong>
+    </div>
+  `;
+}
+
+/** Lo que pedían por el item visto. */
+function renderVistoHtml(d: DatosPlan): string {
+  if (d.precioVisto === undefined || !coincidePlan(d.plan, d.crafteo)) return '';
+  return `
+    <div class="cost-row">
+      <span class="c-muted">${tx`El que viste`}</span>
+      <span class="cost-big num">${conIcono(d.formatear(d.precioVisto), d.icono)}</span>
+    </div>
+    ${diferenciaHtml(d, d.precioVisto)}
+  `;
+}
+
+/** Cuánto bajaría el coste sin cada mod, de lo más barato a lo más caro. */
+export function alternativasHtml(d: DatosPlan): string {
+  const plan = coincidePlan(d.plan, d.crafteo) ? d.plan : null;
+  const a = d.alternativas;
+  if (!plan || !a) return '';
+  const total = esResultadoOk(d.resultado) ? d.resultado.costeMedio : undefined;
+  const filas = a.costes
+    .flatMap((coste, i) => (coste === undefined || !plan.objetivos[i] ? [] : [{ coste, i }]))
+    .sort((x, y) => x.coste - y.coste)
+    .map(({ coste, i }) => {
+      const baja = total ? Math.round((1 - coste / total) * 100) : 0;
+      return `<li class="plan-alternativa">
+        <span class="plan-alternativa-mod">${tx`Sin ${esc(etiquetaTier(d.crafteo, plan.objetivos[i]))}`}</span>
+        <span class="num">${conIcono(d.formatear(coste), d.icono)}${baja > 0 ? ` <span class="c-good">−${baja}${PCT}</span>` : ''}</span>
+        <button type="button" class="btn btn-sm" data-plan="quitar" data-i="${i}">${tx`Quitar`}</button>
+      </li>`;
+    })
+    .join('');
+  const espera = a.costes.length < a.total
+    ? `<div class="plan-calculando c-muted"><span class="trade-spinner" aria-hidden="true"></span><span>${tx`Calculando…`}</span></div>`
+    : '';
+  if (!filas && !espera) return '';
+  return `<div class="plan-subtitulo">${tx`Si renuncias a un mod`}</div>${filas ? `<ul class="plan-alternativas">${filas}</ul>` : ''}${espera}`;
+}
+
 function renderCompraHtml(d: DatosPlan, objetivos: ObjetivoPlan[]): string {
   const { compra } = d;
   const botonDesactivado = compra.estado === 'buscando' || objetivos.length === 0;
@@ -395,29 +467,12 @@ function renderCompraHtml(d: DatosPlan, objetivos: ObjetivoPlan[]): string {
     let precioHtml: string;
     if (compra.precio !== undefined) {
       const ofertasTxt = `${compra.total} ${compra.total === 1 ? tx('oferta') : tx('ofertas')}`;
-      let difHtml = '';
-      const res = d.resultado;
-      if (esResultadoOk(res)) {
-        const craftMasBarato = res.costeMedio < compra.precio;
-        const dif = Math.abs(compra.precio - res.costeMedio);
-        const difTxt = craftMasBarato
-          ? tx`Ahorro de ~${d.formatear(dif)}`
-          : res.costeMedio === compra.precio
-            ? tx('Mismo coste estimado')
-            : tx`Craftear cuesta ~${d.formatear(dif)} más`;
-        difHtml = `
-          <div class="cost-row plan-fila-sec">
-            <span class="c-muted">${tx`Diferencia`}</span>
-            <strong class="${craftMasBarato ? 'c-good' : 'c-bad'} num">${conIcono(difTxt, d.icono)}</strong>
-          </div>
-        `;
-      }
       precioHtml = `
         <div class="cost-row">
           <span class="c-muted num">${esc(ofertasTxt)}</span>
           <span class="cost-big num">${conIcono(d.formatear(compra.precio), d.icono)}</span>
         </div>
-        ${difHtml}
+        ${diferenciaHtml(d, compra.precio)}
       `;
     } else {
       precioHtml = `<div class="cost-row plan-fila-sec"><span class="c-muted">${tx`Sin ofertas`}</span></div>`;
@@ -506,6 +561,7 @@ export function materialesHtml(d: DatosPlan): string {
 
 function renderPanelDerecho(d: DatosPlan, objetivos: ObjetivoPlan[]): string {
   let cuerpoCoste = '';
+  let consumoHtml = '';
   const avisos: string[] = [];
   const res = d.resultado;
 
@@ -542,7 +598,7 @@ function renderPanelDerecho(d: DatosPlan, objetivos: ObjetivoPlan[]): string {
         `
         : '';
 
-    const consumoHtml = r.consumo.length
+    consumoHtml = r.consumo.length
       ? `
         <div class="plan-consumo">
           <div class="plan-subtitulo">${tx`Consumo de currency`}</div>
@@ -574,7 +630,6 @@ function renderPanelDerecho(d: DatosPlan, objetivos: ObjetivoPlan[]): string {
       </div>
       ${probBaseHtml}
       ${basesExtraHtml}
-      ${consumoHtml}
     `;
 
     if (r.sinPrecio.length > 0) {
@@ -594,8 +649,11 @@ function renderPanelDerecho(d: DatosPlan, objetivos: ObjetivoPlan[]): string {
         <div class="cost-compare-box">
           ${cuerpoCoste}
           <div class="poe-sep" aria-hidden="true"><span class="poe-sep-diamond"></span></div>
+          ${renderVistoHtml(d)}
           ${renderCompraHtml(d, objetivos)}
         </div>
+        <div data-plan-zona="alternativas">${alternativasHtml(d)}</div>
+        ${consumoHtml}
         ${avisos.join('')}
       </div>
       <div class="plan-pie c-muted">
@@ -810,6 +868,7 @@ export function conectarPlan(contenedor: HTMLElement, acciones: AccionesPlan): v
         base: d.crafteo.modsPob.base,
         clase: d.crafteo.item.clase,
         objetivos: [...actuales, { grupo: elegido.grupo, tipo: elegido.tipo, tierMin }],
+        ...(planActivo?.visto ? { visto: planActivo.visto } : {}),
         ...(actualesEvitar.length ? { evitar: actualesEvitar } : {}),
         precioBaseEx,
       });

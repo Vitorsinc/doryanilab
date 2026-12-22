@@ -29,7 +29,7 @@ export function crearCalculadora(): (p: PeticionPlan) => Promise<ResultadoPlan |
   return (p) => {
     hilo?.terminate();
     if (typeof Worker === 'undefined') {
-      return Promise.resolve(planificar(p.crafteo, p.objetivos, { precio: (n) => p.precios[n], precioBase: p.precioBase, evitar: p.evitar }));
+      return Promise.resolve(planificar(p.crafteo, p.objetivos, { precio: (n) => p.precios[n], precioBase: p.precioBase, evitar: p.evitar, simulaciones: p.simulaciones }));
     }
     const nuevo = (hilo = new Worker(new URL('./plan.worker.ts', import.meta.url), { type: 'module', name: IDIOMA }));
     return new Promise((resolver) => {

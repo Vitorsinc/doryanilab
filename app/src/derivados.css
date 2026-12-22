@@ -41,7 +41,7 @@ input.min.editado { border-color: #c9a04a; color: #f2cf73; }
 .desp-op.activo { font-weight: 700; color: #f5ebd4; background: rgba(184, 146, 90, 0.14); }
 .desp-op.activo:hover { background: #312b23; color: #fff6e0; }
 /* Copiar whisper junto al ojo (las filas ya no se despliegan). */
-.col-ojo { width: 46px; white-space: nowrap; }
+.col-ojo { width: 64px; white-space: nowrap; }
 .whisper { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; color: var(--tenue); cursor: pointer; font-size: 13px; }
 .whisper:hover { color: #f2cf73; }
 /* Rápido / Amplio como radio, bajo la barra de desplegables. */

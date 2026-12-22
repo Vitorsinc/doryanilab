@@ -1840,5 +1840,18 @@
   "nada": "nothing",
   "Lectura más antigua del stash: {0}.": "Oldest stash reading: {0}.",
   "Cada cantidad basta en 3 de cada 4 crafteos.": "Each amount is enough in 3 out of 4 crafts.",
-  "Casi nunca hacen falta: {0}.": "Rarely needed: {0}."
+  "Casi nunca hacen falta: {0}.": "Rarely needed: {0}.",
+  "No es el texto de un item, o no está en inglés.": "That isn't an item's text, or it isn't in English.",
+  "Solo se puede craftear uno igual si es mágico o raro.": "You can only craft one like it if it's magic or rare.",
+  "No se ha reconocido ningún mod de ese item.": "None of that item's mods were recognized.",
+  "Mods copiados de {0}, cada uno en su tier o mejor, desde una base de su mismo nivel.": "Mods copied from {0}, each at its tier or better, from a base of the same level.",
+  "No entra en el plan: {0}": "Not in the plan: {0}",
+  "El que viste": "The one you saw",
+  "Sin {0}": "Without {0}",
+  "Si renuncias a un mod": "If you give up a mod",
+  "Craftear uno igual": "Craft one like it",
+  "Craftear un item que has visto": "Craft an item you've seen",
+  "Pulsa ⚒ en una oferta del trade o pega aquí el texto de un item: sus mods pasan a ser los objetivos y sale la ruta más barata desde una base limpia.": "Press ⚒ on a trade offer or paste an item's text here: its mods become the targets and you get the cheapest route from a clean base.",
+  "Pega aquí el texto del item": "Paste the item's text here",
+  "Usar el último que copiaste: {0}": "Use the last one you copied: {0}"
 }

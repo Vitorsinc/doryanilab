@@ -84,6 +84,8 @@ export interface Oferta {
   icono?: string;
   /** El item en el formato de texto de PoB2, para calcular cuánto mejora la build. */
   textoPob?: string;
+  /** Nombres de los afijos de cada línea de `mods`, si el trade los da: dicen el tier exacto. */
+  afijos?: Record<string, string[]>;
   /** Suma ponderada que da el trade en una búsqueda por pesos. */
   suma?: number;
 }
@@ -412,6 +414,8 @@ export class Trade {
       if (typeof it?.icon === 'string' && it.icon) oferta.icono = it.icon;
       const textoPob = it && textoParaPob(it);
       if (textoPob) oferta.textoPob = textoPob;
+      const afijos = nombresAfijos([...(it?.fracturedMods ?? []), ...(it?.explicitMods ?? []), ...(it?.desecratedMods ?? []), ...(it?.craftedMods ?? [])]);
+      if (afijos) oferta.afijos = afijos;
       const suma = /Sum:\s*(-?[\d.]+)/.exec(textosMods(it?.pseudoMods)[0] ?? '')?.[1];
       if (suma) oferta.suma = Number(suma);
       ofertas.push(oferta);
@@ -443,6 +447,17 @@ export function textosMods(lista?: ModApi[]): string[] {
     if (t) salida.push(t);
   }
   return salida;
+}
+
+/** Nombres de afijo («of the Cloud») de cada línea, o undefined si el trade no los da. */
+export function nombresAfijos(lista: ModApi[]): Record<string, string[]> | undefined {
+  const salida: Record<string, string[]> = {};
+  for (const m of lista) {
+    if (!m || typeof m !== 'object' || !Array.isArray(m.mods)) continue;
+    const nombres = m.mods.map((x: { name?: unknown } | null) => x?.name).filter((n): n is string => typeof n === 'string' && n !== '');
+    if (nombres.length) for (const t of textosMods([m]).flatMap((x) => x.split('\n'))) salida[t] = nombres;
+  }
+  return Object.keys(salida).length ? salida : undefined;
 }
 
 interface PropiedadApi { name?: unknown; values?: unknown }

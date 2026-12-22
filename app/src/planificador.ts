@@ -1074,6 +1074,7 @@ export interface PeticionPlan {
   evitar?: EvitarPlan[];
   precios: Record<string, number>;
   precioBase: number;
+  simulaciones?: number;
 }
 
 export interface OpcionesPlan {
@@ -1275,6 +1276,8 @@ export interface PlanGuardado {
   evitar?: EvitarPlan[];
   /** Precio de otra base, en exaltados. */
   precioBaseEx: number;
+  /** Item del que se copiaron los objetivos: lo que pedían por él y las líneas que no se pudieron usar. */
+  visto?: { nombre: string; precio?: { cantidad: number; divisa: string }; fuera?: string[] };
 }
 
 export const CLAVE_PLAN = 'onmypath.plan';
@@ -1293,7 +1296,11 @@ export function validarPlan(leido: unknown): PlanGuardado | null {
   if (!p || typeof p.base !== 'string' || !Array.isArray(p.objetivos)) return null;
   const objetivos = p.objetivos.filter((o) => o && typeof o.grupo === 'string' && (o.tipo === 'Prefix' || o.tipo === 'Suffix') && o.tierMin >= 1).slice(0, MAX_OBJETIVOS);
   const evitar = (Array.isArray(p.evitar) ? p.evitar : []).filter((o) => o && typeof o.grupo === 'string' && (o.tipo === 'Prefix' || o.tipo === 'Suffix')).slice(0, MAX_EVITAR);
-  return { base: p.base, clase: String(p.clase ?? ''), objetivos, ...(evitar.length ? { evitar } : {}), precioBaseEx: Number.isFinite(p.precioBaseEx) && p.precioBaseEx >= 0 ? p.precioBaseEx : 1 };
+  const v = p.visto;
+  const precio = v?.precio && v.precio.cantidad > 0 && typeof v.precio.divisa === 'string' ? { cantidad: v.precio.cantidad, divisa: v.precio.divisa } : undefined;
+  const fuera = (Array.isArray(v?.fuera) ? v.fuera : []).filter((x) => typeof x === 'string');
+  const visto = typeof v?.nombre === 'string' ? { nombre: v.nombre, ...(precio ? { precio } : {}), ...(fuera.length ? { fuera } : {}) } : undefined;
+  return { base: p.base, clase: String(p.clase ?? ''), objetivos, ...(evitar.length ? { evitar } : {}), precioBaseEx: Number.isFinite(p.precioBaseEx) && p.precioBaseEx >= 0 ? p.precioBaseEx : 1, ...(visto ? { visto } : {}) };
 }
 
 export function guardarPlan(p: PlanGuardado | null, storage: Pick<Storage, 'setItem' | 'removeItem'> = localStorage): void {

@@ -648,3 +648,51 @@
   letter-spacing: 0;
   font-size: var(--fs-sm);
 }
+
+/* Item visto: de dónde salen los objetivos y qué mod encarece el crafteo */
+.plan-visto {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.plan-alternativas {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+}
+
+.plan-alternativa {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: center;
+}
+
+#craft-visto {
+  margin-bottom: 14px;
+}
+
+#craft-visto textarea {
+  box-sizing: border-box;
+  width: 100%;
+  height: 34px;
+  padding: 7px 10px;
+  resize: vertical;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-main);
+  background: var(--bg-base);
+  border: 1px solid var(--border-bronze);
+  border-radius: var(--radius);
+}
+
+.visto-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}

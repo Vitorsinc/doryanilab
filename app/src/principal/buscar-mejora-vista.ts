@@ -6,7 +6,7 @@ import type { Divisas } from '../ninja';
 import {
   esOrdenOfertas, type MejoraOferta, type OrdenOfertas, type Prioridad, puntosMejora, selectorOrdenHtml,
 } from '../ofertas-mejora';
-import type { ResultadoTrade } from '../trade';
+import type { Oferta, ResultadoTrade } from '../trade';
 import { tablaOfertasHtml } from './trade-vista';
 
 export type FaseMejora = 'pesos' | 'trade' | 'ofertas';
@@ -24,6 +24,8 @@ export interface OpcionesBuscarMejora {
   buscar: (o: OpcionesMejora, alAvanzar: (fase: FaseMejora) => void) => Promise<ResultadoMejora>;
   divisas: () => Divisas | undefined;
   abrirEnlace: (url: string) => void;
+  /** Lleva la oferta al planificador de Craft. */
+  craftear: (o: Oferta) => void;
 }
 
 const FASES: Record<FaseMejora, string> = {
@@ -174,6 +176,8 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
       orden = nuevo;
       return pintar();
     }
+    const craftear = el.closest('[data-trade-craftear]')?.getAttribute('data-trade-craftear');
+    if (craftear) return op.craftear(resultado.r.busqueda.ofertas[Number(craftear)]);
     const i = el.closest('[data-trade-whisper]')?.getAttribute('data-trade-whisper');
     const whisper = i ? resultado.r.busqueda.ofertas[Number(i)]?.whisper : undefined;
     if (!whisper) return;

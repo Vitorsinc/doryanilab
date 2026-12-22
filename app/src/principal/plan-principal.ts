@@ -4,9 +4,9 @@ import type { EstadoCrafteo } from '../crafteo';
 import type { Item } from '../item';
 import { redondear, type Ninja } from '../ninja';
 import { coincidePlan, crearCalculadora, formatearEn, iconoDeNinja, imagenesMonedas, peticionPlan, textoSiguiente } from '../plan-calculo';
-import { CLAVE_PLAN, guardarPlan, itemObjetivo, leerPlan } from '../planificador';
+import { CLAVE_PLAN, guardarPlan, itemObjetivo, leerPlan, type PeticionPlan, type PlanGuardado } from '../planificador';
 import type { Existencias } from '../stash-materiales';
-import { conectarPlan, materialesHtml, planHtml, type DatosPlan } from './plan-vista';
+import { alternativasHtml, conectarPlan, materialesHtml, planHtml, type DatosPlan } from './plan-vista';
 
 export interface DependenciasPlan {
   /** Precios de poe.ninja ya cargados. */
@@ -23,28 +23,63 @@ export interface DependenciasPlan {
 }
 
 const CLAVE_UNIDAD = 'onmypath.plan.moneda';
+/** Con menos mods no hay de qué prescindir. */
+const MIN_ALTERNATIVAS = 3;
 
 export function crearPlanPrincipal(contenedor: HTMLElement, dep: DependenciasPlan) {
   const storage = dep.storage ?? localStorage;
   const calcular = crearCalculadora();
+  const calcularSin = crearCalculadora();
   let crafteo: EstadoCrafteo | null = null;
   let resultado: DatosPlan['resultado'] = null;
   let compra: DatosPlan['compra'] = { estado: 'libre' };
+  let alternativas: DatosPlan['alternativas'];
   let ninja: Ninja | undefined;
   let clave: string | undefined;
   let seq = 0;
 
-  const datos = (): DatosPlan | null =>
-    crafteo && {
+  /** Lo que pedían por el item visto, en la divisa primaria. */
+  const precioVisto = (plan: PlanGuardado | null): number | undefined => {
+    const p = plan?.visto?.precio;
+    return p && ninja?.divisas.aPrimaria(p.cantidad, p.divisa);
+  };
+
+  const datos = (): DatosPlan | null => {
+    const plan = leerPlan(storage);
+    return crafteo && {
       crafteo,
-      plan: leerPlan(storage),
+      plan,
       resultado,
       compra,
+      alternativas,
+      precioVisto: precioVisto(plan),
       icono: iconoDeNinja(ninja),
       existencias: dep.existencias?.(),
       unidad: storage.getItem(CLAVE_UNIDAD) ?? '',
       formatear: (v) => (ninja ? formatearEn(ninja.divisas, storage.getItem(CLAVE_UNIDAD) ?? '', v) : redondear(v)),
     };
+  };
+
+  /** Cambia solo una zona: así no se pierde lo elegido en los desplegables. */
+  function pintarZona(nombre: string, html: (d: DatosPlan) => string) {
+    const d = datos();
+    const zona = contenedor.querySelector(`[data-plan-zona="${nombre}"]`);
+    if (d && zona) zona.innerHTML = html(d);
+  }
+
+  /** Desde una base limpia, cuánto costaría sin cada uno de los mods: dice cuál es el que encarece el crafteo. */
+  async function calcularAlternativas(peticion: PeticionPlan, mio: number) {
+    const { objetivos } = peticion;
+    if (peticion.crafteo.item.rareza !== 'Normal' || objetivos.length < MIN_ALTERNATIVAS) return;
+    alternativas = { costes: [], total: objetivos.length };
+    pintarZona('alternativas', alternativasHtml);
+    for (let i = 0; i < objetivos.length; i++) {
+      const r = await calcularSin({ ...peticion, objetivos: objetivos.filter((_, j) => j !== i), simulaciones: 1 }).catch(() => undefined);
+      if (mio !== seq) return;
+      alternativas.costes.push(r && !('error' in r) ? r.costeMedio : undefined);
+      pintarZona('alternativas', alternativasHtml);
+    }
+  }
 
   function pintar() {
     const d = datos();
@@ -57,14 +92,17 @@ export function crearPlanPrincipal(contenedor: HTMLElement, dep: DependenciasPla
     const plan = leerPlan(storage);
     const activo = crafteo && coincidePlan(plan, crafteo);
     resultado = activo ? 'calculando' : null;
+    alternativas = undefined;
     pintar();
     dep.alCambiar();
     if (!activo) return;
+    let peticion: PeticionPlan | undefined;
     try {
       ninja = await dep.ninja();
       if (mio !== seq) return;
       if (!ninja) throw new Error(tx('Sin precios de poe.ninja: prueba otra vez en unos segundos.'));
-      const r = await calcular(peticionPlan(crafteo!, plan!, ninja));
+      peticion = peticionPlan(crafteo!, plan!, ninja);
+      const r = await calcular(peticion);
       if (mio !== seq) return;
       resultado = r;
     } catch (e) {
@@ -73,6 +111,7 @@ export function crearPlanPrincipal(contenedor: HTMLElement, dep: DependenciasPla
     }
     pintar();
     dep.alCambiar();
+    if (peticion) await calcularAlternativas(peticion, mio);
   }
 
   async function comprarHecho() {
@@ -119,10 +158,7 @@ export function crearPlanPrincipal(contenedor: HTMLElement, dep: DependenciasPla
     },
     /** Se ha leído o corregido una pestaña del stash. */
     actualizarStash(): void {
-      const d = datos();
-      const zona = contenedor.querySelector('[data-plan-zona="materiales"]');
-      // Solo esa zona: así no se pierde lo elegido en los desplegables.
-      if (d && zona) zona.innerHTML = materialesHtml(d);
+      pintarZona('materiales', materialesHtml);
     },
     /** Qué hacer ahora con el item mostrado, o '' si no hay plan para él. */
     siguiente(): string {

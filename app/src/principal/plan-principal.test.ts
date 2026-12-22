@@ -66,4 +66,21 @@ describe('plan-principal', () => {
     vista.mostrar(null);
     expect(contenedor.hidden).toBe(true);
   });
+
+  it('compara con lo que pedían por el item visto y dice cuánto costaría sin cada mod', async () => {
+    const { vista, contenedor, guardado } = montar();
+    const zona = { innerHTML: '' };
+    contenedor.querySelector = ((q: string) => (q.includes('alternativas') ? zona : null)) as never;
+    guardado.set(CLAVE_PLAN, JSON.stringify({
+      ...plan,
+      objetivos: [...plan.objetivos, { grupo: 'ColdResistance', tipo: 'Suffix', tierMin: 3 }, { grupo: 'IncreasedLife', tipo: 'Prefix', tierMin: 3 }],
+      visto: { nombre: 'Doom Loop', precio: { cantidad: 600, divisa: 'exalted' }, fuera: ['Mod raro'] },
+    } satisfies PlanGuardado));
+    vista.mostrar(crafteo);
+    await vi.waitFor(() => expect(zona.innerHTML.match(/data-plan="quitar"/g)).toHaveLength(3), 20_000);
+    expect(zona.innerHTML).not.toContain('Calculando');
+    expect(contenedor.innerHTML).toContain('Mods copiados de Doom Loop');
+    expect(contenedor.innerHTML).toContain('No entra en el plan: Mod raro');
+    expect(contenedor.innerHTML).toMatch(/El que viste[\s\S]*?>2 (?:div|<img)/);
+  }, 30_000);
 });
