@@ -1,5 +1,5 @@
 /* =========================================================================
-   REDISEÑO MODERNO PoE2 — ON MY PATH
+   REDISEÑO MODERNO PoE2 — DORYANILAB
    Mejora jerarquía de superficies, navegación agrupada/colapsable, submenús,
    barra superior interactiva, inspector bajo demanda, paleta Ctrl+K y
    centrado óptico de cabeceras de rareza, preservando 100 % el arte e iconos.
@@ -36,7 +36,6 @@
 }
 
 /* Subcajas internas hundidas con bordes suaves (sin competir con el panel padre) */
-.home-kpi-cell,
 .legend-item,
 .session-profit-box,
 .home-list-row,
@@ -163,7 +162,9 @@ button.btn-primary:hover {
 }
 
 .league-picker {
-  padding: 2px 8px;
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 10px;
   background: rgba(24, 19, 13, 0.9);
   border: 1px solid rgba(122, 95, 56, 0.35);
   border-radius: 3px;
@@ -738,7 +739,7 @@ button.btn-primary:hover {
 
 .settings-search input {
   width: 100%;
-  height: 29px;
+  height: var(--alto-control);
   padding: 0 9px 0 28px;
   font-size: var(--fs-sm);
 }
@@ -865,8 +866,8 @@ button.btn-primary:hover {
 }
 
 .rail-close-btn {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border-color: transparent;
   background: transparent;
@@ -1037,7 +1038,7 @@ input[type="number"] {
    ========================================================================= */
 .home-kpi-band {
   margin-bottom: 12px;
-  padding: 12px 16px;
+  padding: 6px 16px;
 }
 
 .home-kpi-band-head {
@@ -1045,84 +1046,52 @@ input[type="number"] {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 10px;
+  margin-bottom: 6px;
 }
 
-.home-kpi-strip {
+/* Sesión: el beneficio manda; el resto son datos secundarios alineados en la misma rejilla. */
+.ses-cuerpo {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.15fr) repeat(5, minmax(0, 1fr));
-  border-top: 1px solid var(--omp-line-soft);
-  padding-top: 10px;
-  gap: 0;
-}
-
-.home-kpi-strip #home-map-kpis {
-  display: contents;
-}
-
-.home-kpi-strip .home-kpi-cell {
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  padding: 2px 14px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 3px;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.home-kpi-strip > .home-kpi-cell:first-child {
-  padding-left: 0;
-}
-
-.home-kpi-strip #home-map-kpis > .home-kpi-cell:last-child {
-  padding-right: 0;
-}
-
-.home-kpi-strip .home-kpi-cell + .home-kpi-cell,
-.home-kpi-strip #home-map-kpis > .home-kpi-cell {
-  border-left: 1px solid var(--omp-line-soft);
-}
-
-.home-kpi-strip .kpi-label {
-  display: flex;
+  grid-template-columns: minmax(180px, 1fr) minmax(0, 4fr);
   align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
-  color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  border-top: 1px solid var(--omp-line-soft);
+  padding-top: 7px;
 }
-
-.home-kpi-strip .kpi-label > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.home-kpi-val-pair {
+/* Dos líneas por dato: etiqueta arriba y, debajo, el valor con su detalle al lado. */
+.ses-principal,
+.ses-dato {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
   flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  min-width: 0;
 }
-
-.home-kpi-sub {
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
+.ses-principal { padding-right: 20px; }
+.ses-datos {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1.05fr) minmax(0, 1.4fr) minmax(0, 0.55fr) minmax(0, 1fr);
+  align-items: start;
+  border-left: 1px solid var(--omp-line-mid);
 }
-
-.home-kpi-strip .home-kpi-val {
-  font-size: 18px;
+.ses-mapas { display: contents; }
+.ses-dato { padding: 0 4px 0 16px; }
+.ses-etiqueta { flex: 0 0 100%; font-size: 12px; line-height: 1.3; color: var(--text-muted); }
+.ses-beneficio {
+  font-size: 24px;
   font-weight: 700;
   line-height: 1.2;
-  color: var(--text-strong);
   white-space: nowrap;
 }
+.ses-valor {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.ses-beneficio:not(.c-good):not(.c-bad),
+.ses-valor:not(.c-good):not(.c-bad) { color: var(--text-strong); }
+.ses-sub { font-size: 12px; line-height: 1.35; color: var(--text-muted); }
 
 /* Rejilla principal de Inicio: 2 columnas asimétricas niveladas al pie */
 .home-main-grid {
@@ -1180,7 +1149,8 @@ input[type="number"] {
   letter-spacing: 0;
   font-size: 12px;
   font-weight: 600;
-  padding: 2px 9px;
+  min-height: 22px;
+  padding: 1px 9px;
   border-radius: 3px;
   cursor: pointer;
 }
@@ -1202,6 +1172,8 @@ input[type="number"] {
   gap: 8px;
   margin-bottom: 6px;
 }
+/* Sin etiqueta dentro (datos reales) no ocupa sitio. */
+.home-market-meta:not(:has(*)) { display: none; }
 
 .home-wealth-chart-wrap {
   margin-top: auto;
@@ -1209,22 +1181,16 @@ input[type="number"] {
 }
 
 @media (max-width: 1240px) {
-  .home-kpi-strip {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    row-gap: 10px;
-  }
-  .home-kpi-strip .home-kpi-cell:nth-child(4n + 1) {
-    border-left: 0;
-    padding-left: 0;
+  .ses-datos {
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1.25fr) repeat(2, minmax(0, 1fr));
+    row-gap: 4px;
   }
 }
 
 @media (max-width: 980px) {
   .home-main-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .home-kpi-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -1322,43 +1288,54 @@ input[type="number"] {
   flex-wrap: wrap;
 }
 
+/* Los tres desplegables y los botones van en una fila; si no cabe todo, bajan los botones. */
 #view-precio .trade-toolbar-row .barra-trade {
-  flex: 1 1 320px;
+  flex: 0 1 auto;
+  width: auto;
   margin-top: 0;
-}
-
-#view-precio .trade-toolbar-row .modo-precio {
-  margin-top: 0;
-  align-self: flex-end;
-  padding-bottom: 5px;
 }
 
 #view-precio .trade-toolbar-row .trade-acciones-bar {
-  margin-top: 0;
   flex: 0 0 auto;
+  margin: 0 0 0 auto;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* Rápido / Amplio, en la línea del título. */
+#view-precio .panel-title .modo-precio {
+  margin: 0 0 0 8px;
+  font-weight: 400;
+}
+
+/* Mientras busca, el giro va encima del texto: el botón mide siempre lo mismo y no mueve la fila. */
+#view-precio .trade-btn-buscar {
+  display: inline-grid;
+  place-items: center;
+}
+#view-precio .trade-btn-buscar .trade-spinner {
+  border-top-color: var(--text-strong);
+}
+#view-precio .trade-btn-buscar > span {
+  grid-area: 1 / 1;
+}
+#view-precio .trade-btn-buscar > span:not(:only-child, .trade-spinner) {
+  visibility: hidden;
 }
 
 #view-precio #price-hero-panel.is-compacta {
   padding: 12px 16px;
 }
 
-#view-precio #price-listings-panel .trade-ofertas-tabla td {
-  padding: 8px 8px;
-}
-
 /* Normaliza los 3 botones de acción de cada oferta (whisper, balanza, craftear) al mismo tamaño y alineación */
-.trade-col-accion {
-  white-space: nowrap;
-}
-
 .trade-whisper-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 26px;
+  width: 26px;
+  height: var(--alto-control);
   padding: 0;
-  margin: 0 2px;
+  margin: 0 1px;
   vertical-align: middle;
   line-height: 1;
 }
@@ -1409,64 +1386,4 @@ input[type="number"] {
 #view-mejora .pob-note {
   padding: 9px 14px;
   font-size: 12.5px;
-}
-
-/* Filas compactas de ofertas del trade (Price Check y Buscar mejora): mods en 2 columnas y «Pierdes» plegable */
-.trade-ofertas-tabla td {
-  padding: 7px 8px;
-}
-
-.trade-oferta-mods {
-  font-size: 12.5px;
-  line-height: 1.3;
-}
-
-@media (min-width: 1180px) {
-  .trade-oferta-bloque {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 16px;
-    row-gap: 1px;
-  }
-}
-
-.trade-oferta-mods-sep {
-  margin: 3px 0;
-}
-
-details.faltan-oferta.is-plegable {
-  margin-top: 4px;
-  padding-top: 3px;
-}
-
-details.faltan-oferta.is-plegable > summary.faltan-tit {
-  cursor: pointer;
-  list-style: none;
-  user-select: none;
-  font-size: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-details.faltan-oferta.is-plegable > summary.faltan-tit::-webkit-details-marker {
-  display: none;
-}
-
-details.faltan-oferta.is-plegable > summary.faltan-tit::before {
-  content: '▸';
-  display: inline-block;
-  transition: transform 90ms ease;
-}
-
-details.faltan-oferta.is-plegable[open] > summary.faltan-tit::before {
-  transform: rotate(90deg);
-}
-
-details.faltan-oferta.is-plegable .faltan-lista {
-  margin-top: 3px;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 16px;
-  row-gap: 1px;
 }

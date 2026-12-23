@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import retratosClase from './datos-retratos-clase.json';
 import { RAREZAS_ARTE, claseDeAscendencia, limpiarUrlArte, rarezaDeArte, urlArte } from './arte';
 import retratos from './datos-retratos-clase.json';
 
 describe('claseDeAscendencia', () => {
+  it('conoce la clase de todo lo que tiene ilustración, y la lámina existe', () => {
+    for (const [nombre, [lamina]] of Object.entries(retratosClase)) {
+      expect(claseDeAscendencia(nombre), nombre).toBe(lamina);
+      expect(urlArte(`background-${lamina}`), nombre).not.toBeNull();
+    }
+  });
+
   it('mapea todas las ascendencias conocidas de PoE2 a su clase base', () => {
     expect(claseDeAscendencia('Deadeye')).toBe('ranger');
     expect(claseDeAscendencia('Pathfinder')).toBe('ranger');

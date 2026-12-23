@@ -132,7 +132,7 @@ describe('leerPropiedades', () => {
     expect(p.arma?.dpsQ20).toBeUndefined();
   });
 
-  it('proyecta DPS a calidad 20 cuando calidad < 20 sumando solo mods locales de físico', () => {
+  it('proyecta DPS a calidad 20 cuando calidad < 20 multiplicando el total, aunque haya mods locales de físico', () => {
     const p = leerPropiedades(ESPADA_Q0_INC36);
     expect(p.calidad).toBeUndefined();
     expect(p.arma).toEqual({
@@ -144,8 +144,8 @@ describe('leerPropiedades', () => {
       dpsElemental: 22.5,
       dpsCaos: 0,
       dps: 175.5,
-      dpsFisicoQ20: 175.5,
-      dpsQ20: 198,
+      dpsFisicoQ20: 183,
+      dpsQ20: 205.5,
     });
   });
 
@@ -153,8 +153,8 @@ describe('leerPropiedades', () => {
     const p = leerPropiedades(ESPADA_Q10_AVANZADA);
     expect(p.calidad).toBe(10);
     expect(p.arma?.dpsFisico).toBe(109.5);
-    expect(p.arma?.dpsFisicoQ20).toBe(117);
-    expect(p.arma?.dpsQ20).toBe(117);
+    expect(p.arma?.dpsFisicoQ20).toBe(119);
+    expect(p.arma?.dpsQ20).toBe(119);
   });
 
   it('soporta líneas separadas de Fire/Cold/Lightning Damage y no proyecta Q20 sin daño físico', () => {
@@ -183,6 +183,9 @@ describe('leerPropiedades', () => {
       armadura: 500,
       evasion: 300,
       escudoEnergia: 120,
+      armaduraQ20: 521,
+      evasionQ20: 312,
+      escudoEnergiaQ20: 124,
       bloqueo: 25,
       espiritu: 100,
       nivelRequerido: 65,

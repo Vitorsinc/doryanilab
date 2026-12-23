@@ -21,6 +21,7 @@ import {
   tituloTierEstimado,
 } from '../crafteo';
 import { formatearCambio, svgSparkline } from '../grafico';
+import { iniciarDesplegables } from '../desplegables';
 import { iconosCargados, urlIconoSegura } from '../iconos';
 import { iconoBase } from '../iconos-bases';
 import retratosClase from '../datos-retratos-clase.json';
@@ -38,12 +39,14 @@ import {
   patronesEvitables,
 } from '../mapas';
 import { equipoDeBuild } from '../pob-codigo';
-import { botonesEquipar, etiquetaBasica, guardarEquipado, guardarPieza, leerEquipado, modsComparadosHtml, nombrePieza } from '../equipado';
-import { traducirHueco, etiquetaHueco, etiquetaVeredicto, huecoMasFavorable, selectorHuecoHtml, formatearValorLinea, marcaPropiedad, marcasEquipado, mejorHueco, perdidosHtml, referenciaEquipado } from '../mejora';
+import { botonesEquipar, etiquetaBasica, guardarEquipado, guardarPieza, itemFrenteAEquipadoHtml, leerEquipado, listaComun, modsComparadosHtml, nombrePieza } from '../equipado';
+import { traducirHueco, etiquetaHueco, etiquetaVeredicto, huecoMasFavorable, nombreHuecoComparado, selectorHuecoHtml, formatearValorLinea, marcaPropiedad, marcasEquipado, mejorHueco, perdidosHtml, referenciaEquipado } from '../mejora';
 import { abreviar, precioEn, redondear } from '../ninja';
+import { cantidadHtml, precioHtml, restaurarSigla, urlMonedaTrade } from '../precio-html';
 import { evaluarFavorito, guardarFavoritos, leerFavoritos, parsearObjetivo } from '../favoritos';
-import { iniciarLimites } from '../limites';
-import { esOrdenOfertas, guardarOrdenOfertas } from '../ofertas-mejora';
+import { conservarCampo, iniciarLimites } from '../limites';
+import { esOrdenOfertas, etiquetaLineaHtml, guardarOrdenOfertas } from '../ofertas-mejora';
+import { arteDeFicha, avisoMejoraHtml, fichaMejoraHtml, simboloResultadoHtml } from './mejora-vista';
 import { resumirOfertas } from '../precio';
 import { NOTA_STASH_PUBLICO, serieHistoricoStash } from '../stash';
 import { WAYSTONE_PELIGROSO } from '../test/ejemplos';
@@ -59,7 +62,7 @@ import {
 import { iniciarEditorAtajos } from './atajos-vista';
 import { iniciarChatVista } from './chat-vista';
 import { formatearAtajo, leerAtajos, teclaAnalizar } from '../atajos';
-import { DIVISAS_TRADE, ESTADOS_TRADE, guardarAjustesTrade, leerAjustesTrade, renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosTrade } from './trade-vista';
+import { DIVISAS_TRADE, ESTADOS_TRADE, guardarAjustesTrade, leerAjustesTrade, renderCabeceraItemTrade, renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosTrade } from './trade-vista';
 import { guardarPlan, leerPlan } from "../planificador";
 import { textoDeBase } from '../bases';
 import { crearBuscarMejora } from './buscar-mejora-vista';
@@ -104,6 +107,7 @@ traducirPagina();
     if (selTema) selTema.value = id;
   });
 
+  iniciarDesplegables();
   // Fuente de la interfaz (compartida con el overlay).
   iniciarFuente((id) => {
     const sel = document.getElementById("setting-font");
@@ -176,10 +180,7 @@ traducirPagina();
   document.addEventListener("error", (e) => {
     const img = e.target;
     if (!(img instanceof HTMLImageElement)) return;
-    if (img.classList.contains("moneda")) {
-      img.replaceWith(document.createTextNode(` ${img.alt}`));
-      return;
-    }
+    if (restaurarSigla(img)) return;
     if (img.classList.contains("curr-ico")) {
       const s = document.createElement("span");
       s.className = "curr-ico-empty";
@@ -393,23 +394,15 @@ traducirPagina();
     return n || b;
   }
 
-  function precioConIcono(texto, tamano = 17) {
-    const str = escHtml(texto);
-    if (/\bdiv(ine)?(\/h|\/mapa)?\b/i.test(str)) {
-      return `<span class="price-inline"><span>${str}</span>${iconoDivisa("div", tamano)}</span>`;
-    }
-    if (/\bex(alt(ados|ed)?)?(\/h)?\b/i.test(str)) {
-      return `<span class="price-inline"><span>${str}</span>${iconoDivisa("ex", tamano)}</span>`;
-    }
-    if (/\b(chaos|ch)\b|\d\s*c\b/i.test(str)) {
-      return `<span class="price-inline"><span>${str}</span>${iconoDivisa("chaos", tamano)}</span>`;
-    }
-    return str;
+  /** Los iconos fijos de arriba, y si falta alguno, el del trade. */
+  const urlDivisa = (nombre) => ICONOS[nombre] ?? urlMonedaTrade(nombre);
+  function precioConIcono(texto) {
+    return precioHtml(String(texto ?? ""), urlDivisa);
   }
 
   function hydrateStaticCurrencyIcons() {
     document.querySelectorAll("[data-currency-text]").forEach((el) => {
-      el.innerHTML = precioConIcono(el.dataset.currencyText, 17);
+      el.innerHTML = precioConIcono(el.dataset.currencyText);
     });
   }
 
@@ -447,9 +440,9 @@ traducirPagina();
   ];
 
   const FAVORITOS = [
-    { name: "Omen of Whittling", icon: "Omen of Whittling", rarity: "currency", current: tx("0,92 div"), target: tx("≤ 1,0 div"), hit: true, status: tx("Por debajo del objetivo") },
-    { name: "Ingenuity", icon: "Ingenuity", rarity: "unique", current: tx("19,8 div"), target: tx("≤ 18,0 div"), hit: false, status: tx("A +1,8 div del objetivo") },
-    { name: "Greater Essence of Haste", icon: "Greater Essence of Haste", rarity: "currency", current: "18 ex", target: "≤ 20 ex", hit: true, status: tx("Por debajo del objetivo") }
+    { name: "Omen of Whittling", icon: "Omen of Whittling", rarity: "currency", current: tx("0,92 div"), target: tx("≤ 1,0 div"), hit: true },
+    { name: "Ingenuity", icon: "Ingenuity", rarity: "unique", current: tx("19,8 div"), target: tx("≤ 18,0 div"), hit: false },
+    { name: "Greater Essence of Haste", icon: "Greater Essence of Haste", rarity: "currency", current: "18 ex", target: "≤ 20 ex", hit: true }
   ];
 
   const SAMPLE_ITEMS = [
@@ -1034,7 +1027,7 @@ traducirPagina();
     if (!(usarChaos ? tasaChaosLista : tasaExLista) || !Number.isFinite(valor) || valor <= 0) {
       rateSummary.textContent = `1 div = … ${sufijo}`;
     } else {
-      rateSummary.innerHTML = `${precioConIcono("1 div", 15)} = ${precioConIcono(`${fmtComma(valor, 1)} ${sufijo}`, 15)}`;
+      rateSummary.innerHTML = `${precioConIcono("1 div")} = ${precioConIcono(`${fmtComma(valor, 1)} ${sufijo}`)}`;
     }
     rateSummary.title = usarChaos
       ? tx("Cambiar a equivalencia Divine / Exalted")
@@ -1058,13 +1051,6 @@ traducirPagina();
   /* =======================================================================
      RENDERIZADO DE ITEM REAL (INICIO, PANEL DERECHO, PRECIO Y ¿ME MEJORA?)
      ======================================================================= */
-  function verdictClassReal(v) {
-    if (v === "mejora") return "v-mejora";
-    if (v === "empeora") return "v-empeora";
-    if (v === "mixto") return "v-mixto";
-    return "v-igual";
-  }
-
   function verdictTagClassReal(v) {
     if (v === "mejora") return "tag tag-good";
     if (v === "empeora") return "tag tag-bad";
@@ -1331,6 +1317,12 @@ traducirPagina();
   }
 
   function renderTradeReal() {
+    const restaurar = conservarCampo(() => realTrade?.itemTexto);
+    pintarTradeReal();
+    restaurar();
+  }
+
+  function pintarTradeReal() {
     if (!esTauri) return;
     const filtersPanel = document.getElementById("price-filters-panel");
     const listingsPanel = document.getElementById("price-listings-panel");
@@ -1352,6 +1344,8 @@ traducirPagina();
     if (accionesHero) accionesHero.style.display = enItem ? "none" : "flex";
     const filtrosItem = document.getElementById("price-item-filters");
     if (enItem && filtrosItem) filtrosItem.innerHTML = renderFiltrosItemTrade(opcionesFiltrosTrade());
+    const cabeceraItem = document.getElementById("price-item-head");
+    if (enItem && cabeceraItem) cabeceraItem.innerHTML = renderCabeceraItemTrade(opcionesFiltrosTrade(), realCurrentItem.rarityCss);
 
     const st = realTrade || {
       item: null,
@@ -1406,7 +1400,7 @@ traducirPagina();
       return `<span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>${tx`Buscando precio…`}</span></span>`;
     }
     if (item.estadoPrecio === "listo") {
-      return precioConIcono(item.precioTexto, tamano);
+      return precioConIcono(item.precioTexto);
     }
     if (item.estadoPrecio === "trade-raro") {
       if (estaBuscandoTrade() && realTrade?.itemTexto === item.texto) {
@@ -1414,7 +1408,7 @@ traducirPagina();
       }
       const tradeRes = resumenTradeActualParaItem(item);
       if (tradeRes && tradeRes.resumen.estimado !== undefined) {
-        return precioConIcono(precioEn(tradeRes.divisas, tradeRes.resumen.estimado, tradeRes.resumen.moneda).texto, tamano);
+        return precioConIcono(precioEn(tradeRes.divisas, tradeRes.resumen.estimado, tradeRes.resumen.moneda).texto);
       }
       return `<span class="price-trade-notice">${escHtml(item.precioTexto)}</span>`;
     }
@@ -1649,14 +1643,11 @@ traducirPagina();
     panel.hidden = conPob;
     const nota = document.getElementById("mejora-pob-note");
     if (nota) nota.style.display = conPob ? "" : "none";
-    // La escala Mejora/Empeora es del veredicto de PoB2: en la comparación básica no aplica.
-    const escala = document.getElementById("verdict-scale");
-    if (escala) escala.style.display = conPob ? "" : "none";
+    // Solo en la comparación básica: en ningún otro sitio se dice cómo ver el cambio de DPS y defensas.
     const sub = document.getElementById("mejora-view-sub");
     if (sub) {
-      sub.textContent = conPob
-        ? tx("Simulación local con Path of Building 2 · Comparativa contra equipo actual")
-        : tx("Comparación básica con tu equipo guardado · Elige una build de PoB2 en Ajustes para ver el cambio en tu DPS y defensas");
+      sub.hidden = realMejora?.estado !== "basica";
+      sub.textContent = sub.hidden ? "" : tx("Elige una build de PoB2 en Ajustes para ver el cambio en tu DPS y defensas.");
     }
     if (conPob) return;
     const piezas = Object.entries(leerEquipado()).sort((a, b) => traducirHueco(a[0]).localeCompare(traducirHueco(b[0])));
@@ -1667,6 +1658,12 @@ traducirPagina();
   }
 
   function renderPriceReal(item) {
+    const restaurar = conservarCampo(() => realTrade?.itemTexto);
+    pintarPriceReal(item);
+    restaurar();
+  }
+
+  function pintarPriceReal(item) {
     const limpiarPrecio = document.getElementById("btn-limpiar-precio");
     if (limpiarPrecio) limpiarPrecio.hidden = !item;
     const card = document.querySelector("#view-precio .item-card");
@@ -1685,6 +1682,7 @@ traducirPagina();
     if (sideMetrics) sideMetrics.style.display = "none";
     if (btnRefresh) btnRefresh.textContent = tx("Volver a valorar");
     confBadge.hidden = false;
+    confBadge.title = "";
 
     // Sin buscar todavía: la fuente se dice una vez (en «Fuente:») y el aviso de «Buscar» queda solo en Ofertas.
     const esSoloFuente = (c) => c === "poe.ninja" || c === tx("Trade oficial");
@@ -1694,9 +1692,13 @@ traducirPagina();
       confBadge.className = item.confCls;
       confBadge.hidden = esSoloFuente(item.confianza);
       rangeVal.innerHTML = renderRealPriceInline(item, 18);
-      const detalle = item.precioTotal || item.precioDetalle || "";
+      // Del historial: la etiqueta ya dice que no es de ahora (el detalle completo, al pasar el ratón).
+      const previo = item.confianza === tx("Historial");
+      if (previo) confBadge.title = item.precioDetalle;
+      const detalle = previo ? "" : item.precioTotal || item.precioDetalle || "";
       exaltVal.textContent = detalle === tx("Pulsa «Buscar» para consultar ofertas comparables en el trade oficial.") ? "" : sinFuente(detalle);
-      const fuente = esSoloFuente(item.confianza) ? item.confianza : sinFuente(item.precioDetalle);
+      const delTrade = previo && item.fuentePrecio === "trade";
+      const fuente = esSoloFuente(item.confianza) ? item.confianza : delTrade ? tx("Trade oficial") : "poe.ninja";
       explainEl.innerHTML = `<span><strong>${tx`Fuente:`}</strong> ${escHtml(fuente)}</span><span class="c-muted num">${tx`Copiado a las ${escHtml(item.hora)}`}</span>`;
     };
 
@@ -1732,16 +1734,18 @@ traducirPagina();
       ? `<div class="item-filtros" id="price-item-filters">${renderFiltrosItemTrade(opcionesFiltrosTrade())}</div>${
           item.ambientacion?.length ? `<div class="poe-sep" aria-hidden="true"><span class="poe-sep-diamond"></span></div><div class="item-flavour">${item.ambientacion.map((l) => `<div>${escHtml(l)}</div>`).join("")}</div>` : ""}`
       : renderModsYAmbientacionReal(item, tx("Sin mods equipables"), true);
-    const statusHtml = renderEstadoFinalReal(item);
+    // «Corrupto» ya va en la línea bajo el título cuando la cabecera es la del trade.
+    const statusHtml = renderEstadoFinalReal(filtrosEnItem ? { ...item, corrupto: false } : item);
     const arte = rarezaDeArte(item.rareza);
 
     if (card) {
       card.dataset.arte = arte;
       card.innerHTML = `
-        ${renderCabeceraItem(item.nombre, item.base, item.ilvl, item.rarityCss, arte, false, true)}
+        ${filtrosEnItem
+          ? `<div id="price-item-head">${renderCabeceraItemTrade(opcionesFiltrosTrade(), item.rarityCss)}</div>`
+          : renderCabeceraItem(item.nombre, item.base, item.ilvl, item.rarityCss, arte, false, true)}
         <div class="item-body">
-          <div class="item-icon-row">${iconoItemReal(item, 64)}</div>
-          ${filtrosEnItem ? "" : propsHtml + propsSep + implicitHtml}
+          ${filtrosEnItem ? "" : `<div class="item-icon-row">${iconoItemReal(item, 64)}</div>${propsHtml}${propsSep}${implicitHtml}`}
           ${bodyModsHtml}
           ${statusHtml}
           ${comparacionBasicaPrecioHtml(item)}
@@ -1761,10 +1765,9 @@ traducirPagina();
 
     if (item.estadoPrecio === "trade-raro" || (!item.enlaceNinja && (buscando || tradeRes || tradeError))) {
       if (buscando) {
-        confBadge.textContent = tx("Buscando…");
-        confBadge.className = "tag";
+        confBadge.hidden = true;
         rangeVal.innerHTML = `<span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>${tx`Buscando en el trade…`}</span></span>`;
-        exaltVal.textContent = tx("Consultando ofertas en el trade oficial…");
+        exaltVal.textContent = "";
         explainEl.innerHTML = `<span><strong>${tx`Fuente:`}</strong> ${tx`Trade oficial`}</span><span class="c-muted num">${tx`Copiado a las ${escHtml(item.hora)}`}</span>`;
         btnOpen.disabled = true;
         btnOpen.title = tx("Buscando en el trade…");
@@ -1774,16 +1777,19 @@ traducirPagina();
         const fmt = (v) => precioEn(divisas, v, resumen.moneda).texto;
         if (resumen.estimado !== undefined) {
           const maxVal = resumen.valores[resumen.valores.length - 1];
-          rangeVal.innerHTML = precioConIcono(fmt(resumen.estimado), 18);
+          rangeVal.innerHTML = precioConIcono(fmt(resumen.estimado));
           const { equivale } = precioEn(divisas, resumen.estimado, resumen.moneda);
-          exaltVal.textContent = (equivale ? `≈ ${equivale} · ` : "") +
-            (maxVal !== undefined && maxVal !== resumen.minimo
-              ? tx`desde ${fmt(resumen.minimo)} · rango ${fmt(resumen.minimo)} – ${fmt(maxVal)}`
-              : tx`desde ${fmt(resumen.minimo)}`);
+          // El precio grande es la mediana: se dice aquí y no se repite a la derecha.
+          exaltVal.innerHTML = precioConIcono([
+            equivale ? `≈ ${equivale}` : "",
+            maxVal !== undefined && maxVal !== resumen.minimo
+              ? tx`mediana · rango ${fmt(resumen.minimo)} – ${fmt(maxVal)}`
+              : "",
+          ].filter(Boolean).join(" · "));
           if (sideMetrics) sideMetrics.style.display = "block";
           const medEl = document.getElementById("price-median-val");
           const cntEl = document.getElementById("price-count-val");
-          if (medEl) medEl.innerHTML = precioConIcono(fmt(resumen.estimado), 16);
+          if (medEl?.parentElement) medEl.parentElement.hidden = true;
           if (cntEl) cntEl.textContent = busqueda.total.toLocaleString(LOCAL);
           const confMap = {
             alta: [tx("Confianza: Alta"), "tag tag-good"],
@@ -1835,7 +1841,7 @@ traducirPagina();
         <div class="panel-title" style="margin-bottom: 6px;"><span>${tx`Otras variantes en poe.ninja`}</span></div>
         <table class="poe-table">
           <tbody>
-            ${item.variantes.map((v) => `<tr><td class="c-muted">${escHtml(v.etiqueta)}</td><td class="ta-r num c-rare">${precioConIcono(v.precio, 15)}</td></tr>`).join("")}
+            ${item.variantes.map((v) => `<tr><td class="c-muted">${escHtml(v.etiqueta)}</td><td class="ta-r num c-rare">${precioConIcono(v.precio)}</td></tr>`).join("")}
           </tbody>
         </table>
       `;
@@ -1865,7 +1871,7 @@ traducirPagina();
     box.dataset.arte = arte;
     const headerHtml = renderCabeceraItem(item.name, item.base, item.ilvl, item.rarity, arte, true, false);
     const iconHtml = icono(itemIconName(item), 64);
-    const priceHtml = precioConIcono(item.price, 18);
+    const priceHtml = precioConIcono(item.price);
     const confText = item.confidence || tx("Media");
     const confCls = item.confCls || "tag tag-warn";
 
@@ -1946,7 +1952,7 @@ traducirPagina();
       c.setAttribute("stroke-width", "1.5");
       c.style.cursor = "pointer";
       c.addEventListener("mouseenter", () => {
-        readout.textContent = tx`Día ${p.day} · ${fmtComma(p.val)} div`;
+        readout.innerHTML = precioConIcono(tx`Día ${p.day} · ${fmtComma(p.val)} div`);
       });
       pointsG.appendChild(c);
 
@@ -1972,7 +1978,7 @@ traducirPagina();
             <td class="c-muted">${escHtml(m.tablet)}</td>
             <td class="ta-r num">${escHtml(m.time)}</td>
             <td class="ta-c num ${m.deaths > 0 ? "c-bad" : "c-muted"}">${m.deaths}</td>
-            <td class="ta-r num ${netCls}" style="font-weight: 600;">${precioConIcono(`${netSign}${fmtComma(m.net, 2)} div`, 16)}</td>
+            <td class="ta-r num ${netCls}" style="font-weight: 600;">${precioConIcono(`${netSign}${fmtComma(m.net, 2)} div`)}</td>
           </tr>
         `;
       })
@@ -1997,7 +2003,7 @@ traducirPagina();
               ${icono(r.to, 32)}
             </span>
             <div style="min-width: 0;">
-              <div class="home-list-name num">${escHtml(r.label)}</div>
+              <div class="home-list-name num">${precioConIcono(r.label)}</div>
               <div class="c-muted">${escHtml(r.sub)}</div>
             </div>
           </div>
@@ -2034,7 +2040,7 @@ traducirPagina();
       return `<div class="home-list-row">
           <div class="home-list-main">${ico}
             <div style="min-width: 0;">${nombre}
-              <div class="c-muted num">${precioConIcono(n.divisas.formatear(p.valor), 16)}${p.variante ? ` · ${escHtml(p.variante)}` : ""}</div>
+              <div class="c-muted num">${precioConIcono(n.divisas.formatear(p.valor))}${p.variante ? ` · ${escHtml(p.variante)}` : ""}</div>
             </div>
           </div>
           <div class="home-list-right num ${cls}" style="font-weight: 700;">${escHtml(formatearCambio(p.serie.cambio))}</div>
@@ -2047,10 +2053,6 @@ traducirPagina();
     if (down) down.innerHTML = bajadas.map((p) => fila(p, "c-bad")).join("") || vacio;
     document.getElementById("movers-up-demo-tag")?.remove();
     document.getElementById("movers-down-demo-tag")?.remove();
-    for (const id of ["movers-up-source", "movers-down-source"]) {
-      const el = document.getElementById(id);
-      if (el) el.textContent = tx`poe.ninja · liga ${n.liga} · cambio de 7 días (mín. ${formatearEnPrimaria(0.05)} y 10 ofertas)`;
-    }
   }
 
   for (const id of ["home-movers-up", "home-movers-down"]) {
@@ -2074,6 +2076,16 @@ traducirPagina();
     if (a) controladorReal?.abrirUrl(a.getAttribute("data-url"));
   });
 
+  /** En la app, mientras no hay precios reales (cargando o sin conexión), un aviso en lugar de los de ejemplo. */
+  function mostrarMercadoSinDatos(texto) {
+    document.getElementById("movers-up-demo-tag")?.remove();
+    document.getElementById("movers-down-demo-tag")?.remove();
+    for (const id of ["home-movers-up", "home-movers-down", "home-rates-list"]) {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = `<div class="c-muted" style="font-size: var(--fs-sm); padding: 8px 0;">${escHtml(texto)}</div>`;
+    }
+  }
+
   function renderHomeMovers() {
     const renderList = (elId, items, dirCls) => {
       const el = document.getElementById(elId);
@@ -2084,7 +2096,7 @@ traducirPagina();
             ${icono(m.icon, 32)}
             <div style="min-width: 0;">
               <div class="home-list-name ${rarityColorClass(m.rarity)}">${escHtml(m.name)}</div>
-              <div class="c-muted num">${precioConIcono(`${fmtComma(m.valueDiv, m.valueDiv >= 100 ? 0 : 2)} div`, 16)}</div>
+              <div class="c-muted num">${precioConIcono(`${fmtComma(m.valueDiv, m.valueDiv >= 100 ? 0 : 2)} div`)}</div>
             </div>
           </div>
           <div class="home-list-right num ${dirCls}" style="font-weight: 700;">${escHtml(m.change7d.replace(",", COMA))}</div>
@@ -2093,6 +2105,21 @@ traducirPagina();
     };
     renderList("home-movers-up", MERCADO_SUBIDAS, "c-good");
     renderList("home-movers-down", MERCADO_BAJADAS, "c-bad");
+  }
+
+  /** Fila de favorito: nombre y objetivo a la izquierda; el valor actual, una sola vez, a la derecha. */
+  function filaFavorito({ ico, nombre, valor, sinValor = "", objetivo, alcanzado, quitar = "" }) {
+    return `<div class="home-list-row ${alcanzado ? "is-hit" : ""}">
+        <div class="home-list-main">${ico}
+          <div style="min-width: 0;">${nombre}
+            ${objetivo ? `<div class="fav-meta num"${alcanzado ? ` title="${tx`Objetivo conseguido`}"` : ""}>${alcanzado ? "✓ " : ""}${tx`Objetivo ${precioConIcono(objetivo)}`}</div>` : ""}
+          </div>
+        </div>
+        <div class="home-list-right">
+          ${valor ? `<span class="fav-valor num">${valor}</span>` : `<span class="c-muted">${escHtml(sinValor)}</span>`}
+          ${quitar}
+        </div>
+      </div>`;
   }
 
   /* Favoritos reales (Tauri): guardados en local y comparados con los precios de poe.ninja ya descargados. */
@@ -2118,11 +2145,6 @@ traducirPagina();
     }
     container.innerHTML = lista.map((f, i) => {
       const est = n ? evaluarFavorito(f, n) : { favorito: f, alcanzado: false };
-      const objetivoTxt = `≤ ${redondear(f.cantidad)} ${abreviar(f.divisa)}`;
-      let estado = tx("Sin precio en poe.ninja");
-      if (est.actual !== undefined && est.objetivo !== undefined) {
-        estado = est.alcanzado ? tx("En el objetivo") : `A +${formatearEnPrimaria(est.actual - est.objetivo)}`;
-      } else if (!n) estado = tx("Cargando precios…");
       const url = urlIconoPermitida(est.precio?.icono);
       const ico = url
         ? `<span class="item-slot" style="width:32px;height:32px"><img src="${escHtml(url)}" alt="" loading="lazy" width="26" height="26"></span>`
@@ -2130,18 +2152,15 @@ traducirPagina();
       const nombre = est.precio?.enlace
         ? `<a class="home-list-name" data-url="${escHtml(est.precio.enlace)}" title="${tx`Ver en poe.ninja`}" style="cursor:pointer">${escHtml(f.nombre)}</a>`
         : `<div class="home-list-name">${escHtml(f.nombre)}</div>`;
-      const actual = est.actual !== undefined ? precioConIcono(formatearEnPrimaria(est.actual), 15) : "—";
-      return `<div class="home-list-row ${est.alcanzado ? "is-hit" : ""}">
-          <div class="home-list-main">${ico}
-            <div style="min-width: 0;">${nombre}
-              <div class="c-muted num">${tx`Actual ${actual} · Obj. ${escHtml(objetivoTxt)}`}</div>
-            </div>
-          </div>
-          <div class="home-list-right">
-            <span class="tag ${est.alcanzado ? "tag-good" : ""}">${escHtml(estado)}</span>
-            <button type="button" class="btn-link" data-fav-quitar="${i}" title="${tx`Quitar favorito`}" aria-label="${tx`Quitar ${escHtml(f.nombre)}`}">✕</button>
-          </div>
-        </div>`;
+      return filaFavorito({
+        ico,
+        nombre,
+        valor: est.actual !== undefined ? precioConIcono(formatearEnPrimaria(est.actual)) : "",
+        sinValor: n ? tx("Sin precio") : tx("Cargando precios…"),
+        objetivo: f.cantidad !== undefined && f.divisa ? `≤ ${redondear(f.cantidad)} ${abreviar(f.divisa)}` : "",
+        alcanzado: est.alcanzado,
+        quitar: `<button type="button" class="btn-link fav-quitar" data-fav-quitar="${i}" title="${tx`Quitar favorito`}" aria-label="${tx`Quitar ${escHtml(f.nombre)}`}">✕</button>`,
+      });
     }).join("");
     // Aviso discreto (toast) la primera vez que un favorito llega al objetivo.
     if (n) {
@@ -2160,45 +2179,46 @@ traducirPagina();
     if (esTauri) { renderHomeFavoritesReal(); return; }
     const container = document.getElementById("home-fav-list");
     if (!container) return;
-    container.innerHTML = FAVORITOS.map((f) => `
-      <div class="home-list-row ${f.hit ? "is-hit" : ""}">
-        <div class="home-list-main">
-          ${icono(f.icon, 32)}
-          <div style="min-width: 0;">
-            <div class="home-list-name ${rarityColorClass(f.rarity)}">${escHtml(f.name)}</div>
-            <div class="c-muted num">${tx`Actual ${precioConIcono(f.current, 15)} · Obj. ${escHtml(f.target)}`}</div>
-          </div>
-        </div>
-        <div class="home-list-right">
-          <span class="tag ${f.hit ? "tag-good" : ""}">${escHtml(f.status)}</span>
-        </div>
-      </div>
-    `).join("");
+    container.innerHTML = FAVORITOS.map((f) => filaFavorito({
+      ico: icono(f.icon, 32),
+      nombre: `<div class="home-list-name ${rarityColorClass(f.rarity)}">${escHtml(f.name)}</div>`,
+      valor: precioConIcono(f.current),
+      objetivo: f.target,
+      alcanzado: f.hit,
+    })).join("");
   }
+
+  // Divisa del objetivo: se elige con su icono; en el campo solo se escribe la cantidad.
+  document.querySelectorAll("[data-fav-ico]").forEach((el) => {
+    el.innerHTML = iconoDivisa(el.getAttribute("data-fav-ico"), 20);
+  });
 
   document.getElementById("btn-add-fav").addEventListener("click", () => {
     const form = document.getElementById("fav-add-form");
     const isOpen = form.classList.toggle("is-open");
-    if (isOpen) {
-      document.getElementById("fav-target-input").focus();
-    }
+    if (isOpen) document.getElementById("fav-item-select").focus();
   });
 
   document.getElementById("fav-add-form").addEventListener("submit", (e) => {
     e.preventDefault();
     const itemName = document.getElementById("fav-item-select").value.trim();
-    const targetRaw = document.getElementById("fav-target-input").value.trim() || tx("1,0 div");
+    const escrito = document.getElementById("fav-target-input").value.trim();
+    const elegida = document.querySelector('input[name="fav-divisa"]:checked').value;
+    // El precio es opcional: sin él solo se sigue el item. Si aun así se escribe la divisa («25 ex»), manda lo escrito.
+    const obj = escrito && parsearObjetivo(/[a-z]/i.test(escrito) ? escrito : `${escrito} ${elegida}`);
+    if (!itemName) { showToast(tx("Escribe el nombre del item")); return; }
+    if (escrito && !obj) { showToast(tx("Precio no válido: escribe solo la cantidad, por ejemplo 0,6")); return; }
+    const objetivo = obj ? `≤ ${redondear(obj.cantidad)} ${abreviar(obj.divisa)}` : "";
+    const aviso = tx("Favorito añadido: ") + itemName + (objetivo ? ` (${objetivo})` : "");
     if (esTauri) {
-      const obj = parsearObjetivo(targetRaw);
-      if (!itemName) { showToast(tx("Escribe el nombre del item")); return; }
-      if (!obj) { showToast(tx("Precio no válido: usa por ejemplo 0,6 div o 25 ex")); return; }
       const lista = leerFavoritos().filter((f) => f.nombre.toLowerCase() !== itemName.toLowerCase());
-      lista.unshift({ nombre: itemName, ...obj });
+      lista.unshift({ nombre: itemName, ...(obj || {}) });
       guardarFavoritos(lista.slice(0, 12));
       renderHomeFavoritesReal();
       document.getElementById("fav-add-form").classList.remove("is-open");
       document.getElementById("fav-item-select").value = "";
-      showToast(tx("Favorito añadido: ") + itemName + " (≤ " + targetRaw + ")");
+      document.getElementById("fav-target-input").value = "";
+      showToast(aviso);
       return;
     }
     const refPrices = {
@@ -2213,14 +2233,14 @@ traducirPagina();
       icon: itemName,
       rarity: ref.rarity,
       current: ref.cur,
-      target: "≤ " + targetRaw,
+      target: objetivo,
       hit: false,
       status: tx("Vigilando precio")
     });
     if (FAVORITOS.length > 4) FAVORITOS.pop();
     renderHomeFavorites();
     document.getElementById("fav-add-form").classList.remove("is-open");
-    showToast(tx("Favorito añadido: ") + itemName + " (≤ " + targetRaw + ")");
+    showToast(aviso);
   });
 
   /* -----------------------------------------------------------------------
@@ -2271,7 +2291,7 @@ traducirPagina();
     const progreso = descargando ? tx`Descargando ${escHtml(nueva)}… ${descargaActualizacion} %` : "";
 
     const alDia = esTauri && !nueva && estadoActualizacion === "comprobada" ? tx(" · al día") : "";
-    document.getElementById("footer-version").innerHTML = `On my Path <strong>${escHtml(versionApp)}</strong>${
+    document.getElementById("footer-version").innerHTML = `DoryaniLab <strong>${escHtml(versionApp)}</strong>${
       descargando ? ` · ${progreso}`
         : nueva ? ` · <button type="button" class="btn-link" id="footer-update">${tx`${escHtml(nueva)} disponible`}</button>`
           : alDia}`;
@@ -2294,7 +2314,7 @@ traducirPagina();
     aviso.hidden = !nueva || (!descargando && avisoPospuesto === nueva);
     document.getElementById("aviso-actualizacion-texto").innerHTML = descargando
       ? `${progreso}<br><span class="c-muted">${tx`La app se reiniciará sola al terminar.`}</span>`
-      : `${tx`Hay una versión nueva:`} <strong>${tx`On my Path ${escHtml(nueva)}`}</strong><br><span class="c-muted">${tx`Tienes la ${escHtml(versionApp)}.`}</span>`;
+      : `${tx`Hay una versión nueva:`} <strong>${tx`DoryaniLab ${escHtml(nueva)}`}</strong><br><span class="c-muted">${tx`Tienes la ${escHtml(versionApp)}.`}</span>`;
     document.getElementById("aviso-actualizacion-botones").hidden = descargando;
   }
   async function comprobarActualizacionPrincipal(manual) {
@@ -2363,7 +2383,7 @@ traducirPagina();
     }
     try {
       await invoke("configurar_arranque", { activo });
-      showToast(activo ? tx("On my Path arrancará con Windows") : tx("On my Path ya no arrancará con Windows"));
+      showToast(activo ? tx("DoryaniLab arrancará con Windows") : tx("DoryaniLab ya no arrancará con Windows"));
     } catch (e) {
       showToast(tx`No se pudo cambiar el arranque: ${String(e)}`);
     }
@@ -2497,7 +2517,7 @@ traducirPagina();
      PANEL DERECHO: ÚLTIMO ITEM COPIADO (MODO DEMO)
      ======================================================================= */
   function renderRightRail(item) {
-    document.getElementById("rail-price").innerHTML = precioConIcono(item.price, 16);
+    document.getElementById("rail-price").innerHTML = precioConIcono(item.price);
 
     const verdictEl = document.getElementById("rail-verdict");
     verdictEl.textContent = tx(item.verdict);
@@ -2608,9 +2628,9 @@ traducirPagina();
     const waitPrice = Math.round((maxDiv + 0.1) * 10) / 10;
 
     if (!esTauri) {
-      document.getElementById("price-range-val").innerHTML = precioConIcono(`${fmtComma(minDiv)} – ${fmtComma(maxDiv)} divine`, 18);
-      document.getElementById("price-exalt-val").innerHTML = precioConIcono(tx`≈ ${fmtIntDots(minDiv * DIV_TO_EX)} – ${fmtIntDots(maxDiv * DIV_TO_EX)} exaltados`, 16);
-      document.getElementById("price-median-val").innerHTML = precioConIcono(`${fmtComma(median)} div`, 16);
+      document.getElementById("price-range-val").innerHTML = precioConIcono(`${fmtComma(minDiv)} – ${fmtComma(maxDiv)} divine`);
+      document.getElementById("price-exalt-val").innerHTML = precioConIcono(tx`≈ ${fmtIntDots(minDiv * DIV_TO_EX)} – ${fmtIntDots(maxDiv * DIV_TO_EX)} exaltados`);
+      document.getElementById("price-median-val").innerHTML = precioConIcono(`${fmtComma(median)} div`);
       document.getElementById("price-count-val").textContent = String(count);
 
       const confBadge = document.getElementById("price-conf-badge");
@@ -2623,9 +2643,9 @@ traducirPagina();
       document.getElementById("price-conf-explain").innerHTML =
         `<span><strong>${tx`Motivo:`}</strong> ${tx`${count} anuncios comparables; ${relaxedText}.`}</span><span class="c-muted">${tx`Actualizado hace 12 s`}</span>`;
 
-      document.getElementById("strat-fast").innerHTML = precioConIcono(`${fmtComma(minDiv)} div`, 16);
-      document.getElementById("strat-list").innerHTML = precioConIcono(`${fmtComma(listPrice)} div`, 16);
-      document.getElementById("strat-wait").innerHTML = precioConIcono(`${fmtComma(waitPrice)} div`, 16);
+      document.getElementById("strat-fast").innerHTML = precioConIcono(`${fmtComma(minDiv)} div`);
+      document.getElementById("strat-list").innerHTML = precioConIcono(`${fmtComma(listPrice)} div`);
+      document.getElementById("strat-wait").innerHTML = precioConIcono(`${fmtComma(waitPrice)} div`);
 
       const activeStrat = document.querySelector(".strategy-btn.is-active")?.dataset.strategy || "listar";
       updateStrategyHeading(activeStrat);
@@ -2635,7 +2655,7 @@ traducirPagina();
     document.getElementById("trade-listings-body").innerHTML = rows
       .map((l) => `
         <tr>
-          <td class="c-rare num" style="font-weight: 600;">${precioConIcono(l.price, 16)}</td>
+          <td class="c-rare num" style="font-weight: 600;">${precioConIcono(l.price)}</td>
           <td>
             <span class="status-dot ${l.online ? "dot-ok" : "dot-muted"}" style="display: inline-block; margin-right: 6px;"></span>
             <span>${escHtml(l.seller)}</span>
@@ -2649,13 +2669,13 @@ traducirPagina();
   }
 
   function updateStrategyHeading(strategy) {
-    const fast = document.getElementById("strat-fast").textContent.trim();
-    const list = document.getElementById("strat-list").textContent.trim();
-    const wait = document.getElementById("strat-wait").textContent.trim();
+    const fast = document.getElementById("strat-fast").innerHTML;
+    const list = document.getElementById("strat-list").innerHTML;
+    const wait = document.getElementById("strat-wait").innerHTML;
     const map = {
-      vender: { h: tx`Recomendación: Vender ya a ${precioConIcono(fast, 16)}`, d: tx("Prioriza liquidez inmediata por debajo de la mediana") },
-      listar: { h: tx`Recomendación: Listar a ${precioConIcono(list, 16)}`, d: tx("Equilibrio entre liquidez y margen de beneficio") },
-      esperar: { h: tx`Recomendación: Esperar a ${precioConIcono(wait, 16)}`, d: tx("Para jugadores sin prisa; menor rotación") }
+      vender: { h: tx`Recomendación: Vender ya a ${fast}`, d: tx("Prioriza liquidez inmediata por debajo de la mediana") },
+      listar: { h: tx`Recomendación: Listar a ${list}`, d: tx("Equilibrio entre liquidez y margen de beneficio") },
+      esperar: { h: tx`Recomendación: Esperar a ${wait}`, d: tx("Para jugadores sin prisa; menor rotación") }
     };
     document.getElementById("price-rec-heading").innerHTML = map[strategy].h;
     document.getElementById("price-rec-detail").textContent = map[strategy].d;
@@ -2778,19 +2798,10 @@ traducirPagina();
     const limpiarMejora = document.getElementById("btn-limpiar-mejora");
     if (limpiarMejora) limpiarMejora.hidden = !realMejora || realMejora.estado === "sin-item";
 
-    const iconWrap = document.getElementById("verdict-item-icon");
-    const badge = document.getElementById("verdict-badge");
-    const headline = document.getElementById("verdict-headline");
-    const summary = document.getElementById("verdict-summary");
+    const ficha = document.getElementById("mejora-ficha");
     const grid = document.getElementById("compare-columns");
     const buildNote = document.getElementById("pob-build-note");
     const buildMeta = document.getElementById("pob-build-meta");
-
-    const setPips = (activo) => {
-      document.querySelectorAll("#verdict-scale .verdict-pip").forEach((pip) => {
-        pip.classList.toggle("is-current", Boolean(activo) && pip.dataset.vlevel === activo);
-      });
-    };
 
     const nombreBuildActivo =
       realInfoBuild?.nombre ||
@@ -2802,142 +2813,59 @@ traducirPagina();
         realInfoBuild?.ascendencia || realInfoBuild?.clase || "",
         realInfoBuild?.nivel ? tx`Nivel ${realInfoBuild.nivel}` : "",
       ].filter(Boolean);
-      buildMeta.textContent = partesMeta.length ? `${partesMeta.join(" · ")} · Path of Building PoE2` : "Path of Building PoE2 (local)";
+      buildMeta.textContent = partesMeta.join(" · ");
     }
 
     renderEquipoGuardado();
     const m = realMejora;
-    if (!m || m.estado === "sin-pob") {
-      if (iconWrap) iconWrap.innerHTML = iconoItemReal(null, 64);
-      badge.textContent = m ? tx("Sin PoB2") : tx("Cargando…");
-      badge.className = "verdict-word v-igual";
-      setPips(null);
-      headline.textContent = m ? tx("Path of Building PoE2 no detectado") : tx("Comprobando instalación de PoB2…");
-      summary.textContent = m
-        ? tx("Descarga PoB2 en Ajustes > Path of Building 2 para usar Upgrade.")
-        : tx("Leyendo la lista de builds locales.");
-      grid.classList.add("single-col");
-      grid.innerHTML = `<div class="panel empty-item-box">${escHtml(summary.textContent)}</div>`;
-      return;
-    }
+    const pintarFicha = (item, resultado) => {
+      if (!ficha) return;
+      ficha.hidden = !item;
+      ficha.innerHTML = item ? fichaMejoraHtml(item, resultado) : "";
+      if (item) ficha.dataset.arte = arteDeFicha(item);
+    };
+    // Si las diferencias no cambian de un hueco a otro, la lista va una sola vez bajo las tarjetas.
+    const listaUnica = (lista) => (lista ? `<div class="panel compare-card compare-comun">${lista}</div>` : "");
 
-    if (m.estado === "sin-build") {
-      if (iconWrap) iconWrap.innerHTML = iconoItemReal(realCurrentItem, 64);
-      badge.textContent = tx("Sin build");
-      badge.className = "verdict-word v-igual";
-      setPips(null);
-      headline.textContent = tx("Elige una build de Path of Building 2");
-      summary.textContent = tx("Selecciona tu build activa en Ajustes para comparar automáticamente cada item que copies con ") + teclaAnalizar() + ".";
+    const aviso = avisoMejoraHtml(m, teclaAnalizar());
+    if (aviso !== undefined) {
+      // Sin build también se sabe qué item se ha copiado.
+      pintarFicha(m?.item ?? (m?.estado === "sin-build" && realCurrentItem?.texto ? parsearItem(realCurrentItem.texto) : null), "");
       grid.classList.add("single-col");
-      grid.innerHTML = `<div class="panel empty-item-box">
-        <div style="margin-bottom: 10px;">${tx`No hay ninguna build de PoB2 seleccionada.`}</div>
-        <button type="button" class="btn-primary" id="mejora-btn-ir-ajustes">${tx`Elegir build en Ajustes`}</button>
-      </div>`;
+      grid.innerHTML = aviso;
       document.getElementById("mejora-btn-ir-ajustes")?.addEventListener("click", () => { switchView("ajustes"); uiModerna?.activarSubtabAjustes("pob"); });
       return;
     }
 
-    if (m.estado === "sin-item") {
-      if (iconWrap) iconWrap.innerHTML = iconoItemReal(null, 64);
-      badge.textContent = tx("Sin item");
-      badge.className = "verdict-word v-igual";
-      setPips(null);
-      headline.textContent = tx("Aún no has copiado ningún item");
-      summary.textContent = tx("Pasa el ratón por un objeto equipable en Path of Exile 2 y pulsa ") + teclaAnalizar() + tx(" para compararlo con lo que llevas.");
-      grid.classList.add("single-col");
-      grid.innerHTML = `<div class="panel empty-item-box">${tx`Pulsa`} <span class="kbd">${teclaAnalizar()}</span> ${tx`sobre un arma, armadura o accesorio en PoE2.`}</div>`;
-      return;
-    }
-
-    const tituloItem = m.item.base && m.item.base !== m.item.nombre
-      ? `${m.item.nombre} / ${m.item.base}`
-      : (m.item.nombre || m.item.base || "Item");
-    if (iconWrap) iconWrap.innerHTML = iconoItemReal(realCurrentItem || m.item, 64);
-
-    if (m.estado === "no-equipable") {
-      badge.textContent = tx("No equipable");
-      badge.className = "verdict-word v-igual";
-      setPips(null);
-      headline.textContent = tituloItem;
-      summary.textContent = tx("Solo se comparan objetos equipables (armas, armaduras, anillos, amuletos, cinturones). No aplica a divisas, gemas, mapas, waystones ni tablets.");
-      grid.classList.add("single-col");
-      grid.innerHTML = `<div class="panel empty-item-box">${tx`Este objeto no se puede equipar.`}</div>`;
-      return;
-    }
-
-    if (m.estado === "cargando") {
-      badge.textContent = tx("Calculando…");
-      badge.className = "verdict-word v-igual";
-      setPips(null);
-      headline.textContent = tituloItem;
-      summary.textContent = tx`Calculando con PoB2 sobre «${m.buildNombre}»…`;
-      grid.classList.add("single-col");
-      grid.innerHTML = `<div class="panel empty-item-box"><span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>${tx`Calculando con PoB2…`}</span></span></div>`;
-      return;
-    }
-
-    if (m.estado === "error") {
-      badge.textContent = "Error";
-      badge.className = "verdict-word v-igual";
-      setPips(null);
-      headline.textContent = tituloItem;
-      summary.textContent = m.mensaje;
-      grid.classList.add("single-col");
-      grid.innerHTML = `<div class="panel empty-item-box mejora-error-txt">${escHtml(m.mensaje)}</div>`;
-      return;
-    }
-
     if (m.estado === "basica") {
-      const mejor = mejorHueco(m.huecos);
-      badge.textContent = mejor ? etiquetaBasica(mejor) : tx("Sin comparar");
-      badge.className = "verdict-word " + (mejor && !mejor.basico?.mismo ? verdictClassReal(mejor.veredicto) : "v-igual");
-      setPips(null);
-      headline.textContent = tituloItem;
-      summary.textContent = mejor
-        ? tx("Mods que suben y bajan frente a lo que llevas. No calcula el DPS ni las defensas de tu personaje.")
-        : tx("Copia en el juego lo que llevas puesto y guárdalo: los demás items se compararán con ello.");
+      // Con varios huecos, cada tarjeta lleva su resultado.
+      pintarFicha(m.item, m.huecos.length === 1 ? simboloResultadoHtml(m.huecos[0]) : "");
       grid.classList.toggle("single-col", m.huecos.length < 2);
-      grid.innerHTML = selectorHuecoHtml(m.huecos) + m.huecos.map((h) => `
+      const listas = m.huecos.map((h) => modsComparadosHtml(m.item, h.modsActual || [], h.nImplicitosActual));
+      const comun = listaComun(listas);
+      grid.innerHTML = m.huecos.map((h, i) => `
           <div class="panel compare-card">
-            <div class="panel-title"><span>${tx`Frente a ${escHtml(h.hueco)}`}</span><span class="${h.basico?.mismo ? "tag" : verdictTagClassReal(h.veredicto)}">${escHtml(etiquetaBasica(h))}</span></div>
+            <div class="panel-title"><span>${tx`Frente a ${escHtml(nombreHuecoComparado(h, m.huecos))}`}</span>${m.huecos.length > 1 ? simboloResultadoHtml(h) : ""}</div>
             <div class="c-muted" style="font-size: var(--fs-sm); margin: -4px 0 8px 0;">${tx`Equipado: ${escHtml(h.actual || "")}`}</div>
             ${h.lineas.length ? `<table class="poe-table"><thead><tr><th>${tx`Del item`}</th><th class="ta-r">${tx`Cambio`}</th></tr></thead><tbody>${h.lineas.map((l) =>
-              `<tr><td>${escHtml(l.etiqueta)}</td><td class="ta-r num ${l.sentido === "mejor" ? "c-good" : "c-bad"}" style="font-weight: 600;">${escHtml(formatearValorLinea(l))}</td></tr>`).join("")}</tbody></table>` : ""}
-            <div class="basica-mods">${modsComparadosHtml(m.item, h.modsActual || [], h.nImplicitosActual)}</div>
-          </div>`).join("");
+              `<tr><td>${etiquetaLineaHtml(l)}</td><td class="ta-r num ${l.sentido === "mejor" ? "c-good" : "c-bad"}" style="font-weight: 600;">${escHtml(formatearValorLinea(l))}</td></tr>`).join("")}</tbody></table>` : ""}
+            ${comun ? "" : `<div class="basica-mods">${listas[i]}</div>`}
+          </div>`).join("") + listaUnica(comun);
       return;
     }
 
     // Estado: 'listo'
     const huecos = m.huecos;
-    if (!huecos.length) {
-      badge.textContent = tx("Sin hueco");
-      badge.className = "verdict-word v-igual";
-      setPips(null);
-      headline.textContent = tituloItem;
-      summary.textContent = tx("PoB2 no ha encontrado ningún hueco principal donde equipar este item.");
-      grid.classList.add("single-col");
-      grid.innerHTML = `<div class="panel empty-item-box">${tx`No encaja en ningún hueco principal de la build.`}</div>`;
-      return;
-    }
-
-    const best = mejorHueco(huecos);
-    const etiquetaGlobal = etiquetaHueco(best);
     // Si ya va puesto, no se propone moverlo de hueco.
     const conviene = huecos.length > 1 && !huecos.some((h) => h.propio) ? huecoMasFavorable(huecos) : undefined;
-    badge.textContent = etiquetaGlobal;
-    badge.className = "verdict-word " + verdictClassReal(best.veredicto);
-    setPips(etiquetaGlobal);
-
-    const sufijoHueco = conviene?.veredicto === "mejora" ? ` ${tx`— conviene en ${conviene.hueco}`}` : "";
-    headline.textContent = `${tituloItem}${sufijoHueco}`;
-    summary.textContent = best.lineas.length
-      ? best.lineas.slice(0, 4).map((l) => `${l.etiqueta} ${formatearValorLinea(l)}`).join(" · ")
-      : tx("Sin cambios apreciables respecto a tu equipo actual.");
+    const sufijoHueco = conviene?.veredicto === "mejora" ? `<span>${escHtml(tx`Conviene en ${nombreHuecoComparado(conviene, huecos)}`)}</span>` : "";
+    pintarFicha(m.item, huecos.length === 1 ? simboloResultadoHtml(huecos[0]) : sufijoHueco);
 
     grid.classList.toggle("single-col", huecos.length === 1);
-    grid.innerHTML = selectorHuecoHtml(huecos) + huecos
-      .map((h) => {
+    const listas = huecos.map((h) => (h.propio && h.veredicto === "igual" ? "" : itemFrenteAEquipadoHtml(m.item, h)));
+    const comun = listaComun(listas);
+    grid.innerHTML = huecos
+      .map((h, i) => {
         const recomendado = h === conviene && h.veredicto === "mejora";
         const rowsHtml = h.lineas.length
           ? h.lineas
@@ -2945,7 +2873,7 @@ traducirPagina();
                 const cls = l.sentido === "mejor" ? "c-good" : "c-bad";
                 return `
                   <tr>
-                    <td>${escHtml(l.etiqueta)}</td>
+                    <td>${etiquetaLineaHtml(l)}</td>
                     <td class="ta-r num ${cls}" style="font-weight: 600;">${escHtml(formatearValorLinea(l))}</td>
                     <td class="ta-r num c-muted">${escHtml(formatearDespuesLinea(l))}</td>
                   </tr>
@@ -2961,8 +2889,8 @@ traducirPagina();
         return `
           <div class="panel compare-card ${recomendado ? "is-recommended" : ""}">
             <div class="panel-title">
-              <span>${tx`Frente a ${escHtml(h.hueco)}`}</span>
-              ${huecos.length > 1 ? `<span class="${verdictTagClassReal(h.veredicto)}">${escHtml(etiquetaHueco(h))}</span>` : ""}
+              <span>${tx`Frente a ${escHtml(nombreHuecoComparado(h, huecos))}`}</span>
+              ${huecos.length > 1 ? simboloResultadoHtml(h) : ""}
             </div>
             ${actualSub}
             <table class="poe-table">
@@ -2975,10 +2903,11 @@ traducirPagina();
               </thead>
               <tbody>${rowsHtml}</tbody>
             </table>
+            ${comun ? "" : listas[i]}
           </div>
         `;
       })
-      .join("");
+      .join("") + listaUnica(comun);
   }
 
   // Motor de PoB2 que descarga la app para quien no lo tiene instalado: solo se baja al pulsar el botón.
@@ -3108,7 +3037,7 @@ traducirPagina();
     });
 
     if (realInfoBuild?.ascendencia || realInfoBuild?.clase) {
-      aplicarFondoClase(realInfoBuild.ascendencia || realInfoBuild.clase);
+      aplicarFondoClase(realInfoBuild.ascendencia, realInfoBuild.clase);
     }
   }
 
@@ -3123,7 +3052,7 @@ traducirPagina();
     if (titulo) titulo.textContent = nombre;
     const iniciales = document.getElementById("char-initials");
     if (iniciales) iniciales.textContent = nombre.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 2).toUpperCase() || "?";
-    void aplicarRetratoClase(realInfoBuild?.ascendencia || realInfoBuild?.clase || "");
+    aplicarRetratoClase(nombreConArte(realInfoBuild?.ascendencia, realInfoBuild?.clase));
     const claseTag = document.getElementById("char-class-tag");
     if (claseTag) {
       const clase = realInfoBuild?.ascendencia || realInfoBuild?.clase || "";
@@ -3135,13 +3064,18 @@ traducirPagina();
     const fuente = document.getElementById("char-source");
     if (fuente) {
       fuente.innerHTML = cuenta
-        ? `${tx`Cuenta:`} <strong>${escHtml(cuenta)}</strong>`
-        : `${tx`Cuenta:`} <strong>${tx`sin indicar`}</strong> ${tx`(ponla en Patrimonio)`}`;
+        ? `${tx`Cuenta`} <strong>${escHtml(cuenta)}</strong>`
+        : `${tx`Cuenta`} <strong>${tx`sin indicar`} ${tx`(ponla en Patrimonio)`}</strong>`;
     }
   }
 
   // Avatar: retrato de la ascendencia (o de la clase) recortado de la lámina background-<clase>.webp.
   // Coordenadas sacadas de TreeData/1_0/tree.lua → src/datos-retratos-clase.json [lámina, x, y, lado, ancho, alto, caraX, caraY].
+  /** La ascendencia si tiene ilustración propia; si no (p. ej. una nueva), su clase. */
+  function nombreConArte(ascendencia, clase) {
+    return [ascendencia, clase].find((n) => n && retratosClase[n]) || "";
+  }
+
   let retratoActual = "";
   function aplicarRetratoClase(nombre) {
     const emblema = document.querySelector(".char-emblem");
@@ -3191,6 +3125,9 @@ traducirPagina();
     if (nueva === base && realStash.cambios) nueva = ajustarBase(base, realStash.cambios, inicioMs);
     if (nueva !== base) localStorage.setItem(CLAVE_BASE_SESION, JSON.stringify(nueva));
   }
+  /** Cantidad en la divisa primaria con su signo; el color sigue siempre al signo. */
+  const conSigno = (v) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${formatearEnPrimaria(Math.abs(v))}`;
+  const claseSigno = (v) => (v > 0 ? "c-good" : v < 0 ? "c-bad" : "");
   function renderSesionReal() {
     if (!esTauri) return;
     const $ = (id) => document.getElementById(id);
@@ -3200,12 +3137,13 @@ traducirPagina();
     if (!resumen) {
       $("home-session-title").textContent = tx("Sesión actual");
       $("home-session-duration").textContent = "—";
-      $("home-session-maps-share").hidden = true;
+      $("home-session-label").textContent = "";
       $("home-session-bar").innerHTML = "";
       $("home-session-bar").hidden = true;
       $("home-session-legend").innerHTML = "";
       $("home-session-profit").textContent = "—";
-      $("home-session-rate").textContent = "—";
+      $("home-session-profit").className = "ses-beneficio num";
+      $("home-session-rate").textContent = "";
       if (nota) {
         nota.hidden = false;
         nota.textContent = sesionRust?.archivo ? tx("Aún no hay actividad en el registro del juego.") : tx("No se encontró logs/Client.txt de Path of Exile 2.");
@@ -3214,13 +3152,10 @@ traducirPagina();
     }
     $("home-session-title").textContent = resumen.enCurso ? tx("Sesión actual") : tx("Última sesión");
     const hInicio = new Date(resumen.inicioMs).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
-    $("home-session-label").textContent = tx`Duración · desde las ${hInicio}`;
+    $("home-session-label").textContent = tx`desde las ${hInicio}`;
     $("home-session-duration").textContent = formatearDuracion(resumen.totalS);
     const total = Math.max(1, resumen.totalS);
     const pct = (s) => Math.round((s / total) * 100);
-    const share = $("home-session-maps-share");
-    share.hidden = false;
-    share.textContent = tx`${pct(resumen.porTipo.mapas)} % en mapas`;
     const tramos = [
       ["seg-maps", tx("Mapas"), resumen.porTipo.mapas],
       ["seg-hideout", tx("Escondite"), resumen.porTipo.escondite],
@@ -3251,15 +3186,14 @@ traducirPagina();
     const profitEl = $("home-session-profit");
     const rateEl = $("home-session-rate");
     profitEl.removeAttribute("data-currency-text");
-    rateEl.removeAttribute("data-currency-text");
-    const signo = (v) => (v > 0 ? "+" : v < 0 ? "−" : "");
     if (ben.valor === null) {
       profitEl.textContent = "—";
-      rateEl.textContent = "—";
+      profitEl.className = "ses-beneficio num";
+      rateEl.textContent = tx("Actualiza Patrimonio al empezar y al acabar");
     } else {
-      profitEl.innerHTML = precioConIcono(`${signo(ben.valor)}${formatearEnPrimaria(Math.abs(ben.valor))}`);
-      profitEl.className = `num ${ben.valor >= 0 ? "c-rare" : "c-bad"}`;
-      rateEl.innerHTML = ben.porHora === null ? "—" : precioConIcono(`${signo(ben.porHora)}${formatearEnPrimaria(Math.abs(ben.porHora))}/h`);
+      profitEl.innerHTML = precioConIcono(conSigno(ben.valor));
+      profitEl.className = `ses-beneficio num ${claseSigno(ben.valor)}`;
+      rateEl.innerHTML = ben.porHora === null ? "" : precioConIcono(`${conSigno(ben.porHora)}/h`);
     }
     if (nota) {
       nota.hidden = false;
@@ -3303,13 +3237,14 @@ traducirPagina();
     const lectura = lecturaPatrimonioActual();
     const ben = resumen ? calcularBeneficio(leerBase(localStorage), sesionRust.sesion.inicio, realStash?.ligaTrade || "", lectura?.total, lectura ? Date.parse(lectura.fecha) : Date.now()) : { valor: null };
     const mmss = (seg) => `${Math.floor(seg / 60)}m ${String(Math.round(seg % 60)).padStart(2, "0")}s`;
-    const celda = (label, valor, cls = "") => `<div class="home-kpi-cell"><div class="kpi-label">${label}</div><div class="home-kpi-val num ${cls}">${valor}</div></div>`;
+    const celda = (label, valor, sub = "", cls = "") => `<div class="ses-dato"><div class="ses-etiqueta">${label}</div><div class="ses-valor num ${cls}">${valor}</div>${sub ? `<div class="ses-sub num">${sub}</div>` : ""}</div>`;
+    const pctMapas = resumen ? Math.round((resumen.porTipo.mapas / Math.max(1, resumen.totalS)) * 100) : 0;
     kpis.innerHTML = [
-      celda(tx("Completados"), String(n)),
-      celda(tx("Mapas / hora"), horas >= 0.1 ? fmtComma(n / horas, 1) : "—"),
-      celda(tx("Tiempo medio"), n ? mmss(tEnMapas / n) : "—"),
-      celda(tx("Muertes"), String(muertes), muertes ? "c-bad" : ""),
-      celda(tx("Benef. medio"), ben.valor !== null && n ? precioConIcono(`${ben.valor >= 0 ? "+" : "−"}${formatearEnPrimaria(Math.abs(ben.valor) / n)}`) : "—", ben.valor !== null && ben.valor < 0 ? "c-bad" : "c-good"),
+      celda(tx("Mapas"), String(n), n && horas >= 0.1 ? tx`${fmtComma(n / horas, 1)} por hora` : ""),
+      celda(tx("Tiempo por mapa"), n ? mmss(tEnMapas / n) : "—", resumen ? tx`${pctMapas} % en mapas` : ""),
+      celda(tx("Muertes"), String(muertes), "", muertes ? "c-bad" : ""),
+      // Con un solo mapa sería el mismo número que el beneficio de la sesión.
+      n > 1 && ben.valor !== null ? celda(tx("Beneficio por mapa"), precioConIcono(conSigno(ben.valor / n)), "", claseSigno(ben.valor)) : "",
     ].join("");
     const thTier = document.getElementById("home-maps-th-tier");
     if (thTier) thTier.textContent = tx("Nivel");
@@ -3479,7 +3414,7 @@ traducirPagina();
             <td>${escHtml(r.effect)}</td>
             <td class="num">${r.prob}</td>
             <td>${r.risk}</td>
-            <td class="ta-r num" style="color: var(--text-strong);">${precioConIcono(r.cost, 16)}</td>
+            <td class="ta-r num" style="color: var(--text-strong);">${precioConIcono(r.cost)}</td>
           </tr>
         `;
       })
@@ -3500,18 +3435,18 @@ traducirPagina();
     const c = costTable[count];
     const diff = c.buy - c.exp;
 
-    document.getElementById("craft-expected-cost").innerHTML = precioConIcono(`${fmtComma(c.exp)} div`, 18);
-    document.getElementById("craft-cost-range").innerHTML = precioConIcono(`${fmtComma(c.low)} – ${fmtComma(c.high)} div`, 16);
-    document.getElementById("craft-buy-cost").innerHTML = precioConIcono(`${fmtComma(c.buy)} div`, 18);
+    document.getElementById("craft-expected-cost").innerHTML = precioConIcono(`${fmtComma(c.exp)} div`);
+    document.getElementById("craft-cost-range").innerHTML = precioConIcono(`${fmtComma(c.low)} – ${fmtComma(c.high)} div`);
+    document.getElementById("craft-buy-cost").innerHTML = precioConIcono(`${fmtComma(c.buy)} div`);
 
     const deltaEl = document.getElementById("craft-delta-cost");
     if (diff >= 0) {
-      deltaEl.innerHTML = precioConIcono(tx`Ahorro de ~${fmtComma(diff)} div`, 16);
+      deltaEl.innerHTML = precioConIcono(tx`Ahorro de ~${fmtComma(diff)} div`);
       deltaEl.className = "c-good num";
       document.getElementById("craft-verdict-note").textContent =
         tx("Con los objetivos elegidos compensa craftear paso a paso. Pesos de afijos marcados como «estimado».");
     } else {
-      deltaEl.innerHTML = precioConIcono(tx`Más caro por ~${fmtComma(Math.abs(diff))} div`, 16);
+      deltaEl.innerHTML = precioConIcono(tx`Más caro por ~${fmtComma(Math.abs(diff))} div`);
       deltaEl.className = "c-bad num";
       document.getElementById("craft-verdict-note").textContent =
         tx("Con 4 mods estrictos la varianza dispara el coste: sale mejor comprarlo hecho por ~3,9 div en el trade.");
@@ -3846,7 +3781,7 @@ traducirPagina();
       }
       currBody.innerHTML = filasMetodosHtml(metodos, {
         icono: (n) => iconoMonedaCraft(n, 28),
-        coste: (v) => (ninja ? precioConIcono(ninja.divisas.formatear(v), 16) : '<span class="c-muted">—</span>'),
+        coste: (v) => (ninja ? precioConIcono(ninja.divisas.formatear(v)) : '<span class="c-muted">—</span>'),
         todos: realCraftTodos,
       });
       document.getElementById("craft-real-todos")?.addEventListener("click", () => {
@@ -3906,7 +3841,7 @@ traducirPagina();
       circle.setAttribute("stroke-width", "1.6");
       circle.style.cursor = "pointer";
       circle.addEventListener("mouseenter", () => {
-        readout.textContent = tx`Día ${p.day} · ${fmtComma(p.val)} div (+${fmtComma(p.delta)} div)`;
+        readout.innerHTML = precioConIcono(tx`Día ${p.day} · ${fmtComma(p.val)} div (+${fmtComma(p.delta)} div)`);
       });
       pointsG.appendChild(circle);
 
@@ -3927,8 +3862,8 @@ traducirPagina();
         <tr class="${t.id === selectedStashId ? "is-selected" : ""}" data-stash-id="${t.id}" style="cursor: pointer;">
           <td style="color: var(--text-strong); font-weight: 600;">${escHtml(t.name)}</td>
           <td class="c-muted">${escHtml(t.type)}</td>
-          <td class="ta-r c-rare num" style="font-weight: 600;">${precioConIcono(`${fmtComma(t.value)} div`, 16)}</td>
-          <td class="ta-r num ${isNeg ? "c-bad" : "c-good"}">${precioConIcono(t.delta, 16)}</td>
+          <td class="ta-r c-rare num" style="font-weight: 600;">${precioConIcono(`${fmtComma(t.value)} div`)}</td>
+          <td class="ta-r num ${isNeg ? "c-bad" : "c-good"}">${precioConIcono(t.delta)}</td>
           <td class="ta-r c-muted">${escHtml(t.captured)}</td>
         </tr>
       `;
@@ -3971,27 +3906,10 @@ traducirPagina();
     return `${redondear(valor)} ${abreviar(prim)}`;
   }
 
-  function iconoMonedaTrade(divisaId, tamano = 16) {
-    const mapa = iconosCargados();
-    const entrada = mapa.get(divisaId);
-    const url = urlIconoSegura(entrada?.url);
-    if (url) {
-      const alt = escHtml(entrada?.texto || divisaId);
-      return `<img class="curr-ico" src="${escHtml(url)}" alt="${alt}" title="${alt}" loading="lazy" width="${tamano}" height="${tamano}">`;
-    }
-    if (DIVISA_NOMBRE[divisaId] || ICONOS[divisaId]) {
-      return iconoDivisa(divisaId, tamano);
-    }
-    return "";
-  }
-
-  function precioListadoHtml(precio, tamano = 16) {
-    const texto = `${redondear(precio.cantidad)} ${abreviar(precio.divisa)}`;
-    const ico = iconoMonedaTrade(precio.divisa, tamano);
-    if (ico) {
-      return `<span class="price-inline"><span>${escHtml(texto)}</span>${ico}</span>`;
-    }
-    return escHtml(texto);
+  function precioListadoHtml(precio) {
+    const entrada = iconosCargados().get(precio.divisa);
+    const nombre = entrada?.texto || DIVISA_NOMBRE[precio.divisa] || precio.divisa;
+    return cantidadHtml(redondear(precio.cantidad), abreviar(precio.divisa), nombre, urlIconoSegura(entrada?.url) ?? ICONOS[nombre]);
   }
 
   function iconoListadoStash(item, tamano = 32) {
@@ -4029,7 +3947,7 @@ traducirPagina();
     }
 
     const ultimo = historico[historico.length - 1];
-    totalEl.innerHTML = precioConIcono(formatearEnPrimaria(ultimo.total), 18);
+    totalEl.innerHTML = precioConIcono(formatearEnPrimaria(ultimo.total));
 
     if (historico.length >= 2) {
       const anterior = historico[historico.length - 2];
@@ -4040,7 +3958,7 @@ traducirPagina();
       const diffTxt = `${signo}${formatearEnPrimaria(Math.abs(diff))}`;
       const pctTxt = pct !== null ? ` (${formatearCambio(pct)})` : "";
       deltaEl.className = cls;
-      deltaEl.innerHTML = precioConIcono(`${diffTxt}${pctTxt}`, 15);
+      deltaEl.innerHTML = precioConIcono(`${diffTxt}${pctTxt}`);
     } else {
       deltaEl.className = "tag num";
       deltaEl.textContent = tx("1 día registrado");
@@ -4064,7 +3982,7 @@ traducirPagina();
 
     chartBox.innerHTML = `
       <div class="home-wealth-spark">${spark}</div>
-      <div class="c-muted num" style="font-size: var(--fs-sm); text-align: right;">${escHtml(readout)}</div>
+      <div class="c-muted num" style="font-size: var(--fs-sm); text-align: right;">${precioConIcono(readout)}</div>
     `;
   }
 
@@ -4169,14 +4087,14 @@ traducirPagina();
 
     if (totalEl) {
       totalEl.innerHTML = totalMostrar !== null
-        ? precioConIcono(formatearEnPrimaria(totalMostrar), 18)
+        ? precioConIcono(formatearEnPrimaria(totalMostrar))
         : "—";
     }
 
     if (secEl) {
       const tasaSec = divisas?.tasas?.get(divisas.menor);
       if (totalMostrar !== null && tasaSec && tasaSec > 0 && divisas.menor !== divisas.primaria) {
-        secEl.innerHTML = precioConIcono(`≈ ${redondear(totalMostrar * tasaSec)} ${abreviar(divisas.menor)}`, 16);
+        secEl.innerHTML = precioConIcono(`≈ ${redondear(totalMostrar * tasaSec)} ${abreviar(divisas.menor)}`);
       } else {
         secEl.textContent = "";
       }
@@ -4250,10 +4168,11 @@ traducirPagina();
         const ultimo = historico[historico.length - 1];
         const primAbr = abreviar(divisaPrimariaActual());
         const cambioTxt = historico.length >= 2 ? ` (${formatearCambio(serie.cambio)})` : "";
-        chartReadoutEl.textContent = historico.length >= 2
+        const lectura = historico.length >= 2
           ? tx`${historico.length} días · ${redondear(primero.total)} → ${redondear(ultimo.total)} ${primAbr}${cambioTxt}`
           : `${formatearFechaLargaStash(ultimo.fecha)} · ${redondear(ultimo.total)} ${primAbr}`;
-        sparkEl.innerHTML = svgSparkline(serie, chartReadoutEl.textContent, 720, 112);
+        chartReadoutEl.innerHTML = precioConIcono(lectura);
+        sparkEl.innerHTML = svgSparkline(serie, lectura, 720, 112);
 
         if (historico.length === 1) {
           datesEl.innerHTML = `<span>${escHtml(formatearFechaCortaStash(ultimo.fecha))}</span><span>${escHtml(redondear(ultimo.total))} ${escHtml(primAbr)}</span>`;
@@ -4306,7 +4225,7 @@ traducirPagina();
           ? `<div class="stash-item-base">${tx`Leída en el juego ${escHtml(haceTiempoStash(p.captura.fecha))}${p.captura.dudosos ? tx` · ${p.captura.dudosos} «?»` : ""}${p.captura.publica ? ` ${tx`· sin lo que ya vendes en «${escHtml(p.captura.publica)}»`}` : ""}`}</div>`
           : `<div class="stash-item-base">${tx`Pública`}</div>`;
         const valorHtml = p.valor > 0
-          ? precioConIcono(formatearEnPrimaria(p.valor), 16)
+          ? precioConIcono(formatearEnPrimaria(p.valor))
           : '<span class="c-muted">—</span>';
         return `
           <tr class="${activa ? "is-selected" : ""}" data-real-stash-idx="${idx}" style="cursor: pointer;">
@@ -4386,7 +4305,7 @@ traducirPagina();
             </td>
             <td class="ta-r num">${it.casilla?.aproximada ? "≈ " : ""}${it.cantidad}</td>
             <td class="ta-r num c-rare" style="font-weight: 600;">
-              ${it.casilla ? (it.valorPrimaria === undefined ? `<span class="c-muted">${tx`sin precio`}</span>` : escHtml(precioUnidadStash(it))) : precioListadoHtml(it.precio, 16)}
+              ${it.casilla ? (it.valorPrimaria === undefined ? `<span class="c-muted">${tx`sin precio`}</span>` : precioConIcono(precioUnidadStash(it))) : precioListadoHtml(it.precio)}
               ${subPrecio}
             </td>
           </tr>
@@ -4744,8 +4663,8 @@ traducirPagina();
             <td class="c-muted">${escHtml(m.tablet)}</td>
             <td class="ta-r num">${escHtml(m.time)}</td>
             <td class="ta-c num ${m.deaths > 0 ? "c-bad" : "c-muted"}">${m.deaths}</td>
-            <td class="ta-r num c-currency">${precioConIcono(`${fmtComma(m.loot, 2)} div`, 16)}</td>
-            <td class="ta-r num ${netCls}" style="font-weight: 600;">${precioConIcono(`${netSign}${fmtComma(m.net, 2)} div`, 16)}</td>
+            <td class="ta-r num c-currency">${precioConIcono(`${fmtComma(m.loot, 2)} div`)}</td>
+            <td class="ta-r num ${netCls}" style="font-weight: 600;">${precioConIcono(`${netSign}${fmtComma(m.net, 2)} div`)}</td>
           </tr>
         `;
       })
@@ -4849,7 +4768,7 @@ traducirPagina();
       const priceStr = res.unit === "div" ? `${fmtComma(val)} div` : `${Math.round(val)} ex`;
       return `
         <tr>
-          <td class="c-rare num" style="font-weight: 600;">${precioConIcono(priceStr, 16)}</td>
+          <td class="c-rare num" style="font-weight: 600;">${precioConIcono(priceStr)}</td>
           <td>
             <span class="status-dot ${s.online ? "dot-ok" : "dot-muted"}" style="display: inline-block; margin-right: 6px;"></span>
             <span>${escHtml(s.seller)}</span>
@@ -4935,9 +4854,9 @@ traducirPagina();
         waitText = `${waitPrice} ex`;
       }
 
-      document.getElementById("price-range-val").innerHTML = precioConIcono(rangeText, 18);
-      document.getElementById("price-exalt-val").innerHTML = `${precioConIcono(exaltText, 16)}${prevNoteHtml}`;
-      document.getElementById("price-median-val").innerHTML = precioConIcono(medianText, 16);
+      document.getElementById("price-range-val").innerHTML = precioConIcono(rangeText);
+      document.getElementById("price-exalt-val").innerHTML = `${precioConIcono(exaltText)}${prevNoteHtml}`;
+      document.getElementById("price-median-val").innerHTML = precioConIcono(medianText);
       document.getElementById("price-count-val").textContent = String(res.count);
 
       confBadge.textContent = tx("Confianza: ") + res.conf;
@@ -4946,9 +4865,9 @@ traducirPagina();
       document.getElementById("price-conf-explain").innerHTML =
         `<span><strong>${tx`Motivo:`}</strong> ${escHtml(res.reason)}</span><span class="c-muted num">${tx`Actualizado ahora (${hh}:${mm})`}</span>`;
 
-      document.getElementById("strat-fast").innerHTML = precioConIcono(fastText, 16);
-      document.getElementById("strat-list").innerHTML = precioConIcono(listText, 16);
-      document.getElementById("strat-wait").innerHTML = precioConIcono(waitText, 16);
+      document.getElementById("strat-fast").innerHTML = precioConIcono(fastText);
+      document.getElementById("strat-list").innerHTML = precioConIcono(listText);
+      document.getElementById("strat-wait").innerHTML = precioConIcono(waitText);
 
       const activeStrat = document.querySelector(".strategy-btn.is-active")?.dataset.strategy || "listar";
       updateStrategyHeading(activeStrat);
@@ -4987,7 +4906,7 @@ traducirPagina();
         const isActive = idx === selectedRealHistoryIndex;
         const rCss = rarezaACss(entry.rareza);
         const baseMeta = [entry.base || "—", entry.nivelItem ? `ilvl ${entry.nivelItem}` : ""].filter(Boolean).join(" · ");
-        const priceHtml = entry.precio ? precioConIcono(entry.precio, 16) : '<span class="c-muted">—</span>';
+        const priceHtml = entry.precio ? precioConIcono(entry.precio) : '<span class="c-muted">—</span>';
         return `
           <tr class="${isActive ? "is-selected" : ""}" data-real-hist-idx="${idx}" style="cursor: pointer;">
             <td class="num c-muted">${escHtml(entry.hora)}</td>
@@ -5070,7 +4989,7 @@ traducirPagina();
               </span>
             </td>
             <td class="c-muted">${escHtml(item.base)} · ilvl ${item.ilvl}</td>
-            <td class="ta-r num c-rare">${precioConIcono(item.price, 16)}</td>
+            <td class="ta-r num c-rare">${precioConIcono(item.price)}</td>
             <td class="ta-c">${veredictoSimboloHtml(verdictTagClass(item.verdict), tx(item.verdict), simboloVeredicto(item.verdict)?.simbolo ?? "=")}</td>
             <td class="ta-r">
               <button type="button" class="btn-trade-row" data-trade-search="${item.id}" aria-label="${tx`Buscar ${safeName} en el trade`}" title="${tx`Buscar en el trade`}">
@@ -5329,14 +5248,22 @@ traducirPagina();
     }
   });
 
-  function aplicarFondoClase(ascendencia) {
+  // Fondo de la cabecera: la ilustración de la ascendencia, recortada de la misma lámina que el retrato.
+  function aplicarFondoClase(ascendencia, clase) {
     const banner = document.querySelector(".char-banner");
-    if (!banner) return;
-    const clase = claseDeAscendencia(ascendencia);
-    const url = clase ? urlArte(`background-${clase}`) : null;
-    if (url) banner.style.setProperty("--bg-clase", `url("${url}")`);
-    else banner.style.removeProperty("--bg-clase");
+    const arte = banner?.querySelector(".char-arte");
+    if (!arte) return;
+    const celda = retratosClase[nombreConArte(ascendencia, clase)];
+    const url = celda ? urlArte(`background-${celda[0]}`) : null;
     banner.classList.toggle("con-arte-clase", !!url);
+    if (!url) return;
+    const [, x, y, lado, ancho, alto, , caraY = 0.29] = celda;
+    arte.style.backgroundImage = `url("${url}")`;
+    // Medidas en lados de ilustración: el CSS las multiplica por el ancho que tenga el hueco.
+    arte.style.setProperty("--arte-ancho", String(ancho / lado));
+    arte.style.setProperty("--arte-alto", String(alto / lado));
+    arte.style.setProperty("--arte-x", String(x / lado));
+    arte.style.setProperty("--arte-cara", String(y / lado + caraY));
   }
 
   function iniciarArte() {
@@ -5476,8 +5403,12 @@ traducirPagina();
   hydratePresetIcons();
   renderHomeMiniChart();
   renderHomeMaps();
-  renderHomeRates();
-  renderHomeMovers();
+  if (esTauri) DIVISAS_TASAS = []; // en la app nunca se enseñan los precios de ejemplo
+  if (esTauri) mostrarMercadoSinDatos(tx("Cargando precios…"));
+  else {
+    renderHomeRates();
+    renderHomeMovers();
+  }
   renderHomeFavorites();
   renderPriceView();
   renderCompare("ring_upgrade");
@@ -5654,8 +5585,8 @@ traducirPagina();
     const craftSub = document.getElementById("crafteo-view-sub");
     if (craftSub) craftSub.textContent = tx("Tiers estimados y probabilidades locales con Path of Building 2 · Precios de poe.ninja");
 
-    // La escala de cuatro niveles repetía el veredicto que ya se ve en grande.
-    document.getElementById("verdict-scale")?.remove();
+    // El veredicto grande es del ejemplo: con datos reales el resultado va en la ficha del item.
+    document.querySelector("#view-mejora .verdict-banner")?.remove();
 
     const ratesStatus = document.getElementById("home-rates-status");
     if (ratesStatus) ratesStatus.textContent = tx("poe.ninja · cargando…");
@@ -5713,13 +5644,23 @@ traducirPagina();
         if (url) controladorReal?.abrirUrl(url);
         return;
       }
-      const accion = el.closest("[data-trade-accion]")?.getAttribute("data-trade-accion");
+      const botonAccion = el.closest("[data-trade-accion]");
+      const accion = botonAccion?.getAttribute("data-trade-accion");
       if (accion === "propiedades") {
         realTradeVerPropiedades = !realTradeVerPropiedades;
         renderTradeReal();
       } else if (accion === "derivados") {
         realTradeVerDerivados = !realTradeVerDerivados;
         renderTradeReal();
+      } else if (accion === "alternar-base") {
+        controladorReal?.elegirBaseTrade(!realTrade?.ajustes?.mismaBase);
+      } else if (accion === "alternar-categoria") {
+        controladorReal?.alternarCategoriaTrade();
+      } else if (accion === "alternar-rareza") {
+        controladorReal?.alternarRarezaTrade();
+      } else if (accion === "alternar-filtro") {
+        const idx = Number(botonAccion.getAttribute("data-idx"));
+        controladorReal?.alternarFiltroTrade(idx, !realTrade?.filtros?.[idx]?.activo);
       } else if (accion === "buscar") {
         realTradeMenuAbierto = null;
         realTradeWhisperCopiado = null;
@@ -5951,17 +5892,24 @@ traducirPagina();
         }
         if (tasas.filas.length) {
           DIVISAS_TASAS = tasas.filas;
-          renderHomeRates();
         }
+        renderHomeRates();
         const rs = document.getElementById("home-rates-status");
         if (rs) rs.textContent = tasas.actualizado;
         if (realCrafteo?.estado === "listo") renderCrafteoReal();
         renderHomeWealthReal();
         renderStashReal();
         void renderHomeMoversReal().then(() => renderHomeFavoritesReal());
+      },
+      alFallarDivisas() {
+        mostrarMercadoSinDatos(tx("No se pudieron cargar los precios."));
+        const rs = document.getElementById("home-rates-status");
+        if (rs) rs.textContent = tx("poe.ninja · sin conexión");
       }
     }).then((ctrl) => {
       controladorReal = ctrl;
+      // Si los precios llegaron antes que el controlador, el mercado aún no se ha pintado.
+      void renderHomeMoversReal().then(() => renderHomeFavoritesReal());
       if (vistoPendiente) void craftearVisto(vistoPendiente);
       void buscarMejora?.actualizar(); // el estado de PoB2 pudo llegar antes que el controlador
     }).catch((err) => {

@@ -1,4 +1,4 @@
-/* Ventana transparente independiente para etiquetas sobre el juego (sin variables de temas.css). */
+/* Ventana transparente independiente para etiquetas sobre el juego (sin variables de temas.css; la fuente, de fuentes.css). */
 @import '@fontsource/alegreya-sc/500.css';
 @import '@fontsource/alegreya-sc/700.css';
 
@@ -34,7 +34,7 @@ body {
   border: 1px solid #c8a96a;
   border-radius: 3px;
   color: #f3dc9e;
-  font-family: 'Fontin SmallCaps', 'Fontin', 'Alegreya SC', Georgia, serif;
+  font-family: var(--titulo, 'Fontin SmallCaps', 'Fontin', 'Alegreya SC', Georgia, serif);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1;

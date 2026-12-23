@@ -1,4 +1,4 @@
-# Colaborar en On my Path
+# Colaborar en DoryaniLab
 
 Gracias por ayudar. Los cambios entran en `develop`, la rama de pruebas, mediante **pull request**. Cuando @Vitorsinc da por bueno el conjunto, pasa a `main`, de donde salen las releases.
 

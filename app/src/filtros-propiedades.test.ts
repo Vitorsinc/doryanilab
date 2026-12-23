@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { aplicarModo } from './amplio';
 import { filtroDeLinea, filtrosPropiedades } from './filtros-propiedades';
 import { parsearItem } from './item';
-import { formatearPropiedades, leerPropiedades } from './propiedades';
+import { admiteSockets, formatearPropiedades, leerPropiedades } from './propiedades';
 import { filtrosDePropiedades, Trade } from './trade';
-import { ARMADURA_RARA, CARCAJ_AVANZADO, ESCUDO_RARO, MONTANTE_AVANZADO, MONTANTE_RARO } from './test/ejemplos';
+import { ANILLO_RARO, ARMADURA_RARA, CARCAJ_AVANZADO, ESCUDO_RARO, MONTANTE_AVANZADO, MONTANTE_RARO } from './test/ejemplos';
 
 /** Arma copiada con el mínimo necesario para el DPS. */
 const arma = (fisico: string, elemental: string, aps: string) => `Item Class: Two Hand Swords
@@ -66,6 +66,44 @@ describe('filtrosPropiedades', () => {
     expect(filtrosPropiedades(leerPropiedades(ESCUDO_RARO)).map((x) => x.propiedad?.id))
       .toEqual(['ilvl', 'lvl', 'ar', 'block']);
     expect(filtrosPropiedades({})).toEqual([]);
+  });
+
+  it('el mínimo de DPS y defensas es el valor a calidad 20, que es con el que compara el trade', () => {
+    const minimos = (texto: string) => Object.fromEntries(filtrosPropiedades(leerPropiedades(texto)).map((x) => [x.propiedad!.id, x.min]));
+    // Ofertas reales del trade (2026-12-23), con lo que da `extended`: ev 317 y es 103; pdps 157.5.
+    const chaqueta = (final = '') => `Item Class: Body Armours\nRarity: Rare\nX\nY\n--------\nEvasion Rating: 264 (augmented)\nEnergy Shield: 86 (augmented)\n--------\nItem Level: 70${final}`;
+    expect(minimos(chaqueta())).toMatchObject({ ev: 316, es: 102 });
+    expect(minimos(arma('84-139', 'Quality: +6% (augmented)', '1.25'))).toMatchObject({ dps: 157, pdps: 157 });
+    // A un corrupto el trade le deja sus cifras.
+    expect(minimos(chaqueta('\n--------\nCorrupted'))).toMatchObject({ ev: 264, es: 86 });
+    expect(minimos(ARMADURA_RARA)).toMatchObject({ ar: 612, es: 98 });
+  });
+
+  it('único sin identificar: se busca por su base, no como si fuera un nombre', () => {
+    const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
+    const item = parsearItem('Item Class: Rings\nRarity: Unique\nSapphire Ring\n--------\nItem Level: 70\n--------\nUnidentified')!;
+    const { query } = t.consulta(item, [], { estado: 'online', mismaBase: false }) as { query: Record<string, any> };
+    expect(query.name).toBeUndefined();
+    expect(query.type).toBe('Sapphire Ring');
+    expect(query.filters.type_filters.filters.rarity).toEqual({ option: 'unique' });
+    expect(query.filters.misc_filters.filters).toEqual({ identified: { option: 'false' } });
+  });
+
+  it('sockets: se pueden pedir aunque el item no tenga, solo si su clase los admite', () => {
+    const escudo = parsearItem(ESCUDO_RARO)!;
+    const f = filtrosPropiedades(leerPropiedades(ESCUDO_RARO), admiteSockets(ESCUDO_RARO)).find((x) => x.propiedad?.id === 'rune_sockets')!;
+    expect(f).toMatchObject({ min: 1, minBase: 1, activo: false });
+    expect(f.mod.texto).toBe('Rune Sockets: 0');
+    const lineas = formatearPropiedades(leerPropiedades(ESCUDO_RARO), ESCUDO_RARO, { socketsSiempre: true });
+    expect(lineas.filter((l) => l.etiqueta === 'Rune Sockets').map((l) => l.valor)).toEqual(['0']);
+    expect(filtroDeLinea('Rune Sockets', [f])).toBe(0);
+    f.activo = true;
+    const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
+    const c = t.consulta(escudo, aplicarModo([f], 'amplio'), { estado: 'online', mismaBase: false }) as { query: Record<string, any> };
+    expect(c.query.filters.equipment_filters.filters).toEqual({ rune_sockets: { min: 1 } });
+    // Con sockets, igual que antes; carcaj y anillos no los admiten.
+    expect(filtrosPropiedades(leerPropiedades(MONTANTE_RARO), true).find((x) => x.propiedad?.id === 'rune_sockets')!.min).toBe(2);
+    expect([MONTANTE_RARO, ARMADURA_RARA, CARCAJ_AVANZADO, ANILLO_RARO].map(admiteSockets)).toEqual([true, true, false, false]);
   });
 
   it('modo Amplio: rebaja DPS, crítico, APS y defensas un 10 %, pero no sockets, calidad ni niveles', () => {

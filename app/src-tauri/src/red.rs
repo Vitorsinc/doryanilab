@@ -15,7 +15,7 @@ use serde_json::Value;
 use tauri::Manager;
 
 pub const USER_AGENT: &str = concat!(
-    "on-my-path/",
+    "doryanilab/",
     env!("CARGO_PKG_VERSION"),
     " (overlay de precios PoE2; github.com/Vitorsinc/on-my-path)"
 );

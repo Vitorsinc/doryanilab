@@ -7,11 +7,16 @@
 @import '@fontsource/alegreya-sans/700.css';
 
 :root {
+  /* Altura única de botones y desplegables del overlay (más compacta que la de la ventana). */
+  --alto-control: 24px;
   --opacidad: 0.94;
   --bronce: #6e5532;
   --bronce-claro: #b8925a;
   --texto: #d8d0bc;
   --tenue: #8f8775;
+  /* Textos de la ficha del item: los mismos que en Price Check (principal.css). */
+  --rarity-currency: #aa9e82;
+  --mod-color: #8888ff;
   --titulo: 'Fontin SmallCaps', 'Fontin', 'Alegreya SC', Georgia, serif;
   --cuerpo: 'Fontin', 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
@@ -71,9 +76,9 @@ table { width: 100%; border-collapse: collapse; font-size: 14px; }
 td { padding: 1px 0; vertical-align: top; }
 td.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dim { color: #7d7462; }
-.mod { color: #8888ff; }
-.mod.implicit, .mod.rune, .mod.enchant { color: #b4b4ff; opacity: 0.8; }
-.mod.sin-stat { color: #7d7462; text-decoration: line-through; }
+.mod { color: var(--mod-color); }
+.mod.implicit, .mod.rune, .mod.enchant { color: #b4b4ff; opacity: 0.85; }
+.mod.sin-stat { color: var(--tenue); text-decoration: line-through; }
 .tier { display: inline-block; min-width: 26px; text-align: center; font: 500 12px var(--cuerpo); margin-right: 6px;
   border: 1px solid #5a4a2e; color: #b8a27a; background: #17130d; }
 .tier.t1 { border-color: #c9a04a; color: #f2cf73; }
@@ -88,13 +93,16 @@ input.min.invalido { border-color: #c0392b; color: #ff9d8f; }
 .campo-lim input.min:focus { border-color: #d9b26a; box-shadow: 0 0 0 1px #d9b26a; background: #211a10; color: #fff0c0; }
 .campo-lim .pasos { position: absolute; left: 1px; top: 1px; bottom: 1px; width: 15px; display: flex; flex-direction: column; opacity: 0.6; }
 .campo-lim:hover .pasos, .campo-lim:focus-within .pasos { opacity: 1; }
-.campo-lim .pasos button { flex: 1; min-height: 0; padding: 0; border: 0; background: none; color: #c9a25a; font: 8px/1 sans-serif; cursor: pointer; }
+.campo-lim .pasos button { flex: 1; min-height: 0; padding: 0; border: 0; background: none; color: #c9a25a; font: 8px/1 var(--cuerpo); cursor: pointer; }
 .campo-lim .pasos button:hover { background: #3a2d18; color: #fff0c0; }
 input.min::placeholder { color: #6b5d40; font-size: 11px; }
 input.min { width: 52px; background: #17130d; color: var(--texto); border: 1px solid #5a4a2e; font: inherit; font-size: 13px; text-align: right; }
 
 button, select { font: 500 14px var(--titulo); color: #e6c98a; background: linear-gradient(#2a2216, #15110b);
-  border: 1px solid var(--bronce); padding: 4px 12px; cursor: pointer; }
+  border: 1px solid var(--bronce); min-height: var(--alto-control); padding: 1px 12px; line-height: 1.3; cursor: pointer; }
+/* Plegables, chips de la cabecera y flechas de los campos: siguen el tamaño de su línea. */
+.pasos button, .plegar, .mejora-mas, .crafteo-toggle, .mapa-plegar, .cab-base-btn, .cab-sub-btn, .desp-op, .of-orden-op, #tarjetas button { min-height: 0; }
+#tarjetas .tj-respuestas button { min-height: var(--alto-control); }
 button:hover { color: #fff0c0; border-color: #a8844a; }
 button:disabled { opacity: 0.5; cursor: default; }
 .acciones { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
@@ -107,14 +115,10 @@ a { color: #c9b27a; cursor: pointer; text-decoration: underline dotted; }
 .foot button.on { color: #fff0c0; border-color: #c9a04a; }
 
 .ajustes label { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 5px 0; font-size: 14px; }
-.ajustes select { width: 270px; font-family: var(--cuerpo); font-size: 13px; }
-/* La lista la pinta el sistema: sin fondo propio salía blanca con la letra dorada. */
-select { color-scheme: dark; }
-select option { background-color: #181613; color: #d8cfb8; font-family: var(--cuerpo); }
-select option:checked { background-color: #3a2f1d; color: #f5ebd4; }
+.ajustes select { flex-shrink: 0; }
 .ajustes input[type='range'] { width: 160px; accent-color: #b8925a; }
 .ajustes .nota { margin-top: 8px; }
-pre.crudo { white-space: pre-wrap; font: 12px/1.35 Consolas, monospace; color: #a39c8c; max-height: 200px; overflow: auto; margin: 0; }
+pre.crudo { white-space: pre-wrap; font: 12px/1.35 var(--cuerpo); color: #a39c8c; max-height: 200px; overflow: auto; margin: 0; }
 input[type='checkbox'] { accent-color: #b8925a; }
 .aviso { text-align: center; font-size: 13px; color: #c9b27a; padding: 6px 12px; border-top: 1px solid #3a2f1d; }
 .aviso button { margin-left: 6px; padding: 1px 10px; font-size: 13px; }
@@ -126,10 +130,8 @@ input[type='checkbox'] { accent-color: #b8925a; }
 .precio-mini .rango { color: var(--tenue); font-size: 12px; margin-left: 6px; }
 .nota-mini { font-size: 12px; color: var(--tenue); white-space: nowrap; }
 
-.resultados { margin-top: 4px; max-height: 270px; overflow-y: auto; overflow-x: hidden; }
-.resultados::-webkit-scrollbar { width: 5px; }
-.resultados::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.25); }
-.resultados::-webkit-scrollbar-thumb { background: var(--bronce); border-radius: 2px; }
+/* Sin altura propia: solo se desplaza el cuerpo del overlay (.ov-cuerpo). */
+.resultados { margin-top: 4px; }
 
 .tabla-ofertas { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
 .tabla-ofertas thead th { position: sticky; top: 0; background: #120f0b; color: var(--tenue); font: 500 11px var(--titulo);
@@ -172,14 +174,13 @@ input[type='checkbox'] { accent-color: #b8925a; }
 .detalle-nombre { font: 500 13px var(--titulo); color: #efe3c2; margin-bottom: 3px; }
 .oferta-detalle .mod { font-size: 12px; line-height: 1.35; }
 .detalle-acciones { margin-top: 6px; display: flex; justify-content: flex-end; }
-.detalle-acciones button { padding: 2px 9px; font-size: 12px; }
+.detalle-acciones button { padding: 1px 9px; font-size: 12px; }
 
 /* Iconos de divisa, selección de filas y tarjeta lateral del objeto */
 /* Mismo ancho que ANCHO en main.rs; la tarjeta lateral del objeto se coloca a partir de él. */
 :root { --ancho-panel: 540px; }
 #app { width: var(--ancho-panel); padding: 6px; }
 body.lat-izq #app { margin-left: 340px; }
-.moneda { width: 18px; height: 18px; vertical-align: middle; margin-left: 3px; object-fit: contain; }
 .oferta-fila.seleccionada { background: rgba(201, 160, 74, 0.22); box-shadow: inset 3px 0 0 #c9a04a; }
 .oferta-fila.seleccionada:hover { background: rgba(201, 160, 74, 0.3); }
 .col-ojo { width: 28px; text-align: center; padding: 0; }
@@ -200,9 +201,12 @@ body.lat-izq #app { margin-left: 340px; }
 body.lat-izq .tip-item { left: 6px; }
 body.lat-der .tip-item { left: calc(var(--ancho-panel) + 6px); }
 body:not(.lat-izq):not(.lat-der) .tip-item { visibility: hidden; }
-.tip-cab { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+/* Cabecera de la rareza a todo el ancho, como la del item consultado. */
+.tip-item .top { margin: -10px -12px 6px; cursor: default; }
+.tip-item .top h1 { font-size: 17px; }
+.tip-item .top .base { font-size: 14px; }
+.tip-cab { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 4px; }
 .tip-cab img { width: 44px; height: 44px; object-fit: contain; }
-.tip-nombre { font: 700 16px var(--titulo); color: #efe3c2; }
 .tip-datos { font-size: 12px; color: var(--tenue); }
 .tip-sep { height: 1px; margin: 4px 0; background: linear-gradient(90deg, transparent, var(--bronce), transparent); }
 .tip-item .mod.coincide { color: #f2cf73; font-weight: 600; }

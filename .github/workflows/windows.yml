@@ -1,6 +1,6 @@
 name: Windows
 
-# Compila y prueba On my Path en Windows y publica el instalador como artefacto descargable.
+# Compila y prueba DoryaniLab en Windows y publica el instalador como artefacto descargable.
 on:
   push:
     # develop: instalador de prueba con todos los cambios juntos. Un push nunca publica una release.
@@ -87,10 +87,10 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: on-my-path-windows
+          name: doryanilab-windows
           path: |
             app/src-tauri/target/release/bundle/nsis/*.exe
-            app/src-tauri/target/release/on-my-path.exe
+            app/src-tauri/target/release/doryanilab.exe
           if-no-files-found: error
 
       - name: Preparar la release
@@ -103,7 +103,7 @@ jobs:
           mkdir -p ../release
           nsis=src-tauri/target/release/bundle/nsis
           exe=$(ls "$nsis"/*-setup.exe | head -1)
-          nombre="OnMyPath_${v}_x64-setup.exe"
+          nombre="DoryaniLab_${v}_x64-setup.exe"
           cp "$exe" "../release/$nombre"
           cp "$exe.sig" "../release/$nombre.sig"
           node -e '
@@ -129,7 +129,7 @@ jobs:
         with:
           tag_name: v${{ steps.version.outputs.v }}
           target_commitish: ${{ github.sha }}
-          name: On my Path ${{ steps.version.outputs.v }}
+          name: DoryaniLab ${{ steps.version.outputs.v }}
           body_path: ${{ runner.temp }}/notas.md
           files: |
             release/*

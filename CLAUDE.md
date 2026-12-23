@@ -1,6 +1,6 @@
-# Reglas para Claude en On my Path
+# Reglas para Claude en DoryaniLab
 
-On my Path es una herramienta de escritorio para Path of Exile 2 (Windows 10/11, Tauri 2: Rust en `app/src-tauri/`, TypeScript en `app/src/`, licencia GPL-3.0). Plan en `docs/plan.md`; instalación y uso en `docs/instalacion.md`.
+DoryaniLab es una herramienta de escritorio para Path of Exile 2 (Windows 10/11, Tauri 2: Rust en `app/src-tauri/`, TypeScript en `app/src/`, licencia GPL-3.0). Plan en `docs/plan.md`; instalación y uso en `docs/instalacion.md`.
 
 ## Trabajo en equipo con Gemini
 - Claude coordina: reparte las tareas de código a Gemini (`agy --mode accept-edits --output-format stream-json`), revisa sus cambios, compila y pasa tests. Escribe código directamente solo en arreglos pequeños tras revisar o en cambios delicados (seguridad, arquitectura transversal).

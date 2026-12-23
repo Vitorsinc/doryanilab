@@ -1,6 +1,6 @@
-Versión de prueba de On my Path: overlay de precios para Path of Exile 2 (Windows 10/11, juego en inglés; la app, en español o inglés).
+Versión de prueba de DoryaniLab: overlay de precios para Path of Exile 2 (Windows 10/11, juego en inglés; la app, en español o inglés).
 
-**Instalar:** descarga `OnMyPath_<versión>_x64-setup.exe` y ejecútalo. Desde la 0.2 la app se actualiza sola. Si Windows SmartScreen avisa (el programa no está firmado): «Más información» > «Ejecutar de todas formas».
+**Instalar:** descarga `DoryaniLab_<versión>_x64-setup.exe` y ejecútalo. Desde la 0.2 la app se actualiza sola. Si Windows SmartScreen avisa (el programa no está firmado): «Más información» > «Ejecutar de todas formas».
 
 **Usar:** PoE2 en ventana sin bordes; Ctrl+C (o tu atajo) sobre un item muestra su precio. Esc cierra el panel; se sale desde el icono de la bandeja.
 
@@ -123,4 +123,4 @@ Novedades de la 0.2.1:
 
 ---
 
-Arte e iconos de Path of Exile 2 © Grinding Gear Games. On my Path no está afiliado ni respaldado por Grinding Gear Games.
+Arte e iconos de Path of Exile 2 © Grinding Gear Games. DoryaniLab no está afiliado ni respaldado por Grinding Gear Games.

@@ -3,7 +3,9 @@
 import './etiquetas.css';
 import { listen } from '@tauri-apps/api/event';
 import { posicionarEtiqueta, type EtiquetaRune, type PayloadEtiquetas } from './etiquetas-pos';
+import { iniciarFuente } from './fuentes';
 
+iniciarFuente();
 const esTauri = '__TAURI_INTERNALS__' in window;
 const contenedor = document.getElementById('etiquetas');
 let ultimoPayload: PayloadEtiquetas | null = null;

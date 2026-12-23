@@ -1,6 +1,7 @@
 // Ventana de tarjetas de compraventa sobre el juego. Las crea lo que chat.rs lee en Client.txt; al chat solo se envía
 // algo cuando el usuario pulsa un botón, y cada botón envía una única línea.
 import './estilo.css';
+import './precio-html.css';
 import './tarjetas.css';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';

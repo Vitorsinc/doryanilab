@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   actualizarPrecioHistorial,
+  fuenteDePrecio,
   actualizarVeredictoHistorial,
   type Almacenamiento,
   anadirAlHistorial,
@@ -81,6 +82,12 @@ describe('historial de items copiados', () => {
     const e1 = crearEntrada(1);
     const e2 = crearEntrada(2);
     const lista = anadirAlHistorial(anadirAlHistorial([], e1), e2);
+    // Una base normal con precio del trade no puede salir como de poe.ninja.
+    const normal = { ...e2, rareza: 'Normal' as const, texto: 'base normal' };
+    const [deTrade] = deserializarHistorial(JSON.stringify(actualizarPrecioHistorial([normal], normal.texto, '1 ex', 'trade')));
+    const [deNinja] = actualizarPrecioHistorial([normal], normal.texto, '1 ex', 'ninja');
+    expect([deTrade, deNinja, normal, { ...e2, rareza: 'Unique' as const }].map(fuenteDePrecio)).toEqual(['trade', 'ninja', 'trade', 'ninja']);
+
     const actualizada = actualizarPrecioHistorial(lista, e2.texto, '19,8 div');
     expect(actualizada[0].precio).toBe('19,8 div');
     expect(actualizada[1].precio).toBeUndefined();

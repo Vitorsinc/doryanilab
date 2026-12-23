@@ -1,4 +1,4 @@
-# Icono de On my Path
+# Icono de DoryaniLab
 
 Medallón-brújula de bronce grabado en metal oscuro que representa «mi camino» por Wraeclast: un sendero dorado en perspectiva asciende serpenteando desde el primer plano hacia una estrella cardinal con un orbe estilizado como destino y guía.
 Diseño vectorial original (`1024×1024`, fondo exterior transparente) con silueta limpia, cuatro broches romboidales y detalles de astrolabio de bajo contraste para conservar una lectura clara desde 16 px hasta 256 px.

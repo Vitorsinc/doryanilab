@@ -12,7 +12,9 @@
 
 .of-mejora { display: inline-flex; flex-direction: column; line-height: 1.25; cursor: help; }
 .of-mejora-dato { white-space: nowrap; font-size: 12px; font-variant-numeric: tabular-nums; }
-.of-mejora-dato i { display: inline-block; min-width: 25px; font-style: normal; font-size: 10px; opacity: 0.65; color: var(--of-tenue, inherit); }
+.of-mejora-dato i { display: inline-block; margin-right: 2px; vertical-align: -1.5px; opacity: 0.8; color: var(--of-tenue, inherit); }
+.ico-dato svg { display: block; width: 12px; height: 12px; }
+.ico-linea { display: inline-flex; vertical-align: middle; cursor: help; }
 .of-mejora-dato.sube, .of-det-fila .sube { color: var(--good, #6fbf73); }
 .of-mejora-dato.baja, .of-det-fila .baja { color: var(--bad, #d2534a); }
 .of-mejora-dato.igual, .of-mejora-nada { opacity: 0.6; }
@@ -28,8 +30,3 @@
 .tabla-ofertas.con-mejora .col-hace { width: 11%; }
 .tabla-ofertas.con-mejora .col-vendedor { width: 18%; }
 .tabla-ofertas .of-mejora { display: grid; grid-template-columns: 1fr 1fr; column-gap: 4px; line-height: inherit; }
-.tabla-ofertas .of-mejora-dato i { min-width: 0; }
-
-/* Ventana principal: con la columna nueva, los mods ceden sitio al botón de whisper. */
-.price-right-col .trade-col-mejora + .trade-col-mods { min-width: 180px; }
-.price-right-col .trade-ofertas-tabla:has(.trade-col-mejora) :is(td, th) { padding-inline: 7px; }

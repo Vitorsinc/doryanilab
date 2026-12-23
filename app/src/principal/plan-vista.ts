@@ -15,6 +15,7 @@ import {
   type TipoAfijoPob,
 } from '../crafteo';
 import { coincidePlan, descripcionMoneda, imagenesMonedas, textoSiguiente, type DescripcionMoneda, type IconoMoneda } from '../plan-calculo';
+import { precioHtml } from '../precio-html';
 import { materialDelPlan, type Existencias } from '../stash-materiales';
 import { haceCuanto } from '../trade';
 import { codificarPlan, decodificarPlan } from '../plan-compartir';
@@ -68,15 +69,8 @@ let compartirAbierto = false;
 export const esc = (s: unknown): string =>
   String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-const ORBE_DE_UNIDAD: Record<string, string> = { div: 'Divine Orb', ex: 'Exalted Orb', chaos: 'Chaos Orb' };
-
 /** Precio escapado, con la imagen del orbe en lugar de «div», «ex» o «chaos» (si no carga, vuelve el texto). */
-export function conIcono(texto: string, icono?: IconoMoneda): string {
-  return esc(texto).replace(/(\d) (div|ex|chaos)(?![a-z])/g, (todo, cifra: string, unidad: string) => {
-    const url = icono?.(ORBE_DE_UNIDAD[unidad]);
-    return url ? `${cifra} <img class="moneda moneda-ico" src="${esc(url)}" alt="${unidad}" title="${unidad}" draggable="false">` : todo;
-  });
-}
+export const conIcono = (texto: string, icono?: IconoMoneda): string => precioHtml(texto, (nombre) => icono?.(nombre));
 
 const UNIDADES = [['', tx('Automática')], ['chaos', 'Chaos'], ['exalted', 'Exalted'], ['divine', 'Divine']];
 
