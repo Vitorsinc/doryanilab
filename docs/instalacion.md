@@ -9,7 +9,7 @@ Versión de prueba: overlay con el precio de un item al copiarlo con **Ctrl+C** 
 
 ## Opción A: instalador de la última release (recomendada)
 
-Descarga `DoryaniLab_<versión>_x64-setup.exe` de https://github.com/Vitorsinc/on-my-path/releases/latest y ejecútalo. Se instala solo para tu usuario, sin permisos de administrador. Windows SmartScreen avisará de que el programa no está firmado: **Más información > Ejecutar de todas formas**.
+Descarga `DoryaniLab_<versión>_x64-setup.exe` de https://github.com/Vitorsinc/doryanilab/releases/latest y ejecútalo. Se instala solo para tu usuario, sin permisos de administrador. Windows SmartScreen avisará de que el programa no está firmado: **Más información > Ejecutar de todas formas**.
 
 Solo hace falta una vez: a partir de la 0.2 la app se actualiza sola (ver «Actualizaciones»).
 
@@ -17,7 +17,7 @@ Solo hace falta una vez: a partir de la 0.2 la app se actualiza sola (ver «Actu
 
 Cada cambio en el repositorio compila la app en un Windows de GitHub y guarda el instalador. Para probar juntos los cambios que aún no se han publicado, usa la rama `develop`.
 
-1. Abre https://github.com/Vitorsinc/on-my-path/actions/workflows/windows.yml?query=branch%3Adevelop (hay que iniciar sesión en GitHub)
+1. Abre https://github.com/Vitorsinc/doryanilab/actions/workflows/windows.yml?query=branch%3Adevelop (hay que iniciar sesión en GitHub)
 2. Entra en la última ejecución en verde y baja hasta **Artifacts**.
 3. Descarga **doryanilab-windows** (un .zip) y descomprímelo.
 4. Ejecuta `DoryaniLab_<versión>_x64-setup.exe`. Se instala solo para tu usuario, sin permisos de administrador.

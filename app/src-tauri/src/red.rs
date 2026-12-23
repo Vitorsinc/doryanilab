@@ -17,7 +17,7 @@ use tauri::Manager;
 pub const USER_AGENT: &str = concat!(
     "doryanilab/",
     env!("CARGO_PKG_VERSION"),
-    " (overlay de precios PoE2; github.com/Vitorsinc/on-my-path)"
+    " (overlay de precios PoE2; github.com/Vitorsinc/doryanilab)"
 );
 
 #[derive(Serialize, Clone)]

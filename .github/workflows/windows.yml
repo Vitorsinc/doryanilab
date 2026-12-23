@@ -115,7 +115,7 @@ jobs:
               pub_date: new Date().toISOString(),
               platforms: { "windows-x86_64": {
                 signature: fs.readFileSync(`../release/${nombre}.sig`, "utf8").trim(),
-                url: `https://github.com/Vitorsinc/on-my-path/releases/download/v${v}/${nombre}`,
+                url: `https://github.com/Vitorsinc/doryanilab/releases/download/v${v}/${nombre}`,
               } },
             };
             fs.writeFileSync("../release/latest.json", JSON.stringify(json, null, 2));

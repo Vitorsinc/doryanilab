@@ -5,11 +5,11 @@
 <br />
 <br />
 
-<a href="https://github.com/Vitorsinc/on-my-path/releases/latest">
-  <img src="https://img.shields.io/github/v/release/Vitorsinc/on-my-path?include_prereleases&style=flat-square&label=Release&color=AF8A4B&labelColor=1A120B" alt="Última release" />
+<a href="https://github.com/Vitorsinc/doryanilab/releases/latest">
+  <img src="https://img.shields.io/github/v/release/Vitorsinc/doryanilab?include_prereleases&style=flat-square&label=Release&color=AF8A4B&labelColor=1A120B" alt="Última release" />
 </a>
-<a href="https://github.com/Vitorsinc/on-my-path/actions/workflows/windows.yml">
-  <img src="https://img.shields.io/github/actions/workflow/status/Vitorsinc/on-my-path/windows.yml?style=flat-square&label=Build%20Windows&labelColor=1A120B" alt="Estado de compilación en Windows" />
+<a href="https://github.com/Vitorsinc/doryanilab/actions/workflows/windows.yml">
+  <img src="https://img.shields.io/github/actions/workflow/status/Vitorsinc/doryanilab/windows.yml?style=flat-square&label=Build%20Windows&labelColor=1A120B" alt="Estado de compilación en Windows" />
 </a>
 <img src="https://img.shields.io/badge/Plataforma-Windows%2010%2F11-6E5532?style=flat-square&labelColor=1A120B" alt="Windows 10/11" />
 <img src="https://img.shields.io/badge/Stack-Tauri%202%20%C2%B7%20Rust%20%C2%B7%20TypeScript-6E5532?style=flat-square&labelColor=1A120B" alt="Tauri 2, Rust y TypeScript" />
@@ -195,7 +195,7 @@ Se abre junto al objeto al pulsar `Ctrl+C`, sin interrumpir el movimiento ni el 
 
 ### Descargar e instalar (recomendado)
 
-1. Descarga el último instalador `DoryaniLab_<versión>_x64-setup.exe` desde [**GitHub Releases**](https://github.com/Vitorsinc/on-my-path/releases/latest).
+1. Descarga el último instalador `DoryaniLab_<versión>_x64-setup.exe` desde [**GitHub Releases**](https://github.com/Vitorsinc/doryanilab/releases/latest).
 2. Ejecútalo. Se instala únicamente para tu usuario (sin permisos de administrador).
 3. Si aparece el aviso de Windows SmartScreen porque el ejecutable aún no cuenta con certificado comercial: pulsa **Más información → Ejecutar de todas formas**.
 4. A partir de la **v0.2**, la aplicación comprueba actualizaciones firmadas automáticamente y permite instalarlas con un clic.
@@ -252,7 +252,7 @@ La aplicación está construida con **Tauri 2** combinando un núcleo nativo lig
 ### Estructura del repositorio
 
 ```text
-on-my-path/
+doryanilab/
 ├── app/
 │   ├── src-tauri/src/        # Núcleo Rust: overlay, portapapeles, atajos, red con caché/límites, PoB2, Client.txt, updater
 │   ├── src/                  # Lógica de PoE2 (parser, trade, PoB2 delta, crafteo, mapas, stash) e interfaz overlay
