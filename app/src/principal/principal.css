@@ -343,11 +343,12 @@ select:disabled:hover {
 .tag-good { border-color: var(--good); color: var(--good); background: rgba(127, 163, 107, 0.08); }
 .tag-bad { border-color: var(--bad); color: var(--bad); background: rgba(181, 82, 74, 0.08); }
 .tag-warn { border-color: var(--warn); color: var(--warn); background: rgba(196, 154, 82, 0.08); }
+/* Resultado de Upgrade (▲ ▼ ± =): todos en el mismo recuadro, para que = y ± no se lean como parte de una cuenta. */
 .tag.is-sym {
   justify-content: center;
-  min-width: 26px;
-  padding: 2px 6px;
-  font-size: 11px;
+  min-width: 22px;
+  padding: 0 5px;
+  font-size: 12px;
   line-height: 14px;
 }
 .tag-est { border-style: dashed; border-color: var(--border-bronze); color: var(--text-muted); }
@@ -2348,6 +2349,63 @@ svg.spark.igual { color: var(--border-bronze-hover); }
   gap: 8px;
   flex-wrap: wrap;
 }
+.stash-hueco-img {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--border-bronze);
+  border-radius: var(--radius);
+}
+/* Campo con el icono del objeto elegido; su lista flota por encima de la tabla. */
+.stash-objeto {
+  position: relative;
+  display: flex;
+  flex: 1 1 200px;
+  align-items: center;
+  min-width: 0;
+}
+.stash-objeto-ico {
+  position: absolute;
+  left: 5px;
+  display: flex;
+  pointer-events: none;
+}
+.stash-objeto .desp-chev {
+  position: absolute;
+  right: 10px;
+  pointer-events: none;
+}
+.stash-corregir .stash-objeto input {
+  width: 100%;
+  min-height: 36px;
+  padding: 5px 28px 5px 38px;
+}
+.stash-corregir .stash-objeto-ico:empty + input {
+  padding-left: 8px;
+}
+.stash-objeto-menu {
+  position: fixed;
+  right: auto;
+  margin: 0;
+}
+:root:root:root .desp-menu.stash-objeto-menu {
+  min-width: 0;
+}
+:root:root:root .stash-objeto-menu:not(:popover-open) {
+  display: none;
+}
+:root:root:root .stash-objeto-menu .desp-op.is-foco {
+  background: var(--d-marca);
+  color: var(--d-texto-vivo);
+}
+.stash-objeto-menu .desp-op {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 32px;
+}
+.stash-objeto-nada {
+  padding: 6px 9px;
+  color: var(--text-muted);
+}
 .stash-corregir input {
   padding: 5px 8px;
   color: var(--text-strong);
@@ -2562,6 +2620,7 @@ svg.spark.igual { color: var(--border-bronze-hover); }
 #view-historial .hist-filtro.is-good > :first-child { color: var(--good); }
 #view-historial .hist-filtro.is-warn > :first-child { color: var(--warn); }
 #view-historial .hist-filtro.is-bad > :first-child { color: var(--bad); }
+#view-historial .hist-filtro.is-neutro > :first-child { color: var(--igual); }
 /* Con id: los temas pintan todos los botones por encima de las clases sueltas. */
 #view-historial .hist-filtro[aria-pressed="true"] {
   color: var(--text-strong);
@@ -3109,8 +3168,8 @@ button.kbd.atajo-btn.is-capturing {
   gap: 9px;
   min-width: 0;
 }
+:where(.home-list-name) { color: var(--text-strong); }
 .home-list-name {
-  color: var(--text-strong);
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -3213,10 +3272,10 @@ button.kbd.atajo-btn.is-capturing {
    ========================================================================= */
 @media (max-width: 1420px) {
   .workspace {
-    grid-template-columns: 182px minmax(0, 1fr) 284px;
+    grid-template-columns: 200px minmax(0, 1fr) 284px;
   }
   .workspace.hide-inspector {
-    grid-template-columns: 182px minmax(0, 1fr);
+    grid-template-columns: 200px minmax(0, 1fr);
   }
   .price-top-grid {
     grid-template-columns: minmax(290px, 355px) minmax(0, 1fr);
@@ -3589,6 +3648,9 @@ tr.trade-mod-fila .campo-lim .pasos button {
   .upg-grid:not(:has(> .item-card[hidden])) > .compare-grid { grid-column: 1 / -1; }
 }
 .mejora-resultado { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 10px 8px; }
+/* Qué es cada ficha: con la misma pieza en las dos no se distinguen. */
+.upg-rotulo { padding: 7px 10px; color: var(--text-strong); font-weight: 700; font-size: var(--fs-sm); line-height: 1.25; text-align: center; }
+table.upg-tabla td.upg-nota { padding: 9px 14px; white-space: normal; }
 .ficha-cuerpo { padding: 0 10px 10px; font-size: var(--fs-sm); text-align: center; }
 .ficha-cuerpo > .frente { margin-top: 0; }
 .ficha-cuerpo .perdidos { margin-inline: 0; text-align: center; }

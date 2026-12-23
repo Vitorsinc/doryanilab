@@ -2,6 +2,7 @@
 // bases, mods y esencias incluidos en la app (datos-bases.json, de herramientas/generar-bases.py).
 import type { EsenciaPob, ModPob, RespuestaModsPob } from './crafteo';
 import type { Item } from './item';
+import { conRango101, factorPeso101 } from './parche';
 
 /** Base tal como la da PoB2 (orden «bases» del trabajador). */
 export interface BasePob {
@@ -47,7 +48,14 @@ interface DatosBases {
 }
 
 // Aparte del resto del código: son cientos de KB que solo hacen falta al elegir una base.
-const datos = async (): Promise<DatosBases> => (await import('./datos-bases.json')).default as unknown as DatosBases;
+let cacheDatos: Promise<DatosBases> | undefined;
+const datos = (): Promise<DatosBases> => (cacheDatos ??= import('./datos-bases.json').then((m) => {
+  const d = m.default as unknown as DatosBases;
+  return { ...d, mods: d.mods.map(conRango101) };
+}).catch((e) => {
+  cacheDatos = undefined;
+  throw e;
+}));
 
 export const versionDatos = async (): Promise<string> => (await datos()).version;
 
@@ -77,6 +85,8 @@ export async function poolsUnicosDelPozo(): Promise<Array<Pick<RespuestaModsPob,
 }
 
 interface DatosPesos {
+  /** Versión del juego de los pesos. */
+  version: string;
   fecha: string;
   /** Peso habitual de cada mod. */
   mods: Record<string, number>;
@@ -92,7 +102,7 @@ interface DatosPesos {
 async function conPesos(base: string, pool: ModPob[]): Promise<Pick<RespuestaModsPob, 'pool' | 'pesos'>> {
   const d = (await import('./datos-pesos.json')).default as unknown as DatosPesos;
   const clase = d.clases[d.bases[base]];
-  const pesoDe = (m: ModPob): number => clase?.mods[m.id] ?? d.mods[m.id] ?? 0;
+  const pesoDe = (m: ModPob): number => (clase?.mods[m.id] ?? d.mods[m.id] ?? 0) * factorPeso101(d.version, clase?.nombre, m.id);
   const salen = pool.filter((m) => m.peso > 0);
   const conocidos = salen.map(pesoDe).filter((p) => p > 0).sort((a, b) => a - b);
   if (!conocidos.length) return { pool, pesos: 'ninguno' };
@@ -118,7 +128,8 @@ export async function modsDeBase(item: Pick<Item, 'base' | 'nivelItem' | 'rareza
 
 /** Añade a la respuesta de PoB2 lo que no da y va incluido en la app: pesos, aleaciones, líquidos y mods de Abyss. */
 export async function conMateriales(r: RespuestaModsPob): Promise<RespuestaModsPob> {
+  const pool = r.pool.map(conRango101);
   const propios = await modsDeBase({ base: r.base, nivelItem: r.nivelItem, rareza: r.rareza as Item['rareza'] }).catch(() => undefined);
-  const pesos = await conPesos(r.base, r.pool).catch(() => undefined);
-  return { ...r, ...pesos, ...(propios ? { esencias: propios.esencias, abyss: propios.abyss, sangre: propios.sangre } : {}) };
+  const pesos = await conPesos(r.base, pool).catch(() => undefined);
+  return { ...r, pool, ...pesos, ...(propios ? { esencias: propios.esencias, abyss: propios.abyss, sangre: propios.sangre } : {}) };
 }

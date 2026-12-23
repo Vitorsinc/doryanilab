@@ -37,6 +37,9 @@ export interface ListadoStash {
     aproximada: boolean;
     /** El nombre lo puso el usuario: se puede cambiar. */
     nombrePuesto?: boolean;
+    /** Lo que se ve en el hueco y los objetos con ese dibujo, si aún no se sabe cuál es. */
+    imagen?: string;
+    posibles?: string[];
   };
 }
 

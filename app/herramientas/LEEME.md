@@ -24,4 +24,7 @@ poe2db y del árbol de pasivas de GGG. Para actualizarlos, con una copia de su r
 `python herramientas/lazypoe2.py <carpeta de LazyPoe2>`. Los pesos no son oficiales. Las recetas de Runeforging llevan
 alguna rareza de poe2db (resultados iguales a la base): se dejan como vienen.
 
+`src/parche.ts` corrige a mano los rangos y pesos de la 1.0.1 mientras PoB2 y poe2db no la traigan. Cuando los dos archivos
+de datos salgan ya de la 1.0.1, se borra junto con su test y sus dos usos en `src/bases.ts`.
+
 Otros datos incluidos que también cambian con los parches: `src/datos-iconos-bases.json` (iconos).

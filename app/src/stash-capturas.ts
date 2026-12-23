@@ -13,6 +13,12 @@ export const CLAVE_PUBLICAS_STASH = 'onmypath.stash.publicas';
 /** Diferencia media por canal (0-255) hasta la que dos iconos son el mismo objeto; la misma que en stash.rs. */
 const ICONO_IGUAL = 2;
 const MAX_ICONOS = 200;
+/** Se comparan 12 de sus 16 filas, como en stash.rs: el borde de nuestra etiqueta puede pisar las de abajo. */
+const BYTES_ICONO = 16 * 12 * 3;
+/** Lado de `imagen`; el mismo que en stash.rs. */
+export const LADO_IMAGEN_STASH = 48;
+/** Diferencia media hasta la que dos objetos con el mismo dibujo llevan el mismo nivel escrito en la esquina. */
+const NIVEL_IGUAL = 5;
 
 export type TipoHueco = 'fijo' | 'por-confirmar' | 'libre' | 'desconocido';
 
@@ -25,6 +31,10 @@ export interface CasillaStash {
   cantidad: number | null;
   aproximada: boolean;
   icono: string | null;
+  /** Lo que se ve en un hueco sin objeto fijo (RGB de 48×48), mientras no se sepa qué es. */
+  imagen?: string | null;
+  /** Objetos de poe.ninja con ese dibujo; si solo hay uno, es ese. */
+  posibles?: string[];
 }
 
 /** Lo que manda el núcleo en `stash-leido`. */
@@ -52,8 +62,8 @@ export type CapturasLiga = Record<string, CapturaStash>;
 export interface NombresStash {
   /** «pestaña:x,y» → objeto. */
   huecos: Record<string, string>;
-  /** Iconos vistos en huecos libres. */
-  iconos: { nombre: string; icono: string }[];
+  /** Iconos vistos en huecos libres; con `imagen` si otros objetos comparten el dibujo y solo cambia el nivel escrito. */
+  iconos: { nombre: string; icono: string; imagen?: string }[];
 }
 
 export interface LecturaPublica {
@@ -111,9 +121,11 @@ export function guardarLectura(
   const tapadasAntes = capturas[lectura.pestana]?.tapadas;
   const casillas: CasillaStash[] = [];
   const tapadas: string[] = [];
-  for (const { id, tipo, objeto, cantidad, aproximada, icono, visible } of lectura.casillas) {
+  for (const { id, tipo, objeto, cantidad, aproximada, icono, imagen, visible } of lectura.casillas) {
     if (visible) {
-      if (cantidad !== 0) casillas.push({ id, tipo, objeto, cantidad, aproximada, icono });
+      if (cantidad === 0) continue;
+      const casilla: CasillaStash = { id, tipo, objeto, cantidad, aproximada, icono, ...(imagen ? { imagen } : {}) };
+      casillas.push(imagen ? conLoReconocido(casilla, antes.get(id)) : casilla);
       continue;
     }
     const previa = antes.get(id);
@@ -123,6 +135,35 @@ export function guardarLectura(
   const captura = { nombre: lectura.nombre, fecha: fecha.toISOString(), casillas, ...(tapadas.length ? { tapadas } : {}) };
   guardarCapturas(liga, { ...capturas, [lectura.pestana]: captura }, almacen);
   return captura;
+}
+
+/** Apunta los objetos que puede haber en cada hueco según su imagen y devuelve la lectura, si sigue siendo la misma. */
+export function guardarPosibles(
+  liga: string,
+  pestana: string,
+  fecha: string,
+  posibles: ReadonlyMap<string, string[]>,
+  almacen = almacenPorDefecto(),
+): CapturaStash | undefined {
+  const capturas = leerCapturas(liga, almacen);
+  const captura = capturas[pestana];
+  if (captura?.fecha !== fecha) return undefined;
+  for (const c of captura.casillas) {
+    const p = posibles.get(c.id);
+    if (!p?.length) continue;
+    c.posibles = p;
+    if (p.length === 1) delete c.imagen; // ya se sabe qué es
+  }
+  guardarCapturas(liga, capturas, almacen);
+  return captura;
+}
+
+/** Si en el hueco sigue lo mismo que en la lectura anterior, no hace falta volver a averiguar qué es. */
+function conLoReconocido(c: CasillaStash, previa: CasillaStash | undefined): CasillaStash {
+  if (!previa?.posibles?.length || !c.icono || !previa.icono || !mismoIcono(c.icono, previa.icono)) return c;
+  const { imagen, ...resto } = c;
+  if (previa.posibles.length === 1) return { ...resto, posibles: previa.posibles };
+  return mismoNivel(imagen, previa.imagen) ? { ...c, posibles: previa.posibles } : c;
 }
 
 export function quitarCaptura(liga: string, pestana: string, almacen = almacenPorDefecto()): void {
@@ -160,7 +201,9 @@ export function corregirCasilla(
     if (casilla.tipo === 'libre') {
       // En un hueco libre lo que identifica al objeto es su icono, no la posición.
       const icono = casilla.icono;
-      if (icono) nombres.iconos = [{ nombre, icono }, ...nombres.iconos.filter((i) => !mismoIcono(i.icono, icono))].slice(0, MAX_ICONOS);
+      const imagen = (casilla.posibles?.length ?? 0) > 1 ? casilla.imagen : undefined;
+      const nuevo = { nombre, icono: icono ?? '', ...(imagen ? { imagen } : {}) };
+      if (icono) nombres.iconos = [nuevo, ...nombres.iconos.filter((i) => !(mismoIcono(i.icono, icono) && mismoNivel(i.imagen, imagen)))].slice(0, MAX_ICONOS);
       else guardada = false;
     } else {
       nombres.huecos[`${pestana}:${id}`] = nombre;
@@ -191,25 +234,41 @@ function distanciaIconos(a: string, b: string): number {
   const x = decodificarBase64(a);
   const y = decodificarBase64(b);
   if (!x.length || x.length !== y.length) return Infinity;
+  const hasta = Math.min(x.length, BYTES_ICONO);
   let suma = 0;
-  for (let i = 0; i < x.length; i++) suma += Math.abs(x[i] - y[i]);
-  return suma / x.length;
+  for (let i = 0; i < hasta; i++) suma += Math.abs(x[i] - y[i]);
+  return suma / hasta;
 }
 
 function mismoIcono(a: string, b: string): boolean {
   return distanciaIconos(a, b) <= ICONO_IGUAL;
 }
 
-/** Objeto de un hueco, o undefined si no es seguro. */
+/** Compara la esquina de abajo a la derecha, donde el juego escribe el nivel. Sin las dos imágenes no hay nada que comparar. */
+function mismoNivel(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return true;
+  const [x, y] = [decodificarBase64(a), decodificarBase64(b)];
+  const lado = LADO_IMAGEN_STASH;
+  if (x.length !== lado * lado * 3 || y.length !== x.length) return false;
+  let suma = 0;
+  let n = 0;
+  for (let f = Math.round(lado * 0.6); f < lado * 0.9; f++) {
+    for (let i = (f * lado + lado / 2) * 3; i < (f + 1) * lado * 3; i++, n++) suma += Math.abs(x[i] - y[i]);
+  }
+  return suma / n <= NIVEL_IGUAL;
+}
+
+/** Objeto de un hueco, o undefined si no es seguro. Lo que haya dicho el usuario manda sobre lo reconocido. */
 export function nombreDeCasilla(pestana: string, c: CasillaStash, nombres: NombresStash): string | undefined {
   if (c.tipo === 'fijo') return c.objeto ?? undefined;
-  if (c.tipo !== 'libre') return nombres.huecos[`${pestana}:${c.id}`];
+  const reconocido = c.posibles?.length === 1 ? c.posibles[0] : undefined;
+  if (c.tipo !== 'libre') return nombres.huecos[`${pestana}:${c.id}`] ?? reconocido;
   let mejor: { nombre: string; d: number } | undefined;
   for (const i of c.icono ? nombres.iconos : []) {
     const d = distanciaIconos(c.icono!, i.icono);
-    if (d <= ICONO_IGUAL && (!mejor || d < mejor.d)) mejor = { nombre: i.nombre, d };
+    if (d <= ICONO_IGUAL && (!mejor || d < mejor.d) && mismoNivel(c.imagen, i.imagen)) mejor = { nombre: i.nombre, d };
   }
-  return mejor?.nombre;
+  return mejor?.nombre ?? reconocido;
 }
 
 /** Valor de una unidad en la divisa primaria. */
@@ -248,7 +307,7 @@ export function valorarCaptura(id: string, captura: CapturaStash, nombres: Nombr
       valorPrimaria,
       indexado: captura.fecha,
       rareza: 'currency',
-      casilla: { id: c.id, falta, aproximada: c.aproximada, ...(nombre && c.tipo !== 'fijo' ? { nombrePuesto: true } : {}) },
+      casilla: { id: c.id, falta, aproximada: c.aproximada, ...(nombre ? {} : { imagen: c.imagen ?? undefined, posibles: c.posibles }), ...(nombre && c.tipo !== 'fijo' ? { nombrePuesto: true } : {}) },
     });
   }
   items.sort((a, b) =>
@@ -323,6 +382,7 @@ export function etiquetasDeLectura(
     const { valorPrimaria } = i;
     const precio = valorPrimaria === undefined ? '—' : `${i.casilla!.aproximada ? '≈ ' : ''}${formatear(valorPrimaria)}`;
     etiquetas.push({
+      hueco: c.id,
       x: c.x,
       y: c.y,
       ancho: c.lado,

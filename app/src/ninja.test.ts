@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parsearItem } from './item';
-import { Ninja } from './ninja';
+import { Ninja, redondearCorto } from './ninja';
 import type { Peticion } from './red';
 import { ANILLO_RARO, EXALTED } from './test/ejemplos';
 
@@ -196,5 +196,12 @@ describe('Ninja.mayoresCambios', () => {
     const { subidas, bajadas } = ninja.mayoresCambios(5);
     expect(subidas.map((p) => p.nombre)).toEqual(['Sube mucho', 'Sube poco']);
     expect(bajadas.map((p) => p.nombre)).toEqual(['Baja']);
+  });
+});
+
+describe('redondearCorto', () => {
+  it('abrevia los miles y deja igual lo demás', () => {
+    expect([0.5, 19.84, 184.5, 999.4, 999.6, 1234, 9960, 12345, 123456].map(redondearCorto))
+      .toEqual(['0,5', '19,8', '185', '999', '1k', '1,2k', '10k', '12k', '123k']);
   });
 });

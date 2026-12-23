@@ -18,7 +18,7 @@ const TONOS: Record<string, string> = { mejora: 'tag tag-good', empeora: 'tag ta
 export function simboloResultadoHtml(h: ResumenHuecoMejora): string {
   const mismo = Boolean(h.basico?.mismo);
   const nombre = esc(h.basico ? etiquetaBasica(h) : etiquetaHueco(h));
-  return `<span class="${(!mismo && TONOS[h.veredicto]) || 'tag'} mejora-simbolo" role="img" title="${nombre}" aria-label="${nombre}">${mismo ? '=' : simboloVeredictoOverlay(h.veredicto)}</span>`;
+  return `<span class="${(!mismo && TONOS[h.veredicto]) || 'tag tag-igual'} is-sym mejora-simbolo" role="img" title="${nombre}" aria-label="${nombre}">${mismo ? '=' : simboloVeredictoOverlay(h.veredicto)}</span>`;
 }
 
 /** Cabecera por rareza del item, como en Price Check pero sin nada que pulsar. `resultado`: HTML que va debajo; `cuerpo`: sus propiedades y mods. */
@@ -62,8 +62,10 @@ export function tablaCambioHtml(huecos: readonly ResumenHuecoMejora[], activo: R
     const final = despues ? esc(despues(l)) : '';
     return `<td class="ta-r num${clase(h)}"${final ? ` title="${tx`Después`}: ${final}"` : ''}><span class="upg-cambio ${l.sentido === 'mejor' ? 'c-good' : 'c-bad'}">${esc(formatearValorLinea(l))}</span>${final ? `<span class="upg-despues c-muted">${final}</span>` : ''}</td>`;
   }).join('')}</tr>`).join('');
-  return `<div class="panel upg-cambios${varios ? '' : ' upg-uno'}"><table class="poe-table upg-tabla"><thead><tr><th class="upg-titulo">${despues ? tx`Cambio en tu build` : tx`Cambio`}</th>${cabeceras}</tr></thead><tbody>${filas
-    || `<tr><td colspan="${1 + huecos.length}" class="ta-c c-muted">${tx`Sin cambios apreciables`}</td></tr>`}</tbody></table></div>`;
+  const nota = !activo.propio ? (filas ? '' : tx('Sin cambios apreciables'))
+    : filas ? tx('Es la pieza que ya llevas puesta: esto es lo que ha cambiado desde que se guardó la build.') : tx('Es la pieza que ya llevas puesta: no cambia nada.');
+  return `<div class="panel upg-cambios${varios ? '' : ' upg-uno'}"><table class="poe-table upg-tabla"><thead><tr><th class="upg-titulo">${despues ? tx`Cambio en tu build` : tx`Cambio`}</th>${cabeceras}</tr></thead><tbody>${filas}${nota
+    && `<tr><td colspan="${1 + huecos.length}" class="ta-c c-muted upg-nota">${nota}</td></tr>`}</tbody></table></div>`;
 }
 
 export const arteDeFicha = (item: Item): string => rarezaDeArte(item.rareza);
@@ -76,7 +78,7 @@ export function avisoMejoraHtml(m: EstadoMejoraReal | null | undefined, tecla: s
   if (!m) return espera(tx('Comprobando instalación de PoB2…'));
   switch (m.estado) {
     case 'sin-pob':
-      return caja(esc(tx('Descarga PoB2 en Ajustes > Path of Building 2 para usar Upgrade.')));
+      return caja(esc(tx('Descarga PoB2 en Ajustes > Builds para usar Upgrade.')));
     case 'sin-build':
       return caja(`<div style="margin-bottom: 10px;">${tx`Elige una build de PoB2 en Ajustes para comparar.`}</div>
         <button type="button" class="btn-primary" id="mejora-btn-ir-ajustes">${tx`Elegir build en Ajustes`}</button>`);

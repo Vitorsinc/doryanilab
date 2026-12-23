@@ -288,9 +288,10 @@ local function lineasItem(item)
     for _, m in ipairs(item[campo] or {}) do
       if type(m) == "table" and type(m.line) == "string" then
         local linea = m.line
-        -- Con catalizadores, m.line lleva el valor base: se sube como lo muestra el juego.
-        if m.valueScalar and m.valueScalar ~= 1 then
-          local ok, subida = pcall(itemLib.applyRange, linea, m.range or 1, m.valueScalar, m.corruptedRange)
+        -- m.line puede llevar el rango del mod («+(7-10)%», con la tirada en m.range) y, con catalizadores, el valor base:
+        -- se pone el valor que muestra el juego.
+        if linea:find("%(%-?[%d%.]+%-%-?[%d%.]+%)") or (m.valueScalar and m.valueScalar ~= 1) then
+          local ok, subida = pcall(itemLib.applyRange, linea, m.range or 1, m.valueScalar or 1, m.corruptedRange)
           if ok and type(subida) == "string" then linea = subida end
         end
         lineas[#lineas + 1] = linea
@@ -645,6 +646,108 @@ local function compararGuia(guia)
   }
 end
 
+-- Carga un .build del planificador del juego sobre la build elegida, con el importador de PoB2. El archivo solo trae
+-- ascendencia, pasivas y skills: items, joyas, nivel y config se quedan como estaban, y el nivel y la calidad de cada
+-- gema se copian de la misma gema de la build. Devuelve la build resultante; la de partida no se toca.
+local function aplicarPlanificador(guia)
+  local ok, planificador = pcall(require, "Modules.BuildExportPoE2")
+  if not (ok and type(planificador) == "table" and planificador.ImportTree and planificador.ImportSkills) then
+    error(tr("este PoB2 todavía no sabe cargar archivos .build: actualízalo", "this PoB2 can't load .build files yet: update it"), 0)
+  end
+  local treeTab, skillsTab = build.treeTab, build.skillsTab
+  local resumen = { pasivas = 0, skills = 0, desconocidas = 0, sueltas = 0, atributos = 0, gemas = 0 }
+
+  if #entradas(guia.passives) > 0 then
+    local antes = build.spec
+    local spec = new("PassiveSpec"):PassiveSpec(build, antes.treeVersion)
+    spec.title = antes.title
+    spec:SelectClass(antes.curClassId)
+    local desconocidas, sueltas, conAscendencia = planificador.ImportTree(spec, guia)
+    resumen.desconocidas, resumen.sueltas = #desconocidas, sueltas
+    -- El archivo no dice qué atributo se eligió en cada nodo (salvo en una nota) ni otras elecciones: se copian de la build.
+    local ids, sets, elecciones = {}, {}, {}
+    for id, nodo in pairs(spec.allocNodes) do
+      ids[#ids + 1] = id
+      sets[id] = nodo.allocMode
+      local propia = antes.allocNodes[id] and antes.hashOverrides[id]
+      elecciones[id] = not spec.nodeNotes[id] and propia or spec.hashOverrides[id]
+      if nodo.type ~= "ClassStart" and nodo.type ~= "AscendClassStart" then resumen.pasivas = resumen.pasivas + 1 end
+      if nodo.isAttribute and not propia and not spec.nodeNotes[id] then resumen.atributos = resumen.atributos + 1 end
+      if antes.jewels[id] and antes.jewels[id] > 0 then spec.jewels[id] = antes.jewels[id] end
+    end
+    local ascendencia = conAscendencia and spec.curAscendClassId or (spec.curClassId == antes.curClassId and antes.curAscendClassId or 0)
+    spec:ImportFromNodeList(nil, spec.curClassId, ascendencia, 0, ids, sets, elecciones, {})
+    treeTab.specList[treeTab.activeSpec] = spec
+    treeTab:SetActiveSpec(treeTab.activeSpec)
+  end
+
+  local principal
+  local sinNivel = {} -- grupos nuevos con una gema activa que la build no tenía
+  if #entradas(guia.skills) > 0 then
+    local previas, grupoDe = {}, {}
+    for i, grupo in ipairs(skillsTab.socketGroupList) do
+      for j, g in ipairs(grupo.gemList) do
+        if g.gemId then
+          if i == build.mainSocketGroup and not principal then principal = g.gemId end
+          previas[g.gemId] = previas[g.gemId] or g
+          if j == 1 and not grupo.source then grupoDe[g.gemId] = grupo end
+        end
+      end
+    end
+    local nuevo = { socketGroupList = {} }
+    resumen.desconocidas = resumen.desconocidas + #planificador.ImportSkills(skillsTab, nuevo, guia)
+    for _, grupo in ipairs(nuevo.socketGroupList) do
+      for _, g in ipairs(grupo.gemList) do
+        local previa = previas[g.gemId]
+        if previa then
+          for _, k in ipairs({ "level", "quality", "corrupted", "corruptLevel", "enabled", "enableGlobal1", "enableGlobal2", "count" }) do g[k] = previa[k] end
+        elseif not (g.gemData and g.gemData.grantedEffect and g.gemData.grantedEffect.support) then
+          sinNivel[grupo] = true
+        end
+      end
+      local antes = grupoDe[grupo.gemList[1].gemId]
+      if antes then
+        for _, k in ipairs({ "set1", "set2", "set3", "enabled", "includeInFullDPS", "mainActiveSkill", "mainActiveSkillCalcs" }) do grupo[k] = antes[k] end
+      end
+      skillsTab:ProcessSocketGroup(grupo)
+    end
+    local activo = skillsTab.skillSets[skillsTab.activeSkillSetId]
+    activo.socketGroupList = nuevo.socketGroupList
+    skillsTab:SetActiveSkillSet(activo.id)
+  end
+
+  build.buildFlag = true
+  runCallback("OnFrame")
+  if #entradas(guia.skills) > 0 then
+    -- El archivo también lista las habilidades que dan el árbol y el equipo, y PoB2 acaba de añadir las suyas: sobran.
+    local grupos, dadas = skillsTab.socketGroupList, {}
+    for _, grupo in ipairs(grupos) do
+      if grupo.source and grupo.gemList[1] then dadas[grupo.gemList[1].skillId or 0] = true end
+    end
+    for i = #grupos, 1, -1 do
+      local grupo = grupos[i]
+      if not grupo.source then
+        if grupo.gemList[1] and dadas[grupo.gemList[1].skillId] then
+          table.remove(grupos, i)
+        else
+          resumen.skills = resumen.skills + 1
+          if sinNivel[grupo] then resumen.gemas = resumen.gemas + 1 end
+        end
+      end
+    end
+    -- La habilidad principal, la misma que antes si sigue estando.
+    build.mainSocketGroup = 1
+    for i, grupo in ipairs(grupos) do
+      if principal and grupo.gemList[1] and grupo.gemList[1].gemId == principal then build.mainSocketGroup = i; break end
+    end
+    build.buildFlag = true
+    runCallback("OnFrame")
+  end
+  local xml = build:SaveDB("planificador")
+  if not xml then error(tr("PoB2 no pudo guardar la build", "PoB2 couldn't save the build"), 0) end
+  return { xml = xml, resumen = resumen }
+end
+
 -- Fase 3 (crafteo): mods que pueden salir en la base del item, con su nivel, peso y texto con rangos.
 local function lineasMod(mod)
   local t = {}
@@ -713,6 +816,11 @@ for linea in io.lines() do
     if peticion.cmd == "huecos" then return huecosMejora() end
     if peticion.cmd == "pesos" then return pesosMejora(peticion) end
     if peticion.cmd == "guia" then return compararGuia(peticion.guia) end
+    if peticion.cmd == "planificador" then
+      -- La build cargada queda cambiada, también si falla a medias: la siguiente petición la vuelve a leer.
+      buildCargada = nil
+      return aplicarPlanificador(peticion.guia)
+    end
     error(tr("orden desconocida: ", "unknown command: ") .. tostring(peticion.cmd))
   end)
   if ok then responder(resultado) else responder({ error = tostring(resultado) }) end

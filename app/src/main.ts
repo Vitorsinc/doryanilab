@@ -102,7 +102,10 @@ import {
   etiquetasDeLectura,
   guardarLectura,
   leerNombres,
+  type CapturaStash,
+  guardarPosibles,
   type LecturaStash,
+  nombreDeCasilla,
   valorarCaptura,
 } from './stash-capturas';
 import { baseEnPantalla, etiquetasDelPozo, etiquetasSinBase, familiasDelPozo, lineasDeOpciones, reconocerOpciones, type FamiliaMod } from './pozo';
@@ -764,14 +767,14 @@ async function renovarIndiceRitual(mio: number): Promise<void> {
   if (resuelto?.indice_listo && mio === seqRuneshape && ocultas === vecesOcultas) emitirEtiquetasRitual(resuelto);
 }
 
-let cargaIndiceLoot: { desde: number } | null = null;
+let cargaIndiceLoot: { desde: number; lista?: Promise<void> } | null = null;
 
-/** Iconos y precios con los que Rust reconoce el inventario. La primera vez descarga los iconos que falten. */
-function prepararIndiceLoot(): void {
-  if (cargaIndiceLoot && Date.now() - cargaIndiceLoot.desde < VIGENCIA_INDICE) return;
-  const esta = { desde: Date.now() };
+/** Iconos y precios con los que Rust reconoce el inventario y los huecos libres del stash. La primera vez descarga los que falten. */
+function prepararIndiceLoot(): Promise<void> {
+  if (cargaIndiceLoot && Date.now() - cargaIndiceLoot.desde < VIGENCIA_INDICE) return cargaIndiceLoot.lista ?? Promise.resolve();
+  const esta: { desde: number; lista?: Promise<void> } = { desde: Date.now() };
   cargaIndiceLoot = esta;
-  void (async () => {
+  esta.lista = (async () => {
     try {
       await prepararLigas();
       // Aparte del del price check, que conserva los precios con los que se cargó.
@@ -788,12 +791,13 @@ function prepararIndiceLoot(): void {
       if (cargaIndiceLoot === esta) cargaIndiceLoot = null;
     }
   })();
+  return esta.lista;
 }
 
 /** Pasa al núcleo el modo de lectura del inventario y, si hace falta, prepara los iconos con tiempo. */
 function aplicarModoLoot(): void {
   void invoke('configurar_lectura_inventario', { modo: ajustes.lecturaInventario }).catch(() => {});
-  if (ajustes.lecturaInventario !== 'no') prepararIndiceLoot();
+  if (ajustes.lecturaInventario !== 'no') void prepararIndiceLoot();
 }
 
 async function procesarRitualResuelto(res: ResultadoRitualRust) {
@@ -828,6 +832,8 @@ async function procesarRitualResuelto(res: ResultadoRitualRust) {
   void renovarIndiceRitual(mio);
 }
 
+const ESPERA_RECONOCER = 600;
+
 /** Pestaña del stash leída de la pantalla: la guarda para Patrimonio y escribe el precio sobre cada hueco. */
 async function procesarStash(lectura: LecturaStash) {
   const mio = ++seqRuneshape;
@@ -838,7 +844,9 @@ async function procesarStash(lectura: LecturaStash) {
   }
   await prepararLigas();
   // Se guarda aunque ya haya otra lectura en marcha: puede ser de otra pestaña.
-  const captura = guardarLectura(ajustes.ligaTrade || ajustes.ligaNinja, lectura);
+  const liga = ajustes.ligaTrade || ajustes.ligaNinja;
+  const captura = guardarLectura(liga, lectura);
+  const reconocida = reconocerHuecos(liga, lectura.pestana, captura);
   await ninja!.cargarExchange();
   if (mio !== seqRuneshape || ocultas !== vecesOcultas) return;
   if (!ninja!.todosLosExchange().length) {
@@ -846,9 +854,33 @@ async function procesarStash(lectura: LecturaStash) {
     ninja = undefined; // para volver a intentarlo en la próxima lectura
     return;
   }
-  const valorada = valorarCaptura(lectura.pestana, captura, leerNombres(), ninja!);
   const moneda = monedaPreferida(ajustes.divisa);
-  emitirEtiquetas({ ancho, alto, etiquetas: etiquetasDeLectura(lectura, valorada, (v) => precioEn(ninja!.divisas, v, moneda).texto) });
+  const pintarPrecios = (c: CapturaStash) => {
+    const valorada = valorarCaptura(lectura.pestana, c, leerNombres(), ninja!);
+    emitirEtiquetas({ ancho, alto, etiquetas: etiquetasDeLectura(lectura, valorada, (v) => precioEn(ninja!.divisas, v, moneda).texto) });
+  };
+  // Reconocer es cosa de milisegundos salvo si hay que descargar iconos: se espera un poco para no enseñar un «?» que cambia.
+  const completa = await Promise.race([reconocida, new Promise<null>((r) => setTimeout(() => r(null), ESPERA_RECONOCER))]);
+  if (mio !== seqRuneshape || ocultas !== vecesOcultas) return;
+  pintarPrecios(completa ?? captura);
+  if (completa !== null) return;
+  const tarde = await reconocida;
+  if (tarde && mio === seqRuneshape && ocultas === vecesOcultas) pintarPrecios(tarde);
+}
+
+/** Busca por su imagen qué objeto hay en los huecos sin objeto fijo. Devuelve la lectura completada si ha reconocido alguno. */
+async function reconocerHuecos(liga: string, pestana: string, captura: CapturaStash): Promise<CapturaStash | undefined> {
+  const nombres = leerNombres();
+  const huecos = captura.casillas.filter((c) => c.imagen && !c.posibles && !nombreDeCasilla(pestana, c, nombres));
+  if (!huecos.length) return undefined;
+  try {
+    await prepararIndiceLoot();
+    const posibles = await invoke<string[][]>('stash_identificar', { imagenes: huecos.map((c) => c.imagen) });
+    if (!posibles.some((p) => p.length)) return undefined;
+    return guardarPosibles(liga, pestana, captura.fecha, new Map(huecos.map((c, i) => [c.id, posibles[i]])));
+  } catch {
+    return undefined; // se quedan por completar a mano
+  }
 }
 
 // Búsqueda del item al analizarlo: espera un momento por si se copian varios seguidos (solo se busca el último) y, si se
@@ -991,7 +1023,7 @@ function badgeMejoraOverlay(): string {
   if (Array.isArray(mejora)) {
     const m = mejorHueco(mejora);
     if (!m) return '';
-    if (m.basico?.mismo) return `<span class="ov-tab-badge is-sym" title="${tx`Equipado`}">=</span>`;
+    if (m.basico?.mismo) return `<span class="ov-tab-badge is-sym v-igual" title="${tx`Equipado`}">=</span>`;
     return `<span class="ov-tab-badge is-sym v-${m.veredicto}" title="${esc(etiquetaBasica(m))}">${simboloVeredictoOverlay(m.veredicto)}</span>`;
   }
   return '';
@@ -1112,7 +1144,7 @@ function vistaMejoraOverlay(): string {
     ? mejora.map((h, _, todos) => `<div class="mejora-col">
         <div class="mejora-col-cab">
           <span class="mejora-hueco">${esc(nombreHuecoComparado(h, todos))}</span>
-          <span class="mejora-badge is-sym ${h.basico?.mismo ? '' : `v-${h.veredicto}`}" title="${esc(etiquetaBasica(h))}" aria-label="${esc(etiquetaBasica(h))}">${h.basico?.mismo ? '=' : simboloVeredictoOverlay(h.veredicto)}</span>
+          <span class="mejora-badge is-sym ${h.basico?.mismo ? 'v-igual' : `v-${h.veredicto}`}" title="${esc(etiquetaBasica(h))}" aria-label="${esc(etiquetaBasica(h))}">${h.basico?.mismo ? '=' : simboloVeredictoOverlay(h.veredicto)}</span>
         </div>
         <div class="mejora-actual" title="${esc(h.actual)}">${esc(h.actual)}</div>
         ${h.basico?.mismo ? '' : `<div class="mejora-lineas">${h.lineas.map((l) =>
@@ -2179,12 +2211,12 @@ async function arrancar() {
     await listen<LecturaStash>('stash-leido', (e) => {
       void procesarStash(e.payload);
     });
-    await listen('inventario-sin-indice', () => { prepararIndiceLoot(); });
+    await listen('inventario-sin-indice', () => { void prepararIndiceLoot(); });
     await listen<InventarioLeido>('inventario-leido', (e) => {
       // Con prepararLigas la liga ya está decidida aunque sea la primera lectura.
       void prepararLigas().then(() => {
         guardarInventario(ajustes.ligaTrade || ajustes.ligaNinja, e.payload);
-        prepararIndiceLoot();
+        void prepararIndiceLoot();
       });
     });
     await listen<{ version: string }>('actualizacion-disponible', (e) => {

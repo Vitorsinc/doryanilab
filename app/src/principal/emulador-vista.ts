@@ -39,6 +39,7 @@ import {
   type MaterialEmulador,
 } from '../emulador-materiales';
 import { etiquetaVeredicto, fmtDelta, formatearValorLinea, type ResumenHuecoMejora } from '../mejora';
+import { simboloVeredictoOverlay } from '../overlay-ui';
 import { imagenesMonedas, type IconoMoneda } from '../plan-calculo';
 import { precioHtml } from '../precio-html';
 
@@ -239,7 +240,7 @@ function calculoHtml(c: CalculoCraft | undefined, hueco: string): string {
   if (!h) return c.calculando ? `<div class="emu-gasto-nota">${tx`Calculando con PoB2…`}</div>` : '';
   const lineas = h.lineas.map((l) => `<li><span>${esc(l.etiqueta)}</span> <span class="cmp-delta ${l.sentido === 'mejor' ? 'sube' : 'baja'}">${esc(formatearValorLinea(l))}</span></li>`).join('');
   return `<div class="emu-calculo${c.calculando ? ' is-calculando' : ''}" aria-busy="${Boolean(c.calculando)}">
-    <div class="emu-calculo-cab"><span>${tx`Tu personaje, según PoB2`}</span><strong class="is-${h.veredicto}">${esc(etiquetaVeredicto(h.veredicto))}</strong></div>
+    <div class="emu-calculo-cab"><span>${tx`Tu personaje, según PoB2`}</span><span class="${{ mejora: 'tag tag-good', empeora: 'tag tag-bad', mixto: 'tag tag-warn', igual: 'tag tag-igual' }[h.veredicto]} is-sym" role="img" title="${esc(etiquetaVeredicto(h.veredicto))}" aria-label="${esc(etiquetaVeredicto(h.veredicto))}">${simboloVeredictoOverlay(h.veredicto)}</span></div>
     ${lineas ? `<ul>${lineas}</ul>` : `<div class="emu-gasto-nota">${tx`Sin cambios en tu build.`}</div>`}
     <div class="emu-gasto-nota">${tx`Con tiradas medias y las runas y la calidad de tu pieza, si es del mismo tipo.`}</div>
   </div>`;

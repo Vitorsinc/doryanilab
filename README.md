@@ -191,7 +191,7 @@ Se abre junto al objeto al pulsar `Ctrl+C`, sin interrumpir el movimiento ni el 
 - **Configuración de Path of Exile 2:**
   - **Modo de pantalla:** _Ventana sin bordes_ (_Windowed Fullscreen_). En pantalla completa exclusiva Windows no permite dibujar overlays encima.
   - **Idioma del cliente:** **Inglés** _(necesario para interpretar el texto copiado y consultar poe.ninja y el trade oficial)_.
-- **Opcional:** [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) para activar **«¿Me mejora?»** y la estimación de tiers/crafteo: el que tengas instalado o, si no, su motor descargado con un botón (unos 40 MB) en **Ajustes > Path of Building 2**. Sin él, la app compara los mods con lo que marques como equipado.
+- **Opcional:** [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) para activar **«¿Me mejora?»** y la estimación de tiers/crafteo: el que tengas instalado o, si no, su motor descargado con un botón (unos 40 MB) en **Ajustes > Builds**. Sin él, la app compara los mods con lo que marques como equipado.
 
 ### Descargar e instalar (recomendado)
 
