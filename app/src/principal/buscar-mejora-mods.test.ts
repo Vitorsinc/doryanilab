@@ -62,8 +62,6 @@ describe('mods a tener en cuenta y a evitar', () => {
     ])).toEqual(textos.slice(0, 4));
     expect(modsCompatibles(textos, [])).toEqual(textos);
   });
-    expect(repartirModsBase(textos, []).resto).toEqual(textos);
-  });
 
   it('solo los que se piden llevan mínimo', () => {
     expect(modsElegidosHtml('con', [{ texto: '# to maximum Life', min: 80 }])).toContain('value="80"');

@@ -11,7 +11,7 @@ Novedades de la 0.8.0:
 - Tema nuevo «Doryani», que es el predeterminado; si ya elegiste otro, se conserva.
 - Icono nuevo de la app, y los mismos símbolos en el menú y en las pestañas del overlay.
 - Upgrade en una sola página: item copiado, pieza puesta y cambios lado a lado, con todos los huecos en una tabla.
-- Buscar mejora: elige qué mods pedir y cuáles evitar, en una lista con todos los del trade.
+- Buscar mejora: elige qué mods pedir y cuáles evitar, en una lista con los que puede llevar la pieza.
 - Buscar mejora: usa las mismas divisas que Price Check.
 - Price Check: el precio estimado cuenta una sola oferta por vendedor y aparta las sospechosamente baratas.
 - La liga se elige también en la app, en Ajustes > General, y vale para el overlay.
