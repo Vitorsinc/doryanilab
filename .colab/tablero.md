@@ -14,6 +14,7 @@ Cómo usarlo:
 | --- | --- | --- | --- |
 
 ## Hecho, pendiente de revisar
+- 2026-12-23 21:00 · Claude: Upgrade: el desplegable de mods de «Buscar mejora» no se cierra al elegir y marca los elegidos, para añadir varios seguidos (principal/buscar-mejora-vista.ts). Typecheck y tests en verde. Sin commit.
 - 2026-12-23 20:50 · Claude: versión 0.8.0. «Guía» queda fuera de la app publicada: se ve solo con `npm run dev` (`GUIA_VISIBLE` en `principal/guia-vista.ts`: menú, vista y Ctrl+K). El código sigue entero; para publicarla, ponerlo a `true` y descomentar su párrafo de `docs/instalacion.md`.
 - 2026-12-23 20:55 · Claude: Upgrade: los campos de mods de «Buscar mejora» abren un desplegable con los mods del trade que pueden salir en la base de la pieza (`modsCompatibles`, con `modsDeBase`). Typecheck y tests en verde; mirado en navegador oculto con el catálogo real. Sin commit.
 - 2026-12-23 20:32 · Claude: la liga se elige también en la app (Ajustes › General; arriba solo se muestra) y pasa al overlay. `ligasElegibles`, `listarLigas` y `elegirLiga` en `datos.ts`; `ajustes-compartidos.ts` evita que el overlay pise `cuentaPoe`. Typecheck y tests en verde; probado con Tauri simulado. Sin commit.

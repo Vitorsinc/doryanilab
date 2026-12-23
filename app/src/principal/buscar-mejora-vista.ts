@@ -286,7 +286,7 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
     const mio = seqSugerencias;
     const abrir = (html: string) => {
       if (mio !== seqSugerencias) return;
-      caja.innerHTML = `<div class="desp-menu" role="listbox">${html}</div>`;
+      caja.innerHTML = `<div class="desp-menu" role="listbox" aria-multiselectable="true">${html}</div>`;
       entrada.setAttribute('aria-expanded', 'true');
       caja.firstElementChild?.scrollIntoView?.({ block: 'nearest' });
     };
@@ -296,8 +296,8 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
       const base = huecosLista.find((h) => h.hueco === huecoElegido)?.pieza?.base;
       const [textos, lineas] = await Promise.all([catalogo ??= op.mods(), base ? op.modsBase(base).catch(() => []) : []]);
       const puestos = new Set(modsDe(huecoElegido)[lista].map((m) => m.texto));
-      const html = sugerirMods(modsCompatibles(textos, lineas).filter((t) => !puestos.has(t)), entrada.value).map((t) =>
-        `<button type="button" class="desp-op" role="option" tabindex="-1" data-bm-mod="${esc(t)}"><span class="desp-op-txt"><span>${esc(t)}</span></span></button>`).join('');
+      const html = sugerirMods(modsCompatibles(textos, lineas), entrada.value).map((t) =>
+        `<button type="button" class="desp-op${puestos.has(t) ? ' is-sel' : ''}" role="option" aria-selected="${puestos.has(t)}" tabindex="-1" data-bm-mod="${esc(t)}"><span class="desp-op-txt"><span>${esc(t)}</span></span></button>`).join('');
       if (html) abrir(html);
       else aviso(tx('Esta pieza no puede llevar ningún mod con ese texto. Escríbelo en inglés, como en el juego.'));
     } catch (e) {
@@ -309,6 +309,17 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
     pref.mods[huecoElegido] = anadirMod(modsDe(huecoElegido), lista, texto);
     columna(lista).querySelector<HTMLInputElement>('.bm-mods-buscar')!.value = '';
     cerrarSugerencias();
+    pintarMods();
+  };
+
+  /** Marca o desmarca un mod en la lista abierta, que no se cierra: así se eligen varios seguidos. */
+  const alternarMod = (lista: ListaMods, op: HTMLElement) => {
+    const texto = op.dataset.bmMod!;
+    const m = modsDe(huecoElegido);
+    const estaba = m[lista].some((x) => x.texto === texto);
+    pref.mods[huecoElegido] = estaba ? { ...m, [lista]: m[lista].filter((x) => x.texto !== texto) } : anadirMod(m, lista, texto);
+    op.classList.toggle('is-sel', !estaba);
+    op.setAttribute('aria-selected', String(!estaba));
     pintarMods();
   };
 
@@ -463,7 +474,12 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
     if (!(el instanceof HTMLInputElement) || !el.classList.contains('bm-mods-buscar')) return;
     if (e.key === 'Enter' && el.value.trim()) {
       e.preventDefault(); // elige el primero en vez de buscar en el trade
-      el.closest('[data-bm-lista]')?.querySelector<HTMLElement>('[data-bm-mod]')?.click();
+      const primero = col?.querySelector<HTMLElement>('[data-bm-mod][aria-selected="false"]');
+      if (!primero) return;
+      const lista = col!.dataset.bmLista as ListaMods;
+      alternarMod(lista, primero);
+      el.value = '';
+      void sugerir(lista);
     }
   });
   raiz.addEventListener('focusout', (e) => {
@@ -482,13 +498,19 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
       if (buscador.getAttribute('aria-expanded') !== 'true') void sugerir(buscador.closest('[data-bm-lista]')!.getAttribute('data-bm-lista') as ListaMods);
       return;
     }
-    const mod = el.closest('[data-bm-mod]')?.getAttribute('data-bm-mod');
-    if (mod) return elegirMod(el.closest('[data-bm-lista]')!.getAttribute('data-bm-lista') as ListaMods, mod);
+    const mod = el.closest<HTMLElement>('[data-bm-mod]');
+    if (mod) {
+      const col = mod.closest<HTMLElement>('[data-bm-lista]')!;
+      alternarMod(col.dataset.bmLista as ListaMods, mod);
+      if (e instanceof MouseEvent && e.detail) col.querySelector<HTMLInputElement>('.bm-mods-buscar')!.select(); // para escribir otro encima
+      return;
+    }
     const quitar = el.closest('[data-bm-quitar]')?.getAttribute('data-bm-quitar')?.split(':');
     if (quitar) {
       const lista = quitar[0] as ListaMods;
       const m = modsDe(huecoElegido);
       pref.mods[huecoElegido] = { ...m, [lista]: m[lista].filter((_, i) => i !== Number(quitar[1])) };
+      cerrarSugerencias();
       return pintarMods();
     }
     if (el.closest('[data-bm-abrir]')) {
