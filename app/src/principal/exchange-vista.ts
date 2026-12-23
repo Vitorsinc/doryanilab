@@ -1,6 +1,7 @@
 // «Compra al por mayor» en Price Check: ofertas del bulk item exchange ordenadas por lo que cuesta cada unidad.
 import { tx } from '../i18n';
 import { abreviar, redondear } from '../ninja';
+import { precioHtml } from '../precio-html';
 import { haceCuanto } from '../trade';
 import type { BusquedaExchange, EntradaExchange, ResultadoExchange } from '../trade-exchange';
 
@@ -21,8 +22,8 @@ export function resultadoExchangeHtml(r: ResultadoExchange, formatear: (v: numbe
   const web = `<button type="button" class="btn btn-sm" data-ex="web">${tx`Abrir en la web del trade`}</button>`;
   if (!r.ofertas.length) return `<p class="rec-nota">${tx`Nadie lo vende así ahora mismo.`}</p>${web}`;
   const filas = r.ofertas.slice(0, MAXIMO_OFERTAS).map((o) => `<tr>
-    <td class="num"><strong>${o.unidad === undefined ? '—' : esc(formatear(o.unidad))}</strong></td>
-    <td class="num">${redondear(o.pago)} ${esc(abreviar(o.divisa))} → ${redondear(o.recibe)}</td>
+    <td class="num"><strong>${o.unidad === undefined ? '—' : precioHtml(formatear(o.unidad))}</strong></td>
+    <td class="num">${precioHtml(`${redondear(o.pago)} ${abreviar(o.divisa)}`)} → ${redondear(o.recibe)}</td>
     <td class="num">${redondear(o.existencias)}</td><td>${esc(o.vendedor)}</td><td class="c-muted">${esc(haceCuanto(o.indexado))}</td></tr>`).join('');
   return `<div class="table-wrap"><table class="poe-table"><thead><tr><th>${tx`Por unidad`}</th><th>${tx`Pagas → recibes`}</th>
     <th>${tx`Existencias`}</th><th>${tx`Vendedor`}</th><th>${tx`Antigüedad`}</th></tr></thead><tbody>${filas}</tbody></table></div>${web}`;

@@ -16,7 +16,7 @@ import subprocess
 import materiales
 
 APP = pathlib.Path(__file__).resolve().parent.parent
-EXE = APP / 'src-tauri' / 'target' / 'debug' / 'on-my-path.exe'
+EXE = APP / 'src-tauri' / 'target' / 'debug' / 'doryanilab.exe'
 
 # Los mismos tipos que sabe traducir src/bases.ts.
 TIPOS = {

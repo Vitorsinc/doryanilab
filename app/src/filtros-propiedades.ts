@@ -13,6 +13,8 @@ interface Definicion {
   valor: number | undefined;
   texto: (v: number) => string;
   propiedad: PropiedadTrade;
+  /** El valor a calidad 20, si tiene menos: con ese compara el trade, y de él sale el mínimo. */
+  valorQ20?: number;
   /** Mínimo sugerido a partir del valor del item (por defecto, el valor tal cual). */
   minimo?: (v: number) => number;
   /** Sugerir máximo en vez de mínimo (nivel requerido: el comprador quiere "como mucho" ese nivel). */
@@ -29,33 +31,38 @@ export function filtroDeLinea(etiqueta: string, filtros: Filtro[]): number {
   return filtros.findIndex((f) => f.propiedad !== undefined && f.mod.texto.startsWith(inicio));
 }
 
-/** Filas de propiedades del item para el trade, en el orden del tooltip. Solo las que el item tiene. */
-export function filtrosPropiedades(prop: Propiedades): Filtro[] {
+/**
+ * Filas de propiedades del item para el trade, en el orden del tooltip. Solo las que el item tiene, salvo los sockets:
+ * con `conSockets` (el item puede llevarlos) salen aunque tenga 0, con mínimo 1.
+ */
+export function filtrosPropiedades(prop: Propiedades, conSockets = false): Filtro[] {
   const a = prop.arma;
   const defs: Definicion[] = [
     { etiqueta: 'Item Level', valor: prop.nivelItem, texto: String, propiedad: eq('type_filters', 'ilvl', true) },
     { etiqueta: 'Requires Level', valor: prop.nivelRequerido, texto: String, propiedad: eq('req_filters', 'lvl', true), comoMaximo: true },
     { etiqueta: 'Rune Sockets', valor: prop.huecosRuna, texto: String, propiedad: eq('equipment_filters', 'rune_sockets', true) },
     { etiqueta: 'Quality', valor: prop.calidad, texto: (v) => `+${v}%`, propiedad: eq('type_filters', 'quality', true) },
-    { etiqueta: 'DPS', valor: a?.dps, texto: dos, propiedad: eq('equipment_filters', 'dps'), minimo: Math.floor },
-    { etiqueta: 'Physical DPS', valor: a?.dpsFisico, texto: dos, propiedad: eq('equipment_filters', 'pdps'), minimo: Math.floor },
+    { etiqueta: 'DPS', valor: a?.dps, valorQ20: a?.dpsQ20, texto: dos, propiedad: eq('equipment_filters', 'dps'), minimo: Math.floor },
+    { etiqueta: 'Physical DPS', valor: a?.dpsFisico, valorQ20: a?.dpsFisicoQ20, texto: dos, propiedad: eq('equipment_filters', 'pdps'), minimo: Math.floor },
     { etiqueta: 'Elemental DPS', valor: a?.dpsElemental, texto: dos, propiedad: eq('equipment_filters', 'edps'), minimo: Math.floor },
     { etiqueta: 'Critical Hit Chance', valor: a?.critico, texto: (v) => `${dos(v)}%`, propiedad: eq('equipment_filters', 'crit') },
     { etiqueta: 'Attacks per Second', valor: a?.ataquesPorSegundo, texto: dos, propiedad: eq('equipment_filters', 'aps') },
-    { etiqueta: 'Armour', valor: prop.armadura, texto: String, propiedad: eq('equipment_filters', 'ar') },
-    { etiqueta: 'Evasion Rating', valor: prop.evasion, texto: String, propiedad: eq('equipment_filters', 'ev') },
-    { etiqueta: 'Energy Shield', valor: prop.escudoEnergia, texto: String, propiedad: eq('equipment_filters', 'es') },
+    { etiqueta: 'Armour', valor: prop.armadura, valorQ20: prop.armaduraQ20, texto: String, propiedad: eq('equipment_filters', 'ar') },
+    { etiqueta: 'Evasion Rating', valor: prop.evasion, valorQ20: prop.evasionQ20, texto: String, propiedad: eq('equipment_filters', 'ev') },
+    { etiqueta: 'Energy Shield', valor: prop.escudoEnergia, valorQ20: prop.escudoEnergiaQ20, texto: String, propiedad: eq('equipment_filters', 'es') },
     { etiqueta: 'Block chance', valor: prop.bloqueo, texto: (v) => `${v}%`, propiedad: eq('equipment_filters', 'block') },
     { etiqueta: 'Spirit', valor: prop.espiritu, texto: String, propiedad: eq('equipment_filters', 'spirit') },
   ];
   const filas: Filtro[] = [];
   for (const d of defs) {
-    if (d.valor === undefined || !Number.isFinite(d.valor) || d.valor <= 0) continue;
+    const sinSockets = conSockets && d.propiedad.id === 'rune_sockets' && !d.valor;
+    if (sinSockets) d.valor = 0;
+    if (d.valor === undefined || !Number.isFinite(d.valor) || (d.valor <= 0 && !sinSockets)) continue;
     const mod: Mod = { texto: `${d.etiqueta}: ${d.texto(d.valor)}`, tipo: 'explicit', valores: [d.valor] };
     const fila: Filtro = { mod, propiedad: d.propiedad, statTexto: tx`Filtro del trade: ${d.propiedad.id}`, activo: false };
     if (d.comoMaximo) fila.max = d.valor;
     else {
-      const min = (d.minimo ?? ((v: number) => v))(d.valor);
+      const min = sinSockets ? 1 : (d.minimo ?? ((v: number) => v))(d.valorQ20 ?? d.valor);
       fila.min = min;
       fila.minBase = min;
     }

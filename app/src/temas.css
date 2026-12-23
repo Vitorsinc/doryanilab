@@ -1,5 +1,5 @@
 /* =========================================================================
-   TEMAS VISUALES — ON MY PATH (Overlay + Ventana Principal)
+   TEMAS VISUALES — DORYANILAB (Overlay + Ventana Principal)
    El tema por defecto («poe2») no altera ningún estilo original.
    Los temas modernos (3 oscuros + 2 claros) conservan siempre los marcos de
    rareza de PoE2 en 3 piezas, los iconos de divisa/items y la opacidad.
@@ -496,6 +496,48 @@ html[data-tema]:not([data-tema='poe2']) .btn {
   color: var(--text-main);
 }
 
+/* Controles integrados en su contenedor: la regla general de botones no debe ponerles caja propia. */
+html[data-tema]:not([data-tema='poe2']) .window-buttons button,
+html[data-tema]:not([data-tema='poe2']) .topbar-icon-btn,
+html[data-tema]:not([data-tema='poe2']) .rail-close-btn,
+html[data-tema]:not([data-tema='poe2']) .nav-btn,
+html[data-tema]:not([data-tema='poe2']) .omp-subtab,
+html[data-tema]:not([data-tema='poe2']) .home-market-tab {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-muted);
+}
+
+html[data-tema]:not([data-tema='poe2']) .window-buttons button {
+  border-radius: 0;
+}
+
+html[data-tema]:not([data-tema='poe2']) .window-buttons button:hover,
+html[data-tema]:not([data-tema='poe2']) .topbar-icon-btn:hover,
+html[data-tema]:not([data-tema='poe2']) .rail-close-btn:hover,
+html[data-tema]:not([data-tema='poe2']) .nav-btn:hover,
+html[data-tema]:not([data-tema='poe2']) .omp-subtab:hover,
+html[data-tema]:not([data-tema='poe2']) .home-market-tab:hover {
+  background: var(--t-accent-soft);
+  color: var(--text-strong);
+}
+
+html[data-tema]:not([data-tema='poe2']) .window-buttons button.is-close:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+
+html[data-tema]:not([data-tema='poe2']) .nav-btn[aria-current='page'] {
+  background: var(--t-accent-soft);
+  border-color: var(--t-accent-border);
+  box-shadow: inset 2.5px 0 0 var(--t-accent);
+  color: var(--text-strong);
+}
+
+html[data-tema]:not([data-tema='poe2']) .nav-btn[aria-current='page'] svg {
+  color: var(--t-accent);
+}
+
 html[data-tema]:not([data-tema='poe2']) .topbar-item-pill .topbar-item-main,
 html[data-tema]:not([data-tema='poe2']) .topbar-item-pill .topbar-item-clear {
   background: transparent;
@@ -543,9 +585,11 @@ html[data-tema]:not([data-tema='poe2']) textarea {
   border-radius: calc(var(--t-radius) - 1px);
 }
 
-html[data-tema]:not([data-tema='poe2']) select option {
-  background-color: var(--bg-panel);
-  color: var(--text-main);
+/* Campos sin caja dentro de una píldora o fila que ya tiene su fondo. */
+html[data-tema]:not([data-tema='poe2']) .league-picker select,
+html[data-tema]:not([data-tema='poe2']) .cmd-search-row input {
+  background: transparent;
+  border-color: transparent;
 }
 
 html[data-tema]:not([data-tema='poe2']) .right-rail {
@@ -578,36 +622,6 @@ html[data-modo-tema='claro'] .app-footer,
 html[data-modo-tema='claro'] .sidebar-foot {
   border-color: var(--omp-line-mid);
   background: var(--t-sidebar-bg);
-}
-
-html[data-modo-tema='claro'] .char-banner.con-arte-clase {
-  background-color: var(--bg-panel);
-  background-image:
-    linear-gradient(
-      90deg,
-      rgba(255, 255, 255, 0.96) 0%,
-      rgba(255, 255, 255, 0.9) 42%,
-      rgba(255, 255, 255, 0.52) 72%,
-      rgba(255, 255, 255, 0.14) 100%
-    ),
-    var(--bg-clase);
-}
-
-html[data-tema='pergamino'] .char-banner.con-arte-clase {
-  background-image:
-    linear-gradient(
-      90deg,
-      rgba(251, 248, 242, 0.97) 0%,
-      rgba(251, 248, 242, 0.91) 42%,
-      rgba(251, 248, 242, 0.56) 72%,
-      rgba(251, 248, 242, 0.16) 100%
-    ),
-    var(--bg-clase);
-}
-
-html[data-modo-tema='claro'] .char-banner.con-arte-clase .char-quick-actions .c-muted {
-  color: var(--text-main);
-  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.85);
 }
 
 html[data-modo-tema='claro'] .char-emblem.con-retrato {
@@ -746,8 +760,6 @@ html[data-tema]:not([data-tema='poe2']) .ov tr.mod-fila:has(.ov-chk-oculta:check
 }
 
 html[data-tema]:not([data-tema='poe2']) .ov .campo-lim input.min,
-html[data-tema]:not([data-tema='poe2']) .desp-btn,
-html[data-tema]:not([data-tema='poe2']) .desp-menu,
 html[data-tema]:not([data-tema='poe2']) .ov-ninja-bar,
 html[data-tema]:not([data-tema='poe2']) .ov-mejora-vista .mejora-col,
 html[data-tema]:not([data-tema='poe2']) .mapa-cifra,
@@ -755,23 +767,6 @@ html[data-tema]:not([data-tema='poe2']) .ajustes-mapas {
   background: var(--ov-sunken);
   border-color: var(--omp-line-mid);
   color: var(--texto);
-}
-
-html[data-tema]:not([data-tema='poe2']) .desp-btn:hover,
-html[data-tema]:not([data-tema='poe2']) .desp-btn.abierto {
-  background: var(--bg-control-hover);
-  border-color: var(--t-accent-border);
-  color: var(--text-strong);
-}
-
-html[data-tema]:not([data-tema='poe2']) .desp-op {
-  color: var(--texto);
-}
-
-html[data-tema]:not([data-tema='poe2']) .desp-op:hover,
-html[data-tema]:not([data-tema='poe2']) .desp-op.activo {
-  background: var(--t-accent-soft);
-  color: var(--text-strong);
 }
 
 html[data-tema]:not([data-tema='poe2']) .acciones button[data-accion='buscar'],
@@ -839,28 +834,24 @@ html[data-tema]:not([data-tema='poe2']) .tip-item {
 }
 
 /* Contraste específico en MODO CLARO dentro del overlay */
-html[data-modo-tema='claro'] .ov .mod {
+html[data-modo-tema='claro'] .ov .mod,
+html[data-modo-tema='claro'] .tip-item .mod {
   color: var(--mod-color);
 }
 
 html[data-modo-tema='claro'] .ov .mod.implicit,
 html[data-modo-tema='claro'] .ov .mod.rune,
-html[data-modo-tema='claro'] .ov .mod.enchant {
+html[data-modo-tema='claro'] .ov .mod.enchant,
+html[data-modo-tema='claro'] .tip-item .mod.implicit {
   color: #4D5ED4;
   opacity: 0.92;
-}
-
-html[data-modo-tema='claro'] .ov tr.mod-fila:not(:has(.ov-chk-oculta:checked)) .mod.derivado,
-html[data-modo-tema='claro'] .ov tr.mod-fila:not(:has(.ov-chk-oculta:checked)) .mod.propiedad {
-  color: var(--tenue);
 }
 
 html[data-modo-tema='claro'] .ov .precio b,
 html[data-modo-tema='claro'] .ov .precio-mini b,
 html[data-modo-tema='claro'] .ov .oferta-precio,
 html[data-modo-tema='claro'] .ov .mejora-hueco,
-html[data-modo-tema='claro'] .ov .mapa-cifra-val,
-html[data-modo-tema='claro'] .ov .tip-nombre {
+html[data-modo-tema='claro'] .ov .mapa-cifra-val {
   color: var(--text-strong);
 }
 
@@ -880,6 +871,9 @@ html[data-modo-tema='claro'] .ov .mod-codigo.suffix { color: #2D5CA8; }
 html[data-modo-tema='claro'] .ov .mod-codigo.t1 { color: #9A6700; text-shadow: none; }
 
 html[data-modo-tema='claro'] .ov .cmp-delta.sube,
+html[data-modo-tema='claro'] .tip-item .cmp-delta.sube,
+html[data-modo-tema='claro'] .tip-item .of-det-fila .sube,
+html[data-modo-tema='claro'] .tip-item .mod.coincide::before,
 html[data-modo-tema='claro'] .ov .mejora-linea.mejor .mejora-val,
 html[data-modo-tema='claro'] .ov .tendencia.sube,
 html[data-modo-tema='claro'] .ov .ov-ninja-tend.sube {
@@ -887,10 +881,20 @@ html[data-modo-tema='claro'] .ov .ov-ninja-tend.sube {
 }
 
 html[data-modo-tema='claro'] .ov .cmp-delta.baja,
+html[data-modo-tema='claro'] .tip-item .cmp-delta.baja,
+html[data-modo-tema='claro'] .tip-item .of-det-fila .baja,
+html[data-modo-tema='claro'] .tip-item .faltan-tit,
+html[data-modo-tema='claro'] .tip-item .perdido-linea,
 html[data-modo-tema='claro'] .ov .mejora-linea.peor .mejora-val,
 html[data-modo-tema='claro'] .ov .tendencia.baja,
 html[data-modo-tema='claro'] .ov .ov-ninja-tend.baja {
   color: var(--bad);
+}
+
+/* La ficha del ojo va fuera de .ov. */
+html[data-modo-tema='claro'] .tip-item .mod.coincide {
+  color: #8A5D14;
+  opacity: 1;
 }
 
 html[data-modo-tema='claro'] .ov button.plegar {

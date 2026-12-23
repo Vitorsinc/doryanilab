@@ -42,8 +42,7 @@ html[data-modo-tema='claro'] #tarjetas { --venta: #2f8a3a; --compra: #a86a12; }
 .tj-tipo { display: grid; color: var(--color); }
 #tarjetas .tj-tipo svg { width: 15px; height: 15px; stroke-width: 2.6; }
 .tj-objeto { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: 15px; color: var(--texto); }
-.tj-precio { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; font-weight: 700; font-size: 16px; color: var(--texto); font-variant-numeric: tabular-nums; }
-.tj-precio img { width: 22px; height: 22px; object-fit: contain; }
+.tj-precio { flex-shrink: 0; font-weight: 700; font-size: 16px; color: var(--texto); }
 .tj-precio small { font-size: 12px; font-weight: 500; }
 .tj-precio.is-vacio { font-size: 12px; font-weight: 400; color: var(--tenue); }
 #tarjetas .tj-cerrar { width: 20px; height: 20px; margin-right: -4px; font-size: 11px; color: var(--tenue); }
@@ -64,6 +63,6 @@ html[data-modo-tema='claro'] #tarjetas { --venta: #2f8a3a; --compra: #a86a12; }
 #tarjetas .tj-accion.is-hecha:hover { opacity: 1; }
 
 .tj-respuestas { display: flex; flex-wrap: wrap; gap: 5px; padding: 6px 8px; border-top: 1px solid color-mix(in srgb, var(--bronce) 45%, transparent); }
-#tarjetas .tj-respuestas button { padding: 3px 8px; font-size: 12.5px; border: 1px solid var(--bronce); border-radius: 3px; }
+#tarjetas .tj-respuestas button { padding: 1px 8px; font-size: 12.5px; border: 1px solid var(--bronce); border-radius: 3px; }
 #tarjetas .tj-respuestas button:hover { border-color: var(--bronce-claro); }
 .tj-aviso { padding: 4px 8px; font-size: 12.5px; color: var(--compra); border-top: 1px solid color-mix(in srgb, var(--bronce) 45%, transparent); }

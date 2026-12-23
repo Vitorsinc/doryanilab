@@ -1,9 +1,9 @@
 // Búsqueda en el trade oficial de PoE2 (trade2, no documentado). Una búsqueda por pulsación del usuario:
 // la interfaz solo llama a buscar() cuando se pulsa el botón, y el núcleo en Rust aplica los límites de GGG.
-import { tx } from './i18n';
+import { COMA, tx } from './i18n';
 import type { Item, Mod } from './item';
 import { plantillaMod, valorMod } from './item';
-import type { Peticion } from './red';
+import type { Peticion, RespuestaHttp } from './red';
 
 export const API = 'https://www.pathofexile.com/api/trade2';
 export const WEB = 'https://www.pathofexile.com/trade2/search/poe2';
@@ -62,6 +62,14 @@ export function filtrosDePropiedades(filtros: Filtro[]): Record<string, { filter
   return salida;
 }
 
+export interface Engarzado {
+  nombre: string;
+  icono?: string;
+}
+
+/** `frameType` del trade: la rareza cuando no viene `rarity`. */
+const RAREZA_DE_MARCO: Record<number, string> = { 0: 'Normal', 1: 'Magic', 2: 'Rare', 3: 'Unique', 4: 'Gem', 5: 'Currency' };
+
 export interface Oferta {
   cantidad: number;
   divisa: string;
@@ -77,11 +85,19 @@ export interface Oferta {
   cantidadPila?: number;
   nombreItem?: string;
   baseItem?: string;
+  /** «Normal», «Magic», «Rare», «Unique»…, si el trade la da. */
+  rareza?: string;
   mods?: string[];
   /** Cuántos de los primeros `mods` son implícitos/encantamientos/runas (van antes de los explícitos). */
   nImplicitos?: number;
   /** Propiedades base resumidas del item (Armour, Evasion, ES, DPS, Quality, Sockets, Spirit, Block). */
   propiedades?: string[];
+  /** Sockets de runa sin nada dentro; undefined si no tiene sockets o el trade no lo deja claro. */
+  socketsVacios?: number;
+  /** Runas (o núcleos, talismanes…) que lleva puestas, con su icono si viene. */
+  engarzados?: Engarzado[];
+  /** DPS de un arma y su reparto por tipo de daño. */
+  dps?: DpsOferta;
   /** Icono del item (URL del CDN de GGG), si el trade lo trae. */
   icono?: string;
   /** El item en el formato de texto de PoB2, para calcular cuánto mejora la build. */
@@ -94,6 +110,26 @@ export interface Oferta {
   enlace?: string;
   /** Al ir a abrirla ya no estaba a la venta a ese precio. */
   vendida?: boolean;
+}
+
+export interface DpsOferta {
+  total: number;
+  fisico?: number;
+  elemental?: number;
+  caos?: number;
+  /** Con la calidad que tiene, cuando `total` es el de máxima calidad. */
+  actual?: number;
+  /** `total` es a máxima calidad (lo da el trade). */
+  maxima: boolean;
+}
+
+/** Lo que el overlay pasa a la ventana principal tras buscar: el resultado y con qué se buscó. */
+export interface BusquedaDeOverlay {
+  texto: string;
+  resultado: ResultadoTrade;
+  filtros?: Filtro[];
+  /** Lo elegido solo para ese item. */
+  elegido?: { divisa: string; mismaBase: boolean; filtrarCategoria: boolean; filtrarRareza: boolean };
 }
 
 export interface ResultadoTrade {
@@ -144,6 +180,17 @@ const CLASES_LOCALES = /Armours|Helmets|Gloves|Boots|Shields|Bucklers|Foci|Bows|
  */
 export function puedeElegirBase(item: Pick<Item, 'base' | 'clase' | 'rareza'>): boolean {
   return Boolean(item.base) && item.rareza !== 'Unique' && item.clase in CATEGORIAS;
+}
+
+/** En un Waystone mágico el tier va dentro del nombre: «Chilling Waystone (Tier 5) of Fire». */
+const baseConocida = (item: Pick<Item, 'base' | 'nombre'>): string => item.base || /Waystone \(Tier \d+\)/.exec(item.nombre)?.[0] || '';
+
+const categoriaDe = (item: Pick<Item, 'base' | 'nombre' | 'clase'>): string | undefined =>
+  CATEGORIAS[item.clase] ?? (baseConocida(item) ? undefined : CATEGORIAS_SIN_BASE[item.clase]);
+
+/** Si quitar o poner la clase cambia la búsqueda: lo que se busca siempre por su base (Waystones, frascos…) no la lleva. */
+export function puedeElegirClase(item: Pick<Item, 'base' | 'nombre' | 'clase' | 'rareza'>): boolean {
+  return item.rareza !== 'Unique' && categoriaDe(item) !== undefined;
 }
 
 /** Número escrito por el usuario (admite coma decimal y negativos). Vacío o no numérico = undefined. */
@@ -269,9 +316,8 @@ export class Trade {
    * desactivados (`disabled: true`) para poder activarlos allí. Sin `web` solo van los marcados (la búsqueda de la app).
    */
   consulta(item: Item, filtros: Filtro[], opciones: { estado: string; mismaBase: boolean; filtrarCategoria?: boolean; filtrarRareza?: boolean; divisa?: string; tiempo?: string; web?: boolean }) {
-    // En un Waystone mágico el tier va dentro del nombre: «Chilling Waystone (Tier 5) of Fire».
-    const base = item.base || /Waystone \(Tier \d+\)/.exec(item.nombre)?.[0] || '';
-    const categoria = CATEGORIAS[item.clase] ?? (base ? undefined : CATEGORIAS_SIN_BASE[item.clase]);
+    const base = baseConocida(item);
+    const categoria = categoriaDe(item);
     const { type_filters: tipoProp, ...otrosProp } = filtrosDePropiedades(filtros);
     const web = opciones.web === true;
     const deStats = filtros.filter((f) => (web || f.activo) && f.statId && !f.propiedad);
@@ -311,7 +357,13 @@ export class Trade {
       const fs = query.filters as Record<string, { filters?: Record<string, unknown> }>;
       fs.trade_filters = { filters: { ...(fs.trade_filters?.filters ?? {}), ...comercio } };
     }
-    if (item.rareza === 'Unique') {
+    if (item.rareza === 'Unique' && item.sinIdentificar) {
+      // Sin identificar no se sabe qué único es: el nombre es el de la base, y el trade lo rechaza como nombre.
+      query.type = item.base || item.nombre.replace(/^Superior /, '');
+      const fs = query.filters as Record<string, { filters?: Record<string, unknown> }>;
+      fs.type_filters.filters = { ...fs.type_filters.filters, rarity: { option: 'unique' } };
+      fs.misc_filters = { filters: { ...(fs.misc_filters?.filters ?? {}), identified: { option: 'false' } } };
+    } else if (item.rareza === 'Unique') {
       query.name = item.nombre;
       if (item.base) query.type = item.base;
     } else if (base && (opciones.mismaBase || !categoria)) {
@@ -341,9 +393,12 @@ export class Trade {
     }
   }
 
-  /** `consultaWeb`: si se pasa, el enlace del resultado abre esa consulta en la web en vez de la búsqueda hecha. */
-  async buscar(consulta: unknown, cuantas = 10, consultaWeb?: unknown): Promise<ResultadoTrade> {
-    const r = await this.http('POST', `${API}/search/poe2/${encodeURIComponent(this.liga)}`, consulta);
+  /**
+   * `consultaWeb`: si se pasa, el enlace del resultado abre esa consulta en la web en vez de la búsqueda hecha.
+   * `conSesion`: usa el POESESSID guardado.
+   */
+  async buscar(consulta: unknown, cuantas = 10, consultaWeb?: unknown, conSesion = false): Promise<ResultadoTrade> {
+    const r = await this.http('POST', `${API}/search/poe2/${encodeURIComponent(this.liga)}`, consulta, conSesion);
     if (r.estado !== 200) throw new Error(mensajeError(tx('búsqueda'), r.estado, r.cuerpo));
     const { id, result = [], total = 0 } = r.cuerpo as { id: string; result?: string[]; total?: number };
     const enlace = consultaWeb !== undefined ? this.enlaceWeb(consultaWeb) : `${WEB}/${encodeURIComponent(this.liga)}/${id}`;
@@ -359,11 +414,13 @@ export class Trade {
       item?: {
         name?: string;
         rarity?: string;
+        frameType?: number;
         mirrored?: boolean;
         doubleCorrupted?: boolean;
         sanctified?: boolean;
         properties?: PropiedadApi[];
         sockets?: unknown[];
+        socketedItems?: unknown[];
         pseudoMods?: ModApi[];
         icon?: string;
         typeLine?: string;
@@ -385,7 +442,13 @@ export class Trade {
     const detalles: Resultado[] = [];
     const ids = result.slice(0, cuantas);
     for (let i = 0; i < ids.length; i += 10) {
-      const f = await this.http('GET', `${API}/fetch/${ids.slice(i, i + 10).join(',')}?query=${id}`);
+      let f: RespuestaHttp;
+      try {
+        f = await this.http('GET', `${API}/fetch/${ids.slice(i, i + 10).join(',')}?query=${id}`, undefined, conSesion);
+      } catch (e) {
+        if (detalles.length) break; // sin red o con el límite de GGG agotado: valen los primeros
+        throw e;
+      }
       if (f.estado !== 200) {
         if (detalles.length) break; // con los primeros ya se puede trabajar
         throw new Error(mensajeError('detalle', f.estado, f.cuerpo));
@@ -432,10 +495,18 @@ export class Trade {
       const nombreItem = [it?.name, it?.typeLine].filter(Boolean).join(' ').trim();
       if (nombreItem) oferta.nombreItem = nombreItem;
       if (it?.baseType) oferta.baseItem = it.baseType;
+      const rareza = it?.rarity ?? RAREZA_DE_MARCO[it?.frameType ?? -1];
+      if (rareza) oferta.rareza = rareza;
       if (mods.length) oferta.mods = mods;
       if (previos.length) oferta.nImplicitos = previos.length;
+      const dps = it && dpsOferta(it);
+      if (dps) oferta.dps = dps;
       const propiedades = it ? propiedadesOferta(it) : [];
       if (propiedades.length) oferta.propiedades = propiedades;
+      const vacios = it ? socketsVacios(it) : undefined;
+      if (vacios !== undefined) oferta.socketsVacios = vacios;
+      const engarzados = it ? engarzadosDe(it) : [];
+      if (engarzados.length) oferta.engarzados = engarzados;
       if (typeof it?.icon === 'string' && it.icon) oferta.icono = it.icon;
       const textoPob = it && textoParaPob(it);
       if (textoPob) oferta.textoPob = textoPob;
@@ -524,7 +595,11 @@ export interface ItemApiPob {
   mirrored?: boolean;
   sanctified?: boolean;
   properties?: PropiedadApi[];
+  /** `item` («rune», «soulcore»…) solo está en los sockets ocupados. */
   sockets?: unknown[];
+  socketedItems?: unknown[];
+  /** Cifras calculadas por el trade, a máxima calidad. */
+  extended?: { dps?: unknown; pdps?: unknown; edps?: unknown; ar?: unknown; ev?: unknown; es?: unknown };
   enchantMods?: ModApi[];
   implicitMods?: ModApi[];
   runeMods?: ModApi[];
@@ -557,42 +632,144 @@ const PROPIEDADES_DANIO = new Set([
   'Chaos Damage',
 ]);
 
-/** Extrae propiedades base resumidas de un item del trade (Armour, Evasion, ES, DPS, Crit, APS, Quality, Sockets, Spirit, Block). */
-export function propiedadesOferta(it: Pick<ItemApiPob, 'properties' | 'sockets'>): string[] {
-  const salida: string[] = [];
-  let sumaDanioMedio = 0;
-  let aps = 0;
+const valoresPropiedad = (p: PropiedadApi): string[] =>
+  Array.isArray(p.values)
+    ? p.values.map((v) => (Array.isArray(v) && typeof v[0] === 'string' ? v[0].trim() : '')).filter(Boolean)
+    : [];
 
+const nombrePropiedad = (p: PropiedadApi): string => limpiarMarcado(p.name as string).replace(/:$/, '').trim();
+
+const cifra = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined);
+const dosDecimales = (n: number): number => Math.round(n * 100) / 100;
+
+/**
+ * DPS de un arma. El trade da el de máxima calidad en `extended`; sin él, el calculado con el daño y la calidad
+ * actuales (sin proyectarlo). El daño de caos no sube con la calidad y el trade no lo separa: sale de las propiedades.
+ */
+export function dpsOferta(it: Pick<ItemApiPob, 'properties' | 'extended'>): DpsOferta | undefined {
+  const danio = { fisico: 0, elemental: 0, caos: 0 };
+  let aps = 0;
   for (const p of Array.isArray(it.properties) ? it.properties : []) {
     if (typeof p?.name !== 'string') continue;
-    const nombre = limpiarMarcado(p.name).replace(/:$/, '').trim();
-    const vals = Array.isArray(p.values)
-      ? p.values
-          .map((v) => (Array.isArray(v) && typeof v[0] === 'string' ? v[0].trim() : ''))
-          .filter(Boolean)
-      : [];
-    if (!vals.length) continue;
-
-    if (PROPIEDADES_DANIO.has(nombre)) {
-      for (const v of vals) {
-        const m = /^(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)/.exec(v);
-        if (m) sumaDanioMedio += (Number(m[1]) + Number(m[2])) / 2;
-      }
+    const nombre = nombrePropiedad(p);
+    if (nombre === 'Attacks per Second') {
+      const n = Number.parseFloat(valoresPropiedad(p)[0]);
+      if (Number.isFinite(n) && n > 0) aps = n;
       continue;
     }
-
-    if (nombre === 'Attacks per Second') {
-      const n = Number.parseFloat(vals[0]);
-      if (Number.isFinite(n) && n > 0) aps = n;
+    if (!PROPIEDADES_DANIO.has(nombre)) continue;
+    const tipo = nombre === 'Physical Damage' ? 'fisico' : nombre === 'Chaos Damage' ? 'caos' : 'elemental';
+    for (const v of valoresPropiedad(p)) {
+      const m = /^(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)/.exec(v);
+      if (m) danio[tipo] += (Number(m[1]) + Number(m[2])) / 2;
     }
+  }
+  const actual = dosDecimales((danio.fisico + danio.elemental + danio.caos) * aps);
+  const caos = dosDecimales(danio.caos * aps);
+  const total = cifra(it.extended?.dps);
+  if (total) {
+    const fisico = cifra(it.extended?.pdps);
+    const elemental = cifra(it.extended?.edps);
+    return {
+      total,
+      ...(fisico === undefined ? {} : { fisico }),
+      ...(elemental === undefined ? {} : { elemental }),
+      ...(caos ? { caos } : {}),
+      ...(actual ? { actual } : {}),
+      maxima: true,
+    };
+  }
+  if (!actual) return undefined;
+  return {
+    total: actual,
+    fisico: dosDecimales(danio.fisico * aps),
+    elemental: dosDecimales(danio.elemental * aps),
+    ...(caos ? { caos } : {}),
+    maxima: false,
+  };
+}
 
-    const etiqueta = ETIQUETAS_PROPIEDAD[nombre];
-    if (etiqueta) salida.push(`${etiqueta} ${vals[0]}`);
+/** El reparto del DPS en enteros, solo si hay al menos dos tipos de daño. */
+export function desgloseDps(dps: DpsOferta | undefined): Array<{ tipo: 'fisico' | 'elemental' | 'caos'; valor: number }> {
+  const partes = (['fisico', 'elemental', 'caos'] as const).flatMap((tipo) => {
+    const valor = Math.round(dps?.[tipo] ?? 0);
+    return valor > 0 ? [{ tipo, valor }] : [];
+  });
+  return partes.length > 1 ? partes : [];
+}
+
+/** Las cifras del DPS con decimales como la web del trade, una por línea. */
+export function detalleDps(dps: DpsOferta): string {
+  const n = (v: number) => String(dosDecimales(v)).replace('.', COMA);
+  if (!dps.maxima) return tx`DPS (con la calidad que tiene): ${n(dps.total)}`;
+  return [
+    tx`DPS a máxima calidad: ${n(dps.total)}`,
+    dps.fisico ? tx`DPS físico a máxima calidad: ${n(dps.fisico)}` : '',
+    dps.elemental ? tx`DPS elemental: ${n(dps.elemental)}` : '',
+    dps.caos ? tx`DPS de caos: ${n(dps.caos)}` : '',
+    dps.actual !== undefined && Math.abs(dps.actual - dps.total) >= 0.05 ? tx`DPS actual: ${n(dps.actual)}` : '',
+  ].filter(Boolean).join('\n');
+}
+
+/** «DPS 452» con su reparto, en una línea: «DPS 452 (345 fís. · 107 elem.)». */
+export function dpsCompacto(dps: DpsOferta): string {
+  const partes = desgloseDps(dps).map(({ tipo, valor }) =>
+    tipo === 'fisico' ? tx`${valor} fís.` : tipo === 'elemental' ? tx`${valor} elem.` : tx`${valor} caos`);
+  return `DPS ${Math.round(dps.total)}${partes.length ? ` (${partes.join(' · ')})` : ''}`;
+}
+
+/**
+ * Cuántos sockets de runa están vacíos. Según la documentación de GGG (ItemSocket e Item), el socket ocupado lleva
+ * `item` y lo que tiene dentro va en `socketedItems`. Si no viene ninguno de los dos pero hay mods de runa, no se sabe.
+ */
+export function socketsVacios(it: Pick<ItemApiPob, 'sockets' | 'socketedItems' | 'runeMods'>): number | undefined {
+  const sockets = Array.isArray(it.sockets) ? it.sockets : [];
+  if (!sockets.length) return undefined;
+  const ocupados = Math.max(
+    sockets.filter((s) => Boolean((s as { item?: unknown } | null)?.item)).length,
+    Array.isArray(it.socketedItems) ? it.socketedItems.length : 0,
+  );
+  if (!ocupados && textosMods(it.runeMods).length) return undefined;
+  return Math.max(0, sockets.length - ocupados);
+}
+
+/** Lo que hay en los sockets, en su orden (`Item.socket`). */
+export function engarzadosDe(it: Pick<ItemApiPob, 'socketedItems'>): Engarzado[] {
+  const lista = (Array.isArray(it.socketedItems) ? it.socketedItems : []) as Array<Record<string, unknown> | null>;
+  return [...lista]
+    .sort((a, b) => (Number(a?.socket) || 0) - (Number(b?.socket) || 0))
+    .flatMap((r) => {
+      const nombre = [r?.typeLine, r?.baseType, r?.name].find((n): n is string => typeof n === 'string' && n !== '');
+      if (!nombre) return [];
+      const icono = [r?.socketedIcon, r?.icon].find((u): u is string => typeof u === 'string' && u !== '');
+      return [{ nombre: limpiarMarcado(nombre), ...(icono ? { icono } : {}) }];
+    });
+}
+
+/** Lo de los sockets en una línea: «Iron Rune, 1 vacío»; '' si no se sabe nada. */
+export function textoSockets(o: Pick<Oferta, 'engarzados' | 'socketsVacios'>): string {
+  return [...(o.engarzados ?? []).map((r) => r.nombre), textoVacios(o.socketsVacios)].filter(Boolean).join(', ');
+}
+
+/** «1 vacío», «2 vacíos»; '' si no hay o no se sabe. */
+export function textoVacios(n: number | undefined): string {
+  return n ? (n === 1 ? tx('1 vacío') : tx`${n} vacíos`) : '';
+}
+
+/** Extrae propiedades base resumidas de un item del trade (Armour, Evasion, ES, DPS, Crit, APS, Quality, Sockets, Spirit, Block). */
+export function propiedadesOferta(it: Pick<ItemApiPob, 'properties' | 'sockets' | 'extended'>): string[] {
+  const salida: string[] = [];
+  for (const p of Array.isArray(it.properties) ? it.properties : []) {
+    if (typeof p?.name !== 'string') continue;
+    const vals = valoresPropiedad(p);
+    const etiqueta = ETIQUETAS_PROPIEDAD[nombrePropiedad(p)];
+    // Las defensas, como el DPS: a máxima calidad, que es con lo que filtra el trade.
+    const defensa = etiqueta === 'Armour' ? it.extended?.ar : etiqueta === 'Evasion' ? it.extended?.ev : etiqueta === 'ES' ? it.extended?.es : undefined;
+    if (etiqueta && vals.length) salida.push(`${etiqueta} ${cifra(defensa) || vals[0]}`);
   }
 
-  if (sumaDanioMedio > 0 && aps > 0) {
-    salida.unshift(`DPS ${Math.round(sumaDanioMedio * aps)}`);
-  }
+  const dps = dpsOferta(it);
+  if (dps) salida.unshift(`DPS ${Math.round(dps.total)}`);
   if (Array.isArray(it.sockets) && it.sockets.length > 0) {
     salida.push(`${it.sockets.length}S`);
   }

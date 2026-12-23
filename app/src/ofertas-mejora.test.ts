@@ -4,7 +4,7 @@ import { iconoPieza } from './principal/buscar-mejora-vista';
 import { resumirMejora, type RespuestaDeltaPob } from './mejora';
 import { Divisas } from './ninja';
 import { calcularOfertas, celdaMejoraHtml, type MejoraOferta, ordenarOfertas, puntosMejora } from './ofertas-mejora';
-import { enlaceOferta, type Oferta, propiedadesOferta, type ResultadoTrade, textoParaPob, Trade } from './trade';
+import { desgloseDps, detalleDps, dpsCompacto, dpsOferta, enlaceOferta, type Oferta, propiedadesOferta, type ResultadoTrade, socketsVacios, engarzadosDe, textoParaPob, textoSockets, textoVacios, Trade } from './trade';
 
 const delta = (dps: number, ehp: number): RespuestaDeltaPob => ({
   item: 'x', build: {}, base: { FullDPS: 1000, TotalEHP: 2000 },
@@ -39,7 +39,7 @@ describe('ordenar ofertas por mejora', () => {
   });
 
   it('enseña DPS y EHP de cada oferta', () => {
-    expect(celdaMejoraHtml(mejora(1100, 1900))).toMatch(/sube"><i>DPS<\/i> \+10 %.*baja"><i>EHP<\/i> −5,0 %/);
+    expect(celdaMejoraHtml(mejora(1100, 1900))).toMatch(/sube" title="Daño por segundo \(DPS\): \+10 %[^"]*">.*<\/i> \+10 %.*baja" title="Aguante efectivo \(EHP\): −5,0 %[^"]*">.*<\/i> −5,0 %/s);
     expect(celdaMejoraHtml(null)).toContain('?');
   });
 });
@@ -152,8 +152,61 @@ describe('buscar mejora para un hueco', () => {
     });
     const r2 = await buscarMejoras({ buscar: bloqueaWeight }, pesos, { estado: 'securable', conSesion: true });
     expect(r2.sinPonderar).toBe(true);
+    expect(r2.sesionCaducada).toBe(true);
+    expect(bloqueaWeight).toHaveBeenCalledTimes(2);
     expect(r2.ofertas).toHaveLength(10);
     reiniciarLimiteMejora();
+  });
+
+  it('nunca pasa de 4 búsquedas, y un rechazo no recorta los mods de la siguiente vez', async () => {
+    reiniciarLimiteMejora();
+    const rechaza = (mensaje: string) => vi.fn(async (c: unknown) => {
+      if ((c as { query: { stats: Array<{ type: string }> } }).query.stats[0].type === 'weight') throw new Error(mensaje);
+      return res(0, 0);
+    });
+    const caducada = rechaza('HTTP 400 · Query is too complex. Logging in will increase this limit');
+    expect((await buscarMejoras({ buscar: caducada }, pesos, { estado: 'any', conSesion: true })).sesionCaducada).toBe(true);
+    expect(caducada).toHaveBeenCalledTimes(3);
+    const compleja = rechaza('HTTP 400 · Query is too complex.');
+    expect((await buscarMejoras({ buscar: compleja }, pesos, { estado: 'any', conSesion: true })).sesionCaducada).toBeUndefined();
+    expect(compleja).toHaveBeenCalledTimes(4);
+    const buscar = vi.fn(async (_c: unknown) => res(300, 20));
+    await buscarMejoras({ buscar }, pesos, { estado: 'any', conSesion: true });
+    expect(modsDe(buscar.mock.calls[0][0])).toBe(32);
+  });
+
+  it('sin pesos pide al menos la mitad de la tirada que valoró PoB2', () => {
+    const c = consultaMejoraSinSesion(
+      { ...pesos, mods: [{ id: 'a', peso: 2, aporte: 100 }, { id: 'b', peso: -2, aporte: 100 }, { id: 'c', peso: 0, aporte: 0 }] },
+      { estado: 'any' },
+    );
+    expect(c.query.stats[0].filters).toEqual([{ id: 'a', value: { min: 25 } }, { id: 'b' }, { id: 'c' }]);
+  });
+
+  it('el POESESSID solo se pide en la búsqueda ponderada', async () => {
+    const sesiones: unknown[] = [];
+    const t = new Trade(async (m, _u, _c, conSesion) => {
+      sesiones.push(conSesion);
+      return { estado: 200, cache: false, cuerpo: m === 'POST' ? { id: 'q', total: 500, result: ['a'] } : { result: [{ listing: { price: { amount: 1, currency: 'divine' } } }] } };
+    }, 'L');
+    await buscarMejoras(t, pesos, { estado: 'any', conSesion: true });
+    expect(sesiones).toEqual([true, true]);
+    await buscarMejoras(t, pesos, { estado: 'any', conSesion: false });
+    await t.buscar({});
+    expect(sesiones.slice(2)).toEqual([false, false, false, false]);
+  });
+
+  it('si el trade corta la segunda tanda de detalles, valen las ofertas de la primera', async () => {
+    const con = (falla: number) => {
+      let n = 0;
+      return new Trade(async (m) => {
+        if (m === 'POST') return { estado: 200, cache: false, cuerpo: { id: 'q', total: 99, result: Array.from({ length: 20 }, (_, i) => `i${i}`) } };
+        if (++n === falla) throw new Error('Límite de peticiones del trade: espera 5 s');
+        return { estado: 200, cache: false, cuerpo: { result: [{ listing: { price: { amount: 1, currency: 'divine' } } }] } };
+      }, 'L');
+    };
+    expect((await con(2).buscar({}, 20)).ofertas).toHaveLength(1);
+    await expect(con(1).buscar({}, 20)).rejects.toThrow('espera 5 s');
   });
 
   it('el precio máximo va en exalted para contar todas las divisas', () => {
@@ -220,6 +273,34 @@ describe('buscar mejora para un hueco', () => {
     expect(await sinRed.paginaOferta(enlace, similares)).toEqual({ url: enlace, vendida: false });
   });
 
+  it('cuenta los sockets vacíos con ItemSocket.item y socketedItems, y no inventa si no está claro', () => {
+    const libre = { group: 0, type: 'rune' };
+    const ocupado = { group: 1, type: 'rune', item: 'rune' };
+    expect(socketsVacios({})).toBeUndefined();
+    expect(socketsVacios({ sockets: [] })).toBeUndefined();
+    expect(socketsVacios({ sockets: [libre, libre] })).toBe(2);
+    expect(socketsVacios({ sockets: [libre, ocupado], runeMods: ['+1'] })).toBe(1);
+    expect(socketsVacios({ sockets: [ocupado, ocupado], socketedItems: [{}, {}] })).toBe(0);
+    expect(socketsVacios({ sockets: [libre, libre], socketedItems: [{ socket: 0 }] })).toBe(1);
+    expect(socketsVacios({ sockets: [libre, libre], runeMods: ['20% increased Physical Damage'] })).toBeUndefined();
+    expect([textoVacios(undefined), textoVacios(0), textoVacios(1), textoVacios(2)]).toEqual(['', '', '1 vacío', '2 vacíos']);
+  });
+
+  it('lee las runas puestas en orden, con su icono de socket si viene', () => {
+    const engarzados = engarzadosDe({ socketedItems: [
+      { socket: 1, typeLine: '[Rune|Storm Rune]', icon: 'https://web.poecdn.com/a.png' },
+      { socket: 0, baseType: 'Iron Rune', icon: 'https://web.poecdn.com/b.png', socketedIcon: 'https://web.poecdn.com/c.png' },
+      null, {},
+    ] });
+    expect(engarzados).toEqual([
+      { nombre: 'Iron Rune', icono: 'https://web.poecdn.com/c.png' },
+      { nombre: 'Storm Rune', icono: 'https://web.poecdn.com/a.png' },
+    ]);
+    expect(engarzadosDe({})).toEqual([]);
+    expect(textoSockets({ engarzados: engarzados.slice(0, 1), socketsVacios: 1 })).toBe('Iron Rune, 1 vacío');
+    expect(textoSockets({})).toBe('');
+  });
+
   it('extrae propiedades base (defensas, DPS, calidad y sockets) de las ofertas del trade', () => {
     expect(propiedadesOferta({
       properties: [
@@ -238,5 +319,41 @@ describe('buscar mejora para un hueco', () => {
         { name: 'Attacks per Second', values: [['1.50', 1]] },
       ],
     })).toEqual(['DPS 375', 'Crit 8.50%', 'APS 1.50']);
+  });
+});
+
+describe('DPS de las ofertas', () => {
+  const properties = [
+    { name: 'Physical Damage', values: [['100-200', 1]] },
+    { name: 'Elemental Damage', values: [['50-150', 4]] },
+    { name: 'Attacks per Second', values: [['1.50', 1]] },
+  ];
+
+  it('con extended usa el de máxima calidad y guarda el actual', () => {
+    const it = { properties, extended: { dps: 451.88, pdps: 345, edps: 106.88 } };
+    const dps = dpsOferta(it)!;
+    expect(dps).toEqual({ total: 451.88, fisico: 345, elemental: 106.88, actual: 375, maxima: true });
+    expect(propiedadesOferta(it)).toEqual(['DPS 452', 'APS 1.50']);
+    expect(desgloseDps(dps)).toEqual([{ tipo: 'fisico', valor: 345 }, { tipo: 'elemental', valor: 107 }]);
+    expect(detalleDps(dps).split('\n')).toEqual([
+      'DPS a máxima calidad: 451,88', 'DPS físico a máxima calidad: 345', 'DPS elemental: 106,88', 'DPS actual: 375',
+    ]);
+    expect(dpsCompacto(dps)).toBe('DPS 452 (345 fís. · 107 elem.)');
+  });
+
+  it('sin extended, o con uno inválido, calcula el actual sin proyectarlo', () => {
+    const esperado = { total: 375, fisico: 225, elemental: 150, maxima: false };
+    expect(dpsOferta({ properties })).toEqual(esperado);
+    for (const extended of [{ dps: '451' }, { dps: Number.NaN }, { dps: 0 }, { dps: Number.POSITIVE_INFINITY }]) {
+      expect(dpsOferta({ properties, extended })).toEqual(esperado);
+    }
+    expect(detalleDps(esperado)).toBe('DPS (con la calidad que tiene): 375');
+  });
+
+  it('con un solo tipo de daño no hay reparto', () => {
+    const dps = dpsOferta({ properties: [properties[0], properties[2]] })!;
+    expect(desgloseDps(dps)).toEqual([]);
+    expect(dpsCompacto(dps)).toBe('DPS 225');
+    expect(dpsOferta({ properties: [] })).toBeUndefined();
   });
 });

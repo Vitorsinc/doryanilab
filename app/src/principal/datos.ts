@@ -41,6 +41,7 @@ import { alCambiarEquipado, compararBasica, huecosPosibles, leerEquipado } from 
 import { type Divisas, monedaPreferida, Ninja, precioEn, redondear } from '../ninja';
 import {
   buscarMejoras, type HuecoMejora, type OpcionesMejora, precioParaTrade, type RespuestaPesosPob, sinRepetidas,
+  type EstadoPoesessid,
 } from '../buscar-mejora';
 import type { FaseMejora, ResultadoMejora } from './buscar-mejora-vista';
 import { calcularOfertas, type MejoraOferta, PESOS_PRIORIDAD } from '../ofertas-mejora';
@@ -71,10 +72,12 @@ import {
   valorarCaptura,
 } from '../stash-capturas';
 import type { CambioFuente } from '../sesion';
-import { type Filtro, parsearLimite, type Oferta, type ResultadoTrade, Trade } from '../trade';
+import { type BusquedaDeOverlay, type Filtro, parsearLimite, type Oferta, type ResultadoTrade, Trade } from '../trade';
 import {
   actualizarIconoHistorial,
   actualizarPrecioHistorial,
+  type FuentePrecio,
+  fuenteDePrecio,
   actualizarVeredictoHistorial,
   anadirAlHistorial,
   cargarHistorial,
@@ -136,6 +139,8 @@ export interface ItemVistaReal {
   enlaceNinja?: string;
   variantes?: Array<{ etiqueta: string; precio: string }>;
   confianza: string;
+  /** En un precio del historial, de dónde salió. */
+  fuentePrecio?: FuentePrecio;
   confCls: string;
 }
 
@@ -223,6 +228,8 @@ export interface CallbacksPrincipal {
   alCambiarItem: (item: ItemVistaReal | null) => void;
   alCambiarHistorial: (lista: EntradaHistorial[]) => void;
   alCambiarDivisas: (tasas: TasasDivisasReales) => void;
+  /** No se pudieron descargar los precios de poe.ninja. */
+  alFallarDivisas?: () => void;
   alCambiarLiga: (liga: string) => void;
   alCambiarEstadoPob?: (estado: EstadoPob, buildPob: string, infoBuild?: InfoBuildPob) => void;
   alCambiarMejora?: (mejora: EstadoMejoraReal) => void;
@@ -281,8 +288,8 @@ export interface ControladorPrincipal {
   novedadMotorPob: () => Promise<string | null>;
   guardarCuentaPoe: (cuenta: string) => void;
   actualizarStash: (cuentaOverride?: string) => Promise<void>;
-  /** Dice qué hay (o cuánto) en un hueco dudoso de una pestaña leída por captura. */
-  corregirCasillaStash: (pestana: string, casilla: string, correccion: { nombre?: string; cantidad?: number }) => void;
+  /** Dice qué hay (o cuánto) en un hueco dudoso de una pestaña leída por captura. False si no se ha podido guardar. */
+  corregirCasillaStash: (pestana: string, casilla: string, correccion: { nombre?: string; cantidad?: number }) => boolean;
   /** Olvida la lectura por captura de una pestaña. */
   quitarCapturaStash: (pestana: string) => void;
   guardarMapasPeligro: (ids: string[]) => void;
@@ -290,6 +297,8 @@ export interface ControladorPrincipal {
   fijarDivisaPorDefecto: (divisa: string) => void;
   alternarFiltroTrade: (indice: number, activo: boolean) => void;
   elegirBaseTrade: (misma: boolean) => void;
+  alternarCategoriaTrade: () => void;
+  alternarRarezaTrade: () => void;
   actualizarMinFiltroTrade: (indice: number, valorTexto: string) => Filtro | undefined;
   actualizarMaxFiltroTrade: (indice: number, valorTexto: string) => Filtro | undefined;
   buscarEnTrade: () => Promise<void>;
@@ -632,7 +641,7 @@ export function construirItemVista(
   estadoPrecio: ItemVistaReal['estadoPrecio'],
   precioTexto: string,
   precioDetalle: string,
-  extra: Partial<Pick<ItemVistaReal, 'precioTotal' | 'enlaceNinja' | 'variantes' | 'confianza' | 'confCls' | 'iconoUrl'>> & {
+  extra: Partial<Pick<ItemVistaReal, 'precioTotal' | 'enlaceNinja' | 'variantes' | 'confianza' | 'confCls' | 'iconoUrl' | 'fuentePrecio'>> & {
     ambientacionNinja?: string;
   } = {},
 ): ItemVistaReal {
@@ -876,6 +885,8 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   let ajustesTrade: AjustesTrade = leerAjustesTrade();
   let divisaItem: string | null = null; // divisa cambiada solo para el item actual; la de siempre se elige en Ajustes
   let baseItem: boolean | null = null; // «misma base» cambiado solo para el item actual
+  let categoriaItem = true; // buscar solo en la clase del item actual
+  let rarezaItem = false; // buscar solo en la rareza del item actual
   let trade: Trade | undefined;
   let filtrosTrade: Filtro[] = [];
   let cargandoStatsTrade = false;
@@ -968,8 +979,10 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     seqBusquedaTrade++;
     divisaItem = null;
     baseItem = null;
+    categoriaItem = true;
+    rarezaItem = false;
     const { divisa, mismaBase } = leerAjustesTrade();
-    ajustesTrade = { ...ajustesTrade, divisa, mismaBase };
+    ajustesTrade = { ...ajustesTrade, divisa, mismaBase, filtrarCategoria: categoriaItem, filtrarRareza: rarezaItem };
     filtrosTrade = [];
     busquedaTrade = null;
     cargandoStatsTrade = true;
@@ -1006,6 +1019,8 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       ...leido,
       divisa: divisaItem ?? leido.divisa,
       mismaBase: baseItem ?? leido.mismaBase,
+      filtrarCategoria: categoriaItem,
+      filtrarRareza: rarezaItem,
       ligaTrade: leido.ligaTrade || ajustesTrade.ligaTrade,
     };
     if (parcial.modoPrecio && ajustesTrade.modoPrecio !== modoAnterior) {
@@ -1018,6 +1033,24 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   function elegirBaseTrade(misma: boolean): void {
     baseItem = misma;
     ajustesTrade = { ...ajustesTrade, mismaBase: misma };
+    notificarTrade();
+  }
+
+  /** Clic en la clase del item: con «solo su base» marcada pasa a buscar en toda la clase; si no, la quita o la pone. */
+  function alternarCategoriaTrade(): void {
+    if (ajustesTrade.mismaBase) {
+      baseItem = false;
+      categoriaItem = true;
+    } else {
+      categoriaItem = !categoriaItem;
+    }
+    ajustesTrade = { ...ajustesTrade, mismaBase: baseItem ?? ajustesTrade.mismaBase, filtrarCategoria: categoriaItem };
+    notificarTrade();
+  }
+
+  function alternarRarezaTrade(): void {
+    rarezaItem = !rarezaItem;
+    ajustesTrade = { ...ajustesTrade, filtrarRareza: rarezaItem };
     notificarTrade();
   }
 
@@ -1062,7 +1095,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       (objetivo.rareza === 'Rare' || objetivo.rareza === 'Magic' || objetivo.rareza === 'Normal')
     ) {
       const precioFmt = precioEn(n.divisas, resumen.estimado, resumen.moneda).texto;
-      historial = actualizarPrecioHistorial(historial, objetivo.texto, precioFmt);
+      historial = actualizarPrecioHistorial(historial, objetivo.texto, precioFmt, 'trade');
       guardarHistorial(historial);
       cb.alCambiarHistorial(historial);
     }
@@ -1071,12 +1104,24 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   }
 
   /** Resultado de una búsqueda del overlay: se aprovecha aquí sin volver a preguntar al trade. */
-  async function recibirBusquedaOverlay(texto: string, res: ResultadoTrade): Promise<void> {
-    const mio = ++seqBusquedaTrade;
+  async function recibirBusquedaOverlay({ texto, resultado: res, filtros, elegido }: BusquedaDeOverlay): Promise<void> {
+    // La búsqueda de aquí solo se da por sustituida cuando este resultado se va a enseñar: si es de otro item, sigue.
+    const mio = seqBusquedaTrade;
+    if (itemActual?.item.texto !== texto) return;
     const n = await asegurarNinja();
-    await Promise.all([n.cargarDivisas(), cargarIconos(peticion)]);
+    await Promise.all([n.cargarDivisas(), cargarIconos(peticion), promesaStatsActual]);
     const objetivo = itemActual?.item;
     if (mio !== seqBusquedaTrade || !objetivo || objetivo.texto !== texto) return;
+    seqBusquedaTrade++;
+    // Con los filtros con los que se buscó: si no, los mods resaltados y el enlace serían de otra búsqueda.
+    if (filtros && elegido) {
+      filtrosTrade = filtros;
+      if (elegido.divisa !== ajustesTrade.divisa) divisaItem = elegido.divisa;
+      if (elegido.mismaBase !== ajustesTrade.mismaBase) baseItem = elegido.mismaBase;
+      categoriaItem = elegido.filtrarCategoria;
+      rarezaItem = elegido.filtrarRareza;
+      ajustesTrade = { ...ajustesTrade, ...elegido };
+    }
     mostrarResultadoTrade(res, objetivo, n);
   }
 
@@ -1130,8 +1175,8 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     ]);
     if (!pesos.mods.length) throw new Error(tx('PoB2 no encuentra ningún mod que suba tu build en ese hueco.'));
     alAvanzar('trade');
-    const [conSesion] = await Promise.all([
-      invoke<boolean>('poesessid_estado').catch(() => false),
+    const [sesion] = await Promise.all([
+      invoke<EstadoPoesessid>('poesessid_estado').catch((): EstadoPoesessid => 'no'),
       n.cargarDivisas(),
       cargarIconos(peticion),
       t.cargarStats(),
@@ -1139,13 +1184,20 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     const res = await buscarMejoras(t, pesos, {
       estado: ajustesTrade.estado,
       precio: precioParaTrade(o.precioMaximo, n.divisas),
-      conSesion,
+      conSesion: sesion === 'guardado',
     });
     const ofertas = sinRepetidas(res.ofertas);
     alAvanzar('ofertas');
     const mejoras = await calcularOfertas(ofertas, pedirOferta(build, [o.hueco]), () => true);
     const principales = [...new Set(pesos.mods.map((m) => t.textoStat(m.id)).filter((x): x is string => Boolean(x)))].slice(0, 5).map((x) => x.replace(/#/g, 'X'));
-    return { busqueda: { ...res, ofertas }, mejoras: mejoras ?? [], principales, sinPonderar: Boolean(res.sinPonderar) };
+    return {
+      busqueda: { ...res, ofertas },
+      mejoras: mejoras ?? [],
+      principales,
+      sinPonderar: Boolean(res.sinPonderar),
+      sesionCaducada: sesion === 'caducado' || Boolean(res.sesionCaducada),
+      conPrecio: Boolean(o.precioMaximo),
+    };
   }
 
   /** Cuánto cuesta comprar hecho el objetivo del planificador: una sola búsqueda por pulsación. */
@@ -1154,7 +1206,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     await Promise.all([n.cargarDivisas(), t.cargarStats()]);
     // Sin tolerancia: los mínimos son ya la peor tirada que el plan da por buena.
     const filtros = crearFiltrosItem(t, objetivo, { tolerancia: 0, modoPrecio: 'rapido' });
-    const res = await t.buscar(t.consulta(objetivo, filtros, { ...ajustesTrade, mismaBase: true }));
+    const res = await t.buscar(t.consulta(objetivo, filtros, { ...ajustesTrade, mismaBase: true, filtrarCategoria: true, filtrarRareza: false }));
     return {
       precio: resumirOfertas(res.ofertas, n.divisas).estimado,
       total: res.total,
@@ -1173,6 +1225,8 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   /** Valor de cada pestaña en el último cálculo, para saber cuánto cambia con el siguiente. */
   let aportaciones: { liga: string; valores: Map<string, { valor: number; fecha: string }> } = { liga: '', valores: new Map() };
   let seqStash = 0;
+  /** Ha llegado una captura o una corrección mientras se leían las pestañas públicas. */
+  let recalcularAlTerminar = false;
 
   /**
    * Suma la última lectura de las pestañas públicas y las leídas por captura. Si no es al arrancar, apunta el total en el
@@ -1180,7 +1234,11 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
    */
   async function recalcularStash(motivo: 'inicio' | 'lectura' | 'correccion'): Promise<void> {
     const registrar = motivo !== 'inicio';
-    if (estadoStash.estado === 'leyendo') return; // al terminar de leer las públicas se recalcula todo
+    if (estadoStash.estado === 'leyendo') {
+      recalcularAlTerminar = true; // cuando acabe la lectura de las públicas, también si falla
+      return;
+    }
+    recalcularAlTerminar = false;
     const mio = ++seqStash;
     const n = await asegurarNinja();
     ligaTrade ||= liga;
@@ -1343,6 +1401,11 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
         historico: obtenerHistoricoLiga(ligaTrade),
         error: mensaje,
       });
+      if (recalcularAlTerminar) {
+        await recalcularStash('lectura').catch(() => {});
+        // El cálculo borra el aviso, y las públicas siguen sin actualizar.
+        if (estadoStash.estado === 'listo') notificarStash({ ...estadoStash, error: mensaje });
+      }
     }
   }
 
@@ -1723,6 +1786,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       notificarTrade();
     } catch (e) {
       console.warn(tx('No se pudieron cargar las divisas de poe.ninja:'), e);
+      cb.alFallarDivisas?.();
     }
   }
 
@@ -1748,7 +1812,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       const iconoUrl = resolverIconoItem(item, n, iconosCargados());
       let historialCambiado = false;
       if (r.precioGuardar) {
-        historial = actualizarPrecioHistorial(historial, item.texto, r.precioGuardar);
+        historial = actualizarPrecioHistorial(historial, item.texto, r.precioGuardar, 'ninja');
         historialCambiado = true;
       }
       if (iconoUrl) {
@@ -1812,6 +1876,9 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     }
   }
 
+  const detalleHistorial = (e: EntradaHistorial): string =>
+    fuenteDePrecio(e) === 'trade' ? tx('Último precio consultado en el trade oficial') : tx('Último precio guardado en el historial · poe.ninja');
+
   async function enriquecerDesdeHistorial(item: Item, entrada: EntradaHistorial, mio: number): Promise<void> {
     try {
       const n = await asegurarNinja();
@@ -1833,9 +1900,10 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       }
       if (iconoUrl || ambNinja) {
         cb.alCambiarItem(
-          construirItemVista(item, entrada.hora, 'listo', entrada.precio ?? '—', tx('Último precio guardado en el historial · poe.ninja'), {
+          construirItemVista(item, entrada.hora, 'listo', entrada.precio ?? '—', detalleHistorial(entrada), {
+            fuentePrecio: fuenteDePrecio(entrada),
             confianza: tx('Historial'),
-            confCls: 'tag tag-good',
+            confCls: 'tag',
             iconoUrl,
             ambientacionNinja: ambNinja,
           }),
@@ -1861,14 +1929,11 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     const iconoUrl = resolverIconoItem(item, ninja, iconosCargados()) ?? entrada.icono;
     const ambNinja = ninja?.ambientacion(item);
     if (entrada.precio) {
-      const detalleHist =
-        item.rareza === 'Rare' || item.rareza === 'Magic'
-          ? tx('Último precio consultado en el trade oficial')
-          : tx('Último precio guardado en el historial · poe.ninja');
       cb.alCambiarItem(
-        construirItemVista(item, entrada.hora, 'listo', entrada.precio, detalleHist, {
+        construirItemVista(item, entrada.hora, 'listo', entrada.precio, detalleHistorial(entrada), {
+          fuentePrecio: fuenteDePrecio(entrada),
           confianza: tx('Historial'),
-          confCls: 'tag tag-good',
+          confCls: 'tag',
           iconoUrl,
           ambientacionNinja: ambNinja,
         }),
@@ -1968,6 +2033,8 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       ...leidoTrade,
       divisa: divisaItem ?? leidoTrade.divisa,
       mismaBase: baseItem ?? leidoTrade.mismaBase,
+      filtrarCategoria: categoriaItem,
+      filtrarRareza: rarezaItem,
       ligaTrade: leidoTrade.ligaTrade || ligaTrade || ajustesTrade.ligaTrade,
     };
     const cambioLigaT = nuevosTrade.ligaTrade !== ajustesTrade.ligaTrade;
@@ -1988,11 +2055,14 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
         }
       }
       if (cambioTol && itemActual && trade && !cargandoStatsTrade) {
-        // Cambia el margen, no lo que esté marcado: se conserva fila a fila.
+        // Cambia el margen, no lo que esté marcado ni lo escrito a mano: se conserva fila a fila.
         const antes = filtrosTrade;
         filtrosTrade = crearFiltrosItem(trade, itemActual.item, ajustesTrade);
         filtrosTrade.forEach((f, i) => {
-          if (antes[i]?.mod.texto === f.mod.texto) Object.assign(f, { activo: antes[i].activo, puntuacion: antes[i].puntuacion });
+          const a = antes[i];
+          if (a?.mod.texto !== f.mod.texto) return;
+          Object.assign(f, { activo: a.activo, puntuacion: a.puntuacion, max: a.max });
+          if (a.editado) Object.assign(f, { min: a.min, editado: true });
         });
       } else if (cambioModo) {
         aplicarModo(filtrosTrade, ajustesTrade.modoPrecio);
@@ -2005,8 +2075,8 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   await listen<{ texto: string; origen: string }>('item-copiado', (ev) => {
     procesarItemCopiado(ev.payload.texto);
   });
-  await listen<{ texto: string; resultado: ResultadoTrade }>('trade-encontrado', (ev) => {
-    void recibirBusquedaOverlay(ev.payload.texto, ev.payload.resultado).catch(() => {});
+  await listen<BusquedaDeOverlay>('trade-encontrado', (ev) => {
+    void recibirBusquedaOverlay(ev.payload).catch(() => {});
   });
 
   // Cargar divisas reales, iconos estáticos de divisas y estado de PoB2 en segundo plano.
@@ -2068,8 +2138,9 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     guardarCuentaPoe,
     actualizarStash,
     corregirCasillaStash(pestana, casilla, correccion) {
-      corregirCasilla(ligaTrade, pestana, casilla, correccion);
+      const guardada = corregirCasilla(ligaTrade, pestana, casilla, correccion);
       void recalcularStash('correccion').catch(() => {});
+      return guardada;
     },
     quitarCapturaStash(pestana) {
       quitarCaptura(ligaTrade, pestana);
@@ -2080,6 +2151,8 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     fijarDivisaPorDefecto,
     alternarFiltroTrade,
     elegirBaseTrade,
+    alternarCategoriaTrade,
+    alternarRarezaTrade,
     actualizarMinFiltroTrade,
     actualizarMaxFiltroTrade,
     buscarEnTrade,

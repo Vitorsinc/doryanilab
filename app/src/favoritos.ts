@@ -1,4 +1,4 @@
-// Favoritos con precio objetivo: se guardan en local y se comparan con poe.ninja (sin peticiones extra:
+// Favoritos, con precio objetivo opcional: se guardan en local y se comparan con poe.ninja (sin peticiones extra:
 // usa lo que ya descargó la app). Solo avisa dentro de la app.
 import { type Divisas, type Ninja, type PrecioNinja } from './ninja';
 
@@ -6,9 +6,9 @@ export const CLAVE_FAVORITOS = 'onmypath.favoritos';
 
 export interface Favorito {
   nombre: string;
-  /** Precio objetivo en la divisa en que lo escribió el usuario. */
-  cantidad: number;
-  divisa: string; // 'divine' | 'exalted' | 'chaos'
+  /** Precio objetivo en la divisa en que lo escribió el usuario. Sin él solo se sigue el precio, sin alerta. */
+  cantidad?: number;
+  divisa?: string; // 'divine' | 'exalted' | 'chaos'
 }
 
 const DIVISAS_TEXTO: Record<string, string> = {
@@ -31,7 +31,8 @@ export function leerFavoritos(almacen: Pick<Storage, 'getItem'> | undefined = gl
   try {
     const lista = JSON.parse(almacen?.getItem(CLAVE_FAVORITOS) ?? '[]');
     return Array.isArray(lista)
-      ? lista.filter((f) => f && typeof f.nombre === 'string' && typeof f.cantidad === 'number' && typeof f.divisa === 'string')
+      ? lista.filter((f) => f && typeof f.nombre === 'string'
+        && ((f.cantidad === undefined && f.divisa === undefined) || (typeof f.cantidad === 'number' && typeof f.divisa === 'string')))
       : [];
   } catch {
     return [];
@@ -58,7 +59,7 @@ export function precioDe(ninja: Ninja, nombre: string): PrecioNinja | undefined 
 
 export function evaluarFavorito(f: Favorito, ninja: Ninja, divisas: Divisas = ninja.divisas): EstadoFavorito {
   const precio = precioDe(ninja, f.nombre);
-  const objetivo = divisas.aPrimaria(f.cantidad, f.divisa);
+  const objetivo = f.cantidad !== undefined && f.divisa !== undefined ? divisas.aPrimaria(f.cantidad, f.divisa) : undefined;
   const actual = precio?.valor;
   return {
     favorito: f,

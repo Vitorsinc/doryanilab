@@ -1,10 +1,10 @@
 [package]
-name = "on-my-path"
-version = "0.6.0"
+name = "doryanilab"
+version = "0.7.0"
 description = "Overlay de precios para Path of Exile 2"
 edition = "2021"
 license = "GPL-3.0-only"
-repository = "https://github.com/Vitorsinc/on-my-path"
+repository = "https://github.com/Vitorsinc/doryanilab"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -13,6 +13,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-clipboard-manager = "2"
+arboard = "3.7"
 tauri-plugin-updater = "2"
 tauri-plugin-single-instance = "2"
 reqwest = { version = "0.12", features = ["json", "gzip"] }

@@ -31,6 +31,25 @@ export function pasoLimite(texto: string, base: number, sentido: 1 | -1, grande 
   return actual >= 0 && nuevo < 0 ? 0 : nuevo;
 }
 
+/**
+ * Para repintar sin quitarle el cursor a quien escribe: se llama antes y devuelve lo que hay que llamar después.
+ * `clave`: lo que se está viendo; si al terminar es otra cosa, no se restaura nada.
+ */
+export function conservarCampo(clave: () => string | undefined): () => void {
+  const campo = document.activeElement;
+  if (!esCampo(campo)) return () => {};
+  const atributo = campo.dataset.tradeMin !== undefined ? 'data-trade-min' : 'data-trade-max';
+  const [sel, valor, antes, desde, hasta] = [`[${atributo}="${campo.getAttribute(atributo)}"]`, campo.value, clave(), campo.selectionStart, campo.selectionEnd];
+  return () => {
+    if (campo.isConnected || clave() !== antes) return;
+    const nuevo = document.querySelector<HTMLInputElement>(sel);
+    if (!nuevo) return;
+    nuevo.focus({ preventScroll: true });
+    nuevo.value = valor;
+    nuevo.setSelectionRange(desde, hasta);
+  };
+}
+
 const esCampo = (el: EventTarget | null): el is HTMLInputElement => el instanceof HTMLInputElement && !!el.closest('.campo-lim');
 
 /**

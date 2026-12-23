@@ -13,6 +13,7 @@ import {
   etiquetaHueco,
   huecoMasFavorable,
   referenciaEquipado,
+  nombreHuecoComparado,
   selectorHuecoHtml,
   traducirHueco,
   type RespuestaDeltaPob,
@@ -343,6 +344,13 @@ describe('hueco con el que se compara', () => {
     expect(selectorHuecoHtml(huecos)).toMatch(/activo" data-comparar-con="Ring 2"/);
     expect(mejorHueco(conHuecoElegido(huecos, null))?.huecoOriginal).toBe('Ring 1');
     expect(selectorHuecoHtml(huecos.slice(1))).toBe('');
+  });
+
+  it('con varios sets de armas, el primero también se nombra', () => {
+    const armas = resumirMejora(resp({ ...flojo, hueco: 'Weapon 1' }, { ...flojo, hueco: 'Weapon 1 Swap' }));
+    expect(armas.map((h) => nombreHuecoComparado(h, armas)).sort()).toEqual(['Arma 1 (set 1)', 'Arma 1 (set 2)']);
+    const anillos = resumirMejora(resp(flojo, puesto), item);
+    expect(anillos.map((h) => nombreHuecoComparado(h, anillos))).toEqual(anillos.map((h) => h.hueco));
   });
 
   it('un arma a dos manos se compara con las dos piezas que sustituye', () => {

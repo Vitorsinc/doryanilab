@@ -1,4 +1,4 @@
-//! On my Path: overlay de precios para Path of Exile 2.
+//! DoryaniLab: overlay de precios para Path of Exile 2.
 //!
 //! Flujo: con el juego activo, el usuario pulsa Ctrl+C sobre un item. El juego copia el texto del item
 //! al portapapeles; el núcleo ve que el portapapeles ha cambiado (sin leerlo), lo lee UNA vez y muestra
@@ -36,6 +36,7 @@ use tauri_plugin_window_state::AppHandleExt;
 use tauri::image::Image;
 use tauri::menu::{IconMenuItem, Menu, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, Monitor, PhysicalPosition, PhysicalSize, Position, Size, WebviewWindow, WindowEvent};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutState};
@@ -89,6 +90,8 @@ struct Estado {
     ajustes: Ajustes,
     atajos: Mutex<Atajos>,
     panel: Mutex<EstadoPanel>,
+    /// Texto del último item enseñado: «Mostrar el último item» lo usa si después se ha copiado otra cosa.
+    ultimo_item: Mutex<String>,
     /// true mientras nuestra propia llamada a `set_position` está en curso.
     moviendo_app: AtomicBool,
     /// Ventana que tenía el teclado antes de escribir en un campo del panel; None = el panel no lo tiene.
@@ -425,6 +428,7 @@ fn lado_equipo(cursor: (f64, f64), (x, y, w, h): (i32, i32, i32, i32)) -> Option
 }
 
 fn mostrar(app: &AppHandle, texto: String, origen: &'static str) {
+    app.state::<Arc<Estado>>().ultimo_item.lock().unwrap().clone_from(&texto);
     let Some(cursor) = mostrar_panel(app) else { return };
     // Solo al copiar con Ctrl+C dentro del juego: desde la bandeja o un atajo el ratón puede estar en cualquier sitio.
     let puesto = (origen == "ctrl+c").then(sistema::rect_juego_activo).flatten().and_then(|r| lado_equipo(cursor, r));
@@ -573,7 +577,7 @@ fn capturar(app: &AppHandle) {
                 }
                 if !reconocido {
                     if let Some((escena, firma)) = ritual::extraer_escena(&rgb, ancho, alto) {
-                        let resultado = app.state::<Arc<Estado>>().ritual.lock().unwrap().procesar_escena(escena);
+                        let resultado = app.state::<Arc<Estado>>().ritual.lock().unwrap().procesar_captura(escena, firma.clone());
                         mostrar_etiquetas(&app, rect, firma, OrigenEtiquetas::Ritual);
                         let _ = app.emit("ritual-resuelto", resultado);
                     } else if let Ok(lineas) = ocr::leer(&rgb, ancho, alto, (0.0, 0.0, 1.0, 1.0)) {
@@ -895,7 +899,7 @@ fn vigilar_libro(app: AppHandle) {
                         let (ancho, alto) = (rect.2.max(0) as usize, rect.3.max(0) as usize);
                         if let Some(rgb) = sistema::capturar(rect.0, rect.1, rect.2, rect.3) {
                             if let Some((escena, firma)) = ritual::extraer_escena(&rgb, ancho, alto) {
-                                let resultado = estado.ritual.lock().unwrap().procesar_escena(escena);
+                                let resultado = estado.ritual.lock().unwrap().procesar_captura(escena, firma.clone());
                                 ultima_celda_hover = None;
                                 cambios_ritual = 0;
                                 mostrar_etiquetas(&app, rect, firma.clone(), OrigenEtiquetas::Ritual);
@@ -954,26 +958,35 @@ fn ritual_cargar_indice(app: AppHandle, entradas: Vec<ritual::EntradaIndice>) ->
 }
 
 /// Enseña al motor de Ritual el nombre exacto de la celda bajo el cursor (p. ej. al pulsar Ctrl+C sobre un ítem).
+/// Solo si ese altar sigue en pantalla: en el mismo sitio sale luego el stash.
 #[tauri::command]
-fn ritual_aprender(app: AppHandle, nombre: String) -> Result<(), String> {
-    let Some(rect) = sistema::rect_juego_activo() else { return Ok(()) };
-    let Ok(pos) = app.cursor_position() else { return Ok(()) };
+async fn ritual_aprender(app: AppHandle, nombre: String) -> Result<(), String> {
+    // Captura la pantalla: fuera del hilo de la interfaz.
+    tauri::async_runtime::spawn_blocking(move || aprender_de_ritual(&app, nombre)).await.map_err(|e| e.to_string())
+}
+
+fn aprender_de_ritual(app: &AppHandle, nombre: String) {
+    let Some(rect) = sistema::rect_juego_activo() else { return };
+    let Ok(pos) = app.cursor_position() else { return };
     let estado = app.state::<Arc<Estado>>();
-    let mut motor = estado.ritual.lock().unwrap();
-    let Some((gx, gy, celda, _)) = motor.ultima_cuadricula() else { return Ok(()) };
+    let Some((gx, gy, celda, _)) = estado.ritual.lock().unwrap().ultima_cuadricula() else { return };
     let col = ((pos.x as f32 - rect.0 as f32 - gx) / celda).floor() as isize;
     let fila = ((pos.y as f32 - rect.1 as f32 - gy) / celda).floor() as isize;
     if col < 0 || fila < 0 || col as usize >= ritual::COLUMNAS || fila as usize >= ritual::FILAS {
-        return Ok(());
+        return;
     }
-    if let Some((resultado, protos)) = motor.resolver_y_aprender(col as usize, fila as usize, &[nombre]) {
-        drop(motor);
+    // La cabecera no basta: tras un reroll sin volver a leer, en cada celda hay ya otro objeto.
+    let Some(ahora) = mirar_firma_rejilla_ritual(rect, ritual::Cuadricula { x0: gx, y0: gy, celda }) else { return };
+    if !estado.ritual.lock().unwrap().sigue_el_altar(&ahora) {
+        return;
+    }
+    let aprendido = estado.ritual.lock().unwrap().resolver_y_aprender(col as usize, fila as usize, &[nombre]);
+    if let Some((resultado, protos)) = aprendido {
         if let Some(p) = protos {
-            ritual::guardar_prototipos_disco(&app, &p);
+            ritual::guardar_prototipos_disco(app, &p);
         }
         let _ = app.emit("ritual-resuelto", resultado);
     }
-    Ok(())
 }
 
 /// Lee la pestaña del stash abierta mirando solo la parte de la pantalla que ocupa el panel.
@@ -1493,12 +1506,17 @@ fn restablecer_posicion(app: AppHandle) {
     colocar(&app, &v, ancla);
 }
 
-/// Qué se recuerda de la ventana principal: todo salvo la visibilidad (arranca oculta en la bandeja) y la barra
+/// Qué se recuerda de la ventana principal: todo salvo la visibilidad (al arrancar se muestra, salvo con «--oculta») y la barra
 /// de título (la pinta la propia app; un estado guardado por una versión anterior devolvería la de Windows).
 fn estado_ventana() -> tauri_plugin_window_state::StateFlags {
     tauri_plugin_window_state::StateFlags::all()
         - tauri_plugin_window_state::StateFlags::VISIBLE
         - tauri_plugin_window_state::StateFlags::DECORATIONS
+}
+
+/// Windows arranca la app con este argumento para que se quede en la bandeja.
+fn pide_oculta(args: impl IntoIterator<Item = String>) -> bool {
+    args.into_iter().any(|a| a == arranque::ARG_OCULTA)
 }
 
 fn mostrar_principal(app: &AppHandle) {
@@ -1509,12 +1527,26 @@ fn mostrar_principal(app: &AppHandle) {
     }
 }
 
-/// Sin un item en el portapapeles no se muestra el overlay vacío: se abre la ventana principal.
-fn mostrar_o_principal(app: &AppHandle, texto: String, origen: &'static str) {
-    if parece_item(&texto) {
-        mostrar(app, texto, origen);
-    } else {
-        mostrar_principal(app);
+/// Qué enseña «Mostrar el último item»: lo copiado si es un item y, si no, el último que se vio.
+fn elegir_ultimo(copiado: String, visto: String) -> Option<String> {
+    [copiado, visto].into_iter().find(|t| parece_item(t))
+}
+
+/// Sin ningún item que enseñar no se muestra el overlay vacío: se abre la ventana principal.
+fn mostrar_o_principal(app: &AppHandle, copiado: String, origen: &'static str) {
+    let visto = app.state::<Arc<Estado>>().ultimo_item.lock().unwrap().clone();
+    match elegir_ultimo(copiado, visto) {
+        Some(texto) => mostrar(app, texto, origen),
+        None => mostrar_principal(app),
+    }
+}
+
+/// Último item del historial, al arrancar. No pisa uno ya visto en esta sesión.
+#[tauri::command]
+fn recordar_item(estado: tauri::State<'_, Arc<Estado>>, texto: String) {
+    let mut ultimo = estado.ultimo_item.lock().unwrap();
+    if ultimo.is_empty() {
+        *ultimo = texto;
     }
 }
 
@@ -1527,7 +1559,7 @@ fn menu_bandeja(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     Menu::with_items(
         app,
         &[
-            &entrada("principal", &tr!("Abrir On my Path", "Open On my Path"), include_bytes!("../icons/menu/abrir.png"))?,
+            &entrada("principal", &tr!("Abrir DoryaniLab", "Open DoryaniLab"), include_bytes!("../icons/menu/abrir.png"))?,
             &entrada("mostrar", &tr!("Mostrar el último item", "Show the last item"), include_bytes!("../icons/menu/ultimo.png"))?,
             &separador()?,
             &entrada("vista-precio", &tr!("Precio", "Price"), include_bytes!("../icons/menu/precio.png"))?,
@@ -1586,6 +1618,7 @@ fn main() {
         },
         atajos: Mutex::new(Atajos { cerrar: Some(Shortcut::new(None, Code::Escape)), principal: None, ultimo: None, analizar: None }),
         panel: Mutex::default(),
+        ultimo_item: Mutex::default(),
         moviendo_app: AtomicBool::new(false),
         teclado_de: Mutex::new(None),
         copia_pedida: Mutex::new(None),
@@ -1602,10 +1635,17 @@ fn main() {
         ritual: Mutex::new(ritual::MotorRitual::default()),
     });
 
+    // Solo una vez por proceso: una recarga de la página no debe reabrir una ventana ya cerrada.
+    let por_mostrar = AtomicBool::new(!pide_oculta(std::env::args()));
+
     tauri::Builder::default()
         // Una sola copia: si se abre otra, se cierra y trae al frente la ventana principal de la que ya corre
         // (dos copias sacaban dos overlays con cada Ctrl+C). Tiene que ser el primer plugin.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| mostrar_principal(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if !pide_oculta(args) {
+                mostrar_principal(app);
+            }
+        }))
         .plugin(tauri_plugin_clipboard_manager::init())
         // Recuerda posición, tamaño, monitor y maximizado de la ventana principal entre arranques.
         // El overlay tiene su propio sistema de posición por monitor (posicion-panel.json).
@@ -1650,7 +1690,14 @@ fn main() {
         .manage(chat::Chat::default())
         .manage(red::Red::new())
         .manage(pob::Pob::default())
+        // Se muestra cuando la página ya está cargada, para que no se vea un destello en blanco.
+        .on_page_load(move |v, carga| {
+            if v.label() == "principal" && carga.event() == PageLoadEvent::Finished && por_mostrar.swap(false, Ordering::Relaxed) {
+                mostrar_principal(v.app_handle());
+            }
+        })
         .setup(move |app| {
+            arranque::migrar_entrada(app.handle());
             pob_motor::preparar(app.handle());
             app.state::<red::Red>().cargar_poesessid(app.handle());
 
@@ -1717,7 +1764,7 @@ fn main() {
 
             let menu = menu_bandeja(app.handle())?;
             let mut bandeja = TrayIconBuilder::with_id("bandeja")
-                .tooltip("On my Path")
+                .tooltip("DoryaniLab")
                 .menu(&menu)
                 // Clic izquierdo: abre la app. El menú sale con el derecho.
                 .show_menu_on_left_click(false)
@@ -1757,6 +1804,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            recordar_item,
             configurar_lectura_libro,
             configurar_lectura_ritual,
             configurar_lectura_pozo,
@@ -1815,7 +1863,7 @@ fn main() {
             actualizar::instalar_actualizacion
         ])
         .run(tauri::generate_context!())
-        .expect("error al arrancar On my Path");
+        .expect("error al arrancar DoryaniLab");
 }
 
 #[cfg(test)]
@@ -1825,6 +1873,11 @@ mod tests {
         assert!(super::parece_item("Item Class: Rings\nRarity: Rare\nX\nY\n--------\nItem Level: 1"));
         assert!(super::parece_item("Clase de objeto: Anillos\r\nRareza: Raro\r\n--------"));
         assert!(!super::parece_item("hola\nmundo"));
+        // Copiar otra cosa después no impide volver a ver el último item.
+        let (a, b) = ("Item Class: Rings\nRarity: Rare\n--------", "Item Class: Bows\nRarity: Rare\n--------");
+        assert_eq!(super::elegir_ultimo("hola".into(), a.into()).as_deref(), Some(a));
+        assert_eq!(super::elegir_ultimo(b.into(), a.into()).as_deref(), Some(b));
+        assert_eq!(super::elegir_ultimo("hola".into(), String::new()), None);
     }
 
     #[test]

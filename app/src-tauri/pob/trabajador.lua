@@ -1,5 +1,5 @@
 -- Trabajador de Path of Building PoE2 sin interfaz (fase 2, «¿Me mejora?").
--- Lo ejecuta on-my-path.exe --pob-trabajador con la lua51.dll de la instalación de PoB2 del usuario
+-- Lo ejecuta doryanilab.exe --pob-trabajador con la lua51.dll de la instalación de PoB2 del usuario
 -- y el directorio de trabajo en esa instalación. Antes se ha ejecutado simplegraphic.lua (stubs de PoB).
 -- Basado en HeadlessWrapper.lua de PoB2 (MIT, ver LICENCIA-POB.md).
 --
@@ -309,6 +309,7 @@ local function propiedadesItem(item)
     props[#props + 1] = { etiqueta = etiqueta, valor = valor, tipo = "normal" }
   end
   if (item.base.weapon or item.base.armour) and (item.quality or 0) > 0 then add("Quality", "+" .. item.quality .. "%") end
+  if (item.itemSocketCount or 0) > 0 then add("Rune Sockets", tostring(item.itemSocketCount)) end
   local ad = item.armourData
   if type(ad) == "table" then
     if type(ad.Armour) == "number" and ad.Armour > 0 then add("Armour", tostring(math.floor(ad.Armour + 0.5))) end
@@ -322,6 +323,7 @@ local function propiedadesItem(item)
     if type(wd.TotalDPS) == "number" and wd.TotalDPS > 0 then add("DPS", string.format("%.1f", wd.TotalDPS)) end
     if type(wd.PhysicalDPS) == "number" and wd.PhysicalDPS > 0 then add("Physical DPS", string.format("%.1f", wd.PhysicalDPS)) end
     if type(wd.ElementalDPS) == "number" and wd.ElementalDPS > 0 then add("Elemental DPS", string.format("%.1f", wd.ElementalDPS)) end
+    if type(wd.ChaosDPS) == "number" and wd.ChaosDPS > 0 then add("Chaos DPS", string.format("%.1f", wd.ChaosDPS)) end
     if type(wd.CritChance) == "number" and wd.CritChance > 0 then add("Critical Hit Chance", string.format("%.2f%%", wd.CritChance)) end
     if type(wd.AttackRate) == "number" and wd.AttackRate > 0 then add("Attacks per Second", string.format("%.2f", wd.AttackRate)) end
     if type(wd.ReloadTime) == "number" and wd.ReloadTime > 0 then add("Reload Time", string.format("%.2fs", wd.ReloadTime)) end

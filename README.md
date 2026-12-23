@@ -1,15 +1,15 @@
 <div align="center">
 
-<img src="docs/imagenes/banner.jpg" alt="On my Path — Overlay y panel para Path of Exile 2" width="100%" />
+<img src="docs/imagenes/banner.jpg" alt="DoryaniLab — Overlay y panel para Path of Exile 2" width="100%" />
 
 <br />
 <br />
 
-<a href="https://github.com/Vitorsinc/on-my-path/releases/latest">
-  <img src="https://img.shields.io/github/v/release/Vitorsinc/on-my-path?include_prereleases&style=flat-square&label=Release&color=AF8A4B&labelColor=1A120B" alt="Última release" />
+<a href="https://github.com/Vitorsinc/doryanilab/releases/latest">
+  <img src="https://img.shields.io/github/v/release/Vitorsinc/doryanilab?include_prereleases&style=flat-square&label=Release&color=AF8A4B&labelColor=1A120B" alt="Última release" />
 </a>
-<a href="https://github.com/Vitorsinc/on-my-path/actions/workflows/windows.yml">
-  <img src="https://img.shields.io/github/actions/workflow/status/Vitorsinc/on-my-path/windows.yml?style=flat-square&label=Build%20Windows&labelColor=1A120B" alt="Estado de compilación en Windows" />
+<a href="https://github.com/Vitorsinc/doryanilab/actions/workflows/windows.yml">
+  <img src="https://img.shields.io/github/actions/workflow/status/Vitorsinc/doryanilab/windows.yml?style=flat-square&label=Build%20Windows&labelColor=1A120B" alt="Estado de compilación en Windows" />
 </a>
 <img src="https://img.shields.io/badge/Plataforma-Windows%2010%2F11-6E5532?style=flat-square&labelColor=1A120B" alt="Windows 10/11" />
 <img src="https://img.shields.io/badge/Stack-Tauri%202%20%C2%B7%20Rust%20%C2%B7%20TypeScript-6E5532?style=flat-square&labelColor=1A120B" alt="Tauri 2, Rust y TypeScript" />
@@ -37,11 +37,11 @@ Combina un **overlay rápido sobre el juego** con un **panel completo para segun
 
 ---
 
-## ¿Qué es On my Path?
+## ¿Qué es DoryaniLab?
 
 Al jugar a _Path of Exile 2_, valorar objetos raros, saber si una pieza mejora de verdad tu build, decidir si merece la pena craftearla o revisar los mods peligrosos de un Waystone suele obligar a saltar entre varias aplicaciones y pestañas del navegador.
 
-**On my Path** reúne todo ese flujo en una sola aplicación nativa, ligera y 100 % local, diseñada con una estética sobria fiel al propio juego y cumpliendo de forma estricta la política de herramientas de terceros de Grinding Gear Games:
+**DoryaniLab** reúne todo ese flujo en una sola aplicación nativa, ligera y 100 % local, diseñada con una estética sobria fiel al propio juego y cumpliendo de forma estricta la política de herramientas de terceros de Grinding Gear Games:
 
 - **Sin robarte el foco ni tapar el combate:** el overlay aparece en el lado opuesto al cursor al pulsar `Ctrl+C` sobre un objeto y se cierra con `Esc`; si lo prefieres, también puede ocultarse solo al apartar el ratón.
 - **Dos vistas sincronizadas:** el overlay compacto encima del juego y una ventana principal para tu segundo monitor (o para consultar entre mapas) que recuerda su posición, tamaño y pantalla.
@@ -122,12 +122,12 @@ Se abre junto al objeto al pulsar `Ctrl+C`, sin interrumpir el movimiento ni el 
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/overlay-precio.png" alt="Overlay de tasación de objeto raro en On my Path" width="100%" />
+      <img src="docs/imagenes/overlay-precio.png" alt="Overlay de tasación de objeto raro en DoryaniLab" width="100%" />
       <br />
       <sub><strong>Tasación de raros:</strong> filtros P/S con tiers, mods derivados, desplegables de divisa/ofertas/listado, modos Rápido/Amplio y ofertas del trade con whisper (<code>✉</code>) e inspector (<code>👁</code>).</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/overlay-mapa.png" alt="Overlay de chequeo de seguridad de Waystone en On my Path" width="100%" />
+      <img src="docs/imagenes/overlay-mapa.png" alt="Overlay de chequeo de seguridad de Waystone en DoryaniLab" width="100%" />
       <br />
       <sub><strong>Chequeo de Waystones y Tablets:</strong> veredicto inmediato (<em>Evitar / Precaución / OK</em>), cifras de pack size, rareza y revives, y mods resaltados por nivel de riesgo.</sub>
     </td>
@@ -137,7 +137,7 @@ Se abre junto al objeto al pulsar `Ctrl+C`, sin interrumpir el movimiento ni el 
 ### Panel de escritorio (segundo monitor)
 
 <div align="center">
-  <img src="docs/imagenes/panel-inicio.png" alt="Vista Inicio de la ventana principal de On my Path" width="100%" />
+  <img src="docs/imagenes/panel-inicio.png" alt="Vista Inicio de la ventana principal de DoryaniLab" width="100%" />
   <sub><strong>Inicio:</strong> identidad y zona actual del personaje, último item analizado con veredicto PoB2 y crafteo, resumen de sesión, patrimonio, mapas y divisas.</sub>
 </div>
 
@@ -174,7 +174,7 @@ Se abre junto al objeto al pulsar `Ctrl+C`, sin interrumpir el movimiento ni el 
 <summary><strong>Ver captura de Patrimonio y Stash</strong></summary>
 <br />
 <div align="center">
-  <img src="docs/imagenes/panel-stash.png" alt="Vista de Patrimonio y Stash en On my Path" width="100%" />
+  <img src="docs/imagenes/panel-stash.png" alt="Vista de Patrimonio y Stash en DoryaniLab" width="100%" />
   <sub><strong>Stash:</strong> evolución diaria del patrimonio y desglose por pestañas. Actualmente disponible mediante pestañas públicas del trade oficial; lectura directa por capturas próximamente.</sub>
 </div>
 </details>
@@ -195,7 +195,7 @@ Se abre junto al objeto al pulsar `Ctrl+C`, sin interrumpir el movimiento ni el 
 
 ### Descargar e instalar (recomendado)
 
-1. Descarga el último instalador `OnMyPath_<versión>_x64-setup.exe` desde [**GitHub Releases**](https://github.com/Vitorsinc/on-my-path/releases/latest).
+1. Descarga el último instalador `DoryaniLab_<versión>_x64-setup.exe` desde [**GitHub Releases**](https://github.com/Vitorsinc/doryanilab/releases/latest).
 2. Ejecútalo. Se instala únicamente para tu usuario (sin permisos de administrador).
 3. Si aparece el aviso de Windows SmartScreen porque el ejecutable aún no cuenta con certificado comercial: pulsa **Más información → Ejecutar de todas formas**.
 4. A partir de la **v0.2**, la aplicación comprueba actualizaciones firmadas automáticamente y permite instalarlas con un clic.
@@ -206,7 +206,7 @@ Para compilaciones de prueba desde Actions o instrucciones detalladas de soluci�
 
 ## Cómo se usa
 
-Al iniciar **On my Path**, la aplicación queda en segundo plano con un icono de brújula en la **bandeja del sistema** (junto al reloj), que abre la ventana principal al pulsarlo; con el botón derecho puedes reabrir el último item, ir directo a Precio, Crafteo, Stash, Mapas o Ajustes, o salir. Si quieres que se abra sola al encender el PC, activa **Ajustes > Arrancar con Windows**.
+Al abrir **DoryaniLab** se ve la ventana principal. Al cerrarla, la aplicación sigue en segundo plano con un icono de brújula en la **bandeja del sistema** (junto al reloj), que vuelve a abrirla al pulsarlo; con el botón derecho puedes reabrir el último item, ir directo a Precio, Crafteo, Stash, Mapas o Ajustes, o salir. Si quieres que arranque sola al encender el PC, activa **Ajustes > Arrancar con Windows**: así arranca sin ventana, solo con el icono de la bandeja.
 
 ### Controles y atajos por defecto
 
@@ -233,7 +233,7 @@ Al iniciar **On my Path**, la aplicación queda en segundo plano con un icono de
 
 ## Reglas de GGG y privacidad
 
-On my Path está diseñado desde la primera línea de código para cumplir estrictamente las normas de Grinding Gear Games:
+DoryaniLab está diseñado desde la primera línea de código para cumplir estrictamente las normas de Grinding Gear Games:
 
 - **Una acción manual = una lectura:** solo lee el portapapeles cuando tú pulsas `Ctrl+C` o tu atajo de analizar (con el juego activo). Nunca hace polling continuo del contenido del portapapeles.
 - **Sin automatización en el juego:** ni macros ni clics. Por defecto se analiza con el `Ctrl+C` del propio juego; si eliges otra tecla, cada pulsación envía al juego un único `Ctrl+C`, igual que otras herramientas de precios; si no, no le envía nada.
@@ -241,7 +241,7 @@ On my Path está diseñado desde la primera línea de código para cumplir estri
 - **Respeto a las APIs:** cumple de forma estricta las cabeceras `X-Rate-Limit-*` y `Retry-After` del trade oficial, usa caché local de 15 minutos en poe.ninja y envía un `User-Agent` identificable.
 - **Privacidad total:** sin cuentas propias, sin analíticas y sin telemetría.
 
-> **Aviso legal:** _On my Path es un proyecto independiente de código abierto y no está afiliado, respaldado ni patrocinado por Grinding Gear Games de ninguna manera. Path of Exile y sus activos son marcas registradas de Grinding Gear Games._
+> **Aviso legal:** _DoryaniLab es un proyecto independiente de código abierto y no está afiliado, respaldado ni patrocinado por Grinding Gear Games de ninguna manera. Path of Exile y sus activos son marcas registradas de Grinding Gear Games._
 
 ---
 
@@ -252,7 +252,7 @@ La aplicación está construida con **Tauri 2** combinando un núcleo nativo lig
 ### Estructura del repositorio
 
 ```text
-on-my-path/
+doryanilab/
 ├── app/
 │   ├── src-tauri/src/        # Núcleo Rust: overlay, portapapeles, atajos, red con caché/límites, PoB2, Client.txt, updater
 │   ├── src/                  # Lógica de PoE2 (parser, trade, PoB2 delta, crafteo, mapas, stash) e interfaz overlay

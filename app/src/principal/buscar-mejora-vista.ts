@@ -1,4 +1,5 @@
 // «Buscar mejora» en Upgrade: eliges un hueco de la build y sale lo del trade que más la sube, calculado con PoB2.
+import { medidaHtml } from '../desplegables';
 import './buscar-mejora-vista.css';
 import type { HuecoMejora, OpcionesMejora } from '../buscar-mejora';
 import { iconoBase } from '../iconos-bases';
@@ -9,7 +10,7 @@ import {
   esOrdenOfertas, type MejoraOferta, type OrdenOfertas, type Prioridad, puntosMejora, selectorOrdenHtml,
 } from '../ofertas-mejora';
 import type { Oferta, ResultadoTrade } from '../trade';
-import { tablaOfertasHtml } from './trade-vista';
+import { desplegableHtml, iconosDivisaHtml, tablaOfertasHtml } from './trade-vista';
 
 export type FaseMejora = 'pesos' | 'trade' | 'ofertas';
 
@@ -20,6 +21,10 @@ export interface ResultadoMejora {
   principales: string[];
   /** True si se buscó sin pesos porque no había POESESSID válido. */
   sinPonderar?: boolean;
+  /** True si el POESESSID guardado ya no vale. */
+  sesionCaducada?: boolean;
+  /** True si se buscó con un precio máximo. */
+  conPrecio?: boolean;
 }
 
 export interface OpcionesBuscarMejora {
@@ -60,6 +65,11 @@ const PRIORIDADES: Array<[Prioridad, string]> = [
   ['defensa', tx('Defensa')],
 ];
 
+const DIVISAS: Array<[Preferencias['divisa'], string, string]> = [
+  ['divine', 'Divine Orb', 'Divine Orb'],
+  ['exalted', 'Exalted Orb', 'Exalted Orb'],
+];
+
 const CLAVE = 'onmypath.buscarMejora';
 interface Preferencias { prioridad: Prioridad; maximo: string; divisa: 'divine' | 'exalted' }
 
@@ -86,10 +96,14 @@ export function resultadoMejoraHtml(
   const principales = r.principales.length
     ? `<p class="rec-nota">${tx`Lo que más sube tu build aquí:`} ${r.principales.map(esc).join(' · ')}</p>`
     : '';
-  const notaSesion = r.sinPonderar
+  const notaSesion = r.sesionCaducada
+    ? `<p class="rec-nota">${tx`Tu POESESSID ha caducado o no es válido, así que la búsqueda es aproximada. Pega uno nuevo en Ajustes › Inicio y privacidad.`}</p>`
+    : r.sinPonderar
     ? `<p class="rec-nota">${tx`Búsqueda aproximada sin sesión: añade tu POESESSID en Ajustes › Inicio y privacidad para usar los pesos exactos de PoB2.`}</p>`
     : '';
-  if (!ofertas.length) return `${principales}${notaSesion}<p class="rec-nota">${tx`No hay nada a ese precio que mejore lo que llevas. Prueba con un precio más alto.`} ${web}</p>`;
+  if (!ofertas.length) return `${principales}${notaSesion}<p class="rec-nota">${r.conPrecio
+    ? tx`No hay nada a ese precio que mejore lo que llevas. Prueba con un precio más alto.`
+    : tx`No hay ofertas que mejoren lo que llevas.`} ${web}</p>`;
   const mejoran = r.mejoras.filter((m) => m && puntosMejora(m, prioridad) > 0).length;
   // Todas se comparan con la misma pieza: la del hueco elegido.
   const puesta = r.mejoras.find((m) => m);
@@ -98,7 +112,7 @@ export function resultadoMejoraHtml(
     ${selectorOrdenHtml(orden, 'listo', 'data-orden-ofertas')}
     ${tablaOfertasHtml({
       ofertas, orden, prioridad, mejoras: r.mejoras, divisas, whisperCopiado, buscados: [],
-      misMods: puesta?.modsActual ?? [], nMios: puesta?.nImplicitosActual, tituloFaltan: tx('Pierdes de lo equipado'),
+      misMods: puesta?.modsActual ?? [], nMios: puesta?.nImplicitosActual, tituloPerdidos: (n) => tx`Pierdes de lo equipado: ${n} mod${n === 1 ? '' : 's'}`,
     })}`;
 }
 
@@ -112,19 +126,19 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
   let huecosLista: HuecoMejora[] = [];
   let huecoElegido = '';
   let menuAbierto = false;
+  let divisa = pref.divisa;
+  let divisaAbierta = false;
 
   raiz.hidden = true;
-  raiz.innerHTML = `<div class="panel-title">${tx`Buscar mejora en el trade`}</div>
-    <p class="rec-nota">${tx`Elige qué pieza quieres cambiar. PoB2 calcula qué mods suben más tu build, se buscan en el trade y se calcula cada oferta. En las armas se busca el mismo tipo que llevas.`}</p>
-    <form class="rec-filtros">
-      <div class="bm-pieza-campo">
-        <span>${tx`Pieza`}</span>
+  raiz.innerHTML = `<form class="rec-filtros">
+      <div class="desp">
+        <span class="desp-etq">${tx`Pieza`}</span>
         <div class="bm-desp" data-bm="desp"></div>
       </div>
-      <label>${tx`Busco`} <select name="prioridad">${PRIORIDADES.map(([id, t]) => `<option value="${id}">${t}</option>`).join('')}</select></label>
-      <label>${tx`Precio máximo`} <input type="number" name="maximo" min="0" step="any" placeholder="${tx`Sin límite`}"></label>
-      <select name="divisa" aria-label="${tx`Divisa`}"><option value="divine">Divine Orb</option><option value="exalted">Exalted Orb</option></select>
-      <button type="submit" class="btn btn-sm">${tx`Buscar mejora`}</button>
+      <label class="desp"><span class="desp-etq">${tx`Busco`}</span><select name="prioridad">${PRIORIDADES.map(([id, t]) => `<option value="${id}">${t}</option>`).join('')}</select></label>
+      <label class="desp"><span class="desp-etq">${tx`Precio máximo`}</span><input type="number" name="maximo" min="0" step="any" placeholder="${tx`Sin límite`}"></label>
+      <div data-bm="divisa"></div>
+      <button type="submit" class="btn-primary">${tx`Buscar mejora`}</button>
     </form><div data-bm="salida" aria-live="polite"></div>`;
   const campo = <T extends HTMLElement = HTMLSelectElement>(n: string) => raiz.querySelector<T>(`[name="${n}"]`)!;
   const cajaDesp = raiz.querySelector<HTMLElement>('[data-bm="desp"]')!;
@@ -132,8 +146,18 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
   const boton = raiz.querySelector<HTMLButtonElement>('button[type="submit"]')!;
   const salida = raiz.querySelector<HTMLElement>('[data-bm="salida"]')!;
   campo('prioridad').value = pref.prioridad;
-  campo('divisa').value = pref.divisa;
   maximo.value = pref.maximo;
+
+  const cajaDivisa = raiz.querySelector<HTMLElement>('[data-bm="divisa"]')!;
+  const pintarDivisa = () => {
+    cajaDivisa.innerHTML = desplegableHtml('divisa', tx('Divisa'), DIVISAS, divisa, divisaAbierta ? 'divisa' : null, iconosDivisaHtml);
+  };
+  const cerrarDivisa = () => {
+    if (!divisaAbierta) return;
+    divisaAbierta = false;
+    pintarDivisa();
+  };
+  pintarDivisa();
 
   const etiquetaHueco = (h: HuecoMejora): string => `${traducirHueco(h.hueco)}: ${h.actual ?? tx('vacío')}`;
   const imgHueco = (h: HuecoMejora | undefined): string => {
@@ -161,8 +185,8 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
     cajaDesp.innerHTML = `<button type="button" class="bm-desp-btn" data-bm-abrir="1" aria-haspopup="listbox" aria-expanded="${menuAbierto}">
         <span class="bm-desp-ico">${imgHueco(actual)}</span>
         <span class="bm-desp-texto">${esc(actual ? etiquetaHueco(actual) : '')}</span>
-        <span class="bm-desp-flecha" aria-hidden="true">${menuAbierto ? '▴' : '▾'}</span>
-      </button>${menuHtml}`;
+        <span class="bm-desp-flecha" aria-hidden="true">${menuAbierto ? '˄' : '˅'}</span>
+      </button>${medidaHtml(huecosLista.map(etiquetaHueco), true)}${menuHtml}`;
     if (menuAbierto && typeof window !== 'undefined') {
       const btn = cajaDesp.querySelector<HTMLElement>('.bm-desp-btn');
       const menu = cajaDesp.querySelector<HTMLElement>('.bm-desp-menu');
@@ -200,6 +224,7 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
     if (!huecosLista.some((h) => h.hueco === huecoElegido)) huecoElegido = huecosLista[0]?.hueco ?? '';
     menuAbierto = false;
     pintarSelectorHuecos();
+    pintarDivisa(); // los iconos pueden haber llegado después
     if (!buscando) {
       resultado = null; // era de la build anterior
       salida.innerHTML = '';
@@ -210,8 +235,8 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
     if (buscando || !huecoElegido) return;
     menuAbierto = false;
     pintarSelectorHuecos();
+    cerrarDivisa();
     const prioridad = campo('prioridad').value as Prioridad;
-    const divisa = campo('divisa').value as 'divine' | 'exalted';
     try {
       localStorage.setItem(CLAVE, JSON.stringify({ prioridad, divisa, maximo: maximo.value } satisfies Preferencias));
     } catch {
@@ -231,7 +256,7 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
       else avisar(tx('La build ha cambiado mientras se buscaba: vuelve a buscar.'));
       pintar();
     } catch (e) {
-      avisar(e instanceof Error ? e.message : String(e));
+      salida.innerHTML = `<span class="tag tag-bad">Error</span><div class="trade-error-box">${esc(e instanceof Error ? e.message : String(e))}</div>`;
     } finally {
       buscando = boton.disabled = false;
     }
@@ -247,7 +272,24 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
     if (el.closest('[data-bm-abrir]')) {
       e.stopPropagation();
       menuAbierto = !menuAbierto;
+      cerrarDivisa();
       pintarSelectorHuecos();
+      return;
+    }
+    if (el.closest('[data-trade-menu]')) {
+      e.stopPropagation();
+      divisaAbierta = !divisaAbierta;
+      menuAbierto = false;
+      pintarSelectorHuecos();
+      pintarDivisa();
+      return;
+    }
+    const moneda = el.closest('[data-trade-valor]')?.getAttribute('data-trade-valor');
+    if (moneda === 'divine' || moneda === 'exalted') {
+      e.stopPropagation();
+      divisa = moneda;
+      divisaAbierta = false;
+      pintarDivisa();
       return;
     }
     const elegido = el.closest('[data-bm-hueco]')?.getAttribute('data-bm-hueco');
@@ -287,6 +329,8 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
 
   if (typeof document !== 'undefined') {
     document.addEventListener('click', (e) => {
+      const fuera = e.target as Node | null;
+      if (divisaAbierta && !(fuera instanceof Element && cajaDivisa.contains(fuera))) cerrarDivisa();
       if (!menuAbierto) return;
       const nodo = e.target as Node | null;
       if (!(nodo instanceof Element) || !cajaDesp.contains(nodo)) {
@@ -295,10 +339,11 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
       }
     });
     document.addEventListener('keydown', (e) => {
-      if (!menuAbierto || e.key !== 'Escape') return;
+      if (!(menuAbierto || divisaAbierta) || e.key !== 'Escape') return;
       e.stopPropagation();
       menuAbierto = false;
       pintarSelectorHuecos();
+      cerrarDivisa();
     });
   }
 

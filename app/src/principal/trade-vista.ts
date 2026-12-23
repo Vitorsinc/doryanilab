@@ -1,28 +1,35 @@
 // Vista y lógica compartida de búsqueda en el trade oficial para la ventana principal.
 // Reutiliza los mismos módulos puros y convenciones del overlay (main.ts) sin modificar main.ts.
+import { partesCabecera } from '../cabecera-item';
 import { LOCAL, tx } from '../i18n';
 import { teclaAnalizar } from '../atajos';
 import { aplicarModo, type ModoPrecio } from '../amplio';
-import { faltanEnOfertaHtml, marcaPropiedad, marcasContraItem, marcasEquipado, perdidosHtml, type ReferenciaEquipado } from '../mejora';
+import { lineaPerdidaHtml, marcaPropiedad, marcasContraItem, marcasEquipado, perdidosHtml, type ReferenciaEquipado } from '../mejora';
 import { modsCoincidentes } from '../comparar';
+import { metricasOfertas, repartirMods, type RepartoOferta } from './ofertas-mods';
 import { tituloTierEstimado, type EstadoCrafteo } from '../crafteo';
 import { filtroDeLinea, filtrosPropiedades } from '../filtros-propiedades';
+import { medidaHtml } from '../desplegables';
 import { iconosCargados, urlIconoSegura } from '../iconos';
 import { contarImplicitos, type Item, type Mod, valorMod } from '../item';
 import { sePuedeCraftear } from '../item-visto';
 import { limitesHtml } from '../limites';
 import { abreviar, type Divisas, redondear } from '../ninja';
+import { cantidadHtml } from '../precio-html';
 import { resumirOfertas } from '../precio';
-import { formatearPropiedades, leerPropiedades } from '../propiedades';
-import { celdaMejoraHtml, leerOrdenOfertas, type MejoraOferta, ordenarOfertas, type OrdenOfertas, type Prioridad, selectorOrdenHtml } from '../ofertas-mejora';
+import { admiteSockets, formatearPropiedades, leerPropiedades } from '../propiedades';
+import { celdaMejoraHtml, ICO_APS, ICO_CRIT, ICO_DPS, ICO_SOCKET, leerOrdenOfertas, type MejoraOferta, ordenarOfertas, type OrdenOfertas, type Prioridad, selectorOrdenHtml } from '../ofertas-mejora';
 import { ayudaFiltro } from '../pesos';
-import { etiquetaAfijoTier } from '../overlay-ui';
+import { ajustarFiltrosUnico, etiquetaAfijoTier } from '../overlay-ui';
 import { filtrosDerivados } from '../pseudo';
 import {
+  desgloseDps,
+  detalleDps,
   type Filtro,
   haceCuanto,
   type Oferta,
   puedeElegirBase,
+  textoVacios,
   type ResultadoTrade,
   type Trade,
 } from '../trade';
@@ -44,6 +51,9 @@ export interface AjustesTrade {
   modoPrecio: ModoPrecio;
   tolerancia: number;
   mismaBase: boolean;
+  /** Solo para el item actual, desde su cabecera: buscar en su clase (por defecto) y solo en su rareza. */
+  filtrarCategoria?: boolean;
+  filtrarRareza?: boolean;
 }
 
 /** Claves editables desde los controles del trade de la ventana principal. */
@@ -220,9 +230,9 @@ export function crearFiltrosItem(
   ajustes: Pick<AjustesTrade, 'tolerancia' | 'modoPrecio'>,
 ): Filtro[] {
   const lista = [
-    ...trade.filtros(item, ajustes.tolerancia),
+    ...ajustarFiltrosUnico(trade.filtros(item, ajustes.tolerancia), item.rareza === 'Unique'),
     ...filtrosDerivados(item, ajustes.tolerancia),
-    ...filtrosPropiedades(leerPropiedades(item.texto)),
+    ...filtrosPropiedades(leerPropiedades(item.texto), admiteSockets(item.texto)),
   ];
   return aplicarModo(lista, ajustes.modoPrecio);
 }
@@ -251,9 +261,7 @@ export function precioOfertaHtml(o: Oferta, divisas?: Divisas): string {
   const info = iconosCargados().get(o.divisa);
   const nombre = info?.texto ?? divisas?.nombres.get(o.divisa) ?? o.divisa;
   const url = urlIconoSegura(info?.url);
-  const cuerpo = url
-    ? `${esc(redondear(o.cantidad))}<img class="moneda" src="${esc(url)}" alt="${esc(abreviar(o.divisa))}" draggable="false">`
-    : `${esc(redondear(o.cantidad))} ${esc(abreviar(o.divisa))}`;
+  const cuerpo = cantidadHtml(redondear(o.cantidad), abreviar(o.divisa), nombre, url);
   return `<span class="oferta-precio ${claseDivisa(o.divisa)}" title="${esc(`${redondear(o.cantidad)} × ${nombre}`)}">${cuerpo}</span>`;
 }
 
@@ -296,7 +304,7 @@ function filaFiltroHtml(f: Filtro, i: number, crafteo?: EstadoCrafteo, equipado?
   </tr>`;
 }
 
-function desplegableHtml(
+export function desplegableHtml(
   id: MenuTrade,
   etiqueta: string,
   opciones: Array<[string, string, string]>,
@@ -320,6 +328,7 @@ function desplegableHtml(
       aria-haspopup="listbox" aria-expanded="${abierto}" title="${esc(etiqueta)}: ${esc(elegida[2])}">
       ${icono ? icono(elegida[0]) : ''}<span class="desp-txt">${esc(elegida[1])}</span><span class="desp-chev" aria-hidden="true">${abierto ? '˄' : '˅'}</span>
     </button>
+    ${medidaHtml(opciones.map(([, corto]) => corto), Boolean(icono))}
     ${abierto ? `<div class="desp-menu menu-${id}" role="listbox" aria-label="${esc(etiqueta)}">${ops}</div>` : ''}
   </div>`;
 }
@@ -350,9 +359,9 @@ function filaBaseHtml(item: Item, mismaBase: boolean): string {
   return `<table class="trade-filtros-tabla propiedades"><tr class="trade-mod-fila"><td class="trade-col-tier"></td><td class="trade-col-mod"><label class="trade-fila" title="${esc(ayuda)}"><input type="checkbox" class="trade-chk-oculta" data-trade-misma-base ${mismaBase ? 'checked' : ''}><span class="trade-mod-pill"><span class="item-prop-line"><span class="prop-label">${tx`Base:`} </span><span class="prop-val">${esc(item.base)}</span></span></span></label></td><td class="trade-col-lim"></td></tr></table>`;
 }
 
-/** Propiedades del item (sockets, DPS, defensas, niveles…) como filtros: cada línea con su clic y mín/máx como el overlay. */
+/** Propiedades del item (sockets, DPS, defensas…) como filtros: cada línea con su clic y mín/máx como el overlay. Los niveles van en la cabecera. */
 function propiedadesFiltrablesHtml(item: Item, filtros: Filtro[], equipado?: ReferenciaEquipado): string {
-  const filas = formatearPropiedades(leerPropiedades(item.texto), item.texto, { incluirRareza: false })
+  const filas = formatearPropiedades(leerPropiedades(item.texto), item.texto, { incluirRareza: false, incluirNiveles: false, socketsSiempre: true })
     .filter((l) => l.tipo !== 'separador')
     .map((l) => {
       const extra = l.extra ? ` <span class="prop-extra">(${esc(l.extra)})</span>` : '';
@@ -363,16 +372,32 @@ function propiedadesFiltrablesHtml(item: Item, filtros: Filtro[], equipado?: Ref
         : `<tr class="trade-mod-fila no-filtrable"><td class="trade-col-tier"></td><td class="trade-col-mod"><span class="trade-mod-pill">${texto}</span></td><td class="trade-col-lim"></td></tr>`;
     })
     .join('');
-  return filas ? `<table class="trade-filtros-tabla propiedades">${filas}</table>` : '';
+  return filas ? `<table class="trade-filtros-tabla propiedades">${filas}</table><div class="poe-sep" aria-hidden="true"><span class="poe-sep-diamond"></span></div>` : '';
+}
+
+/** Cabecera de la tarjeta del item: nombre, base y línea de datos pulsables, como en el overlay. */
+export function renderCabeceraItemTrade(opts: Pick<OpcionesRenderFiltrosTrade, 'item' | 'filtros' | 'ajustes'>, rarityCss: string): string {
+  const { item, filtros, ajustes } = opts;
+  if (!item) return '';
+  const p = partesCabecera({
+    item,
+    conTrade: item.rareza !== 'Currency',
+    filtros,
+    mismaBase: Boolean(ajustes?.mismaBase),
+    filtrarCategoria: ajustes?.filtrarCategoria !== false,
+    filtrarRareza: Boolean(ajustes?.filtrarRareza),
+    atributo: 'data-trade-accion',
+  });
+  return `<div class="item-header rarity-${esc(rarityCss)}"><h2 class="item-name">${p.titulo}</h2>${p.base ? `<div class="item-base">${p.base}</div>` : ''}</div>
+    <div class="item-sub">${p.sub}</div>`;
 }
 
 /** Mods del item como filtros (casilla + mín/máx), propiedades, derivados y lo que se pierde frente a lo equipado. */
 export function renderFiltrosItemTrade(opts: OpcionesRenderFiltrosTrade): string {
   const { item, filtros, cargandoStats, verDerivados, crafteo, equipado } = opts;
   if (!item) return '';
-  const base = filaBaseHtml(item, Boolean(opts.ajustes?.mismaBase));
   if (cargandoStats) {
-    return base + propiedadesFiltrablesHtml(item, [], equipado) + `<div class="empty-item-box"><span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>${tx`Cargando estadísticas del trade…`}</span></span></div>`;
+    return propiedadesFiltrablesHtml(item, [], equipado) + `<div class="empty-item-box"><span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>${tx`Cargando estadísticas del trade…`}</span></span></div>`;
   }
   const propias = filtros.map((f, i) => (f.derivado || f.propiedad ? '' : filaFiltroHtml(f, i, crafteo, equipado, item.mods))).join('');
   const derivados = filtros.map((f, i) => (f.derivado ? filaFiltroHtml(f, i) : '')).join('');
@@ -382,7 +407,7 @@ export function renderFiltrosItemTrade(opts: OpcionesRenderFiltrosTrade): string
     ? `<button type="button" class="trade-plegar" data-trade-accion="derivados" aria-expanded="${verDerivados}">${verDerivados ? tx('▾ Ocultar mods derivados') : tx`▸ Mostrar ${nDerivados} ${nDerivados === 1 ? tx('mod derivado') : tx('mods derivados')}`}${nDerivActivos ? ` ${tx`· ${nDerivActivos} activo${nDerivActivos > 1 ? 's' : ''}`}` : ''}</button>
        ${verDerivados ? `<table class="trade-filtros-tabla derivados">${derivados}</table>` : ''}`
     : '';
-  return `${base}${propiedadesFiltrablesHtml(item, filtros, equipado)}
+  return `${propiedadesFiltrablesHtml(item, filtros, equipado)}
        ${propias ? `<table class="trade-filtros-tabla">${propias}</table>` : `<div class="trade-nota">${tx`Sin mods para filtrar: se buscará por tipo de objeto.`}</div>`}
        ${opts.selectorHueco ?? ''}
        ${perdidosHtml(item.mods.map((m) => m.texto), equipado, contarImplicitos(item.mods))}
@@ -460,23 +485,20 @@ export function renderPanelFiltrosTrade(opts: OpcionesRenderFiltrosTrade): strin
        ${item.fracturado ? '<div class="marca-fracturado">Fractured Item</div>' : ''}
        ${plegableDeriv}`;
 
-  const subDetalle = [
-    filtrosEnItem ? tx('Marca los mods en el item') : '',
-    ajustes.mismaBase ? tx('misma base') : '',
-  ].filter(Boolean).join(' · ');
+  // Con los filtros en la tarjeta del item, la base ya se ve allí.
+  const subDetalle = !filtrosEnItem && ajustes.mismaBase ? tx('misma base') : '';
 
   return `
     <div class="panel-title" style="margin-bottom: 6px;">
       <span>${filtrosEnItem ? tx('Búsqueda en el trade') : tx('Filtros de la búsqueda')}</span>
-      ${subDetalle ? `<span class="panel-title-right"><span class="c-muted" style="font-size: var(--fs-sm);">${esc(subDetalle)}</span></span>` : ''}
+      ${subDetalle || modoHtml ? `<span class="panel-title-right">${subDetalle ? `<span class="c-muted" style="font-size: var(--fs-sm);">${esc(subDetalle)}</span>` : ''}${modoHtml}</span>` : ''}
     </div>
     ${cuerpoFiltros}
     <div class="trade-toolbar-row">
       ${barraHtml}
-      ${modoHtml}
       <div class="trade-acciones-bar">
-        <button type="button" class="btn-primary" data-trade-accion="buscar" ${buscando ? 'disabled' : ''}>
-          ${buscando ? `<span class="trade-spinner" aria-hidden="true"></span><span>${tx`Buscando…`}</span>` : tx('Buscar')}
+        <button type="button" class="btn-primary trade-btn-buscar" data-trade-accion="buscar" ${buscando ? `disabled aria-label="${tx`Buscando…`}" title="${tx`Buscando…`}"` : ''}>
+          <span>${tx('Buscar')}</span>${buscando ? '<span class="trade-spinner" aria-hidden="true"></span>' : ''}
         </button>
         ${enlaceHtml}
       </div>
@@ -494,22 +516,50 @@ export interface OpcionesRenderResultadosTrade {
   ofertasPob?: OfertasPob;
 }
 
-function modsOfertaHtml(o: Oferta, buscados: string[], misMods: string[], nMios?: number, tituloFaltan?: string): string {
+/** Ofertas con «Le falta de tu item» abierto: la tabla se repinta entera al copiar un whisper, al ordenar o cuando PoB2 termina. */
+const perdidosAbiertos = new Set<string>();
+const claveOferta = (o: Oferta): string => [o.vendedor, o.hace, o.nombreItem, o.cantidad, o.divisa].join('|');
+
+if (typeof document !== 'undefined') {
+  // «toggle» no burbujea: se escucha en captura.
+  document.addEventListener('toggle', (ev) => {
+    const el = ev.target;
+    if (!(el instanceof HTMLDetailsElement) || el.dataset.ofPerdidos === undefined) return;
+    if (el.open) perdidosAbiertos.add(el.dataset.ofPerdidos);
+    else perdidosAbiertos.delete(el.dataset.ofPerdidos);
+  }, true);
+}
+
+/** Todos los mods de la oferta en una lista y, plegado debajo, lo que se pierde del item. */
+function modsOfertaHtml(o: Oferta, reparto: RepartoOferta | null, opts: OpcionesTablaOfertas): string {
   const mods = o.mods ?? [];
-  if (!mods.length) return '<span class="c-muted">—</span>';
+  if (!reparto) return '<span class="c-muted">—</span>';
+  const { buscados, misMods } = opts;
   const n = o.nImplicitos ?? 0;
   const coinc = modsCoincidentes(mods, buscados);
-  const aciertos = coinc.filter(Boolean).length;
   // Diferencias con el item del price check, como en la ficha del ojo del overlay.
-  const marcas = marcasContraItem(mods, misMods, n, nMios);
-  const linea = (m: string, idx: number) =>
-    `<div class="trade-oferta-mod${idx < n ? ' is-implicit' : ''}${coinc[idx] ? ' is-match' : ''}">${esc(m)}${marcas[idx]}</div>`;
-  const implicitos = mods.slice(0, n).map((m, idx) => linea(m, idx)).join('');
-  const explicitos = mods.slice(n).map((m, idx) => linea(m, idx + n)).join('');
+  const marcas = marcasContraItem(mods, misMods, n, opts.nMios);
+  const lineas = reparto.orden
+    .map((i, k) => {
+      const clases = [
+        'of-mod',
+        i < n ? 'is-implicit' : '',
+        i >= n && k > 0 && reparto.orden[k - 1] < n ? 'is-primer-explicito' : '',
+        coinc[i] ? 'is-match' : '',
+      ].filter(Boolean).join(' ');
+      return `<li class="${clases}" title="${esc(mods[i])}"><span class="of-mod-txt">${esc(mods[i])}</span>${marcas[i]}</li>`;
+    })
+    .join('');
+  const aciertos = coinc.filter(Boolean).length;
   const titulo = buscados.length ? ` title="${esc(tx`${aciertos} de ${buscados.length} mods buscados`)}"` : '';
-  const impBloque = implicitos ? `<div class="trade-oferta-bloque is-implicitos">${implicitos}</div>` : '';
-  const expBloque = explicitos ? `<div class="trade-oferta-bloque">${explicitos}</div>` : '';
-  return `<div class="trade-oferta-mods"${titulo}>${impBloque}${implicitos && explicitos ? '<div class="trade-oferta-mods-sep"></div>' : ''}${expBloque}${faltanEnOfertaHtml(mods, misMods, tituloFaltan, n, nMios, true)}</div>`;
+  const cuantos = reparto.perdidos.length;
+  const rotulo = opts.tituloPerdidos?.(cuantos) ?? tx`Le falta de tu item: ${cuantos} mod${cuantos === 1 ? '' : 's'}`;
+  // Sin `data-perdidos`: cada oferta se abre por separado, y solo se recuerda mientras la app está abierta.
+  const clave = claveOferta(o);
+  const perdidos = cuantos
+    ? `<details class="perdidos of-perdidos" data-of-perdidos="${esc(clave)}"${perdidosAbiertos.has(clave) ? ' open' : ''}><summary class="perdidos-tit">${rotulo}</summary>${reparto.perdidos.map((j) => `<div title="${esc(misMods[j])}">${lineaPerdidaHtml(misMods[j])}</div>`).join('')}</details>`
+    : '';
+  return `<ul class="of-mods-lista"${titulo}>${lineas}</ul>${perdidos}`;
 }
 
 export interface OpcionesTablaOfertas {
@@ -524,18 +574,40 @@ export interface OpcionesTablaOfertas {
   /** Mods con los que se compara cada oferta, y cuántos de los primeros no son explícitos. */
   misMods: string[];
   nMios?: number;
-  tituloFaltan?: string;
+  /** Título del desplegable con los mods de `misMods` que faltan. */
+  tituloPerdidos?: (cuantos: number) => string;
 }
+
+/** Propiedades que en la cabecera de la tabla van con símbolo; las demás, con su nombre. */
+const ICONO_METRICA: Record<string, string | undefined> = { DPS: ICO_DPS, Crit: ICO_CRIT, APS: ICO_APS, Sockets: ICO_SOCKET };
+
+/** Nombre completo de cada propiedad, al apuntar a su símbolo o a su valor. */
+const NOMBRE_METRICA: Record<string, string | undefined> = {
+  DPS: tx('Daño por segundo (DPS) a máxima calidad'), Crit: tx('Probabilidad de crítico'), APS: tx('Ataques por segundo'), Sockets: tx('Sockets de runa'),
+  Armour: tx('Armadura a máxima calidad'), Evasion: tx('Evasión a máxima calidad'), ES: tx('Escudo de energía a máxima calidad'), Block: tx('Probabilidad de bloqueo'), Q: tx('Calidad'),
+};
 
 /** Tabla de ofertas del trade. `data-trade-whisper`, `data-trade-oferta` y `data-trade-craftear` llevan la posición en `ofertas`, sea cual sea el orden. */
 export function tablaOfertasHtml(opts: OpcionesTablaOfertas): string {
-  const { ofertas, orden, mejoras, divisas, whisperCopiado, buscados, misMods, nMios } = opts;
-  const filas = ordenarOfertas(ofertas, mejoras, orden, divisas, opts.prioridad)
+  const { ofertas, orden, mejoras, divisas, whisperCopiado, misMods, nMios } = opts;
+  const reparto = repartirMods(ofertas, misMods, nMios);
+  const { columnas, valores } = metricasOfertas(ofertas);
+  const nColumnas = columnas.length + (mejoras ? 4 : 3);
+  const nombre = (c: string) => esc(NOMBRE_METRICA[c] ?? (c || tx('Otros')));
+  const rotulo = (c: string) => ICONO_METRICA[c] ?? esc(c || tx('Otros'));
+  // Bajo el número de sockets, el icono de cada runa y un aro por cada vacío; si falta algún icono, el texto de los vacíos.
+  const socketsHtml = (o: Oferta): string => {
+    const iconos = (o.engarzados ?? []).map((r) => ({ nombre: r.nombre, url: urlIconoSegura(r.icono) }));
+    if (!iconos.length || iconos.some((r) => !r.url)) return textoVacios(o.socketsVacios);
+    return iconos.map((r) => `<img class="of-runa" src="${esc(r.url)}" alt="${esc(r.nombre)}" title="${esc(r.nombre)}" draggable="false">`).join('')
+      + `<span class="of-runa is-vacia" title="${tx`Socket vacío`}"></span>`.repeat(o.socketsVacios ?? 0);
+  };
+  const bloques = ordenarOfertas(ofertas, mejoras, orden, divisas, opts.prioridad)
     .map((i) => {
       const o = ofertas[i];
       const pila = o.cantidadPila ? `<span class="trade-tag pila">×${o.cantidadPila}</span>` : '';
       const badges = [
-        o.ilvl ? `<span class="trade-ilvl">i${o.ilvl}</span>` : '',
+        o.ilvl ? `<span class="trade-ilvl" title="${tx`Nivel de objeto`}">i${o.ilvl}</span>` : '',
         o.corrupto ? `<span class="trade-tag corrupto" title="${tx`Corrupto`}">C</span>` : '',
         o.sinIdentificar ? `<span class="trade-tag sin-id" title="${tx`Sin identificar`}">?</span>` : '',
         o.vendida ? `<span class="trade-tag vendida" title="${tx`Ya no está a la venta a ese precio: se han abierto las parecidas`}">${tx`vendida`}</span>` : '',
@@ -563,49 +635,79 @@ export function tablaOfertasHtml(opts: OpcionesTablaOfertas): string {
         : '';
       const acciones = `${whisper}${abrir}${craftear}` || '<span class="c-muted">—</span>';
 
-      const props = o.propiedades?.length
-        ? `<div class="trade-item-props num">${o.propiedades.map((p) => `<span class="trade-prop-chip">${esc(p)}</span>`).join('')}</div>`
-        : '';
+      const metricas = columnas
+        .map((c) => {
+          const v = valores[i].get(c);
+          const dps = c === 'DPS' ? o.dps : undefined;
+          const partes = desgloseDps(dps).map((p) => `<span class="of-dps-${p.tipo}">${p.valor}</span>`);
+          const vacios = c === 'Sockets' ? socketsHtml(o) : '';
+          const desglose = partes.length || vacios ? `<span class="of-dps-desglose">${partes.join(' · ') || vacios}</span>` : '';
+          const detalleVacios = c !== 'Sockets' ? '' : (o.engarzados ?? []).map((r) => `\n${esc(r.nombre)}`).join('')
+            + (o.socketsVacios !== undefined ? `\n${tx`Vacíos: ${o.socketsVacios}`}` : '');
+          const titulo = dps ? esc(detalleDps(dps)) : `${nombre(c)}: ${esc(v ?? '—')}${detalleVacios}`;
+          return `<td class="of-col-metrica num${v === undefined ? ' c-muted' : ''}" title="${titulo}"><span class="of-etq">${rotulo(c)}</span>${esc(v ?? '—')}${desglose}</td>`;
+        })
+        .join('');
 
-      return `<tr class="trade-oferta-fila${o.vendida ? ' is-vendida' : ''}">
-        <td class="trade-col-precio num">${precioOfertaHtml(o, divisas)}${pila}</td>
-        <td class="trade-col-item">
-          <div class="trade-item-cell">
-            ${iconoItem ? `<img class="trade-item-ico" src="${esc(iconoItem)}" alt="" draggable="false">` : ''}
-            <div class="trade-item-meta">
-              ${nombreItem ? `<div class="trade-item-nombre" title="${esc(nombreItem)}">${esc(nombreItem)}</div>` : ''}
-              <div class="trade-item-badges">${badges || '<span class="c-muted">—</span>'}</div>
-              ${props}
+      return `<tbody class="of-bloque${o.vendida ? ' is-vendida' : ''}">
+        <tr class="of-cabecera">
+          <th scope="row" class="of-col-item">
+            <div class="trade-item-cell">
+              ${iconoItem ? `<img class="trade-item-ico" src="${esc(iconoItem)}" alt="" draggable="false">` : ''}
+              <div class="trade-item-meta">
+                ${nombreItem ? `<div class="trade-item-nombre" title="${esc(nombreItem)}">${esc(nombreItem)}</div>` : ''}
+                <div class="trade-item-badges num">${precioOfertaHtml(o, divisas)}${pila}${badges}</div>
+              </div>
             </div>
-          </div>
-        </td>
-        ${mejoras ? `<td class="trade-col-mejora">${celdaMejoraHtml(mejoras[i])}</td>` : ''}
-        <td class="trade-col-mods">${modsOfertaHtml(o, buscados, misMods, nMios, opts.tituloFaltan)}</td>
-        <td class="ta-r num c-muted trade-col-hace">${esc(haceCuanto(o.hace))}</td>
-        <td class="trade-col-vendedor" title="${esc(o.vendedor ?? '')}">
-          <span class="punto ${estado}" title="${esc(estadoTitulo)}"></span>
-          <span class="vendedor-txt">${esc(o.vendedor ?? '—')}</span>
-        </td>
-        <td class="ta-c trade-col-accion">${acciones}</td>
-      </tr>`;
+          </th>
+          ${metricas}
+          ${mejoras ? `<td class="of-col-mejora">${celdaMejoraHtml(mejoras[i])}</td>` : ''}
+          <td class="of-col-vendedor" title="${esc(o.vendedor ?? '')}">
+            <div class="of-vendedor">
+              <span class="punto ${estado}" title="${esc(estadoTitulo)}"></span>
+              <span class="vendedor-txt">${esc(o.vendedor ?? '—')}</span>
+            </div>
+            <div class="of-hace num c-muted">${esc(haceCuanto(o.hace))}</div>
+          </td>
+          <td class="of-col-accion">${acciones}</td>
+        </tr>
+        <tr class="of-mods-fila">
+          <td colspan="${nColumnas}">${modsOfertaHtml(o, reparto[i], opts)}</td>
+        </tr>
+      </tbody>`;
     })
     .join('');
 
+  const cabeceras = columnas.map((c) => `<th scope="col" class="of-col-metrica" title="${nombre(c)}">${rotulo(c)}</th>`).join('');
+  // Cada columna, lo justo para su valor más largo: con un ancho común se cortaba «5.00%».
+  // La línea del reparto del DPS va en letra pequeña: unos 6 px por carácter.
+  const reparteDps = Math.max(0, ...ofertas.map((o) => desgloseDps(o.dps).map((p) => p.valor).join(' · ').length));
+  // Un icono de runa (20px con su margen) cuenta como tres caracteres y medio.
+  const largoVacios = Math.max(0, ...ofertas.map((o) => Math.max(textoVacios(o.socketsVacios).length, o.engarzados ? 3.5 * (o.engarzados.length + (o.socketsVacios ?? 0)) : 0)));
+  // El «%» ocupa como carácter y medio: sin contarlo se cortaba la calidad («+20%»).
+  const largo = (v: string) => v.length + (v.includes('%') ? 0.5 : 0);
+  const anchos = columnas.map((c) => {
+    const ancho = 10 + 8 * Math.max(ICONO_METRICA[c] ? 2 : (c || tx('Otros')).length + 1, ...valores.map((f) => largo(f.get(c) ?? '—')));
+    const debajo = c === 'DPS' ? reparteDps : c === 'Sockets' ? largoVacios : 0;
+    return Math.max(ancho, 8 + 6 * debajo);
+  });
+  // Lo que pide la tabla en columnas: las de datos, las fijas en compacto (vendedor 88 + acciones 104, y 66 de «Build»)
+  // y 70 para el nombre. Con menos sitio se apila. Va en el font-size del contenedor (20em) porque @container no lee variables.
+  const minimo = anchos.reduce((a, b) => a + b, 0) + 88 + 104 + (mejoras ? 66 : 0) + 70;
   return `
-    <div class="table-wrap">
+    <div class="table-wrap of-caja" style="font-size:${minimo / 20}px">
       <table class="poe-table trade-ofertas-tabla">
+        <colgroup><col>${anchos.map((a) => `<col style="width:${a}px">`).join('')}${mejoras ? '<col class="of-ancho-mejora">' : ''}<col class="of-ancho-vendedor"><col class="of-ancho-accion"></colgroup>
         <thead>
           <tr>
-            <th>${tx`Precio`}</th>
-            <th>Item</th>
-            ${mejoras ? `<th>${tx`Tu build`}</th>` : ''}
-            <th>Mods</th>
-            <th class="ta-r">${tx`Hace`}</th>
-            <th>${tx`Vendedor`}</th>
-            <th class="ta-c">Whisper</th>
+            <th scope="col">${tx`Item y precio`}</th>
+            ${cabeceras}
+            ${mejoras ? `<th scope="col" title="${tx`Cuánto cambian el DPS y el EHP de tu build con cada oferta`}">Build</th>` : ''}
+            <th scope="col" class="of-col-vendedor">${tx`Vendedor`}</th>
+            <th scope="col" class="of-col-accion">${tx`Acciones`}</th>
           </tr>
         </thead>
-        <tbody>${filas}</tbody>
+        ${bloques}
       </table>
     </div>
   `;

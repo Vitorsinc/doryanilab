@@ -52,8 +52,8 @@ describe('plan-principal', () => {
     await vi.waitFor(() => expect(contenedor.innerHTML).toContain('plan-consumo'));
     elegir('unidad', 'exalted');
     expect(guardado.get('onmypath.plan.moneda')).toBe('exalted');
-    expect(contenedor.innerHTML).toContain('alt="ex"');
-    expect(contenedor.innerHTML).not.toMatch(/alt="(div|chaos)"/);
+    expect(contenedor.innerHTML).toContain('alt="Exalted Orb"');
+    expect(contenedor.innerHTML).not.toMatch(/alt="(Divine|Chaos) Orb"/);
   });
 
   it('al borrar el plan desaparece el siguiente paso, y sin item se oculta', async () => {

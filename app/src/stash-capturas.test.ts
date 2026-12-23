@@ -115,6 +115,16 @@ describe('corregirCasilla', () => {
   });
 });
 
+describe('corregirCasilla sin poder guardar', () => {
+  it('avisa si el hueco no tiene icono o la pestaña ya no está', () => {
+    const a = almacen();
+    guardarLectura('L', lectura(casilla('3,3', null, 1, { tipo: 'libre' }), casilla('9,9', null, 1, { tipo: 'desconocido' })), new Date(), a);
+    expect(corregirCasilla('L', 'currency', '3,3', { nombre: 'Chaos Orb' }, a)).toBe(false);
+    expect(corregirCasilla('L', 'currency', '9,9', { nombre: 'Chaos Orb' }, a)).toBe(true);
+    expect(corregirCasilla('L', 'otra', '9,9', { nombre: 'Chaos Orb' }, a)).toBe(false);
+  });
+});
+
 describe('combinar', () => {
   const leida = valorarCaptura('currency', captura(casilla('1,1', 'Exalted Orb', 500), casilla('2,2', 'Divine Orb', 10), casilla('3,3', 'Chaos Orb', 20)), SIN_NOMBRES, fuente);
 

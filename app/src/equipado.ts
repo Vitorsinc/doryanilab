@@ -4,9 +4,13 @@ import { tx } from './i18n';
 import { contarImplicitos, parsearItem, type Item } from './item';
 import {
   esEquipableParaPob,
-  faltanEnOfertaHtml,
+  lineaPerdidaHtml,
+  marcaPropiedad,
   marcasContraItem,
   modsPerdidos,
+  perdidosPlegadosHtml,
+  propiedadesPerdidas,
+  todosLosPerdidos,
   traducirHueco,
   type LineaMejora,
   type ResumenHuecoMejora,
@@ -211,13 +215,42 @@ export function etiquetaBasica(h: ResumenHuecoMejora): string {
     .filter(Boolean).join(' · ');
 }
 
-/** Mods del item con su diferencia y, debajo, los que se perderían de la pieza guardada. */
+/** Lo que se pierde de la pieza equipada, plegado. `soloMods`: entre las líneas no hay propiedades. */
+function perdidosEquipadoHtml(filas: readonly string[], soloMods: boolean): string {
+  const n = filas.length;
+  if (!n) return '';
+  return perdidosPlegadosHtml(soloMods ? tx`Pierdes de lo equipado: ${n} mod${n === 1 ? '' : 's'}` : tx`Pierdes de lo equipado: ${n}`, filas.join(''));
+}
+
+/** La lista que comparten todos los huecos, sin los `title` (nombran uno solo), o null si cambia de uno a otro. */
+export function listaComun(listas: readonly string[]): string | null {
+  if (listas.length < 2) return null;
+  const [primera, ...otras] = listas.map((l) => l.replace(/ title="[^"]*"/g, ''));
+  return primera && otras.every((l) => l === primera) ? primera : null;
+}
+
+/** Mods del item con su diferencia y, debajo y plegados, los que se perderían de la pieza guardada. */
 export function modsComparadosHtml(item: Item, modsPieza: readonly string[], nPieza?: number): string {
   const mods = item.mods.map((m) => m.texto);
   const n = contarImplicitos(item.mods);
   const marcas = marcasContraItem(mods, modsPieza, n, nPieza);
   return mods.map((m, i) => `<div class="basica-mod">${esc(m)}${marcas[i]}</div>`).join('')
-    + faltanEnOfertaHtml(mods, modsPieza, tx('Pierdes de lo equipado'), n, nPieza);
+    + perdidosEquipadoHtml(modsPerdidos(mods, { mods: [...modsPieza], nImplicitos: nPieza }, n).map(lineaPerdidaHtml), true);
+}
+
+/** Propiedades y mods del item con su diferencia y, plegado, lo que se pierde de la pieza de ese hueco (Upgrade con PoB2). */
+export function itemFrenteAEquipadoHtml(item: Item, h: ResumenHuecoMejora): string {
+  const mods = item.mods.map((m) => m.texto);
+  const n = contarImplicitos(item.mods);
+  const ref = { hueco: h.hueco, actual: h.actual, mods: h.modsActual ?? [], nImplicitos: h.nImplicitosActual, propiedades: h.propsActual ?? [] };
+  const lineas = formatearPropiedades(leerPropiedades(item.texto), item.texto, { incluirRareza: false, incluirNiveles: false })
+    .filter((l) => l.tipo !== 'separador');
+  const propsPerdidas = h.actual ? propiedadesPerdidas(lineas, ref.propiedades).map((l) => `${l.etiqueta}: ${l.valor}`) : [];
+  const perdidos = h.actual ? [...propsPerdidas, ...todosLosPerdidos(mods, ref, n)].map(lineaPerdidaHtml) : [];
+  const marcas = marcasContraItem(mods, h.actual ? ref.mods : [], n, ref.nImplicitos);
+  const props = lineas.map((l) => `<div class="frente-prop"><span>${esc(l.etiqueta)}:</span> ${esc(l.valor)}${h.actual ? marcaPropiedad(l, ref) : ''}</div>`).join('');
+  const filasMods = mods.map((m, i) => `<div class="basica-mod">${esc(m)}${marcas[i]}</div>`).join('');
+  return `<div class="frente">${props}${filasMods}${perdidosEquipadoHtml(perdidos, !propsPerdidas.length)}</div>`;
 }
 
 /** Botones «Lo llevo puesto» (uno por hueco posible), marcando el hueco que ya tiene este item. */

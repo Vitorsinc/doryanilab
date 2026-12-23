@@ -889,6 +889,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "doryanilab"
+version = "0.7.0"
+dependencies = [
+ "arboard",
+ "base64 0.22.1",
+ "flate2",
+ "libloading 0.8.9",
+ "png",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "sha1",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-clipboard-manager",
+ "tauri-plugin-global-shortcut",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-updater",
+ "tauri-plugin-window-state",
+ "tokio",
+ "windows",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
 name = "downcast-rs"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2631,30 +2656,6 @@ dependencies = [
  "objc2-app-kit",
  "objc2-core-foundation",
  "objc2-foundation",
-]
-
-[[package]]
-name = "on-my-path"
-version = "0.6.0"
-dependencies = [
- "base64 0.22.1",
- "flate2",
- "libloading 0.8.9",
- "png",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
- "sha1",
- "tauri",
- "tauri-build",
- "tauri-plugin-clipboard-manager",
- "tauri-plugin-global-shortcut",
- "tauri-plugin-single-instance",
- "tauri-plugin-updater",
- "tauri-plugin-window-state",
- "tokio",
- "windows",
- "windows-sys 0.59.0",
 ]
 
 [[package]]

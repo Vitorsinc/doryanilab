@@ -1,0 +1,17 @@
+/* Precio con icono: cifras todas de la misma altura y el orbe algo mayor, centrado con ellas y sin separarse al cortar la línea.
+   Alegreya trae por defecto cifras antiguas (el 1 y el 2 más bajos que el 6 y el 8); «lining-nums» las iguala. En la
+   fuente de títulos ese 1 parece una I, así que los importes van siempre con la de texto. */
+.precio-moneda, .tj-precio {
+  font-family: var(--font-body, var(--cuerpo));
+  font-variant: lining-nums tabular-nums;
+  white-space: nowrap;
+}
+.moneda, .tj-precio img {
+  display: inline-block;
+  /* 1cap = alto de las cifras. Con 1.13cap el dibujo mide justo lo mismo, pero en las tablas no se distingue. */
+  width: 1.6cap;
+  height: 1.6cap;
+  vertical-align: -0.32cap;
+  object-fit: contain;
+}
+.moneda { margin-left: 0.15em; }

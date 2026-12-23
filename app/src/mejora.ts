@@ -477,16 +477,19 @@ export function etiquetaHueco(h: ResumenHuecoMejora): string {
   return h.propio && h.veredicto === 'igual' ? tx('Equipado') : etiquetaVeredicto(h.veredicto);
 }
 
+/** Nombre de un hueco junto a los demás: con varios sets de armas, el primero también se nombra. */
+export function nombreHuecoComparado(h: ResumenHuecoMejora, huecos: readonly ResumenHuecoMejora[]): string {
+  const conSets = huecos.some((x) => / (Swap|Set 3)$/.test(x.huecoOriginal));
+  return conSets && /^Weapon \d$/.test(h.huecoOriginal) && !/\(set/.test(h.hueco) ? `${h.hueco} (set 1)` : h.hueco;
+}
+
 /** Botones para elegir con qué hueco o set se compara, si hay más de uno. */
 export function selectorHuecoHtml(huecos: readonly ResumenHuecoMejora[] | null | undefined): string {
   if (!huecos || huecos.length < 2) return '';
   const usado = mejorHueco(huecos);
-  // Con varios sets de armas, el primero también se nombra.
-  const conSets = huecos.some((h) => / (Swap|Set 3)$/.test(h.huecoOriginal));
-  const nombre = (h: ResumenHuecoMejora) => (conSets && /^Weapon \d$/.test(h.huecoOriginal) && !/\(set/.test(h.hueco) ? `${h.hueco} (set 1)` : h.hueco);
   const botones = huecos.map((h) => {
     const titulo = h.propio || h.basico?.mismo ? tx`${h.actual ?? ''} (es este item)` : h.actual ?? tx('Vacío');
-    return `<button type="button" class="of-orden-op${h === usado ? ' activo' : ''}" data-comparar-con="${escAttr(h.huecoOriginal)}" aria-pressed="${h === usado}" title="${escAttr(titulo)}">${escAttr(nombre(h))}</button>`;
+    return `<button type="button" class="of-orden-op${h === usado ? ' activo' : ''}" data-comparar-con="${escAttr(h.huecoOriginal)}" aria-pressed="${h === usado}" title="${escAttr(titulo)}">${escAttr(nombreHuecoComparado(h, huecos))}</button>`;
   }).join('');
   return `<div class="of-orden comparar-con"><span class="of-orden-etq">${tx`Comparar con`}</span>${botones}</div>`;
 }
@@ -582,6 +585,17 @@ export function marcaPropiedad(linea: LineaPropiedad, ref: ReferenciaEquipado | 
   return ` <span class="cmp-delta ${gana ? 'sube' : 'baja'}" title="${escAttr(titulo)}">(${delta > 0 ? '+' : MENOS}${cifra}${unidad})</span>`;
 }
 
+/** Propiedades de lo equipado que el item no tiene (daño elemental, bloqueo, una habilidad…), sin repetir. */
+export function propiedadesPerdidas(lineas: readonly LineaPropiedad[], equipadas: readonly LineaPropiedad[] | undefined): LineaPropiedad[] {
+  const vistas = new Set(lineas.map(claveDePropiedad));
+  return (equipadas ?? []).filter((l) => {
+    const clave = claveDePropiedad(l);
+    if (l.tipo === 'separador' || PROPIEDAD_SIN_COMPARAR.test(l.etiqueta) || vistas.has(clave)) return false;
+    vistas.add(clave);
+    return true;
+  });
+}
+
 export const escAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 export function fmtDelta(d: number, pct: boolean): string {
@@ -669,12 +683,35 @@ export function perdidosHtml(modsItem: readonly string[], ref: ReferenciaEquipad
       return `<div class="perdido-linea"><span class="perdido-txt">${escAttr(m)}</span> <span class="cmp-delta baja">(${fmtDelta(-v, /%/.test(m))})</span></div>`;
     })
     .join('');
-  // Desplegable, cerrado por defecto; se recuerda si el usuario lo deja abierto (los repintados no lo cierran).
+  const ayuda = ` title="${escAttr(tx`Mods de lo equipado en ${donde} que este item no tiene`)}"`;
+  const titulo = `${tx`Pierdes de lo equipado: ${perdidos.length} mod${perdidos.length === 1 ? '' : 's'}`} <span class="perdidos-donde">(${escAttr(donde)})</span>`;
+  return perdidosPlegadosHtml(titulo, filas, ayuda);
+}
+
+/** Lo que se pierde, en una línea desplegable: cerrada por defecto y se recuerda si el usuario la deja abierta (los repintados no la cierran). */
+export function perdidosPlegadosHtml(titulo: string, filas: string, atributos = ''): string {
   const abierto = leerPerdidosAbierto() ? ' open' : '';
-  return `<details class="perdidos" data-perdidos${abierto} title="${escAttr(tx`Mods de lo equipado en ${donde} que este item no tiene`)}"><summary class="perdidos-tit">${tx`Pierdes de lo equipado: ${perdidos.length} mod${perdidos.length === 1 ? '' : 's'}`} <span class="perdidos-donde">(${escAttr(donde)})</span></summary>${filas}</details>`;
+  return `<details class="perdidos" data-perdidos${abierto}${atributos}><summary class="perdidos-tit">${titulo}</summary>${filas}</details>`;
 }
 
 // ---- Ofertas del trade comparadas con el item del price check ----
+
+/** Como `modsPerdidos`, con los que no llevan cifra («Purifies on Killing Blow»). Las habilidades van en las propiedades. */
+export function todosLosPerdidos(modsItem: readonly string[], ref: Pick<ReferenciaEquipado, 'mods' | 'nImplicitos'>, nItem?: number): string[] {
+  const conPareja = new Set(emparejarLineas(modsItem, ref.mods, nItem, ref.nImplicitos));
+  const propios = new Set(modsItem.map(plantillaMod));
+  return ref.mods.filter((m, j) => {
+    if (!m || conPareja.has(j) || /^Grants Skill:/.test(m)) return false;
+    return valorMedio(m) !== undefined || !propios.has(plantillaMod(m));
+  });
+}
+
+/** Una línea que se pierde, tachada y con su valor en rojo si lo lleva. */
+export function lineaPerdidaHtml(texto: string): string {
+  const v = /^Grants Skill:/.test(texto) ? undefined : valorMedio(texto);
+  const delta = v === undefined ? '' : ` <span class="cmp-delta baja">(${fmtDelta(-v, /%/.test(texto))})</span>`;
+  return `<div class="perdido-linea"><span class="perdido-txt">${escAttr(limpiarMod(texto))}</span>${delta}</div>`;
+}
 
 /**
  * Para cada mod de una oferta, la diferencia con el mismo mod del item analizado en HTML o ''. `nOferta`/`nItem`:
@@ -687,16 +724,13 @@ export function marcasContraItem(modsOferta: readonly string[], modsItem: readon
 }
 
 /** Mods del item analizado que la oferta no tiene, en rojo. Vacío si la oferta no trae mods (p. ej. sin identificar). */
-export function faltanEnOfertaHtml(modsOferta: readonly string[], modsItem: readonly string[], titulo = tx('Le falta de tu item'), nOferta?: number, nItem?: number, plegable = false): string {
+export function faltanEnOfertaHtml(modsOferta: readonly string[], modsItem: readonly string[], titulo = tx('Le falta de tu item'), nOferta?: number, nItem?: number): string {
   if (!modsOferta.length) return '';
   const faltan = modsPerdidos(modsOferta, { mods: [...modsItem], nImplicitos: nItem }, nOferta);
   if (!faltan.length) return '';
   const filas = faltan
     .map((m) => `<div class="perdido-linea"><span class="perdido-txt">${escAttr(limpiarMod(m))}</span> <span class="cmp-delta baja">(${fmtDelta(-valorMedio(m)!, /%/.test(m))})</span></div>`)
     .join('');
-  if (plegable) {
-    return `<details class="faltan-oferta is-plegable"><summary class="faltan-tit">${titulo} (${faltan.length})</summary><div class="faltan-lista">${filas}</div></details>`;
-  }
   return `<div class="faltan-oferta"><div class="faltan-tit">${titulo}</div>${filas}</div>`;
 }
 

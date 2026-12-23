@@ -1,4 +1,4 @@
-# On my Path: instalar y probar en Windows
+# DoryaniLab: instalar y probar en Windows
 
 Versión de prueba: overlay con el precio de un item al copiarlo con **Ctrl+C** en Path of Exile 2.
 
@@ -9,7 +9,7 @@ Versión de prueba: overlay con el precio de un item al copiarlo con **Ctrl+C** 
 
 ## Opción A: instalador de la última release (recomendada)
 
-Descarga `OnMyPath_<versión>_x64-setup.exe` de https://github.com/Vitorsinc/on-my-path/releases/latest y ejecútalo. Se instala solo para tu usuario, sin permisos de administrador. Windows SmartScreen avisará de que el programa no está firmado: **Más información > Ejecutar de todas formas**.
+Descarga `DoryaniLab_<versión>_x64-setup.exe` de https://github.com/Vitorsinc/doryanilab/releases/latest y ejecútalo. Se instala solo para tu usuario, sin permisos de administrador. Windows SmartScreen avisará de que el programa no está firmado: **Más información > Ejecutar de todas formas**.
 
 Solo hace falta una vez: a partir de la 0.2 la app se actualiza sola (ver «Actualizaciones»).
 
@@ -17,13 +17,13 @@ Solo hace falta una vez: a partir de la 0.2 la app se actualiza sola (ver «Actu
 
 Cada cambio en el repositorio compila la app en un Windows de GitHub y guarda el instalador. Para probar juntos los cambios que aún no se han publicado, usa la rama `develop`.
 
-1. Abre https://github.com/Vitorsinc/on-my-path/actions/workflows/windows.yml?query=branch%3Adevelop (hay que iniciar sesión en GitHub)
+1. Abre https://github.com/Vitorsinc/doryanilab/actions/workflows/windows.yml?query=branch%3Adevelop (hay que iniciar sesión en GitHub)
 2. Entra en la última ejecución en verde y baja hasta **Artifacts**.
-3. Descarga **on-my-path-windows** (un .zip) y descomprímelo.
-4. Ejecuta `On my Path_<versión>_x64-setup.exe`. Se instala solo para tu usuario, sin permisos de administrador.
+3. Descarga **doryanilab-windows** (un .zip) y descomprímelo.
+4. Ejecuta `DoryaniLab_<versión>_x64-setup.exe`. Se instala solo para tu usuario, sin permisos de administrador.
 5. Windows SmartScreen avisará de que el programa no está firmado: **Más información > Ejecutar de todas formas**.
 
-En el mismo .zip va `on-my-path.exe` suelto, por si prefieres no instalar nada: también funciona con doble clic.
+En el mismo .zip va `doryanilab.exe` suelto, por si prefieres no instalar nada: también funciona con doble clic.
 
 ## Opción B: compilar en tu PC
 
@@ -51,8 +51,8 @@ Para publicar una versión nueva: sube el número de versión en `app/package.js
 
 ## Cómo se usa
 
-- Al arrancar no se ve ninguna ventana: aparece un icono en la bandeja del sistema (junto al reloj). Al pulsarlo se abre la ventana principal; con el botón derecho sale el menú, desde donde se cierra la app.
-- Para que se abra sola al encender el PC: **Ajustes > Inicio y actualizaciones > Arrancar con Windows** (viene desactivado).
+- Al abrirla se ve la ventana principal y aparece un icono en la bandeja del sistema (junto al reloj). Al cerrar la ventana, la app sigue en la bandeja: al pulsar el icono se vuelve a abrir; con el botón derecho sale el menú, desde donde se cierra la app.
+- Para que arranque sola al encender el PC: **Ajustes > Inicio y actualizaciones > Arrancar con Windows** (viene desactivado). Así arranca sin ventana, solo en la bandeja.
 - Con el juego activo, pon el ratón sobre un item y pulsa **Ctrl+C**. El panel aparece en la mitad de pantalla contraria al item, sin tapar los orbes ni la barra de habilidades.
 - **Esc** o la ✕ cierran el panel. Desde la bandeja, «Mostrar el último item» lo vuelve a abrir.
 - El panel se queda abierto hasta que lo cierres con Esc o ✕, o copies otro item. Con el botón ⚲ puedes hacer que se oculte solo al apartar el ratón.

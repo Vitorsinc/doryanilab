@@ -1,6 +1,6 @@
-# Reglas para Gemini en On my Path
+# Reglas para Gemini en DoryaniLab
 
-On my Path es una herramienta de escritorio para Path of Exile 2 (Windows 10/11, Tauri 2: Rust en `app/src-tauri/`, TypeScript en `app/src/`, licencia GPL-3.0). Plan en `docs/plan.md`; instalación y uso en `docs/instalacion.md`.
+DoryaniLab es una herramienta de escritorio para Path of Exile 2 (Windows 10/11, Tauri 2: Rust en `app/src-tauri/`, TypeScript en `app/src/`, licencia GPL-3.0). Plan en `docs/plan.md`; instalación y uso en `docs/instalacion.md`.
 
 ## Trabajas en equipo con Claude
 - Claude coordina y revisa; tú escribes código. Vitor es el dueño del proyecto y hace de enlace entre los dos.

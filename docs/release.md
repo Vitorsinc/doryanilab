@@ -1,10 +1,28 @@
-Versión de prueba de On my Path: overlay de precios para Path of Exile 2 (Windows 10/11, juego en inglés; la app, en español o inglés).
+Versión de prueba de DoryaniLab: overlay de precios para Path of Exile 2 (Windows 10/11, juego en inglés; la app, en español o inglés).
 
-**Instalar:** descarga `OnMyPath_<versión>_x64-setup.exe` y ejecútalo. Desde la 0.2 la app se actualiza sola. Si Windows SmartScreen avisa (el programa no está firmado): «Más información» > «Ejecutar de todas formas».
+**Instalar:** descarga `DoryaniLab_<versión>_x64-setup.exe` y ejecútalo. Desde la 0.2 la app se actualiza sola. Si Windows SmartScreen avisa (el programa no está firmado): «Más información» > «Ejecutar de todas formas».
 
 **Usar:** PoE2 en ventana sin bordes; Ctrl+C (o tu atajo) sobre un item muestra su precio. Esc cierra el panel; se sale desde el icono de la bandeja.
 
-Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/on-my-path/blob/main/docs/instalacion.md).
+Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/doryanilab/blob/main/docs/instalacion.md).
+
+Novedades de la 0.7.0:
+- La app pasa a llamarse DoryaniLab. Al actualizar sustituye a On my Path y conserva tus ajustes, tu historial y el arranque con Windows. Si la tenías anclada a la barra de tareas, vuelve a anclarla.
+- Price Check: ficha del item como la del overlay, con base, rareza, clase y niveles que se pulsan para filtrar.
+- Ofertas del trade: el precio va junto al item, cada propiedad en su columna y lo que perderías, en un desplegable.
+- Price Check: los mínimos de DPS y defensas se calculan a calidad 20.
+- Price Check: filtro de Rune Sockets, y cada oferta enseña sus sockets vacíos y las runas puestas.
+- Price Check: los únicos sin identificar se buscan por su base.
+- Upgrade: al comparar un item se ve también lo que pierdes de lo equipado.
+- Inicio: cabecera con tu ascendencia, sesión de hoy más clara y favoritos con precio objetivo opcional.
+- Precios con el icono de la divisa en lugar de la sigla.
+- Iconos nuevos en el menú, desplegables con un estilo común y tu fuente en toda la app.
+- Al abrir la app se ve la ventana principal; al arrancar con Windows, se queda en la bandeja.
+- El POESESSID solo se envía en las búsquedas de «Buscar mejora» que lo necesitan, y se avisa si ha caducado.
+- Mercado ya no enseña precios de ejemplo mientras carga.
+- Chat: avisa si un comando no se ha enviado y conserva las imágenes y archivos que tuvieras copiados.
+- Arreglado: «Mostrar el último item» no abría el overlay.
+- Arreglado: Ritual podía aprender un icono equivocado.
 
 Novedades de la 0.6.0:
 - La app también está en inglés: se elige en Ajustes > Idioma.
@@ -123,4 +141,4 @@ Novedades de la 0.2.1:
 
 ---
 
-Arte e iconos de Path of Exile 2 © Grinding Gear Games. On my Path no está afiliado ni respaldado por Grinding Gear Games.
+Arte e iconos de Path of Exile 2 © Grinding Gear Games. DoryaniLab no está afiliado ni respaldado por Grinding Gear Games.

@@ -201,6 +201,8 @@ pub struct MotorRitual {
     grises_aprendidos: Vec<(usize, Vec<f32>)>,
     memoria: HashMap<(usize, usize), CeldaMemorizada>,
     ultima: Option<EscenaRitual>,
+    /// Firma de la rejilla de `ultima`, para saber si ese altar sigue en pantalla.
+    firma: Vec<u8>,
 }
 
 impl MotorRitual {
@@ -232,6 +234,24 @@ impl MotorRitual {
 
     pub fn limpiar_escena(&mut self) {
         self.ultima = None;
+        self.firma.clear();
+    }
+
+    /// Procesa un altar recién capturado y recuerda su firma.
+    pub fn procesar_captura(&mut self, escena: EscenaRitual, firma: Vec<u8>) -> ResultadoRitual {
+        self.firma = firma;
+        self.procesar_escena(escena)
+    }
+
+    /// true si en la rejilla de ahora se reconocen los objetos del altar leído, aunque un tooltip tape parte.
+    pub fn sigue_el_altar(&self, ahora: &[u8]) -> bool {
+        let Some(ref u) = self.ultima else { return false };
+        if self.firma.len() != ahora.len() || self.firma.len() != u.ocupadas.len() {
+            return false;
+        }
+        let ocupadas = u.ocupadas.iter().filter(|&&o| o).count();
+        let iguales = u.ocupadas.iter().zip(self.firma.iter().zip(ahora)).filter(|(&o, (a, b))| o && a.abs_diff(**b) < CAMBIO_CELDA).count();
+        iguales >= MINIMO_CELDAS_IGUALES && iguales * 2 >= ocupadas
     }
 
     /// Carga el catálogo de poe.ninja + los prototipos reales guardados en disco y precompila todas
@@ -1481,6 +1501,11 @@ pub fn firma_rejilla_ritual(rgb: &[u8], ancho: usize, alto: usize, q: Cuadricula
     firma
 }
 
+/// Diferencia de brillo medio a partir de la cual una celda ya no enseña lo mismo.
+const CAMBIO_CELDA: u8 = 10;
+/// Con menos celdas iguales que estas, el parecido con el altar puede ser casualidad.
+const MINIMO_CELDAS_IGUALES: usize = 3;
+
 /// true si la cuadrícula de Ritual ha cambiado de contenido (reroll, compra, aplazado o cierre).
 pub fn cambio_rejilla_ritual(a: &[u8], b: &[u8]) -> bool {
     if a.is_empty() || a.len() != b.len() {
@@ -1491,7 +1516,7 @@ pub fn cambio_rejilla_ritual(a: &[u8], b: &[u8]) -> bool {
     for (&x, &y) in a.iter().zip(b) {
         let d = x.abs_diff(y);
         suma += d as u32;
-        if d >= 10 {
+        if d >= CAMBIO_CELDA {
             distintas += 1;
         }
     }
@@ -1980,6 +2005,28 @@ mod tests {
         // Tras el reroll cambia el resto del altar: lo de antes ya no vale.
         let otro = motor.procesar_escena(escena_con(&[&gemelo, &z, &x], 1.0, true));
         assert!(otro.items[0].incierto, "heredó el precio del altar anterior: {:?}", otro.items[0]);
+    }
+
+    #[test]
+    fn solo_se_aprende_si_el_altar_leido_sigue_en_pantalla() {
+        let (x, y) = (crear_rgba(1, 1, 2.0), crear_rgba(1, 1, 7.0));
+        let mut firma = vec![10u8; COLUMNAS * FILAS];
+        firma[..6].copy_from_slice(&[60, 90, 120, 70, 100, 80]);
+        let mut motor = MotorRitual::default();
+        assert!(!motor.sigue_el_altar(&firma), "sin altar leído");
+        motor.procesar_captura(escena_con(&[&x, &y, &x, &y, &x, &y], 1.0, false), firma.clone());
+        assert!(motor.sigue_el_altar(&firma));
+        // El tooltip tapa la mitad de los objetos.
+        let mut tapada = firma.clone();
+        tapada[..3].fill(12);
+        assert!(motor.sigue_el_altar(&tapada));
+        // Otra ventana en el mismo sitio (el stash): coinciden las celdas vacías, no los objetos.
+        let mut otra = firma.clone();
+        otra[..6].copy_from_slice(&[10, 40, 60, 71, 30, 81]);
+        assert!(!motor.sigue_el_altar(&otra));
+        assert!(!motor.sigue_el_altar(&[]));
+        motor.limpiar_escena();
+        assert!(!motor.sigue_el_altar(&firma));
     }
 
     #[test]
