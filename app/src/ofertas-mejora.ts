@@ -117,17 +117,42 @@ export function ordenarOfertas(
   return indices.sort((a, b) => (nota[a] === nota[b] ? 0 : nota[b] - nota[a]));
 }
 
+/** Espada para el DPS y escudo para el EHP: ocupan menos que las siglas. El nombre sale al apuntar a la celda (`title` de quien los usa). */
+const icoDato = (nombre: string, trazo: string) =>
+  `<i class="ico-dato"><svg viewBox="0 0 16 16" fill="currentColor" fill-rule="evenodd" role="img" aria-label="${nombre}"><path d="${trazo}"/></svg></i>`;
+const NOMBRE_DPS = tx('Daño por segundo (DPS)');
+const NOMBRE_EHP = tx('Aguante efectivo (EHP)');
+export const ICO_DPS = icoDato(NOMBRE_DPS, 'M14.5 1.5v3.2L7.4 11.8l1.3 1.3-1.2 1.2-2.1-2.1-2.5 2.5-1.6-1.6 2.5-2.5-2.1-2.1 1.2-1.2 1.3 1.3 7.1-7.1z');
+export const ICO_EHP = icoDato(NOMBRE_EHP, 'M8 1l5.5 2v4.6c0 3.4-2.3 6-5.5 7.4-3.2-1.4-5.5-4-5.5-7.4V3z');
+/** Con los motivos del juego: el destello y las estelas de las pasivas de crítico y velocidad, y el hueco redondo de runa. */
+export const ICO_CRIT = icoDato(tx('Probabilidad de crítico'), 'M8 .5l1.4 4.6 3.9-2.4-2.4 3.9L15.5 8l-4.6 1.4 2.4 3.9-3.9-2.4L8 15.5l-1.4-4.6-3.9 2.4 2.4-3.9L.5 8l4.6-1.4-2.4-3.9 3.9 2.4z');
+export const ICO_APS = icoDato(tx('Ataques por segundo'), 'M15.6 1L7.4 8.8.4 10.2 6.4 5.6zM15.6 6.6l-7.2 7-6 1.4 5.2-4.4z');
+export const ICO_SOCKET = icoDato(tx('Sockets'), 'M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm0 1.8a5.2 5.2 0 1 1 0 10.4A5.2 5.2 0 0 1 8 2.8zM8 4.6L11.4 8 8 11.4 4.6 8z');
+
+/** Líneas de cambios de Upgrade que van con símbolo, por `clave`. */
+const ICONO_LINEA: Record<string, string | undefined> = {
+  DPS: ICO_DPS, 'item:dps': ICO_DPS, TotalEHP: ICO_EHP, 'item:critico': ICO_CRIT, 'item:aps': ICO_APS,
+};
+
+/** Nombre de una línea de cambios: símbolo con la etiqueta completa en `title` o, en las demás, el texto. */
+export function etiquetaLineaHtml(l: { clave: string; etiqueta: string }): string {
+  const icono = ICONO_LINEA[l.clave];
+  if (!icono) return escAttr(l.etiqueta);
+  const nombre = l.etiqueta === 'DPS' ? NOMBRE_DPS : l.etiqueta === 'EHP' ? NOMBRE_EHP : l.etiqueta;
+  return `<span class="ico-linea" title="${escAttr(nombre)}">${icono}</span>`;
+}
+
 /** Cambios de DPS y EHP de una oferta, para la lista. */
 export function celdaMejoraHtml(m: MejoraOferta | undefined): string {
   if (m === undefined) return '';
   if (m === null) return `<span class="of-mejora-nada" title="${escAttr(tx('PoB2 no ha podido calcular esta oferta'))}">?</span>`;
-  const partes = ([['DPS', 'DPS'], ['TotalEHP', 'EHP']] as const).map(([clave, nombre]) => {
+  const partes = ([['DPS', ICO_DPS, NOMBRE_DPS], ['TotalEHP', ICO_EHP, NOMBRE_EHP]] as const).map(([clave, icono, nombre]) => {
     const l = m.lineas.find((x) => x.clave === clave);
     const clase = !l ? 'igual' : l.sentido === 'mejor' ? 'sube' : 'baja';
     const valor = !l ? '=' : l.porcentaje !== undefined ? `${formatearDelta(l.porcentaje, Math.abs(l.porcentaje) < 10 ? 1 : 0)}${PCT}` : formatearDelta(l.delta);
-    return `<span class="of-mejora-dato ${clase}"><i>${nombre}</i> ${escAttr(valor)}</span>`;
+    return `<span class="of-mejora-dato ${clase}" title="${escAttr(`${nombre}: ${l ? valor : tx('no cambia')}\n${tituloMejora(m)}`)}">${icono} ${escAttr(valor)}</span>`;
   });
-  return `<span class="of-mejora" title="${escAttr(tituloMejora(m))}">${partes.join('')}</span>`;
+  return `<span class="of-mejora">${partes.join('')}</span>`;
 }
 
 function tituloMejora(m: ResumenHuecoMejora): string {

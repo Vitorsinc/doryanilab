@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { botonesEquipar, compararBasica, etiquetaBasica, huecoEnSuSet, huecosComparables, huecosPosibles, leerEquipado, huecoPorLado } from './equipado';
+import { botonesEquipar, compararBasica, etiquetaBasica, huecoEnSuSet, huecosComparables, huecosPosibles, itemFrenteAEquipadoHtml, leerEquipado, huecoPorLado } from './equipado';
 import { parsearItem } from './item';
 import { marcasEquipado, mejorHueco, referenciaEquipado } from './mejora';
 
@@ -116,5 +116,28 @@ describe('hueco de una pieza copiada desde el equipo', () => {
     expect(huecoPorLado(it0('Quivers'), 'izq')).toBe('Weapon 2');
     expect(huecoPorLado(it0('Charms'), 'izq')).toBeUndefined();
     expect(huecoPorLado(it0('Rings'), null)).toBeUndefined();
+  });
+});
+
+describe('itemFrenteAEquipadoHtml', () => {
+  it('enseña lo que se pierde, también lo que no lleva cifra, y las diferencias del item', () => {
+    const item = parsearItem(anillo('Gale Band', ['+40 to maximum Life', '+10% to Fire Resistance']))!;
+    const html = itemFrenteAEquipadoHtml(item, {
+      huecoOriginal: 'Ring 1', hueco: 'Anillo 1', actual: 'Otro', lineas: [], veredicto: 'mixto',
+      modsActual: ['Grants Skill: Level 3 Parry', 'Purifies on Killing Blow', '+50 to maximum Life', '+20 to Dexterity'], nImplicitosActual: 2,
+      propsActual: [{ etiqueta: 'Elemental DPS', valor: '231.7', tipo: 'normal' }, { etiqueta: 'Grants Skill', valor: 'Level 3 Parry', tipo: 'mod' }, { etiqueta: 'Grants Skill', valor: 'Level 3 Parry', tipo: 'mod' }],
+    });
+    const perdidos = [...html.matchAll(/perdido-txt">([^<]*)</g)].map((m) => m[1]);
+    expect(perdidos).toEqual(['Elemental DPS: 231.7', 'Grants Skill: Level 3 Parry', 'Purifies on Killing Blow', '+20 to Dexterity']);
+    expect(html).toContain('(−232)');
+    expect(html).toMatch(/maximum Life <span class="cmp-delta baja"[^>]*>\(−10\)/);
+    expect(html).toMatch(/Fire Resistance <span class="cmp-delta sube"[^>]*>\(\+10%\)/);
+  });
+
+  it('con el hueco vacío no hay nada que perder', () => {
+    const item = parsearItem(anillo('Gale Band', ['+40 to maximum Life']))!;
+    const html = itemFrenteAEquipadoHtml(item, { huecoOriginal: 'Ring 2', hueco: 'Anillo 2', lineas: [], veredicto: 'mejora' });
+    expect(html).not.toContain('perdido-');
+    expect(html).toContain('+40 to maximum Life');
   });
 });

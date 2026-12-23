@@ -5,6 +5,8 @@ import type { VeredictoMejora } from '../mejora';
 export const CLAVE_HISTORIAL = 'onmypath.historial';
 export const LIMITE_HISTORIAL = 200;
 
+export type FuentePrecio = 'trade' | 'ninja';
+
 export interface EntradaHistorial {
   hora: string;
   nombre: string;
@@ -13,6 +15,8 @@ export interface EntradaHistorial {
   nivelItem?: number;
   texto: string;
   precio?: string;
+  /** De dónde salió `precio`; no está en las entradas guardadas con la 0.6.0 o anteriores. */
+  fuentePrecio?: FuentePrecio;
   icono?: string;
   /** Último veredicto de «¿Me mejora?» para este item (con PoB2 o con lo equipado). */
   veredicto?: VeredictoMejora;
@@ -62,13 +66,19 @@ export function actualizarPrecioHistorial(
   lista: readonly EntradaHistorial[],
   texto: string,
   precio: string,
+  fuentePrecio?: FuentePrecio,
 ): EntradaHistorial[] {
   const textoNorm = texto.trim();
   const idx = lista.findIndex((e) => e.texto.trim() === textoNorm);
   if (idx < 0) return lista.slice();
   const copia = lista.slice();
-  copia[idx] = { ...copia[idx], precio };
+  copia[idx] = { ...copia[idx], precio, ...(fuentePrecio ? { fuentePrecio } : {}) };
   return copia;
+}
+
+/** De dónde salió el precio guardado. Sin el dato (entradas antiguas), por la rareza: las bases normales van al trade. */
+export function fuenteDePrecio(e: Pick<EntradaHistorial, 'rareza' | 'fuentePrecio'>): FuentePrecio {
+  return e.fuentePrecio ?? (e.rareza === 'Rare' || e.rareza === 'Magic' || e.rareza === 'Normal' ? 'trade' : 'ninja');
 }
 
 /** Guarda la URL del icono resuelto en la entrada más reciente que coincida con el texto copiado. */
@@ -116,6 +126,7 @@ function esEntradaValida(v: unknown): v is EntradaHistorial {
     RAREZAS_VALIDAS.has(o.rareza as Rareza) &&
     typeof o.texto === 'string' &&
     (o.precio === undefined || typeof o.precio === 'string') &&
+    (o.fuentePrecio === undefined || o.fuentePrecio === 'trade' || o.fuentePrecio === 'ninja') &&
     (o.icono === undefined || typeof o.icono === 'string') &&
     (o.veredicto === undefined || VEREDICTOS_VALIDOS.has(o.veredicto as string)) &&
     (o.nivelItem === undefined || typeof o.nivelItem === 'number')

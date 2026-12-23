@@ -19,10 +19,10 @@ html[data-fuente='inter'] {
   --font-display: 'Inter', 'Segoe UI', sans-serif;
   --font-body: 'Inter', 'Segoe UI', sans-serif;
 }
-/* Como Awakened PoE Trade y Exiled Exchange 2: cuerpo en Exo 2 y títulos en versalitas
-   (ellos usan Fontin SmallCaps, del juego; aquí Alegreya SC, libre y ya empaquetada). */
 html[data-fuente='exo'] {
+  --titulo: 'Exo 2', 'Segoe UI', sans-serif;
   --cuerpo: 'Exo 2', 'Segoe UI', sans-serif;
+  --font-display: 'Exo 2', 'Segoe UI', sans-serif;
   --font-body: 'Exo 2', 'Segoe UI', sans-serif;
 }
 html[data-fuente='source'] {
@@ -37,7 +37,9 @@ html[data-fuente='sistema'] {
   --font-display: 'Segoe UI Semibold', 'Segoe UI', system-ui, sans-serif;
   --font-body: 'Segoe UI', system-ui, sans-serif;
 }
+/* Lo que el navegador pinta con su propia fuente si nadie dice otra cosa. */
+:where(button, input, select, textarea, code, kbd, samp, pre) { font-family: inherit; }
 /* Las fuentes sin versalitas no necesitan el espaciado extra de los títulos de PoE. */
 html[data-fuente]:not([data-fuente='clasica']) { font-synthesis: none; }
-html[data-fuente]:not([data-fuente='clasica']):not([data-fuente='exo']) .sec h2,
-html[data-fuente]:not([data-fuente='clasica']):not([data-fuente='exo']) .panel-title { letter-spacing: 0.02em; }
+html[data-fuente]:not([data-fuente='clasica']) .sec h2,
+html[data-fuente]:not([data-fuente='clasica']) .panel-title { letter-spacing: 0.02em; }

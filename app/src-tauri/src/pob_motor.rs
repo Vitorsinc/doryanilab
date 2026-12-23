@@ -486,7 +486,7 @@ Implicits: 0
         let guantes = "Item Class: Gloves\nRarity: Rare\nTest Grip\nDetailed Mitts\n--------\nArmour: 150\n--------\nItem Level: 70\n--------\n+120 to maximum Life\n+30% to Fire Resistance";
         // La prueba está en alguna subcarpeta de target/debug (depende de la versión de cargo) y la app, en target/debug.
         let prueba = std::env::current_exe().unwrap();
-        let exe = prueba.ancestors().skip(1).map(|d| d.join("on-my-path.exe")).find(|e| e.is_file()).expect("falta cargo build");
+        let exe = prueba.ancestors().skip(1).map(|d| d.join("doryanilab.exe")).find(|e| e.is_file()).expect("falta cargo build");
         let mut hijo = Command::new(&exe)
             .arg(crate::pob::ARG_TRABAJADOR)
             .env(crate::pob::VARIABLE_CARPETA, dir)

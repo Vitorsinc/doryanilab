@@ -331,7 +331,7 @@ describe('planHtml: imagen de la currency', () => {
   it('cambia la unidad de cada precio por la imagen de su orbe', () => {
     const chaos = (m: string) => (m === 'Chaos Orb' ? 'https://web.poecdn.com/c.png' : undefined);
     const html = planHtml(datosBase({ plan, resultado, icono: chaos, formatear: (v) => `${v} chaos` }));
-    expect(html).toContain('<img class="moneda moneda-ico" src="https://web.poecdn.com/c.png" alt="chaos"');
+    expect(html).toContain('<img class="moneda" src="https://web.poecdn.com/c.png" alt="Chaos Orb"');
     expect(html).not.toMatch(/\d chaos/);
   });
 

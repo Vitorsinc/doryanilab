@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluarFavorito, parsearObjetivo } from './favoritos';
+import { evaluarFavorito, leerFavoritos, parsearObjetivo } from './favoritos';
 import { Ninja } from './ninja';
 
 describe('favoritos', () => {
@@ -17,5 +17,19 @@ describe('favoritos', () => {
     expect(evaluarFavorito({ nombre: 'Anillo', cantidad: 60, divisa: 'exalted' }, ninja).alcanzado).toBe(true);
     expect(evaluarFavorito({ nombre: 'Anillo', cantidad: 40, divisa: 'exalted' }, ninja).alcanzado).toBe(false);
     expect(evaluarFavorito({ nombre: 'No existe', cantidad: 1, divisa: 'divine' }, ninja).actual).toBeUndefined();
+  });
+
+  it('sin precio objetivo solo sigue el item: tiene precio actual y nunca alerta', () => {
+    const ninja = new Ninja(async () => { throw new Error('sin red'); }, 'Liga');
+    ninja.indexarUnicos('UniqueRings', { lines: [{ name: 'Anillo', baseType: 'X', primaryValue: 0.5, listingCount: 20 }] });
+    const est = evaluarFavorito({ nombre: 'Anillo' }, ninja);
+    expect(est.actual).toBe(0.5);
+    expect(est.objetivo).toBeUndefined();
+    expect(est.alcanzado).toBe(false);
+  });
+
+  it('lee favoritos con y sin objetivo y descarta los incompletos', () => {
+    const guardado = JSON.stringify([{ nombre: 'A' }, { nombre: 'B', cantidad: 1, divisa: 'divine' }, { nombre: 'C', cantidad: 1 }]);
+    expect(leerFavoritos({ getItem: () => guardado }).map((f) => f.nombre)).toEqual(['A', 'B']);
   });
 });

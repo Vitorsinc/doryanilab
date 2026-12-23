@@ -10,7 +10,7 @@
 }
 
 .prop-etq {
-  color: var(--tenue);
+  color: var(--rarity-currency);
 }
 
 .prop-val {
@@ -19,7 +19,7 @@
 }
 
 .prop-val.prop-mod {
-  color: #8888ff;
+  color: var(--mod-color);
 }
 
 .prop-linea.secundario {
@@ -28,11 +28,11 @@
 }
 
 .prop-linea.secundario .prop-etq {
-  color: #7d7462;
+  color: var(--tenue);
 }
 
 .prop-linea.secundario .prop-val {
-  color: #aa9e82;
+  color: var(--rarity-currency);
   font-weight: 400;
 }
 

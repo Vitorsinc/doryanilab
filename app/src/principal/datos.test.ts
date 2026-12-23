@@ -277,8 +277,8 @@ Item Level: 78`;
       { etiqueta: 'Item Rarity', valor: 'Rare', tipo: 'normal' },
       { etiqueta: 'Item Level', valor: '62', tipo: 'normal' },
       { etiqueta: '', valor: '', tipo: 'separador' },
-      { etiqueta: 'DPS (Q20)', valor: '198.00', tipo: 'mod', extra: 'actual 175.50' },
-      { etiqueta: 'Physical DPS (Q20)', valor: '175.50', tipo: 'mod' },
+      { etiqueta: 'DPS (Q20)', valor: '205.50', tipo: 'mod', extra: 'actual 175.50' },
+      { etiqueta: 'Physical DPS (Q20)', valor: '183.00', tipo: 'mod' },
       { etiqueta: 'Elemental DPS', valor: '22.50', tipo: 'mod' },
       { etiqueta: 'Critical Hit Chance', valor: '6.50%', tipo: 'normal' },
       { etiqueta: 'Attacks per Second', valor: '1.50', tipo: 'normal' },
@@ -295,9 +295,9 @@ Item Level: 78`;
       { etiqueta: 'Rune Sockets', valor: '2', tipo: 'normal' },
       { etiqueta: '', valor: '', tipo: 'separador' },
       { etiqueta: 'Quality', valor: '+15%', tipo: 'mod' },
-      { etiqueta: 'Armour', valor: '500', tipo: 'mod' },
-      { etiqueta: 'Evasion Rating', valor: '300', tipo: 'normal' },
-      { etiqueta: 'Energy Shield', valor: '120', tipo: 'mod' },
+      { etiqueta: 'Armour', valor: '500', tipo: 'mod', extra: 'Q20 521' },
+      { etiqueta: 'Evasion Rating', valor: '300', tipo: 'normal', extra: 'Q20 312' },
+      { etiqueta: 'Energy Shield', valor: '120', tipo: 'mod', extra: 'Q20 124' },
       { etiqueta: 'Block chance', valor: '25%', tipo: 'normal' },
       { etiqueta: 'Spirit', valor: '100', tipo: 'normal' },
     ]);
@@ -502,6 +502,11 @@ describe('búsqueda en el trade desde la ventana principal (trade-vista)', () =>
 
     expect(rapido.some((f) => f.derivado === 'suma' && !f.activo)).toBe(true);
     expect(rapido.some((f) => f.propiedad?.id === 'ilvl' && !f.activo)).toBe(true);
+
+    // Un único se busca sin sus mods, como en el overlay.
+    const unico = crearFiltrosItem(trade, { ...anillo, rareza: 'Unique' }, { tolerancia: 0.1, modoPrecio: 'rapido' });
+    expect(unico.some((f) => f.statId)).toBe(true);
+    expect(unico.every((f) => !f.activo)).toBe(true);
   });
 
   it('renderiza tabla de filtros plegada, estado Buscando…, errores y resultados con mods y whisper', () => {

@@ -1,3 +1,4 @@
+import { precioHtml, textoConSiglas } from '../precio-html';
 import { COMA, LOCAL, leerNumero, tx } from '../i18n';
 /**
  * Interacciones modernas de la ventana principal:
@@ -635,7 +636,8 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     // Píldora del item activo
     const railCard = document.getElementById('rail-item-card');
     const railName = railCard?.querySelector('.item-name')?.textContent?.trim() ?? '';
-    const railPrice = document.getElementById('rail-price')?.textContent?.trim() ?? '';
+    const elPrecio = document.getElementById('rail-price');
+    const railPrice = elPrecio ? textoConSiglas(elPrecio) : '';
     const railVerdict = document.getElementById('rail-verdict')?.textContent?.trim() ?? '';
     const arte = railCard?.getAttribute('data-arte') ?? '';
     const hdrClass = railCard?.querySelector('.item-header')?.className ?? '';
@@ -648,7 +650,8 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
       if (railName && !/sin item|copia un item|^no item|copy an item/i.test(railName)) {
         pillItem.hidden = false;
         pillName.textContent = railName;
-        pillMeta.textContent = acortarPrecioBadge(railPrice);
+        const icono = elPrecio?.querySelector<HTMLImageElement>('img.moneda')?.src;
+        pillMeta.innerHTML = precioHtml(acortarPrecioBadge(railPrice), () => icono);
         pillDot.className = `topbar-item-dot ${clasePuntoRareza(arte || hdrClass)}`;
       } else {
         pillItem.hidden = true;

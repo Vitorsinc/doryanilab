@@ -84,7 +84,7 @@
 }
 
 .plan-compartir-fila button {
-  padding: 4px 10px;
+  padding: 3px 10px;
   font-size: var(--fs-sm);
   white-space: nowrap;
 }
@@ -545,25 +545,12 @@
   text-align: right;
 }
 
-.plan-consumo-precio .moneda-ico,
-.plan-valor .moneda-ico {
-  width: 16px;
-  height: 16px;
-  margin: 0 0 0 1px;
-  vertical-align: -3px;
-}
-
 .plan-coste-medio {
   align-items: center;
 }
 
 .plan-coste-medio .cost-big {
   font-size: calc(var(--fs-lg) * 1.2);
-}
-
-.plan-coste-medio .moneda-ico {
-  width: 22px;
-  height: 22px;
 }
 
 .plan-fila-sec small {

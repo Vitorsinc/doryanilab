@@ -188,7 +188,6 @@ button.mejora-mas:hover {
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.85); cursor: default;
 }
 .mejora-tag:hover .mejora-pop, .mejora-tag:focus-within .mejora-pop { display: block; }
-.mejora-pop-tit { margin-bottom: 6px; font: 500 12px var(--titulo); letter-spacing: 0.06em; color: var(--bronce-claro); text-align: center; }
 /* Un cuadro por hueco, uno encima de otro. */
 .mejora-pop .mejora-cols, .mejora-pop .mejora-cols.dos { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 /* Que la línea bajo el título no quede debajo de la etiqueta. */

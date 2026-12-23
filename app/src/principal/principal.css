@@ -11,7 +11,7 @@
 }
 
 /* =========================================================================
-   SISTEMA VISUAL — ON MY PATH (inspirado en Path of Exile 2)
+   SISTEMA VISUAL — DORYANILAB (inspirado en Path of Exile 2)
    Reglas estrictas:
    - Fondo #0E0A07 con grano sutil CSS; paneles rgba(20, 15, 10, 0.96)
    - Doble borde: exterior negro 1px, interior bronce #6E5532 1px, radio 2px
@@ -19,6 +19,8 @@
    - Transiciones <= 100ms; sin colores saturados ni botones redondeados
    ========================================================================= */
 :root {
+  /* Altura única de botones, desplegables y campos de la ventana principal. */
+  --alto-control: 28px;
   --bg-base: #0E0A07;
   --bg-panel: rgba(20, 15, 10, 0.96);
   --bg-panel-alt: rgba(26, 20, 14, 0.96);
@@ -66,6 +68,7 @@
 
 html, body {
   margin: 0;
+  user-select: none;
   padding: 0;
   height: 100%;
   background-color: var(--bg-base);
@@ -80,6 +83,11 @@ html, body {
   font-size: var(--fs-md);
   line-height: 1.42;
   -webkit-font-smoothing: antialiased;
+}
+
+/* La interfaz no se selecciona como texto; los campos donde se escribe o se pega, sí. */
+input, textarea, [contenteditable='true'] {
+  user-select: text;
 }
 
 /* Cifras tabulares en datos numéricos */
@@ -205,7 +213,8 @@ button, .btn {
   border: 1px solid var(--border-bronze);
   outline: 1px solid var(--border-outer);
   border-radius: var(--radius);
-  padding: 6px 12px;
+  min-height: var(--alto-control);
+  padding: 3px 12px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -231,6 +240,21 @@ button:disabled:hover, .btn:disabled:hover {
 button:focus-visible, select:focus-visible, input:focus-visible {
   outline: 1px solid var(--border-bronze-hover);
   outline-offset: 1px;
+}
+/* Controles que van dentro de otro o de una línea de texto: siguen el tamaño de lo que los contiene. */
+.campo-lim .pasos button,
+.topbar-item-main,
+.topbar-item-clear,
+.cmd-esc-btn,
+.trade-plegar,
+.plan-quitar,
+.fav-quitar,
+.app-footer .btn-link,
+.emu-mod .emu-marcar,
+.league-picker select,
+.campo-lim input,
+.cmd-search-row input {
+  min-height: 0;
 }
 button.btn-primary {
   background: #231A11;
@@ -258,7 +282,8 @@ select, input[type="search"], input[type="text"], input[type="password"] {
   border: 1px solid var(--border-bronze);
   outline: 1px solid var(--border-outer);
   border-radius: var(--radius);
-  padding: 5px 10px;
+  min-height: var(--alto-control);
+  padding: 3px 10px;
   transition: border-color var(--t-fast);
 }
 select:hover, input[type="search"]:hover, input[type="text"]:hover, input[type="password"]:hover {
@@ -502,14 +527,15 @@ select:disabled:hover {
   outline: none;
   text-align: left;
 }
+/* Glifos macizos de dos tonos: las zonas en sombra llevan su propia opacidad en el SVG. */
 .nav-btn svg {
-  width: 17px;
-  height: 17px;
-  stroke: var(--text-muted);
-  fill: none;
-  stroke-width: 1.5;
+  width: 21px;
+  height: 21px;
+  color: var(--text-muted);
+  fill: currentColor;
+  stroke: none;
   flex-shrink: 0;
-  transition: stroke var(--t-fast);
+  transition: color var(--t-fast);
 }
 .nav-btn:hover {
   background: rgba(110, 85, 50, 0.12);
@@ -517,7 +543,7 @@ select:disabled:hover {
   color: var(--text-main);
 }
 .nav-btn:hover svg {
-  stroke: var(--text-main);
+  color: var(--text-main);
 }
 .nav-btn[aria-current="page"] {
   background: rgba(110, 85, 50, 0.2);
@@ -526,7 +552,7 @@ select:disabled:hover {
   color: var(--text-strong);
 }
 .nav-btn[aria-current="page"] svg {
-  stroke: #D9BE87;
+  color: var(--omp-gold-accent);
 }
 
 .sidebar-foot {
@@ -653,16 +679,6 @@ select:disabled:hover {
   border-radius: var(--radius);
   vertical-align: -3px;
   flex-shrink: 0;
-}
-
-.price-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  vertical-align: middle;
-}
-.ta-r .price-inline {
-  justify-content: flex-end;
 }
 
 .item-cell {
@@ -992,7 +1008,6 @@ table.poe-table tbody tr.is-selected {
 }
 .price-right-col > .price-hero { flex: 0 0 auto; }
 .price-right-col > #price-listings-panel { margin: 0; }
-.price-right-col .trade-col-precio { white-space: nowrap; }
 
 /* Estimación compacta (con los filtros en el item): precio y cifras en una franja, la fuente en una línea pequeña. */
 .price-hero.is-compacta {
@@ -1103,7 +1118,7 @@ table.poe-table tbody tr.is-selected {
 }
 .chip {
   font-size: var(--fs-sm);
-  padding: 4px 9px;
+  padding: 3px 9px;
   color: var(--text-muted);
   background: #140E0A;
   border-color: rgba(110, 85, 50, 0.5);
@@ -1282,7 +1297,7 @@ table.poe-table tbody tr.is-selected {
   border: 0;
   background: none;
   color: #C9A25A;
-  font: 8px/1 sans-serif;
+  font: 8px/1 var(--font-body);
   cursor: pointer;
 }
 .campo-lim .pasos button:hover {
@@ -1364,9 +1379,10 @@ table.poe-table tbody tr.is-selected {
   margin-top: 10px;
 }
 .barra-desplegables {
-  align-items: start;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: flex-start;
+  /* Cada uno según sus opciones; si no caben los tres, bajan de línea: recortados no se distinguiría la divisa. */
+  display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   width: 100%;
 }
@@ -1386,26 +1402,8 @@ table.poe-table tbody tr.is-selected {
 .desp-btn {
   display: inline-flex;
   align-items: center;
-  justify-content: space-between;
   gap: 6px;
   width: 100%;
-  height: 30px;
-  padding: 0 9px;
-  background: #17110C;
-  border: 1px solid var(--border-bronze);
-  outline: 1px solid var(--border-outer);
-  border-radius: var(--radius);
-  font-family: var(--font-body);
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  color: var(--text-main);
-  cursor: pointer;
-}
-.desp-btn:hover,
-.desp-btn.abierto {
-  background: #231A12;
-  border-color: var(--border-bronze-hover);
-  color: var(--text-strong);
 }
 .desp-txt {
   flex: 1 1 auto;
@@ -1414,12 +1412,6 @@ table.poe-table tbody tr.is-selected {
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: left;
-}
-.desp-chev {
-  flex: 0 0 auto;
-  font-size: 13px;
-  line-height: 1;
-  color: var(--border-bronze-hover);
 }
 .desp-ico {
   width: 18px;
@@ -1436,45 +1428,15 @@ table.poe-table tbody tr.is-selected {
 /* Flota bajo su botón: abrirlo no mueve lo que hay debajo. */
 .desp-menu {
   position: absolute;
-  top: calc(100% + 2px);
+  top: calc(100% + 3px);
   left: 0;
-  right: 0;
   z-index: 30;
-  padding: 3px;
-  background: #140F0B;
-  border: 1px solid var(--border-bronze);
-  outline: 1px solid var(--border-outer);
-  border-radius: var(--radius);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.78);
   max-height: 260px;
-  overflow-y: auto;
 }
-.desp-op {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  padding: 4px 7px;
-  text-align: left;
-  font-family: var(--font-body);
-  font-size: var(--fs-sm);
-  font-weight: 400;
-  color: #B8B09C;
-  background: transparent;
-  border: none;
-  outline: none;
-  border-radius: var(--radius);
-  cursor: pointer;
-}
-.desp-op:hover {
-  background: #292017;
-  color: var(--text-strong);
-}
-.desp-op.activo {
-  font-weight: 700;
-  color: #F5EBD4;
-  background: rgba(184, 146, 90, 0.16);
+/* El último se abre hacia la izquierda para no salirse del panel. */
+.desp:last-child .desp-menu {
+  right: 0;
+  left: auto;
 }
 .desp-op-txt {
   display: inline-flex;
@@ -1595,20 +1557,232 @@ table.poe-table tbody tr.is-selected {
   gap: 6px;
 }
 
-.trade-ofertas-tabla tbody tr.trade-oferta-fila {
-  cursor: pointer;
+/* Ofertas del trade: cada una es un <tbody> con la cabecera (columnas alineadas) y debajo sus mods a todo el ancho. */
+.of-caja {
+  /* Su font-size lo pone trade-vista.ts: 20em es el ancho mínimo de la tabla en columnas. */
+  container-type: inline-size;
 }
-.trade-ofertas-tabla tbody tr.trade-oferta-fila.is-selected {
-  background: rgba(201, 160, 74, 0.2);
-  box-shadow: inset 3px 0 0 #C9A04A;
+table.poe-table.trade-ofertas-tabla {
+  table-layout: fixed;
 }
-.trade-ofertas-tabla td {
-  vertical-align: top;
+.of-ancho-mejora { width: 66px; }
+.of-ancho-vendedor { width: 116px; }
+/* Tres botones de 30px con su margen (whisper, abrir y craftear) y el relleno de la celda. */
+.of-ancho-accion { width: 104px; }
+table.poe-table.trade-ofertas-tabla :is(th, td) {
+  padding: 5px 4px;
 }
-
-.trade-col-precio {
+table.poe-table.trade-ofertas-tabla thead th {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
+table.poe-table.trade-ofertas-tabla tbody :is(th, td) {
+  border-bottom: 0;
+  text-align: left;
+  font-weight: 400;
+}
+/* La celda del item es cabecera de fila: sin el estilo de cabecera de columna de .poe-table. */
+table.poe-table.trade-ofertas-tabla tbody th {
+  font-family: var(--font-body);
+  font-variant: normal;
+  letter-spacing: normal;
+  color: var(--text-main);
+  background: none;
+  white-space: normal;
+  vertical-align: middle;
+}
+/* Dos líneas de 20px comunes a todas las celdas: la del nombre del item y la del precio. */
+table.poe-table.trade-ofertas-tabla .of-cabecera > :is(th, td) {
+  vertical-align: top;
+  line-height: 20px;
+}
+.of-cabecera :is(.trade-item-nombre, .of-mejora, .of-dps-desglose) {
+  line-height: 20px;
+}
+.of-cabecera .trade-item-badges {
+  min-height: 20px;
+  margin-top: 0;
+}
+table.poe-table.trade-ofertas-tabla tbody tr:hover {
+  background: none;
+}
+table.poe-table.trade-ofertas-tabla tbody.of-bloque {
+  border-bottom: 2px solid var(--border-bronze);
+}
+table.poe-table.trade-ofertas-tabla tbody.of-bloque:hover {
+  background: rgba(110, 85, 50, 0.11);
+}
+table.poe-table.trade-ofertas-tabla :is(th, td).of-col-metrica {
+  cursor: help;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+table.poe-table.trade-ofertas-tabla :is(th, td).of-col-accion {
+  text-align: right;
+  white-space: nowrap;
+}
+table.poe-table.trade-ofertas-tabla .of-mods-fila > td {
+  padding: 0 4px 6px;
+}
+.of-vendedor {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.of-vendedor .punto {
+  flex: none;
+}
+.of-vendedor .vendedor-txt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Bajo el nombre, no bajo el punto de estado (7px + 6px). */
+.of-hace {
+  font-size: 12px;
+  padding-left: 13px;
+}
+/* El símbolo o nombre de cada propiedad va en la cabecera; en estrecho no la hay y sale sobre el valor. */
+.of-etq {
+  display: none;
+}
+.of-col-metrica .ico-dato svg {
+  width: 14px;
+  height: 14px;
+  margin-inline: auto;
+}
+/* En estrecho, el sitio es para el nombre y el precio: sin icono y, si aún falta, con los datos debajo. */
+@container (max-width: calc(20em + 100px)) {
+  .trade-ofertas-tabla .trade-item-ico {
+    display: none;
+  }
+  .of-ancho-vendedor { width: 88px; }
+}
+@container (max-width: 20em) {
+  .trade-ofertas-tabla,
+  .trade-ofertas-tabla :is(tbody, .of-mods-fila, .of-mods-fila > td) {
+    display: block;
+  }
+  .trade-ofertas-tabla :is(colgroup, thead) {
+    display: none;
+  }
+  .trade-ofertas-tabla .of-cabecera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 6px;
+  }
+  .trade-ofertas-tabla .of-cabecera > th {
+    flex: 1 0 100%;
+  }
+  .trade-ofertas-tabla .of-col-vendedor {
+    flex: 1 1 90px;
+    min-width: 0;
+  }
+  .trade-ofertas-tabla .of-col-accion {
+    margin-left: auto;
+  }
+  .trade-ofertas-tabla .of-etq {
+    display: block;
+    font-size: 10px;
+    color: var(--text-muted);
+  }
+}
+.of-dps-desglose {
+  display: block;
+  font-size: 10.5px;
+  line-height: 1.15;
+  color: var(--text-muted);
+}
+/* Runas de la oferta y, como un aro, sus sockets vacíos. */
+.of-runa {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  margin: 0 1px;
+  object-fit: contain;
+  vertical-align: middle;
+}
+.of-runa.is-vacia {
+  width: 10px;
+  height: 10px;
+  margin: 0 3px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.of-dps-elemental { color: var(--mod-color); }
+.of-dps-caos { color: var(--text-main); }
+/* Temas claros: el amarillo y el lila de siempre no se leen sobre blanco. */
+html:is([data-tema='papel'], [data-tema='pergamino']) .trade-ofertas-tabla {
+  & thead th { background: var(--omp-sunken); }
+  & :is(.of-mod.is-match, .oferta-precio) { color: var(--gold-t1); }
+  & .of-mod.is-implicit:not(.is-match) { color: var(--mod-color); }
+  & .cmp-delta.sube { color: var(--good); }
+  & :is(.cmp-delta.baja, .of-perdidos .perdidos-tit, .perdido-linea) { color: var(--bad); }
+}
+.of-mods-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 1.3;
+}
+.of-mod {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  color: var(--mod-color);
+}
+.of-mod-txt,
+.of-perdidos .perdido-txt {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.of-mod .cmp-delta,
+.of-perdidos .cmp-delta {
+  flex: none;
+}
+.of-mod.is-primer-explicito {
+  border-top: 1px solid var(--border-subtle);
+  margin-top: 2px;
+  padding-top: 2px;
+}
+.of-mod.is-implicit {
+  color: #B4B4FF;
+  opacity: 0.82;
+}
+.of-mod.is-match {
+  color: #F2CF73;
+  font-weight: 600;
+}
+.of-mod.is-match .of-mod-txt::before {
+  content: "✓ ";
+  color: var(--good);
+}
+.trade-ofertas-tabla .of-perdidos {
+  margin: 4px 0 0;
+  padding-top: 3px;
+}
+/* El tamaño va en las líneas: `#view-precio .perdidos` pone el suyo en el bloque. */
+.of-perdidos :is(.perdidos-tit, .perdido-linea) {
+  font-size: 12px;
+  line-height: 1.3;
+}
+.of-perdidos .perdido-linea {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
 .oferta-precio {
   font-weight: 700;
   color: #EFE3C2;
@@ -1625,18 +1799,6 @@ table.poe-table tbody tr.is-selected {
 .oferta-precio.div-mirror {
   color: #9BE8FF;
 }
-.moneda {
-  width: 18px;
-  height: 18px;
-  vertical-align: -3px;
-  margin-left: 4px;
-  object-fit: contain;
-}
-
-.trade-col-item {
-  min-width: 140px;
-  max-width: 220px;
-}
 .trade-item-cell {
   display: flex;
   align-items: center;
@@ -1644,8 +1806,8 @@ table.poe-table tbody tr.is-selected {
   min-width: 0;
 }
 .trade-item-ico {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   object-fit: contain;
   flex-shrink: 0;
   background: #0B0907;
@@ -1659,29 +1821,22 @@ table.poe-table tbody tr.is-selected {
 .trade-item-nombre {
   color: var(--text-strong);
   font-weight: 600;
-  white-space: nowrap;
+  line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .trade-item-badges {
   display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 2px;
-}
-.trade-item-props {
-  display: flex;
   flex-wrap: wrap;
-  gap: 3px 6px;
-  margin-top: 4px;
-  font-size: 11px;
-  line-height: 1.25;
-  color: var(--text-muted);
+  align-items: center;
+  gap: 2px 6px;
+  margin-top: 3px;
 }
-.trade-prop-chip {
+.trade-item-badges .oferta-precio {
+  margin-right: 2px;
+  font-size: 15px;
   white-space: nowrap;
-  color: var(--text-main);
-  opacity: 0.88;
 }
 .trade-ilvl {
   color: var(--text-muted);
@@ -1711,7 +1866,7 @@ table.poe-table tbody tr.is-selected {
   border: 1px solid currentColor;
 }
 
-.trade-oferta-fila.is-vendida {
+.of-bloque.is-vendida {
   opacity: 0.55;
 }
 
@@ -1721,46 +1876,6 @@ table.poe-table tbody tr.is-selected {
   border: 1px solid var(--border-subtle);
 }
 
-.trade-col-mods {
-  min-width: 220px;
-}
-.trade-oferta-mods {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 12px;
-  line-height: 1.3;
-}
-.trade-oferta-mod {
-  color: var(--mod-color);
-}
-.trade-oferta-mod.is-implicit {
-  color: #B4B4FF;
-  opacity: 0.82;
-}
-.trade-oferta-mod.is-match {
-  color: #F2CF73;
-  font-weight: 600;
-}
-.trade-oferta-mod.is-match::before {
-  content: "✓ ";
-  color: var(--good);
-}
-.trade-oferta-mods-sep {
-  height: 1px;
-  margin: 2px 0;
-  background: linear-gradient(90deg, var(--border-subtle), transparent);
-}
-
-.trade-col-hace {
-  white-space: nowrap;
-}
-.trade-col-vendedor {
-  white-space: nowrap;
-  max-width: 170px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .punto {
   display: inline-block;
   width: 7px;
@@ -1785,10 +1900,6 @@ table.poe-table tbody tr.is-selected {
   vertical-align: middle;
 }
 
-.trade-col-accion {
-  width: 84px;
-  white-space: nowrap;
-}
 .trade-whisper-btn {
   min-width: 30px;
   padding: 3px 7px;
@@ -1802,12 +1913,6 @@ table.poe-table tbody tr.is-selected {
 .trade-whisper-btn.is-copied {
   border-color: var(--good);
   color: var(--good);
-}
-
-@media (max-width: 720px) {
-  .barra-desplegables {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* =========================================================================
@@ -1841,10 +1946,8 @@ table.poe-table tbody tr.is-selected {
 }
 .verdict-word.v-mejora { border-color: var(--good); color: var(--good); background: rgba(127, 163, 107, 0.1); }
 .verdict-word.v-empeora { border-color: var(--bad); color: var(--bad); background: rgba(181, 82, 74, 0.1); }
-.verdict-word.v-lateral,
-.verdict-word.v-igual { border-color: var(--rarity-currency); color: var(--rarity-currency); background: rgba(170, 158, 130, 0.09); }
-.verdict-word.v-incierto,
-.verdict-word.v-mixto { border-color: var(--warn); color: var(--warn); background: rgba(196, 154, 82, 0.1); }
+.verdict-word.v-lateral { border-color: var(--rarity-currency); color: var(--rarity-currency); background: rgba(170, 158, 130, 0.09); }
+.verdict-word.v-incierto { border-color: var(--warn); color: var(--warn); background: rgba(196, 154, 82, 0.1); }
 
 .verdict-scale {
   display: flex;
@@ -1872,6 +1975,9 @@ table.poe-table tbody tr.is-selected {
   gap: 8px;
   margin-bottom: 14px;
 }
+.preset-bar button { padding-block: 1px; } /* llevan un icono de 24 px */
+.setting-row > button { flex-shrink: 0; white-space: nowrap; }
+.setting-row select { flex-shrink: 0; }
 
 .compare-grid {
   display: grid;
@@ -2434,7 +2540,7 @@ svg.spark.igual { color: #C8A86B; }
   max-width: 420px;
 }
 .btn-trade-row {
-  padding: 4px 9px;
+  padding: 3px 9px;
   white-space: nowrap;
 }
 .trade-loading-state {
@@ -2565,7 +2671,7 @@ button.kbd.atajo-btn {
   align-items: center;
   justify-content: center;
   min-width: 112px;
-  padding: 4px 10px;
+  padding: 3px 10px;
   font-size: var(--fs-sm);
   color: var(--text-strong);
   background: #17110C;
@@ -2657,6 +2763,9 @@ button.kbd.atajo-btn.is-capturing {
    VISTA 0: INICIO (RESUMEN DE UN VISTAZO)
    ========================================================================= */
 .char-banner {
+  position: relative;
+  overflow: hidden;
+  min-height: 124px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2665,9 +2774,10 @@ button.kbd.atajo-btn.is-capturing {
   margin-bottom: 14px;
 }
 .char-identity {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 18px;
   min-width: 0;
 }
 .char-emblem {
@@ -2690,7 +2800,7 @@ button.kbd.atajo-btn.is-capturing {
 }
 .char-name-row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
   flex-wrap: wrap;
 }
@@ -2698,24 +2808,40 @@ button.kbd.atajo-btn.is-capturing {
   margin: 0;
   font-family: var(--font-display);
   font-variant: small-caps;
-  font-size: var(--fs-lg);
+  font-size: 27px;
   font-weight: 600;
   letter-spacing: 0.06em;
   color: var(--text-strong);
-  line-height: 1.15;
+  line-height: 1.1;
 }
+.char-clase {
+  margin-top: 1px;
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--t-accent, var(--omp-gold-accent));
+}
+.char-clase[hidden] { display: none; }
+/* Datos en columnas: etiqueta pequeña encima y valor debajo, separados por una línea fina. */
 .char-meta {
   display: flex;
-  align-items: center;
-  gap: 12px;
   flex-wrap: wrap;
-  font-size: var(--fs-sm);
+  gap: 6px 0;
+  margin-top: 9px;
+  font-size: 11px;
+  line-height: 1.3;
   color: var(--text-muted);
-  margin-top: 3px;
 }
+.char-meta > span { padding: 0 16px; border-left: 1px solid var(--omp-line-mid); }
+.char-meta > span:first-child { padding-left: 0; border-left: 0; }
 .char-meta strong {
-  color: var(--text-main);
+  display: block;
+  max-width: 230px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
   font-weight: 500;
+  color: var(--text-main);
 }
 .char-quick-actions {
   display: flex;
@@ -2900,27 +3026,6 @@ button.kbd.atajo-btn.is-capturing {
   display: block;
 }
 
-/* Mapas resumen en Inicio */
-.home-map-kpis {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
-  margin-bottom: 10px;
-}
-.home-kpi-cell {
-  background: #140E09;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius);
-  padding: 7px 9px;
-}
-.home-kpi-val {
-  font-family: var(--font-display);
-  font-size: var(--fs-lg);
-  color: var(--text-strong);
-  line-height: 1.15;
-  margin-top: 2px;
-}
-
 /* Divisas, Subidas/Bajadas, Favoritos */
 .home-list {
   display: flex;
@@ -2959,13 +3064,48 @@ button.kbd.atajo-btn.is-capturing {
   text-align: right;
   flex-shrink: 0;
 }
+/* Favoritos: objetivo bajo el nombre y valor actual destacado a la derecha. */
+.fav-meta {
+  margin-top: 2px;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+.home-list-row.is-hit .fav-meta { color: var(--good); }
+#home-fav-list .home-list-right { display: flex; align-items: center; gap: 10px; }
+.fav-valor {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-strong);
+  white-space: nowrap;
+}
+.home-list-row.is-hit .fav-valor { color: var(--good); }
+/* La ✕ queda en segundo plano: sin caja hasta pasar el ratón. */
+#home-fav-list .fav-quitar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+}
+#home-fav-list .fav-quitar:hover,
+#home-fav-list .fav-quitar:focus-visible {
+  border-color: var(--border-bronze-hover);
+  color: var(--text-strong);
+}
 .fav-add-form {
   display: none;
   gap: 6px;
   flex-wrap: wrap;
   padding: 8px;
-  background: #120D09;
-  border: 1px solid var(--border-bronze);
+  background: var(--omp-sunken);
+  border: 1px solid var(--omp-line-mid);
   border-radius: var(--radius);
   margin-top: 4px;
 }
@@ -2977,6 +3117,32 @@ button.kbd.atajo-btn.is-capturing {
   flex: 1;
   min-width: 110px;
 }
+
+.fav-add-form #fav-item-select { flex: 1 1 100%; }
+.fav-divisas {
+  display: inline-flex;
+  border: 1px solid var(--omp-line-mid);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.fav-divisas label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  min-height: 28px;
+  cursor: pointer;
+}
+.fav-divisas label + label { border-left: 1px solid var(--border-subtle); }
+.fav-divisas input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.fav-divisas span { display: grid; opacity: 0.5; pointer-events: none; }
+.fav-divisas label:hover span,
+.fav-divisas input:checked + span { opacity: 1; }
+.fav-divisas label:has(input:checked) {
+  background: var(--t-accent-soft, rgba(181, 144, 86, 0.24));
+  box-shadow: inset 0 -2px 0 var(--t-accent, var(--omp-gold-accent));
+}
+.fav-divisas label:has(input:focus-visible) { outline: 1px solid var(--text-strong); outline-offset: -2px; }
 
 /* Avisos compactos */
 .notice-pill {
@@ -3007,9 +3173,6 @@ button.kbd.atajo-btn.is-capturing {
   }
   .home-span-2 {
     grid-column: span 2;
-  }
-  .home-map-kpis {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .status-strip {
     gap: 10px;
@@ -3044,9 +3207,6 @@ button.kbd.atajo-btn.is-capturing {
   .home-span-2,
   .home-span-3 {
     grid-column: span 1;
-  }
-  .home-map-kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .mapas-evitar-grid.is-wide {
     grid-template-columns: minmax(0, 1fr);
@@ -3184,26 +3344,23 @@ button.kbd.atajo-btn.is-capturing {
 }
 
 /* Arte de clase en la cabecera del personaje (Inicio) */
-.arte-item .char-banner.con-arte-clase {
-  position: relative;
-  overflow: hidden;
-  background-color: #140F0A;
-  background-image:
-    linear-gradient(
-      90deg,
-      rgba(20, 15, 10, 0.98) 0%,
-      rgba(20, 15, 10, 0.93) 36%,
-      rgba(20, 15, 10, 0.56) 66%,
-      rgba(20, 15, 10, 0.16) 100%
-    ),
-    var(--bg-clase);
-  background-size: 100% 100%, cover;
-  background-position: center, right center;
-  background-repeat: no-repeat, no-repeat;
+/* Ilustración de la ascendencia a la derecha. Es circular: se funde antes de llegar a su borde. */
+.char-arte { display: none; }
+.char-banner.con-arte-clase .char-arte {
+  --arte-w: clamp(420px, 50vw, 860px);
+  display: block;
+  position: absolute;
+  inset: 0 calc(var(--arte-w) * -0.1) 0 auto;
+  width: var(--arte-w);
+  background-repeat: no-repeat;
+  background-size: calc(var(--arte-w) * var(--arte-ancho)) calc(var(--arte-w) * var(--arte-alto));
+  background-position: calc(var(--arte-w) * -1 * var(--arte-x)) calc(56px - var(--arte-w) * var(--arte-cara));
+  -webkit-mask-image: linear-gradient(90deg, transparent 16%, #000 42%, #000 60%, transparent 84%);
+  mask-image: linear-gradient(90deg, transparent 16%, #000 42%, #000 60%, transparent 84%);
+  pointer-events: none;
 }
-.arte-item .char-banner.con-arte-clase .char-quick-actions .c-muted {
-  color: var(--text-main);
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+@media (max-width: 1240px) {
+  .char-banner.con-arte-clase .char-arte { --arte-w: 360px; opacity: 0.6; }
 }
 
 /* Fondo general oscurecido en toda la ventana principal */
@@ -3220,7 +3377,7 @@ button.kbd.atajo-btn.is-capturing {
 .item-prop-line .prop-extra { color: #7d7462; font-size: 0.9em; }
 
 /* Avatar con el retrato de la ascendencia/clase (src/arte-poe): oculta el monograma. */
-.char-emblem.con-retrato { width: 64px; height: 64px; border-radius: 50%; border-color: #a88754; box-shadow: 0 0 0 2px #0b0907, 0 0 10px rgba(168,135,84,.35); background-repeat: no-repeat; background-color: #0b0907; }
+.char-emblem.con-retrato { width: 76px; height: 76px; border-radius: 50%; border-color: #a88754; box-shadow: 0 0 0 2px #0b0907, 0 0 10px rgba(168,135,84,.35); background-repeat: no-repeat; background-color: #0b0907; }
 .char-emblem.con-retrato svg { display: none; }
 .seg-campaign { background: #3E4A5A; }
 
@@ -3375,10 +3532,6 @@ tr.trade-mod-fila .campo-lim .pasos button {
   text-align: center;
 }
 
-/* Ofertas del trade: mods del item del price check que la oferta no tiene. */
-.faltan-oferta { margin-top: 5px; padding-top: 4px; border-top: 1px dashed rgba(210, 83, 74, 0.35); }
-.faltan-tit { color: #b0625a; }
-
 /* Comparación básica sin PoB2: botones «Lo llevo puesto» y mods con su diferencia. */
 .equipar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
 .equipar-etq { color: var(--text-muted); font-size: 12px; }
@@ -3386,5 +3539,13 @@ tr.trade-mod-fila .campo-lim .pasos button {
 .equipar-bloque { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border-bronze); font-size: var(--fs-sm); }
 .equipar-bloque .equipar, .equipar-bloque { justify-content: center; text-align: center; }
 .basica-mods { margin-top: 8px; }
+.frente { margin-top: 12px; font-size: var(--fs-sm); }
+.compare-comun { grid-column: 1 / -1; }
+.compare-comun > .frente { margin-top: 0; }
+#mejora-ficha { margin-bottom: 14px; }
+.mejora-resultado { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 10px 8px; }
+.mejora-simbolo { cursor: help; }
+.frente-prop, .frente .basica-mod, .frente .perdido-linea { line-height: 1.5; }
+.frente-prop > span:first-child { color: var(--text-muted); }
 
 #btn-limpiar-crafteo[hidden] { display: none; }

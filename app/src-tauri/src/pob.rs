@@ -1,6 +1,6 @@
 //! «¿Me mejora?»: Path of Building PoE2 sin interfaz, usando la instalación del usuario.
 //!
-//! La app se relanza a sí misma como proceso hijo (`on-my-path.exe --pob-trabajador`). Ese proceso carga
+//! La app se relanza a sí misma como proceso hijo (`doryanilab.exe --pob-trabajador`). Ese proceso carga
 //! la `lua51.dll` (LuaJIT) de la instalación de PoB2, se sitúa en su carpeta y ejecuta `pob/simplegraphic.lua`
 //! y `pob/trabajador.lua`. Así PoB2 no corre dentro del proceso principal (si falla, solo cae el hijo) y no
 //! hace falta distribuir ningún runtime: todo lo pone la instalación de PoB2 del usuario.

@@ -27,6 +27,10 @@ export interface Propiedades {
   armadura?: number;
   evasion?: number;
   escudoEnergia?: number;
+  /** Las defensas a calidad 20, si tiene menos: el trade las compara así. */
+  armaduraQ20?: number;
+  evasionQ20?: number;
+  escudoEnergiaQ20?: number;
   bloqueo?: number;
   espiritu?: number;
   /** Habilidades que concede («Grants Skill: Level 12 Conduit» → «Level 12 Conduit»). */
@@ -49,6 +53,15 @@ export interface OpcionesFormatoPropiedades {
   incluirRareza?: boolean;
   /** Si es `false`, omite `Item Level` y `Requires Level` (el overlay los pone en la línea bajo el título). */
   incluirNiveles?: boolean;
+  /** Con `true`, un item que puede llevar sockets de runa y no tiene muestra «Rune Sockets: 0», para poder filtrarlos. */
+  socketsSiempre?: boolean;
+}
+
+/** Clases que pueden llevar sockets de runa (las bases con `socketLimit` en PoB2: armas y armaduras, sin carcaj). */
+const CLASES_CON_SOCKETS = /^Item Class:\s*(?:Body Armours|Helmets|Gloves|Boots|Shields|Bucklers|Foci|Bows|Crossbows|Wands|Staves|Quarterstaves|Sceptres|Spears|Flails|Daggers|Claws|Talismans|(?:One|Two) Hand (?:Maces|Swords|Axes))\s*$/im;
+
+export function admiteSockets(texto: string): boolean {
+  return CLASES_CON_SOCKETS.test(texto);
 }
 
 const SEPARADOR = '--------';
@@ -96,7 +109,6 @@ function leerPropiedadesInterno(textoCrudo: string): Propiedades {
   let critico: number | undefined;
   let ataquesPorSegundo: number | undefined;
   let recarga: number | undefined;
-  let incFisicoLocal = 0;
 
   for (const sec of secciones.slice(1)) {
     const esRequisitos = sec.some((l) => /^Requirements:$/i.test(l));
@@ -191,12 +203,20 @@ function leerPropiedadesInterno(textoCrudo: string): Propiedades {
         recarga = Number(m[1]);
         continue;
       }
-
-      const modLimpio = limpiarModLocal(linea);
-      if ((m = /^(\d+(?:\.\d+)?)% increased Physical Damage$/.exec(modLimpio))) {
-        incFisicoLocal += Number(m[1]);
-      }
     }
+  }
+
+  // La calidad multiplica el total, también lo que ya suben los mods locales (comprobado con `extended` de ofertas reales).
+  const calidadActual = prop.calidad ?? 0;
+  const factorQ20 = 1.2 / (1 + calidadActual / 100);
+  // A lo que ya no admite calidad, el trade le deja sus cifras actuales (comprobado con corruptos; el resto, por prudencia).
+  const mejorable = calidadActual < 20 && !secciones.some((sec) => sec.some((l) => /^(?:Twice Corrupted|Corrupted|Mirrored|Sanctified|Unmodifiable)$/.test(l)));
+  if (mejorable) {
+    // El valor copiado viene redondeado: se parte de lo mínimo que puede ser, para que el propio item entre en la búsqueda.
+    const aQ20 = (v: number) => Math.max(v, Math.floor((v - 0.5) * factorQ20));
+    if (prop.armadura) prop.armaduraQ20 = aQ20(prop.armadura);
+    if (prop.evasion) prop.evasionQ20 = aQ20(prop.evasion);
+    if (prop.escudoEnergia) prop.escudoEnergiaQ20 = aQ20(prop.escudoEnergia);
   }
 
   const esArma = Boolean(
@@ -227,10 +247,8 @@ function leerPropiedadesInterno(textoCrudo: string): Propiedades {
     if (ataquesPorSegundo !== undefined) arma.ataquesPorSegundo = ataquesPorSegundo;
     if (recarga !== undefined) arma.recarga = recarga;
 
-    const calidadActual = prop.calidad ?? 0;
-    if (fisico && calidadActual < 20 && aps > 0) {
-      const factorQ20 = (1 + (incFisicoLocal + 20) / 100) / (1 + (incFisicoLocal + calidadActual) / 100);
-      // Como el juego (y PoE Overlay II): el mínimo y el máximo con calidad se truncan a entero antes de promediar.
+    if (fisico && mejorable && aps > 0) {
+      // El mínimo y el máximo con calidad se truncan a entero antes de promediar.
       const dpsFisicoQ20Bruto = ((Math.floor(fisico[0] * factorQ20 + 1e-9) + Math.floor(fisico[1] * factorQ20 + 1e-9)) / 2) * aps;
       const dpsQ20Bruto = dpsBruto - dpsFisicoBruto + dpsFisicoQ20Bruto;
       arma.dpsFisicoQ20 = redondear2(dpsFisicoQ20Bruto);
@@ -251,15 +269,6 @@ function extraerRangos(texto: string): Array<[number, number]> {
     if (Number.isFinite(min) && Number.isFinite(max)) rangos.push([min, max]);
   }
   return rangos;
-}
-
-function limpiarModLocal(linea: string): string {
-  return linea
-    .trim()
-    .replace(/\s+—\s+Unscalable Value$/i, '')
-    .replace(/\s*\((?:implicit|rune|enchant|desecrated|fractured|crafted)\)$/i, '')
-    .replace(/(\d+(?:\.\d+)?)\(\s*[+-]?\d+(?:\.\d+)?(?:\s*[-–]\s*[+-]?\d+(?:\.\d+)?)?\s*\)/g, '$1')
-    .trim();
 }
 
 function media([min, max]: [number, number]): number {
@@ -304,9 +313,12 @@ export function formatearPropiedades(
   const grupoRunas: LineaPropiedad[] = [];
   if (prop.huecosRuna !== undefined && prop.huecosRuna > 0) {
     grupoRunas.push({ etiqueta: 'Rune Sockets', valor: String(prop.huecosRuna), tipo: 'normal' });
+  } else if (opciones?.socketsSiempre && texto && admiteSockets(texto)) {
+    grupoRunas.push({ etiqueta: 'Rune Sockets', valor: '0', tipo: 'normal' });
   }
 
   const grupoStats: LineaPropiedad[] = [];
+  const extraQ20 = (v: number | undefined) => (v === undefined ? {} : { extra: `Q20 ${v}` });
   if (prop.calidad !== undefined && prop.calidad > 0) {
     grupoStats.push({ etiqueta: 'Quality', valor: `+${prop.calidad}%`, tipo: 'mod' });
   }
@@ -354,15 +366,15 @@ export function formatearPropiedades(
 
   if (prop.armadura !== undefined) {
     const tipoArm: TipoLineaPropiedad = esAumentado(texto, /^\s*Armour:[^\r\n]*\(augmented\)/im) ? 'mod' : 'normal';
-    grupoStats.push({ etiqueta: 'Armour', valor: String(prop.armadura), tipo: tipoArm });
+    grupoStats.push({ etiqueta: 'Armour', valor: String(prop.armadura), tipo: tipoArm, ...extraQ20(prop.armaduraQ20) });
   }
   if (prop.evasion !== undefined) {
     const tipoEva: TipoLineaPropiedad = esAumentado(texto, /^\s*Evasion Rating:[^\r\n]*\(augmented\)/im) ? 'mod' : 'normal';
-    grupoStats.push({ etiqueta: 'Evasion Rating', valor: String(prop.evasion), tipo: tipoEva });
+    grupoStats.push({ etiqueta: 'Evasion Rating', valor: String(prop.evasion), tipo: tipoEva, ...extraQ20(prop.evasionQ20) });
   }
   if (prop.escudoEnergia !== undefined) {
     const tipoEs: TipoLineaPropiedad = esAumentado(texto, /^\s*Energy Shield:[^\r\n]*\(augmented\)/im) ? 'mod' : 'normal';
-    grupoStats.push({ etiqueta: 'Energy Shield', valor: String(prop.escudoEnergia), tipo: tipoEs });
+    grupoStats.push({ etiqueta: 'Energy Shield', valor: String(prop.escudoEnergia), tipo: tipoEs, ...extraQ20(prop.escudoEnergiaQ20) });
   }
   if (prop.bloqueo !== undefined) {
     const tipoBloq: TipoLineaPropiedad = esAumentado(texto, /^\s*Block Chance:[^\r\n]*\(augmented\)/im) ? 'mod' : 'normal';

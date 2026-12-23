@@ -1,0 +1,96 @@
+/* Título y línea de datos de la ficha del item: overlay y Price Check. */
+/* Base clicable directamente en el título del item para filtrar por la misma base */
+:is(.ov .top, .item-card) .cab-base-btn,
+:is(.ov .top, .item-card) .cab-base-btn:hover,
+:is(.ov .top, .item-card) .cab-base-btn:focus-visible {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  background-image: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: inherit !important;
+  font: inherit;
+  line-height: 1.2;
+  letter-spacing: inherit;
+  text-shadow: inherit;
+  padding: 1px 8px;
+  margin: 0;
+  min-height: 0;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color 110ms ease, border-color 110ms ease, box-shadow 110ms ease;
+}
+
+:is(.ov .top, .item-card) .cab-base-btn:hover {
+  background: rgba(0, 0, 0, 0.35);
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+:is(.ov .top, .item-card) .cab-base-btn.is-active,
+:is(.ov .top, .item-card) .cab-base-btn.is-active:hover {
+  background: rgba(0, 0, 0, 0.52);
+  border-color: var(--t-accent, #79d47c);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 0 10px rgba(121, 212, 124, 0.35);
+}
+
+/* Chips clicables en la línea de subtítulo (tipo de item, iLvl, Requiere nivel) */
+:is(.ov .top .sub, .item-card .item-sub) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+:is(.ov .top, .item-card) .cab-sub-sep {
+  opacity: 0.45;
+  padding: 0 1px;
+}
+
+:is(.ov .top, .item-card) .cab-sub-btn,
+:is(.ov .top, .item-card) .cab-sub-btn:hover,
+:is(.ov .top, .item-card) .cab-sub-btn:focus-visible {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  background: transparent;
+  background-image: none;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  color: inherit !important;
+  font: inherit;
+  line-height: 1.25;
+  padding: 0 5px;
+  margin: 0;
+  min-height: 0;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color 110ms ease, border-color 110ms ease;
+}
+
+:is(.ov .top, .item-card) .cab-sub-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+:is(.ov .top, .item-card) .cab-sub-btn.is-active,
+:is(.ov .top, .item-card) .cab-sub-btn.is-active:hover {
+  background: rgba(124, 140, 255, 0.14);
+  border-color: var(--t-accent, #c9a04a);
+  color: var(--texto, var(--text-main)) !important;
+}
+
+/* En Price Check la línea va bajo la banda del título, con la letra de las propiedades. */
+.item-card .item-sub {
+  padding: 4px 10px 6px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+#price-item-head + .item-body { padding-top: 2px; }
+/* Propiedades y mods se separan con el adorno de la rareza, sin otra raya encima. */
+.item-card .item-filtros .trade-filtros-tabla.propiedades { margin-bottom: 0; border-bottom: 0; }

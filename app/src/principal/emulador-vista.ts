@@ -1,5 +1,6 @@
 // Vista interactiva del emulador de crafteo para la ventana principal.
 // Pinta el item virtual, los botones de orbes, el selector de omen, Deshacer/Reiniciar y el gasto acumulado.
+import { medidaHtml } from '../desplegables';
 import { LOCAL, PCT, tx } from '../i18n';
 import './emulador-vista.css';
 import type { RespuestaModsPob } from '../crafteo';
@@ -39,6 +40,7 @@ import {
 } from '../emulador-materiales';
 import { etiquetaVeredicto, fmtDelta, formatearValorLinea, type ResumenHuecoMejora } from '../mejora';
 import { imagenesMonedas, type IconoMoneda } from '../plan-calculo';
+import { precioHtml } from '../precio-html';
 
 export interface OpcionesEmulador {
   icono?: IconoMoneda;
@@ -351,8 +353,9 @@ function renderDesplegable(
       <button type="button" class="emu-desp-btn" data-emu="abrir-desp" data-desp="${tipo}" aria-haspopup="listbox" aria-expanded="${abierto}">
         ${icoElegido ? `<span class="emu-desp-ico">${icoElegido}</span>` : ''}
         <span class="emu-desp-texto${elegido ? '' : ' is-vacio'}">${esc(textoBoton)}</span>
-        <span class="emu-desp-flecha" aria-hidden="true">${abierto ? '▴' : '▾'}</span>
+        <span class="emu-desp-flecha" aria-hidden="true">${abierto ? '˄' : '˅'}</span>
       </button>
+      ${medidaHtml([vacio, ...grupos.flatMap((g) => g.opciones.map((o) => `${o.nombre}${o.detalle ? ` — ${o.detalle}` : ''}`))], true)}
       ${menuHtml}
     </div>
   </div>`;
@@ -515,7 +518,7 @@ function renderGastoHtml(datos: DatosVistaEmulador): string {
     });
 
   const totalHtml =
-    conPrecio > 0 ? `<span class="emu-total">Total: ${esc(formatear(total))}</span>` : '';
+    conPrecio > 0 ? `<span class="emu-total">Total: ${precioHtml(formatear(total), (n) => datos.icono?.(n))}</span>` : '';
 
   const listaHtml = filas
     .map(
@@ -523,7 +526,7 @@ function renderGastoHtml(datos: DatosVistaEmulador): string {
         <span>${imagenesMonedas([f.moneda], datos.icono)}</span>
         <span class="emu-gasto-nombre">${esc(f.moneda)}</span>
         <span class="emu-gasto-usos">×${f.usos}</span>
-        <span class="emu-gasto-coste">${f.subtotal !== undefined ? esc(formatear(f.subtotal)) : ''}</span>
+        <span class="emu-gasto-coste">${f.subtotal !== undefined ? precioHtml(formatear(f.subtotal), (n) => datos.icono?.(n)) : ''}</span>
       </li>`,
     )
     .join('');
@@ -642,6 +645,9 @@ export function crearEmulador(
     const menu = caja?.querySelector<HTMLElement>('.emu-desp-menu');
     if (!btn || !menu) return;
     const rect = btn.getBoundingClientRect();
+    // Se abre a la derecha del botón; si no cabe en la vista, se corre a la izquierda lo justo.
+    const sobra = rect.left + menu.offsetWidth - contenedor.getBoundingClientRect().right;
+    menu.style.left = `${-Math.max(0, Math.ceil(sobra))}px`;
     const abajo = window.innerHeight - rect.bottom - 12;
     const arriba = rect.top - 12;
     const haciaArriba = abajo < 260 && arriba > abajo;
