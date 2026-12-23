@@ -3,7 +3,7 @@
 import { tx } from './i18n';
 import type { Item, Mod } from './item';
 import { plantillaMod, valorMod } from './item';
-import type { Peticion } from './red';
+import type { Peticion, RespuestaHttp } from './red';
 
 export const API = 'https://www.pathofexile.com/api/trade2';
 export const WEB = 'https://www.pathofexile.com/trade2/search/poe2';
@@ -341,9 +341,12 @@ export class Trade {
     }
   }
 
-  /** `consultaWeb`: si se pasa, el enlace del resultado abre esa consulta en la web en vez de la búsqueda hecha. */
-  async buscar(consulta: unknown, cuantas = 10, consultaWeb?: unknown): Promise<ResultadoTrade> {
-    const r = await this.http('POST', `${API}/search/poe2/${encodeURIComponent(this.liga)}`, consulta);
+  /**
+   * `consultaWeb`: si se pasa, el enlace del resultado abre esa consulta en la web en vez de la búsqueda hecha.
+   * `conSesion`: usa el POESESSID guardado.
+   */
+  async buscar(consulta: unknown, cuantas = 10, consultaWeb?: unknown, conSesion = false): Promise<ResultadoTrade> {
+    const r = await this.http('POST', `${API}/search/poe2/${encodeURIComponent(this.liga)}`, consulta, conSesion);
     if (r.estado !== 200) throw new Error(mensajeError(tx('búsqueda'), r.estado, r.cuerpo));
     const { id, result = [], total = 0 } = r.cuerpo as { id: string; result?: string[]; total?: number };
     const enlace = consultaWeb !== undefined ? this.enlaceWeb(consultaWeb) : `${WEB}/${encodeURIComponent(this.liga)}/${id}`;
@@ -385,7 +388,13 @@ export class Trade {
     const detalles: Resultado[] = [];
     const ids = result.slice(0, cuantas);
     for (let i = 0; i < ids.length; i += 10) {
-      const f = await this.http('GET', `${API}/fetch/${ids.slice(i, i + 10).join(',')}?query=${id}`);
+      let f: RespuestaHttp;
+      try {
+        f = await this.http('GET', `${API}/fetch/${ids.slice(i, i + 10).join(',')}?query=${id}`, undefined, conSesion);
+      } catch (e) {
+        if (detalles.length) break; // sin red o con el límite de GGG agotado: valen los primeros
+        throw e;
+      }
       if (f.estado !== 200) {
         if (detalles.length) break; // con los primeros ya se puede trabajar
         throw new Error(mensajeError('detalle', f.estado, f.cuerpo));

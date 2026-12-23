@@ -63,7 +63,7 @@ import { DIVISAS_TRADE, ESTADOS_TRADE, guardarAjustesTrade, leerAjustesTrade, re
 import { guardarPlan, leerPlan } from "../planificador";
 import { textoDeBase } from '../bases';
 import { crearBuscarMejora } from './buscar-mejora-vista';
-import { reiniciarLimiteMejora } from '../buscar-mejora';
+import { type EstadoPoesessid, reiniciarLimiteMejora } from '../buscar-mejora';
 import { crearExchange } from './exchange-vista';
 import { crearGuardados } from './guardados-vista';
 import { crearCopia } from './copia-principal';
@@ -147,7 +147,9 @@ traducirPagina();
 
   let DIV_TO_EX = 277.5;
   let DIV_TO_CHAOS = 32.1;
-  let tasaLista = !esTauri; // en la app, el 277,5 de ejemplo no vale hasta que llega el de poe.ninja
+  // En la app, los cambios de ejemplo no valen hasta que llega el de poe.ninja. Cada uno por su lado: puede faltar uno.
+  let tasaExLista = !esTauri;
+  let tasaChaosLista = !esTauri;
   let tasaBarraModo: "ex" | "chaos" = (() => {
     try { return localStorage.getItem("onmypath.tasaBarra") === "chaos" ? "chaos" : "ex"; } catch { return "ex"; }
   })();
@@ -1029,7 +1031,7 @@ traducirPagina();
     const usarChaos = tasaBarraModo === "chaos";
     const valor = usarChaos ? DIV_TO_CHAOS : DIV_TO_EX;
     const sufijo = usarChaos ? "c" : "ex";
-    if (!tasaLista || !Number.isFinite(valor) || valor <= 0) {
+    if (!(usarChaos ? tasaChaosLista : tasaExLista) || !Number.isFinite(valor) || valor <= 0) {
       rateSummary.textContent = `1 div = … ${sufijo}`;
     } else {
       rateSummary.innerHTML = `${precioConIcono("1 div", 15)} = ${precioConIcono(`${fmtComma(valor, 1)} ${sufijo}`, 15)}`;
@@ -1049,8 +1051,8 @@ traducirPagina();
 
   uiModerna = iniciarUiModerna({
     irAVista: switchView,
-    obtenerTasaDivEx: () => (tasaLista ? DIV_TO_EX : 0),
-    obtenerTasaDivChaos: () => (tasaLista ? DIV_TO_CHAOS : 0),
+    obtenerTasaDivEx: () => (tasaExLista ? DIV_TO_EX : 0),
+    obtenerTasaDivChaos: () => (tasaChaosLista ? DIV_TO_CHAOS : 0),
   });
 
   /* =======================================================================
@@ -2430,18 +2432,20 @@ traducirPagina();
   document.getElementById("btn-ajustes-archivos").addEventListener("click", () => void renderArchivos());
   void renderArchivos();
 
-  // Sesión opcional del trade (POESESSID): se guarda solo en disco desde Rust y solo se envía a pathofexile.com.
+  // Sesión opcional del trade (POESESSID): se guarda solo en disco desde Rust y solo va en las búsquedas ponderadas de «Buscar mejora».
   const inputPoesessid = document.getElementById("setting-poesessid") as HTMLInputElement | null;
   const btnPoesessidGuardar = document.getElementById("btn-poesessid-guardar") as HTMLButtonElement | null;
   const btnPoesessidBorrar = document.getElementById("btn-poesessid-borrar") as HTMLButtonElement | null;
   const tagPoesessidEstado = document.getElementById("setting-poesessid-estado");
-  const pintarPoesessid = (activo: boolean) => {
-    if (tagPoesessidEstado) tagPoesessidEstado.textContent = activo ? tx("Guardado") : tx("No configurado");
-    if (btnPoesessidBorrar) btnPoesessidBorrar.disabled = !activo;
+  const pintarPoesessid = (estado: EstadoPoesessid) => {
+    if (tagPoesessidEstado) {
+      tagPoesessidEstado.textContent = estado === "no" ? tx("No configurado") : estado === "caducado" ? tx("Caducado o no válido") : tx("Guardado");
+    }
+    if (btnPoesessidBorrar) btnPoesessidBorrar.disabled = estado === "no";
   };
   const leerPoesessid = async () => {
-    if (!esTauri) return pintarPoesessid(false);
-    pintarPoesessid(await invoke("poesessid_estado").catch(() => false));
+    if (!esTauri) return pintarPoesessid("no");
+    pintarPoesessid(await invoke<EstadoPoesessid>("poesessid_estado").catch((): EstadoPoesessid => "no"));
   };
   btnPoesessidGuardar?.addEventListener("click", async () => {
     if (!esTauri) return showToast(tx("Solo disponible en la aplicación de escritorio."));
@@ -2451,7 +2455,7 @@ traducirPagina();
       await invoke("poesessid_guardar", { valor });
       if (inputPoesessid) inputPoesessid.value = "";
       reiniciarLimiteMejora();
-      pintarPoesessid(true);
+      pintarPoesessid("guardado");
       showToast(tx("POESESSID guardado en tu PC."));
     } catch (e) {
       showToast(String(e));
@@ -2463,7 +2467,7 @@ traducirPagina();
       await invoke("poesessid_borrar");
       if (inputPoesessid) inputPoesessid.value = "";
       reiniciarLimiteMejora();
-      pintarPoesessid(false);
+      pintarPoesessid("no");
       showToast(tx("POESESSID borrado."));
     } catch (e) {
       showToast(String(e));
@@ -4406,10 +4410,11 @@ traducirPagina();
     const nombre = String(datosForm.get("nombre") ?? "").trim();
     const cantidad = Number(datosForm.get("cantidad") ?? 0);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    controladorReal?.corregirCasillaStash(selectedRealStashTab.slice("captura:".length), form.dataset.casilla, {
+    const guardada = controladorReal?.corregirCasillaStash(selectedRealStashTab.slice("captura:".length), form.dataset.casilla, {
       ...(nombre ? { nombre } : {}),
       ...(cantidad > 0 ? { cantidad } : {}),
     });
+    if (guardada === false) showToast(tx("No se ha podido guardar: vuelve a leer la pestaña del stash y prueba otra vez."));
   });
 
   document.getElementById("stash-account-input")?.addEventListener("change", (e) => {
@@ -5545,7 +5550,6 @@ traducirPagina();
     if (btnToggleAffix) btnToggleAffix.style.display = "none";
     document.getElementById("topbar-item-clear")?.addEventListener("click", (e) => {
       e.stopPropagation();
-      guardarPlan(null);
       realTradeUltimoTexto = "";
       realCraftUltimoTexto = "";
       controladorReal?.limpiarItemActual();
@@ -5612,7 +5616,11 @@ traducirPagina();
         void controladorReal?.obtenerNinja()?.cargarUnicos().catch(() => {});
         return (await controladorReal?.huecosMejora()) ?? null;
       },
-      buscar: (o, alAvanzar) => controladorReal.buscarMejora(o, alAvanzar),
+      buscar: async (o, alAvanzar) => {
+        const r = await controladorReal.buscarMejora(o, alAvanzar);
+        if (r.sesionCaducada) void leerPoesessid();
+        return r;
+      },
       abrirOferta: abrirOfertaTrade,
       divisas: () => controladorReal?.obtenerNinja()?.divisas,
       icono: (nombre, base) => controladorReal?.obtenerNinja()?.icono({ rareza: 'Unique', nombre, base }),
@@ -5932,11 +5940,11 @@ traducirPagina();
         if (tasas.liga) syncLeague(tasas.liga);
         if (tasas.divAEx) {
           DIV_TO_EX = tasas.divAEx;
-          tasaLista = true;
+          tasaExLista = true;
         }
         if (tasas.divAChaos) {
           DIV_TO_CHAOS = tasas.divAChaos;
-          tasaLista = true;
+          tasaChaosLista = true;
         }
         if (tasas.divAEx || tasas.divAChaos) {
           renderTasaBarra();

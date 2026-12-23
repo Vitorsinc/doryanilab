@@ -9,7 +9,8 @@ export interface RespuestaHttp {
   cache: boolean;
 }
 
-export type Peticion = (metodo: 'GET' | 'POST', url: string, cuerpo?: unknown) => Promise<RespuestaHttp>;
+/** `conSesion`: manda también el POESESSID, si hay uno guardado. Solo para las búsquedas ponderadas de «Buscar mejora». */
+export type Peticion = (metodo: 'GET' | 'POST', url: string, cuerpo?: unknown, conSesion?: boolean) => Promise<RespuestaHttp>;
 
-export const peticion: Peticion = (metodo, url, cuerpo) =>
-  invoke<RespuestaHttp>('http_json', { metodo, url, cuerpo: cuerpo ?? null });
+export const peticion: Peticion = (metodo, url, cuerpo, conSesion = false) =>
+  invoke<RespuestaHttp>('http_json', { metodo, url, cuerpo: cuerpo ?? null, conSesion });

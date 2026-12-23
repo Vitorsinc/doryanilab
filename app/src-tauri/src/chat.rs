@@ -82,7 +82,35 @@ fn completar(texto: &str, ultimo: Option<&str>) -> Option<String> {
     }
 }
 
-/// Envía una línea al chat pegándola, como hacen las demás herramientas, y devuelve al portapapeles el texto que había.
+/// Lo que había en el portapapeles antes de usarlo para pegar.
+enum Anterior {
+    Texto(String),
+    Archivos(Vec<PathBuf>),
+    Imagen(arboard::ImageData<'static>),
+}
+
+impl Anterior {
+    fn leer(app: &AppHandle) -> Option<Self> {
+        if let Ok(texto) = app.clipboard().read_text() {
+            return Some(Self::Texto(texto));
+        }
+        let mut portapapeles = arboard::Clipboard::new().ok()?;
+        if let Ok(archivos) = portapapeles.get().file_list() {
+            return Some(Self::Archivos(archivos));
+        }
+        portapapeles.get_image().ok().map(Self::Imagen)
+    }
+
+    fn devolver(self, app: &AppHandle) {
+        let _ = match self {
+            Self::Texto(texto) => app.clipboard().write_text(texto).map_err(|e| e.to_string()),
+            Self::Archivos(archivos) => arboard::Clipboard::new().and_then(|mut p| p.set().file_list(&archivos)).map_err(|e| e.to_string()),
+            Self::Imagen(imagen) => arboard::Clipboard::new().and_then(|mut p| p.set_image(imagen)).map_err(|e| e.to_string()),
+        };
+    }
+}
+
+/// Envía una línea al chat pegándola, como hacen las demás herramientas, y devuelve al portapapeles lo que había.
 fn enviar(app: &AppHandle, linea: &str) -> Result<(), String> {
     if !linea_valida(linea) {
         return Err(tr!("El mensaje no es válido", "The message is not valid"));
@@ -98,20 +126,22 @@ fn enviar(app: &AppHandle, linea: &str) -> Result<(), String> {
         }
         *enviado = Some(Instant::now());
     }
-    let anterior = app.clipboard().read_text().ok();
+    let anterior = Anterior::leer(app);
     chat.pegando.store(true, Ordering::SeqCst);
-    let resultado = app.clipboard().write_text(linea).map_err(|e| e.to_string());
+    let mut resultado = app.clipboard().write_text(linea).map_err(|e| e.to_string());
     if resultado.is_ok() {
         let mia = sistema::secuencia_portapapeles();
         // Se comprueba otra vez justo antes: si el usuario ha cambiado de ventana, el texto acabaría en otro programa.
         if sistema::juego_activo() {
             sistema::pegar_en_chat(!linea.starts_with(['/', '@', '#', '$', '%', '&']));
             thread::sleep(ESPERA_PEGADO);
+        } else {
+            resultado = Err(tr!("El juego no está delante", "The game is not the active window"));
         }
         // Si mientras tanto el usuario ha copiado otra cosa, se respeta.
         if sistema::secuencia_portapapeles() == mia {
-            if let Some(texto) = anterior {
-                let _ = app.clipboard().write_text(texto);
+            if let Some(anterior) = anterior {
+                anterior.devolver(app);
             }
             chat.secuencia.store(sistema::secuencia_portapapeles(), Ordering::SeqCst);
         }

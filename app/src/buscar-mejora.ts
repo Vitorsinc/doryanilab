@@ -17,6 +17,9 @@ export interface RespuestaPesosPob {
   build: { nivel?: number };
 }
 
+/** Lo que contesta `poesessid_estado`. */
+export type EstadoPoesessid = 'no' | 'guardado' | 'caducado';
+
 export interface HuecoMejora { hueco: string; actual?: string }
 
 export interface OpcionesMejora {
@@ -46,6 +49,8 @@ export const MAX_MODS = 32;
 /** A partir de aquí el trade recorta la lista y ya no garantiza que estén los mejores. */
 const RECORTE = 10_000;
 const MAX_BUSQUEDAS = 4;
+/** Búsquedas que se guardan para la alternativa sin pesos. */
+const RESERVA_SIN_SESION = 2;
 
 export function consultaMejora(
   pesos: RespuestaPesosPob,
@@ -69,12 +74,21 @@ export function consultaMejora(
   };
 }
 
-/** Cuántos mods admitió el trade la última vez: sin sesión iniciada, el límite es menor que el de PoB2. */
+/** Cuántos mods admitió el trade la última vez que rechazó una búsqueda por compleja. */
 let modsAdmitidos = MAX_MODS;
 
 /** Restablece el tope de mods (p. ej. tras guardar o borrar el POESESSID). */
 export function reiniciarLimiteMejora(): void {
   modsAdmitidos = MAX_MODS;
+}
+
+/**
+ * Lo mínimo que se pide de un mod sin pesos: la mitad de la tirada con la que PoB2 lo ha valorado (aporte = peso × tirada).
+ * Sin ello, el trade daría por buenos los tiers más bajos.
+ */
+function minimoDeMod(m: ModPesado): { value?: { min: number } } {
+  const min = Math.floor((m.aporte / m.peso) * 50) / 100;
+  return Number.isFinite(min) && min > 0 ? { value: { min } } : {};
 }
 
 /**
@@ -93,7 +107,7 @@ export function consultaMejoraSinSesion(
       stats: [{
         type: 'count',
         value: { min },
-        filters: mejores.map((m) => ({ id: m.id })),
+        filters: mejores.map((m) => ({ id: m.id, ...minimoDeMod(m) })),
       }],
       filters: {
         type_filters: { filters: { category: { option: pesos.categoria }, rarity: { option: 'nonunique' } } },
@@ -108,6 +122,8 @@ export function consultaMejoraSinSesion(
 export type ResultadoBusquedaMejora = ResultadoTrade & {
   /** True si el trade no admitió búsqueda ponderada (sin POESESSID) y se usó el filtro aproximado por `count`. */
   sinPonderar?: boolean;
+  /** True si había un POESESSID y el trade ha contestado como si no hubiera sesión. */
+  sesionCaducada?: boolean;
 };
 
 async function buscarSinSesion(
@@ -125,8 +141,8 @@ async function buscarSinSesion(
 
 /**
  * Busca los items con más puntos. Normalmente es una sola búsqueda; se repite (4 como mucho) si el trade la ve demasiado
- * compleja, si recorta la lista o si salen muy pocos. Sin sesión (POESESSID), el trade bloquea `type: "weight"` y se
- * usa automáticamente `consultaMejoraSinSesion`.
+ * compleja, si recorta la lista o si salen muy pocos. Sin sesión (POESESSID) o si ha caducado, el trade bloquea
+ * `type: "weight"` y se usa automáticamente `consultaMejoraSinSesion`.
  */
 export async function buscarMejoras(
   trade: Pick<Trade, 'buscar'>,
@@ -142,17 +158,19 @@ export async function buscarMejoras(
   for (let i = 0; i < MAX_BUSQUEDAS; i++) {
     let r: ResultadoTrade;
     try {
-      r = await trade.buscar(consultaMejora(pesos, { ...o, minimo, mods }), o.cuantas ?? 20);
+      r = await trade.buscar(consultaMejora(pesos, { ...o, minimo, mods }), o.cuantas ?? 20, undefined, o.conSesion);
+      if (mods < pesos.mods.length) modsAdmitidos = mods;
     } catch (e) {
-      if (/too complex|logging in/i.test(String(e))) {
-        if (mods > 4 && i < MAX_BUSQUEDAS - 1) {
+      if (/too complex|logging in|HTTP 401/i.test(String(e))) {
+        // Con sesión no la pediría: quitar mods no sirve de nada.
+        const sesionCaducada = o.conSesion === true && /logging in|HTTP 401/i.test(String(e));
+        if (!sesionCaducada && mods > 4 && i + 1 + RESERVA_SIN_SESION < MAX_BUSQUEDAS) {
           mods = Math.floor(mods / 2);
-          modsAdmitidos = mods;
           continue;
         }
-        // El trade rechaza la búsqueda ponderada (p. ej. sin POESESSID o caducado): cae a búsqueda por `count`.
         if (mejor?.ofertas.length) return mejor;
-        return buscarSinSesion(trade, pesos, o);
+        const r = await buscarSinSesion(trade, pesos, o);
+        return sesionCaducada ? { ...r, sesionCaducada } : r;
       }
       // Si ya había resultados de una búsqueda anterior, valen.
       if (mejor?.ofertas.length) return mejor;

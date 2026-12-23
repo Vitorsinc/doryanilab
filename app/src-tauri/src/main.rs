@@ -573,7 +573,7 @@ fn capturar(app: &AppHandle) {
                 }
                 if !reconocido {
                     if let Some((escena, firma)) = ritual::extraer_escena(&rgb, ancho, alto) {
-                        let resultado = app.state::<Arc<Estado>>().ritual.lock().unwrap().procesar_escena(escena);
+                        let resultado = app.state::<Arc<Estado>>().ritual.lock().unwrap().procesar_captura(escena, firma.clone());
                         mostrar_etiquetas(&app, rect, firma, OrigenEtiquetas::Ritual);
                         let _ = app.emit("ritual-resuelto", resultado);
                     } else if let Ok(lineas) = ocr::leer(&rgb, ancho, alto, (0.0, 0.0, 1.0, 1.0)) {
@@ -895,7 +895,7 @@ fn vigilar_libro(app: AppHandle) {
                         let (ancho, alto) = (rect.2.max(0) as usize, rect.3.max(0) as usize);
                         if let Some(rgb) = sistema::capturar(rect.0, rect.1, rect.2, rect.3) {
                             if let Some((escena, firma)) = ritual::extraer_escena(&rgb, ancho, alto) {
-                                let resultado = estado.ritual.lock().unwrap().procesar_escena(escena);
+                                let resultado = estado.ritual.lock().unwrap().procesar_captura(escena, firma.clone());
                                 ultima_celda_hover = None;
                                 cambios_ritual = 0;
                                 mostrar_etiquetas(&app, rect, firma.clone(), OrigenEtiquetas::Ritual);
@@ -954,26 +954,35 @@ fn ritual_cargar_indice(app: AppHandle, entradas: Vec<ritual::EntradaIndice>) ->
 }
 
 /// Enseña al motor de Ritual el nombre exacto de la celda bajo el cursor (p. ej. al pulsar Ctrl+C sobre un ítem).
+/// Solo si ese altar sigue en pantalla: en el mismo sitio sale luego el stash.
 #[tauri::command]
-fn ritual_aprender(app: AppHandle, nombre: String) -> Result<(), String> {
-    let Some(rect) = sistema::rect_juego_activo() else { return Ok(()) };
-    let Ok(pos) = app.cursor_position() else { return Ok(()) };
+async fn ritual_aprender(app: AppHandle, nombre: String) -> Result<(), String> {
+    // Captura la pantalla: fuera del hilo de la interfaz.
+    tauri::async_runtime::spawn_blocking(move || aprender_de_ritual(&app, nombre)).await.map_err(|e| e.to_string())
+}
+
+fn aprender_de_ritual(app: &AppHandle, nombre: String) {
+    let Some(rect) = sistema::rect_juego_activo() else { return };
+    let Ok(pos) = app.cursor_position() else { return };
     let estado = app.state::<Arc<Estado>>();
-    let mut motor = estado.ritual.lock().unwrap();
-    let Some((gx, gy, celda, _)) = motor.ultima_cuadricula() else { return Ok(()) };
+    let Some((gx, gy, celda, _)) = estado.ritual.lock().unwrap().ultima_cuadricula() else { return };
     let col = ((pos.x as f32 - rect.0 as f32 - gx) / celda).floor() as isize;
     let fila = ((pos.y as f32 - rect.1 as f32 - gy) / celda).floor() as isize;
     if col < 0 || fila < 0 || col as usize >= ritual::COLUMNAS || fila as usize >= ritual::FILAS {
-        return Ok(());
+        return;
     }
-    if let Some((resultado, protos)) = motor.resolver_y_aprender(col as usize, fila as usize, &[nombre]) {
-        drop(motor);
+    // La cabecera no basta: tras un reroll sin volver a leer, en cada celda hay ya otro objeto.
+    let Some(ahora) = mirar_firma_rejilla_ritual(rect, ritual::Cuadricula { x0: gx, y0: gy, celda }) else { return };
+    if !estado.ritual.lock().unwrap().sigue_el_altar(&ahora) {
+        return;
+    }
+    let aprendido = estado.ritual.lock().unwrap().resolver_y_aprender(col as usize, fila as usize, &[nombre]);
+    if let Some((resultado, protos)) = aprendido {
         if let Some(p) = protos {
-            ritual::guardar_prototipos_disco(&app, &p);
+            ritual::guardar_prototipos_disco(app, &p);
         }
         let _ = app.emit("ritual-resuelto", resultado);
     }
-    Ok(())
 }
 
 /// Lee la pestaña del stash abierta mirando solo la parte de la pantalla que ocupa el panel.

@@ -629,6 +629,8 @@ interface ResultadoRitualRust {
 
 let firmasRitual: Map<string, FirmaIcono> | null = null;
 let cargaIndiceRitual: Promise<ResultadoRitualRust | null> | null = null;
+/** Cuándo se cargaron los precios del índice de Ritual. */
+let indiceRitualDesde = 0;
 
 function emitirEtiquetasRitual(res: ResultadoRitualRust) {
   if (!ninja) return;
@@ -700,29 +702,54 @@ async function entradasDeIndice(catalogo: ReturnType<typeof construirCatalogoRit
   });
 }
 
-/** Carga una sola vez el catálogo + firmas en el motor nativo de Rust (y devuelve el resultado si había escena pendiente). */
+/** Los precios de Ritual y del loot salen de sus índices: se renuevan cada tanto. */
+const VIGENCIA_INDICE = 60 * 60 * 1000;
+/** Espera para volver a pedirlos si no han llegado. */
+const REINTENTO_INDICE = 5 * 60 * 1000;
+
+/** Carga el catálogo + firmas en el motor nativo de Rust (y devuelve el resultado si había escena pendiente). */
 function prepararIndiceRitual(): Promise<ResultadoRitualRust | null> {
-  cargaIndiceRitual ??= (async () => {
+  if (cargaIndiceRitual) return cargaIndiceRitual;
+  let esta: Promise<ResultadoRitualRust | null> | null = null;
+  esta = (async () => {
     try {
       await prepararLigas();
-      await Promise.all([ninja!.cargarExchange(), ninja!.cargarUnicos()]);
-      const entradas = await entradasDeIndice(construirCatalogoRitual(ninja!));
-      return await invoke<ResultadoRitualRust | null>('ritual_cargar_indice', { entradas });
+      // Aparte del del price check, que conserva los precios con los que se cargó.
+      const precios = new Ninja(http, ninja!.liga);
+      await Promise.all([precios.cargarExchange(), precios.cargarUnicos()]);
+      const entradas = await entradasDeIndice(construirCatalogoRitual(precios));
+      if (cargaIndiceRitual !== esta) return null; // mientras tanto se ha cambiado de liga
+      if (!entradas.length) {
+        cargaIndiceRitual = null; // poe.ninja no responde: sigue el índice que hubiera y se reintenta en el próximo altar
+        return null;
+      }
+      const r = await invoke<ResultadoRitualRust | null>('ritual_cargar_indice', { entradas });
+      indiceRitualDesde = Date.now();
+      return r;
     } catch {
-      cargaIndiceRitual = null;
+      if (cargaIndiceRitual === esta) cargaIndiceRitual = null;
       return null;
     }
   })();
-  return cargaIndiceRitual;
+  cargaIndiceRitual = esta;
+  return esta;
 }
 
-/** Los precios del loot salen del índice: se renuevan cada tanto. */
-const VIGENCIA_INDICE_LOOT = 60 * 60 * 1000;
+/** Con el índice caducado, el altar se enseña con los precios que hay y se corrige al llegar los nuevos. */
+async function renovarIndiceRitual(mio: number): Promise<void> {
+  if (Date.now() - indiceRitualDesde < VIGENCIA_INDICE) return;
+  const ocultas = vecesOcultas;
+  indiceRitualDesde = Date.now() - VIGENCIA_INDICE + REINTENTO_INDICE; // si falla, no se repite en cada lectura
+  cargaIndiceRitual = null;
+  const resuelto = await prepararIndiceRitual();
+  if (resuelto?.indice_listo && mio === seqRuneshape && ocultas === vecesOcultas) emitirEtiquetasRitual(resuelto);
+}
+
 let cargaIndiceLoot: { desde: number } | null = null;
 
 /** Iconos y precios con los que Rust reconoce el inventario. La primera vez descarga los iconos que falten. */
 function prepararIndiceLoot(): void {
-  if (cargaIndiceLoot && Date.now() - cargaIndiceLoot.desde < VIGENCIA_INDICE_LOOT) return;
+  if (cargaIndiceLoot && Date.now() - cargaIndiceLoot.desde < VIGENCIA_INDICE) return;
   const esta = { desde: Date.now() };
   cargaIndiceLoot = esta;
   void (async () => {
@@ -779,6 +806,7 @@ async function procesarRitualResuelto(res: ResultadoRitualRust) {
     if (mio !== seqRuneshape) return;
   }
   emitirEtiquetasRitual(res);
+  void renovarIndiceRitual(mio);
 }
 
 /** Pestaña del stash leída de la pantalla: la guarda para Patrimonio y escribe el precio sobre cada hueco. */
@@ -2018,7 +2046,7 @@ app.addEventListener('change', (e) => {
   if (!k) return;
   const valor = el.type === 'checkbox' ? el.checked : ['opacidad', 'tolerancia'].includes(k) ? Number(el.value) : el.value;
   (ajustes as unknown as Record<string, unknown>)[k] = valor;
-  if (k === 'ligaNinja' || k === 'ligaTrade') { ninja = undefined; trade = undefined; cargaIndiceRitual = null; cargaIndiceLoot = null; void prepararLigas(); if (esTauri) aplicarModoLoot(); }
+  if (k === 'ligaNinja' || k === 'ligaTrade') { ninja = undefined; trade = undefined; cargaIndiceRitual = null; indiceRitualDesde = 0; cargaIndiceLoot = null; void prepararLigas(); if (esTauri) aplicarModoLoot(); }
   if (k === 'divisa') divisaItem = null;
   if (k === 'mismaBase') baseItem = null;
   if (k === 'lecturaLibroAutomatica' && esTauri) {

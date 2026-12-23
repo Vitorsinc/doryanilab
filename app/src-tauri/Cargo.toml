@@ -13,6 +13,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-clipboard-manager = "2"
+arboard = "3.7"
 tauri-plugin-updater = "2"
 tauri-plugin-single-instance = "2"
 reqwest = { version = "0.12", features = ["json", "gzip"] }

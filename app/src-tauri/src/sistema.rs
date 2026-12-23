@@ -17,7 +17,7 @@ mod imp {
     };
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetClientRect, GetForegroundWindow, GetWindowLongPtrW, GetWindowTextW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+        GetClassNameW, GetClientRect, GetForegroundWindow, GetWindowLongPtrW, GetWindowTextW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
         GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE,
         SW_SHOWNORMAL, WS_EX_NOACTIVATE,
     };
@@ -159,6 +159,16 @@ mod imp {
         }
     }
 
+    /// Clase de la ventana que tiene el foco: dice de qué programa es aunque el título engañe.
+    pub fn clase_ventana_activa() -> String {
+        // SAFETY: el búfer y su longitud corresponden; si la ventana ya no existe, la llamada devuelve 0.
+        unsafe {
+            let mut buf = [0u16; 128];
+            let n = GetClassNameW(GetForegroundWindow(), buf.as_mut_ptr(), buf.len() as i32);
+            String::from_utf16_lossy(&buf[..n.max(0) as usize])
+        }
+    }
+
     /// Zona de juego (x, y, ancho, alto en px físicos) de la ventana activa.
     pub fn rect_ventana_activa() -> Option<(i32, i32, i32, i32)> {
         unsafe {
@@ -263,6 +273,9 @@ mod imp {
     pub fn titulo_ventana_activa() -> String {
         String::new()
     }
+    pub fn clase_ventana_activa() -> String {
+        String::new()
+    }
     pub fn rect_ventana_activa() -> Option<(i32, i32, i32, i32)> {
         None
     }
@@ -304,8 +317,17 @@ fn tecla_ajena(vk: i32, con_alt: bool) -> bool {
 
 /// true si la ventana activa es el juego.
 pub fn juego_activo() -> bool {
-    let t = titulo_ventana_activa();
-    t == "Path of Exile 2" || t.starts_with("Path of Exile")
+    let titulo = titulo_ventana_activa();
+    titulo.starts_with("Path of Exile") && es_el_juego(&titulo, &clase_ventana_activa())
+}
+
+/// Un navegador («Path of Exile 2 - Google Chrome») o la carpeta «Path of Exile 2» de Documentos no son el juego.
+/// GeForce NOW sí: añade su nombre al título.
+fn es_el_juego(titulo: &str, clase: &str) -> bool {
+    const OTROS_PROGRAMAS: [&str; 3] = ["CabinetWClass", "Chrome_WidgetWin_1", "MozillaWindowClass"];
+    let titulo = titulo.trim();
+    let resto = titulo.strip_prefix("Path of Exile 2").or_else(|| titulo.strip_prefix("Path of Exile"));
+    resto.is_some_and(|r| r.is_empty() || (r.ends_with("GeForce NOW") && !r.contains(" - "))) && !OTROS_PROGRAMAS.contains(&clase)
 }
 
 /// Zona de juego si el juego es la ventana activa.
@@ -319,7 +341,20 @@ pub fn rect_juego_activo() -> Option<(i32, i32, i32, i32)> {
 
 #[cfg(test)]
 mod pruebas {
-    use super::tecla_ajena;
+    use super::{es_el_juego, tecla_ajena};
+
+    #[test]
+    fn solo_el_juego_cuenta_como_juego() {
+        const JUEGO: &str = "POEWindowClass";
+        assert!(es_el_juego("Path of Exile 2", JUEGO));
+        assert!(es_el_juego("Path of Exile", JUEGO));
+        assert!(es_el_juego("Path of Exile 2 on GeForce NOW", "CEFCLIENT"));
+        assert!(!es_el_juego("Path of Exile 2 - Google Chrome", "Chrome_WidgetWin_1"));
+        assert!(!es_el_juego("Path of Exile 2 on GeForce NOW - Google Chrome", "Chrome_WidgetWin_1"));
+        assert!(!es_el_juego("Path of Exile 2 Wiki — Mozilla Firefox", "MozillaWindowClass"));
+        assert!(!es_el_juego("Path of Exile 2", "CabinetWClass"));
+        assert!(!es_el_juego("Path of Building", JUEGO));
+    }
 
     #[test]
     fn moverse_con_wasd_no_parece_otra_herramienta() {
