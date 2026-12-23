@@ -263,6 +263,18 @@ export class Trade {
     return undefined;
   }
 
+  /** Textos de los mods explícitos del trade, sin la marca de local ni repetidos. */
+  textosMods(): string[] {
+    const textos = new Set<string>();
+    for (const [clave, lista] of this.stats) if (clave.startsWith('explicit|')) textos.add(lista[0].text.replace(/\s*\(Local\)$/i, ''));
+    return [...textos];
+  }
+
+  /** Todos los ids de un mod por su texto: explícito, implícito, fracturado y desecrated, local o no. */
+  idsDeMod(texto: string): string[] {
+    return ['explicit', 'implicit', 'fractured', 'desecrated'].flatMap((cat) => (this.stats.get(`${cat}|${norm(texto)}`) ?? []).map((s) => s.id));
+  }
+
   /** Busca la estadística del trade para un mod. Devuelve también si el valor hay que invertirlo. */
   emparejar(mod: Mod, clase: string): { stat: EntradaStat; alternativas: string[]; signo: 1 | -1 } | undefined {
     const categorias = [mod.tipo === 'crafted' || mod.tipo === 'fractured' ? 'explicit' : mod.tipo, 'explicit'];

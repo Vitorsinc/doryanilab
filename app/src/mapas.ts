@@ -5,7 +5,7 @@ import type { Item } from './item';
 
 export type NivelModMapa = 'peligro' | 'aviso' | 'opcional' | 'bueno';
 export type NivelEvaluadoMod = 'peligro' | 'aviso' | 'bueno' | 'normal';
-export type VeredictoMapa = 'evitar' | 'precaucion' | 'ok';
+export type VeredictoMapa = 'evitar' | 'precaucion' | 'ok' | 'sin-identificar';
 
 export interface PatronModMapa {
   id: string;
@@ -38,6 +38,8 @@ export interface InfoMapa {
   cantidadMods: number;
   propiedades: PropiedadesMapa;
   mods: string[];
+  /** Solo presente si el item está sin identificar. */
+  sinIdentificar?: boolean;
 }
 
 export interface ModEvaluado {
@@ -432,6 +434,7 @@ export function leerMapa(item: Item): InfoMapa {
     cantidadMods: mods.length,
     propiedades,
     mods,
+    ...(item.sinIdentificar ? { sinIdentificar: true } : {}),
   };
 }
 
@@ -502,7 +505,9 @@ export function evaluarMapa(
     return { texto, nivel, patrones: coincidentes };
   });
 
-  const veredicto: VeredictoMapa = peligros > 0 ? 'evitar' : avisos > 0 ? 'precaucion' : 'ok';
+  // Sin identificar no hay mods que revisar: no se puede dar por bueno.
+  const veredicto: VeredictoMapa =
+    peligros > 0 ? 'evitar' : avisos > 0 ? 'precaucion' : mapa.sinIdentificar ? 'sin-identificar' : 'ok';
   return { mods, peligros, avisos, buenos, veredicto };
 }
 
@@ -514,7 +519,23 @@ export function etiquetaVeredictoMapa(veredicto: VeredictoMapa): string {
       return tx('Precaución');
     case 'ok':
       return 'OK';
+    case 'sin-identificar':
+      return tx('Sin identificar');
   }
+}
+
+/** Símbolo del veredicto para badges; la palabra va en title/aria-label. */
+export function simboloVeredictoMapa(veredicto: VeredictoMapa): string {
+  return { evitar: '✕', precaucion: '!', ok: '✓', 'sin-identificar': '?' }[veredicto];
+}
+
+/** «3 peligros · 1 aviso · 1 bueno»; '' si no hay nada que contar. */
+export function resumenEvaluacionMapa(ev: Pick<EvaluacionMapa, 'peligros' | 'avisos' | 'buenos'>): string {
+  return [
+    ev.peligros ? `${ev.peligros} ${ev.peligros === 1 ? tx('peligro') : tx('peligros')}` : '',
+    ev.avisos ? `${ev.avisos} ${ev.avisos === 1 ? tx('aviso') : tx('avisos')}` : '',
+    ev.buenos ? `${ev.buenos} ${ev.buenos === 1 ? tx('bueno') : tx('buenos')}` : '',
+  ].filter(Boolean).join(' · ');
 }
 
 function fmtPorcentaje(n: number): string {

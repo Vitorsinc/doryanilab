@@ -6,31 +6,15 @@
 .mapa-cab {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   margin-bottom: 5px;
-}
-
-.mapa-titulo {
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-  min-width: 0;
-}
-
-.sec.mapa h2 {
-  margin: 0;
-  font: 500 13px/1.2 var(--titulo);
-  letter-spacing: 0.06em;
-  color: var(--bronce-claro);
-  text-align: left;
 }
 
 .mapa-conteos {
   font-size: 11.5px;
   color: var(--tenue);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 .mapa-veredicto {
@@ -98,10 +82,6 @@
 }
 
 .mapa-mod {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
   padding: 2px 6px;
   border-left: 2px solid transparent;
   border-radius: 1px;
@@ -127,21 +107,6 @@
   background: rgba(111, 191, 115, 0.09);
 }
 
-.mapa-mod-txt {
-  min-width: 0;
-}
-
-.mapa-tag {
-  flex: 0 0 auto;
-  font-size: 10.5px;
-  line-height: 1.25;
-  padding: 0 4px;
-  border-radius: 2px;
-  border: 1px solid currentColor;
-  opacity: 0.88;
-  white-space: nowrap;
-}
-
 .mapa-vacio {
   text-align: center;
   font-size: 12px;
@@ -149,66 +114,11 @@
   color: var(--tenue);
 }
 
-/* Sección plegable «Mods de mapa a evitar» dentro de Ajustes del overlay */
-.ajustes-mapas {
-  margin: 7px 0 4px;
-  border: 1px solid #3a2f1d;
-  border-radius: 2px;
-  background: rgba(18, 14, 10, 0.72);
-}
-
-button.mapa-plegar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  padding: 5px 8px;
-  background: none;
-  border: none;
-  font: 500 13px/1.25 var(--titulo);
-  letter-spacing: 0.03em;
-  color: var(--bronce-claro);
-  text-align: left;
-}
-
-button.mapa-plegar:hover {
-  color: #f2cf73;
-  border: none;
-}
-
-.mapa-plegar-num {
-  font: 400 11.5px/1.2 var(--cuerpo);
-  letter-spacing: 0;
-  color: var(--tenue);
-  font-variant-numeric: tabular-nums;
-}
-
-.mapa-checks-wrap {
-  padding: 4px 8px 6px;
-  border-top: 1px solid #3a2f1d;
-}
-
+/* Lista «Mods de mapa a evitar» en Ajustes del overlay: la desplaza el cuerpo, sin scroll propio. */
 .mapa-checks {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-height: 175px;
-  overflow-y: auto;
-  padding-right: 2px;
-}
-
-.mapa-checks::-webkit-scrollbar {
-  width: 5px;
-}
-
-.mapa-checks::-webkit-scrollbar-track {
-  background: rgba(0, 0, 0, 0.2);
-}
-
-.mapa-checks::-webkit-scrollbar-thumb {
-  background: var(--bronce);
-  border-radius: 2px;
 }
 
 .ajustes label.mapa-check {

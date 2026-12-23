@@ -1,5 +1,5 @@
 # Icono de DoryaniLab
 
-Medallón-brújula de bronce grabado en metal oscuro que representa «mi camino» por Wraeclast: un sendero dorado en perspectiva asciende serpenteando desde el primer plano hacia una estrella cardinal con un orbe estilizado como destino y guía.
-Diseño vectorial original (`1024×1024`, fondo exterior transparente) con silueta limpia, cuatro broches romboidales y detalles de astrolabio de bajo contraste para conservar una lectura clara desde 16 px hasta 256 px.
-Paleta sobria acorde a la interfaz de la app y a Path of Exile 2: obsidiana (`#0A0705`–`#1A120B`), bronce envejecido (`#6E5532`, `#AF8A4B`) y oro bruñido (`#D9B26A`, `#EFE0B8`), sin colores saturados ni texto.
+Máscara ritual vaal de Doryani, en oro envejecido, con tocado solar escalonado, ojos carmesí y una gema roja en la frente, dentro de un medallón de bronce con cuatro broches de rubí.
+Diseño vectorial original (`1024×1024`, fondo exterior transparente). A 16 px se leen la silueta dorada y la gema; los rasgos de la cara, desde unos 32 px.
+Los tamaños de Windows (`app/src-tauri/icons/`) se generan de este SVG con `npx tauri icon`. Al cambiarlo hay que regenerarlos y rehacer el medallón de `docs/imagenes/banner.jpg`.

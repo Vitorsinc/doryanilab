@@ -5,12 +5,16 @@ import {
   actualizarVeredictoHistorial,
   type Almacenamiento,
   anadirAlHistorial,
+  buscarEnHistorial,
   cargarHistorial,
   CLAVE_HISTORIAL,
   deserializarHistorial,
+  diaDeEntrada,
   type EntradaHistorial,
   guardarHistorial,
+  hayCopiaNueva,
   LIMITE_HISTORIAL,
+  precioEnIdioma,
   serializarHistorial,
 } from './historial';
 
@@ -116,6 +120,38 @@ describe('historial de items copiados', () => {
     expect(storage.datos.has(CLAVE_HISTORIAL)).toBe(true);
     expect(CLAVE_HISTORIAL).toBe('onmypath.historial');
     expect(cargarHistorial(storage)).toEqual(entradas);
+  });
+
+  it('busca por varias palabras en cualquier orden y conserva la posición', () => {
+    const lista = [crearEntrada(1), crearEntrada(2, { base: 'Sapphire Ring', texto: 'Doom Loop\nSapphire Ring\n+95 to maximum Life' })];
+    expect(buscarEnHistorial(lista, ' life  RING ').map((r) => r.indice)).toEqual([1]);
+    expect(buscarEnHistorial(lista, '')).toHaveLength(2);
+    expect(buscarEnHistorial(lista, 'ring mana')).toEqual([]);
+  });
+
+  it('agrupa por día local; las entradas antiguas no tienen fecha', () => {
+    const ahora = new Date(2027, 0, 1, 0, 30);
+    const de = (...f: [number, number, number, number]) => diaDeEntrada({ cuando: new Date(...f).getTime() }, ahora);
+    expect(de(2027, 0, 1, 0)).toBe('hoy');
+    expect(de(2026, 11, 31, 23)).toBe('ayer');
+    expect(de(2026, 11, 30, 23)).toBe('2026-12-30');
+    expect(diaDeEntrada({}, ahora)).toBe('');
+    expect(deserializarHistorial(serializarHistorial([crearEntrada(1, { cuando: 5 }), crearEntrada(2)])).map((e) => e.cuando)).toEqual([5, undefined]);
+  });
+
+  it('distingue una copia nueva de un cambio de precio', () => {
+    const antes = [crearEntrada(1, { cuando: 1 })];
+    expect(hayCopiaNueva(antes, actualizarPrecioHistorial(antes, antes[0].texto, '1 ex'))).toBe(false);
+    expect(hayCopiaNueva(antes, anadirAlHistorial(antes, crearEntrada(1, { cuando: 2 })))).toBe(true);
+    expect(hayCopiaNueva(antes, anadirAlHistorial(antes, crearEntrada(2, { cuando: 2 })))).toBe(true);
+  });
+
+  it('lee los precios guardados con el otro idioma', () => {
+    expect(['2,4 div', '19.8 div', '12.345 ex', '1.303,5 ex', '1,303.5 ex', '410 ex'].map((p) => precioEnIdioma(p, '.', ',')))
+      .toEqual(['2.4 div', '19.8 div', '12,345 ex', '1,303.5 ex', '1,303.5 ex', '410 ex']);
+    expect(precioEnIdioma('0.05 div', ',', '.')).toBe('0,05 div');
+    // Las pruebas van en español.
+    expect(deserializarHistorial(JSON.stringify([crearEntrada(1, { precio: '2.4 div' }), crearEntrada(2)])).map((e) => e.precio)).toEqual(['2,4 div', undefined]);
   });
 
   it('tolera JSON corrupto o entradas inválidas al deserializar', () => {

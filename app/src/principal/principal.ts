@@ -5,6 +5,7 @@ import './ui-moderna.css';
 import '../ofertas-mejora.css';
 import { iniciarUiModerna, simboloVeredicto } from './ui-moderna';
 import { simboloVeredictoOverlay } from '../overlay-ui';
+import { buscarEnHistorial, diaDeEntrada, fuenteDePrecio, hayCopiaNueva } from './historial';
 import { FUENTES, guardarFuente, iniciarFuente, leerFuente, esFuente } from '../fuentes';
 import { TEMAS, esTema, guardarTema, iniciarTema, leerTema } from '../temas';
 import { invoke } from '@tauri-apps/api/core';
@@ -12,6 +13,7 @@ import { getVersion } from '@tauri-apps/api/app';
 import { version as versionPaquete } from '../../package.json';
 import { emit, listen } from '@tauri-apps/api/event';
 import { iniciarBarraTitulo } from './barra-titulo';
+import { temploEnCaptura } from './templo-captura';
 import { aplicarArteRarezas, claseDeAscendencia, rarezaDeArte, urlArte } from '../arte';
 import {
   formatearRangos,
@@ -20,12 +22,12 @@ import {
   resumenHuecosTexto,
   tituloTierEstimado,
 } from '../crafteo';
-import { formatearCambio, svgSparkline } from '../grafico';
+import { formatearCambio, graficoDias, svgSparkline, tendencia } from '../grafico';
 import { iniciarDesplegables } from '../desplegables';
 import { iconosCargados, urlIconoSegura } from '../iconos';
 import { iconoBase } from '../iconos-bases';
 import retratosClase from '../datos-retratos-clase.json';
-import { actualizarBase, ajustarBase, calcularBeneficio, CLAVE_BASE_SESION, formatearDuracion, leerBase, mapasDeSesion, resumirSesion } from '../sesion';
+import { actualizarBase, ajustarBase, calcularBeneficio, CLAVE_BASE_SESION, formatearDuracion, leerBase, mapasDeSesion, mapasMedidos, minutosSegundos, resumirSesion } from '../sesion';
 import { CLAVE_LOOT, leerModoLoot, leerRegistroLoot, lootDeSesion, lootPorHora } from '../loot';
 import { contarImplicitos, parsearItem } from '../item';
 import {
@@ -37,24 +39,27 @@ import {
   leerMapa,
   PATRONES_MAPA_DEFECTO,
   patronesEvitables,
+  resumenEvaluacionMapa,
+  simboloVeredictoMapa,
 } from '../mapas';
 import { equipoDeBuild } from '../pob-codigo';
-import { botonesEquipar, etiquetaBasica, guardarEquipado, guardarPieza, itemFrenteAEquipadoHtml, leerEquipado, listaComun, modsComparadosHtml, nombrePieza } from '../equipado';
-import { traducirHueco, etiquetaHueco, etiquetaVeredicto, huecoMasFavorable, nombreHuecoComparado, selectorHuecoHtml, formatearValorLinea, marcaPropiedad, marcasEquipado, mejorHueco, perdidosHtml, referenciaEquipado } from '../mejora';
+import { botonesEquipar, etiquetaBasica, guardarEquipado, guardarPieza, itemFrenteAEquipadoHtml, leerEquipado, modsComparadosHtml, nombrePieza } from '../equipado';
+import { traducirHueco, etiquetaHueco, etiquetaVeredicto, nombreHuecoComparado, selectorHuecoHtml, formatearValorLinea, marcaPropiedad, marcasEquipado, mejorHueco, perdidosHtml, referenciaEquipado } from '../mejora';
 import { abreviar, precioEn, redondear } from '../ninja';
 import { cantidadHtml, precioHtml, restaurarSigla, urlMonedaTrade } from '../precio-html';
 import { evaluarFavorito, guardarFavoritos, leerFavoritos, parsearObjetivo } from '../favoritos';
-import { conservarCampo, iniciarLimites } from '../limites';
-import { esOrdenOfertas, etiquetaLineaHtml, guardarOrdenOfertas } from '../ofertas-mejora';
-import { arteDeFicha, avisoMejoraHtml, fichaMejoraHtml, simboloResultadoHtml } from './mejora-vista';
-import { resumirOfertas } from '../precio';
-import { NOTA_STASH_PUBLICO, serieHistoricoStash } from '../stash';
+import { conservarCampo, iniciarLimites, opcionesMargen } from '../limites';
+import { esOrdenOfertas, guardarOrdenOfertas } from '../ofertas-mejora';
+import { arteDeFicha, avisoMejoraHtml, fichaMejoraHtml, tablaCambioHtml } from './mejora-vista';
+import { resumirOfertas, textoApartados } from '../precio';
+import { diaLocal, serieHistoricoStash } from '../stash';
 import { WAYSTONE_PELIGROSO } from '../test/ejemplos';
 import { haceCuanto, rangoInvalido } from '../trade';
 import {
   esTauri,
   guardarMapasPeligroOverlay,
   iniciarDatosReales,
+  leerLigaOverlay,
   leerMapasPeligroOverlay,
   nombreBuildDesdeRuta,
   rarezaACss,
@@ -64,8 +69,9 @@ import { iniciarChatVista } from './chat-vista';
 import { formatearAtajo, leerAtajos, teclaAnalizar } from '../atajos';
 import { DIVISAS_TRADE, ESTADOS_TRADE, guardarAjustesTrade, leerAjustesTrade, renderCabeceraItemTrade, renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosTrade } from './trade-vista';
 import { guardarPlan, leerPlan } from "../planificador";
-import { textoDeBase } from '../bases';
+import { modsDeBase, textoDeBase } from '../bases';
 import { crearBuscarMejora } from './buscar-mejora-vista';
+import { crearGuia, GUIA_VISIBLE } from './guia-vista';
 import { type EstadoPoesessid, reiniciarLimiteMejora } from '../buscar-mejora';
 import { crearExchange } from './exchange-vista';
 import { crearGuardados } from './guardados-vista';
@@ -78,6 +84,8 @@ import { coincidePlan, iconoDeNinja } from '../plan-calculo';
 import { precioMoneda, textoFuente } from '../crafteo';
 import { metodosParaObjetivo } from '../planificador';
 import { filasMetodosHtml } from './metodos-vista';
+import { ladoHtml } from './plan-vista';
+import './craft-vista.css';
 import { crearPlanPrincipal } from './plan-principal';
 
 // Antes de que la interfaz lea o cambie nada de la página.
@@ -859,6 +867,9 @@ traducirPagina();
   let realHistory = [];
   let selectedRealHistoryIndex = 0;
   let realEstadoPob = null;
+  // Motor de PoB2 que descarga la app para quien no lo tiene instalado: solo se baja al pulsar el botón. `novedad` es la
+  // versión nueva del PoB2 que se usa, sea ese motor o el instalado; `preguntado`, para qué PoB2 se preguntó.
+  const motorPob = { ocupado: false, texto: "", novedad: null as string | null, alDia: false, preguntado: "" };
   let realBuildPob = "";
   let realInfoBuild = null;
   let realMejora = null;
@@ -867,6 +878,7 @@ traducirPagina();
   let realCraftTierMin = 1;
   let realCraftTodos = false;
   let realCraftUltimoTexto = "";
+  let craftBasePlegada: boolean | undefined;
   let planPrincipal = null;
   let selectorBase = null;
   let emulador = null;
@@ -878,10 +890,14 @@ traducirPagina();
   let vistoPendiente: PeticionVisto | null = null;
   let exchange = null;
   let buscarMejora = null;
+  let compararGuia = null;
+  let huecoMejora = ""; // el hueco elegido en la tabla de Upgrade
+  let itemEnBuscarMejora = ""; // el item cuya pieza ya se puso en «Buscar mejora»
   let buscarMejoraPob = ""; // build y versión de PoB2 con las que se leyeron los huecos
   let basesPedidas = false;
   let realStash = null;
   let selectedRealStashTab = "";
+  let stashEditando = ""; // hueco cuyo nombre puesto a mano se está cambiando
   let faltantesStashAbiertos = ""; // pestaña con los huecos por completar a la vista
   let realMapa = null;
   let mapasPeligroActual = leerMapasPeligroOverlay();
@@ -938,6 +954,7 @@ traducirPagina();
   /* =======================================================================
      NAVEGACIÓN ENTRE VISTAS
      ======================================================================= */
+  if (!GUIA_VISIBLE) document.querySelectorAll('.nav-btn[data-view="guia"], #view-guia').forEach((el) => el.remove());
   const navButtons = document.querySelectorAll(".nav-btn[data-view]");
   const viewSections = document.querySelectorAll(".view-section");
   const workspaceEl = document.getElementById("workspace");
@@ -1011,7 +1028,9 @@ traducirPagina();
     }
     if (viewName === "ajustes") {
       renderAjustesMapas();
+      void cargarLigas();
     }
+    if (viewName === "guia") void compararGuia?.actualizar();
   }
 
   navButtons.forEach((btn) => {
@@ -1456,17 +1475,13 @@ traducirPagina();
     const mapaResumenHtml = mapaActual
       ? (() => {
           const ev = mapaActual.evaluacion;
-          const partes = [
-            ev.peligros ? `${ev.peligros} ${ev.peligros === 1 ? tx("peligro") : tx("peligros")}` : "",
-            ev.avisos ? `${ev.avisos} ${ev.avisos === 1 ? tx("aviso") : tx("avisos")}` : "",
-            ev.buenos ? `${ev.buenos} ${ev.buenos === 1 ? tx("bueno") : tx("buenos")}` : "",
-          ].filter(Boolean).join(" · ") || tx("Sin mods destacados");
+          const partes = resumenEvaluacionMapa(ev) || (ev.veredicto === "sin-identificar" ? "" : tx("Sin mods destacados"));
           return `
             <div class="home-diff-row">
               <span class="c-muted">${tx`Chequeo de mapa`}</span>
               <span class="${veredictoMapaTagCls(ev.veredicto)}">${escHtml(etiquetaVeredictoMapa(ev.veredicto))}</span>
             </div>
-            <div class="c-muted num">${escHtml(partes)}</div>
+            ${partes ? `<div class="c-muted num">${escHtml(partes)}</div>` : ""}
             <div class="poe-sep" style="margin: 2px 0;" aria-hidden="true"><span class="poe-sep-diamond"></span></div>
           `;
         })()
@@ -1785,6 +1800,7 @@ traducirPagina();
             maxVal !== undefined && maxVal !== resumen.minimo
               ? tx`mediana · rango ${fmt(resumen.minimo)} – ${fmt(maxVal)}`
               : "",
+            textoApartados(resumen.apartados),
           ].filter(Boolean).join(" · "));
           if (sideMetrics) sideMetrics.style.display = "block";
           const medEl = document.getElementById("price-median-val");
@@ -2263,11 +2279,13 @@ traducirPagina();
     const est = realEstadoPob;
     if (!est) return pill("footer-pob", "warn", tx("PoB2: comprobando…"));
     if (!est.instalado) return pill("footer-pob", "warn", tx("Sin PoB2 · comparación básica con lo equipado"));
-    const build = realInfoBuild?.nombre || nombreBuildDesdeRuta(realBuildPob, est.builds);
+    if (motorPob.novedad) {
+      return pill("footer-pob", "warn", `<strong>PoB2 ${escHtml(est.version ?? "?")}</strong> · <button type="button" class="btn-link" id="footer-pob-novedad">${tx`${escHtml(motorPob.novedad)} disponible`}</button>`);
+    }
     const ver = est.version ? ` ${escHtml(est.version)}` : "";
-    pill("footer-pob", build ? "ok" : "warn", build
-      ? `<strong>PoB2${ver}</strong> · build ${escHtml(build)}`
-      : `<strong>PoB2${ver}</strong> ${tx`· sin build (elígela en Ajustes)`}`);
+    // La build ya sale en la barra superior: aquí, la versión y si está al día (solo si se ha podido comprobar).
+    if (realBuildPob) return pill("footer-pob", "ok", `<strong>PoB2${ver}</strong>${motorPob.alDia ? tx(" · al día") : ""}`);
+    pill("footer-pob", "warn", `<strong>PoB2${ver}</strong> ${tx`· sin build (elígela en Ajustes)`}`);
   }
   async function renderAvisoTrade() {
     if (!esTauri || document.hidden) return;
@@ -2306,7 +2324,11 @@ traducirPagina();
 
     if (esTauri) {
       const btn = document.getElementById("btn-ajustes-update");
-      btn.textContent = nueva ? tx("Descargar e instalar") : tx("Comprobar actualizaciones");
+      const accion = nueva ? tx("Descargar e instalar") : tx("Comprobar actualizaciones");
+      btn.textContent = nueva ? accion : "↻";
+      btn.title = accion;
+      btn.setAttribute("aria-label", accion);
+      btn.classList.toggle("aj-ico", !nueva);
       btn.disabled = descargando || (!nueva && estadoActualizacion === "comprobando");
     }
 
@@ -2400,22 +2422,29 @@ traducirPagina();
   };
   const renderArchivos = async () => {
     const caja = document.getElementById("ajustes-archivos");
+    const boton = document.getElementById("btn-ajustes-archivos");
     if (!esTauri) {
       caja.textContent = tx("Solo disponible en la aplicación de escritorio.");
       return;
     }
     caja.textContent = tx("Buscando…");
+    boton.disabled = true;
     let a;
     try {
       a = await invoke("archivos_locales");
     } catch (e) {
       caja.textContent = tx`No se pudieron leer los archivos: ${String(e)}`;
       return;
+    } finally {
+      boton.disabled = false;
     }
     const noEncontrado = `<span class="c-muted">${escHtml(tx("No encontrado"))}</span>`;
-    const ruta = (r) => (r ? `<span class="num" title="${escHtml(r)}">${escHtml(r)}</span>` : noEncontrado);
-    const fila = (titulo, valor, nota = "") =>
-      `<div class="setting-row"><div><div>${escHtml(titulo)}</div>${nota ? `<div class="setting-desc">${nota}</div>` : ""}</div><div style="text-align: right; max-width: 60%; overflow-wrap: anywhere;">${valor}</div></div>`;
+    // Si no cabe, la ruta se recorta por el principio: lo que distingue un archivo de otro es el final.
+    const ruta = (r) => (r ? `<span class="num aj-ruta" title="${escHtml(r)}"><bdi>${escHtml(r)}</bdi></span>` : noEncontrado);
+    const fila = (titulo, valor, aviso = "") => `<div class="setting-row"><span>${escHtml(titulo)}</span>${valor}${aviso}</div>`;
+    const lista = (titulo, resumen, elementos) =>
+      `<details class="setting-row aj-plegable"><summary><span>${escHtml(titulo)}</span><span class="setting-desc">${escHtml(resumen)}</span></summary><div class="aj-lista">${elementos.join("")}</div></details>`;
+    const rutas = (titulo, r) => (r.length > 1 ? lista(titulo, String(r.length), r.map(ruta)) : fila(titulo, ruta(r[0])));
     const j = a.juego || {};
     const datos = [];
     if (j.ancho && j.alto) datos.push(`${j.ancho}×${j.alto}`);
@@ -2424,29 +2453,26 @@ traducirPagina();
     if (j.idioma) datos.push(tx`idioma ${j.idioma}`);
     const avisoModo =
       j.modo === "exclusiva"
-        ? `<span class="c-warn">${escHtml(tx("Con pantalla completa exclusiva el overlay no se ve encima del juego: elige «Windowed Fullscreen» en las opciones gráficas de PoE2."))}</span>`
+        ? `<span class="c-warn aj-aviso">${escHtml(tx("Con pantalla completa exclusiva el overlay no se ve encima del juego: elige «Windowed Fullscreen» en las opciones gráficas de PoE2."))}</span>`
         : "";
     const filtros = a.filtros || [];
     const filtroActivo = j.filtro || "";
-    const listaFiltros = filtros.length
-      ? filtros
-          .slice(0, 8)
-          .map((f) => {
-            const activo = filtroActivo && f.nombre === filtroActivo;
-            const etiqueta = f.en_linea ? ` <span class="c-muted">(${escHtml(tx("web"))})</span>` : "";
-            return `<div title="${escHtml(f.ruta)}">${activo ? "★ " : ""}${escHtml(f.nombre)}${etiqueta}</div>`;
-          })
-          .join("") + (filtros.length > 8 ? `<div class="c-muted">${escHtml(tx`y ${filtros.length - 8} más`)}</div>` : "")
-      : noEncontrado;
-    const notaFiltro = filtroActivo ? escHtml(tx`En uso: ${filtroActivo}`) : "";
-    const builds = a.builds_pob || [];
-    const steam = a.bibliotecas_steam || [];
+    const enUso = filtroActivo ? tx`En uso: ${filtroActivo}` : "";
+    const filasFiltros = filtros.map((f) => {
+      const activo = filtroActivo && f.nombre === filtroActivo;
+      const etiqueta = f.en_linea ? ` <span class="c-muted">(${escHtml(tx("web"))})</span>` : "";
+      return `<div title="${escHtml(f.ruta)}">${activo ? "★ " : ""}${escHtml(f.nombre)}${etiqueta}</div>`;
+    });
+    // Lo leído de la configuración dice más que su ruta, que queda al pasar el ratón.
+    const config = a.config && datos.length ? `<span class="setting-desc aj-datos" title="${escHtml(`${datos.join(" · ")}\n${a.config}`)}">${escHtml(datos.join(" · "))}</span>` : ruta(a.config);
     caja.innerHTML = [
-      fila(tx("Configuración del juego"), ruta(a.config), [escHtml(datos.join(" · ")), avisoModo].filter(Boolean).join("<br>")),
-      fila(tx("Filtros de objetos"), listaFiltros, notaFiltro),
+      fila(tx("Configuración del juego"), config, avisoModo),
+      filtros.length
+        ? lista(tx("Filtros de objetos"), [enUso, filtros.length].filter(Boolean).join(" · "), filasFiltros)
+        : fila(tx("Filtros de objetos"), enUso ? `<span class="setting-desc">${escHtml(enUso)}</span>` : noEncontrado),
       fila(tx("Registro del juego (Client.txt)"), ruta(a.client_txt)),
-      fila(tx("Builds de Path of Building 2"), builds.length ? builds.map(ruta).join("<br>") : noEncontrado),
-      fila(tx("Bibliotecas de Steam"), steam.length ? steam.map(ruta).join("<br>") : noEncontrado),
+      rutas(tx("Builds de Path of Building 2"), a.builds_pob || []),
+      rutas(tx("Bibliotecas de Steam"), a.bibliotecas_steam || []),
     ].join("");
   };
   document.getElementById("btn-ajustes-archivos").addEventListener("click", () => void renderArchivos());
@@ -2505,6 +2531,12 @@ traducirPagina();
     if (!e.target.closest("#footer-update")) return;
     avisoPospuesto = "";
     renderAvisoActualizacion();
+  });
+  // «X disponible» de PoB2: lleva a Ajustes › Path of Building 2, donde se explica cómo actualizarlo.
+  document.getElementById("footer-pob").addEventListener("click", (e) => {
+    if (!e.target.closest("#footer-pob-novedad")) return;
+    switchView("ajustes");
+    document.querySelector<HTMLElement>('[data-ajustes-tab="pob"]')?.click();
   });
   document.getElementById("btn-aviso-instalar").addEventListener("click", () => void instalarActualizacionPrincipal());
   document.getElementById("btn-aviso-luego").addEventListener("click", () => {
@@ -2818,100 +2850,48 @@ traducirPagina();
 
     renderEquipoGuardado();
     const m = realMejora;
-    const pintarFicha = (item, resultado) => {
+    const pintarFicha = (item, cuerpo = "") => {
       if (!ficha) return;
       ficha.hidden = !item;
-      ficha.innerHTML = item ? fichaMejoraHtml(item, resultado) : "";
+      ficha.innerHTML = item ? fichaMejoraHtml(item, "", cuerpo) : "";
       if (item) ficha.dataset.arte = arteDeFicha(item);
     };
-    // Si las diferencias no cambian de un hueco a otro, la lista va una sola vez bajo las tarjetas.
-    const listaUnica = (lista) => (lista ? `<div class="panel compare-card compare-comun">${lista}</div>` : "");
+    grid.classList.add("single-col");
 
     const aviso = avisoMejoraHtml(m, teclaAnalizar());
     if (aviso !== undefined) {
       // Sin build también se sabe qué item se ha copiado.
-      pintarFicha(m?.item ?? (m?.estado === "sin-build" && realCurrentItem?.texto ? parsearItem(realCurrentItem.texto) : null), "");
-      grid.classList.add("single-col");
+      pintarFicha(m?.item ?? (m?.estado === "sin-build" && realCurrentItem?.texto ? parsearItem(realCurrentItem.texto) : null));
+      if (m?.estado !== "cargando") buscarMejora?.comparar(null);
       grid.innerHTML = aviso;
       document.getElementById("mejora-btn-ir-ajustes")?.addEventListener("click", () => { switchView("ajustes"); uiModerna?.activarSubtabAjustes("pob"); });
       return;
     }
 
-    if (m.estado === "basica") {
-      // Con varios huecos, cada tarjeta lleva su resultado.
-      pintarFicha(m.item, m.huecos.length === 1 ? simboloResultadoHtml(m.huecos[0]) : "");
-      grid.classList.toggle("single-col", m.huecos.length < 2);
-      const listas = m.huecos.map((h) => modsComparadosHtml(m.item, h.modsActual || [], h.nImplicitosActual));
-      const comun = listaComun(listas);
-      grid.innerHTML = m.huecos.map((h, i) => `
-          <div class="panel compare-card">
-            <div class="panel-title"><span>${tx`Frente a ${escHtml(nombreHuecoComparado(h, m.huecos))}`}</span>${m.huecos.length > 1 ? simboloResultadoHtml(h) : ""}</div>
-            <div class="c-muted" style="font-size: var(--fs-sm); margin: -4px 0 8px 0;">${tx`Equipado: ${escHtml(h.actual || "")}`}</div>
-            ${h.lineas.length ? `<table class="poe-table"><thead><tr><th>${tx`Del item`}</th><th class="ta-r">${tx`Cambio`}</th></tr></thead><tbody>${h.lineas.map((l) =>
-              `<tr><td>${etiquetaLineaHtml(l)}</td><td class="ta-r num ${l.sentido === "mejor" ? "c-good" : "c-bad"}" style="font-weight: 600;">${escHtml(formatearValorLinea(l))}</td></tr>`).join("")}</tbody></table>` : ""}
-            ${comun ? "" : `<div class="basica-mods">${listas[i]}</div>`}
-          </div>`).join("") + listaUnica(comun);
-      return;
+    const { huecos } = m;
+    const basica = m.estado === "basica";
+    // Con un item nuevo se elige el hueco donde más conviene, también en «Buscar mejora»; luego manda lo que se pulse.
+    if (m.item.texto !== itemEnBuscarMejora) {
+      itemEnBuscarMejora = m.item.texto;
+      huecoMejora = mejorHueco(huecos).huecoOriginal;
+      buscarMejora?.elegirHueco(huecoMejora);
     }
-
-    // Estado: 'listo'
-    const huecos = m.huecos;
-    // Si ya va puesto, no se propone moverlo de hueco.
-    const conviene = huecos.length > 1 && !huecos.some((h) => h.propio) ? huecoMasFavorable(huecos) : undefined;
-    const sufijoHueco = conviene?.veredicto === "mejora" ? `<span>${escHtml(tx`Conviene en ${nombreHuecoComparado(conviene, huecos)}`)}</span>` : "";
-    pintarFicha(m.item, huecos.length === 1 ? simboloResultadoHtml(huecos[0]) : sufijoHueco);
-
-    grid.classList.toggle("single-col", huecos.length === 1);
-    const listas = huecos.map((h) => (h.propio && h.veredicto === "igual" ? "" : itemFrenteAEquipadoHtml(m.item, h)));
-    const comun = listaComun(listas);
-    grid.innerHTML = huecos
-      .map((h, i) => {
-        const recomendado = h === conviene && h.veredicto === "mejora";
-        const rowsHtml = h.lineas.length
-          ? h.lineas
-              .map((l) => {
-                const cls = l.sentido === "mejor" ? "c-good" : "c-bad";
-                return `
-                  <tr>
-                    <td>${etiquetaLineaHtml(l)}</td>
-                    <td class="ta-r num ${cls}" style="font-weight: 600;">${escHtml(formatearValorLinea(l))}</td>
-                    <td class="ta-r num c-muted">${escHtml(formatearDespuesLinea(l))}</td>
-                  </tr>
-                `;
-              })
-              .join("")
-          : `<tr><td colspan="3" class="ta-c c-muted" style="padding: 14px;">${tx`Sin cambios apreciables`}</td></tr>`;
-
-        const actualSub = h.actual
-          ? `<div class="c-muted" style="font-size: var(--fs-sm); margin: -4px 0 8px 0;">${tx`Equipado: ${escHtml(h.actual)}`}</div>`
-          : "";
-
-        return `
-          <div class="panel compare-card ${recomendado ? "is-recommended" : ""}">
-            <div class="panel-title">
-              <span>${tx`Frente a ${escHtml(nombreHuecoComparado(h, huecos))}`}</span>
-              ${huecos.length > 1 ? simboloResultadoHtml(h) : ""}
-            </div>
-            ${actualSub}
-            <table class="poe-table">
-              <thead>
-                <tr>
-                  <th>${tx`Estadística`}</th>
-                  <th class="ta-r">${tx`Cambio`}</th>
-                  <th class="ta-r">${tx`Después`}</th>
-                </tr>
-              </thead>
-              <tbody>${rowsHtml}</tbody>
-            </table>
-            ${comun ? "" : listas[i]}
-          </div>
-        `;
-      })
-      .join("") + listaUnica(comun);
+    const activo = huecos.find((h) => h.huecoOriginal === huecoMejora) ?? mejorHueco(huecos);
+    buscarMejora?.comparar(activo.huecoOriginal);
+    const cuerpo = basica ? modsComparadosHtml(m.item, activo.modsActual || [], activo.nImplicitosActual)
+      : itemFrenteAEquipadoHtml(m.item, activo);
+    const nota = huecos.length > 1 ? `<div class="ficha-nota">${tx`Frente a ${escHtml(nombreHuecoComparado(activo, huecos))}`}</div>` : "";
+    pintarFicha(m.item, nota + cuerpo);
+    grid.innerHTML = tablaCambioHtml(huecos, activo, basica ? undefined : formatearDespuesLinea);
   }
 
-  // Motor de PoB2 que descarga la app para quien no lo tiene instalado: solo se baja al pulsar el botón.
-  const motorPob = { ocupado: false, texto: "", novedad: null as string | null, preguntado: false };
+  document.getElementById("compare-columns")?.addEventListener("click", (e) => {
+    const hueco = e.target instanceof Element && e.target.closest("[data-mejora-hueco]")?.getAttribute("data-mejora-hueco");
+    if (!hueco) return;
+    huecoMejora = hueco;
+    renderMejoraReal();
+    document.querySelector(`[data-mejora-hueco="${hueco}"]`)?.focus();
+  });
 
   function renderMotorPob() {
     const fila = document.getElementById("pob-motor-fila");
@@ -2922,10 +2902,11 @@ traducirPagina();
     if (!fila || !texto || !descargar || !borrar || !enCodigo) return;
     const propio = Boolean(realEstadoPob?.propio);
     const falta = Boolean(realEstadoPob) && !realEstadoPob.instalado;
-    fila.hidden = !falta && !propio && !motorPob.ocupado;
+    const instaladoViejo = Boolean(realEstadoPob?.instalado) && !propio && Boolean(motorPob.novedad);
+    fila.hidden = !falta && !propio && !instaladoViejo && !motorPob.ocupado;
     descargar.disabled = borrar.disabled = enCodigo.disabled = motorPob.ocupado;
     descargar.textContent = propio ? tx("Descargar versión nueva") : tx("Descargar PoB2");
-    descargar.hidden = propio && !motorPob.novedad;
+    descargar.hidden = instaladoViejo || (propio && !motorPob.novedad);
     borrar.hidden = !propio;
     if (!falta) enCodigo.hidden = true;
     if (motorPob.texto) texto.textContent = motorPob.texto;
@@ -2933,23 +2914,32 @@ traducirPagina();
       texto.textContent = motorPob.novedad
         ? tx`Versión ${realEstadoPob.version ?? "?"}. Hay una nueva: ${motorPob.novedad}.`
         : tx`Versión ${realEstadoPob.version ?? "?"}. Si instalas Path of Building PoE2, se usará el tuyo.`;
+    } else if (instaladoViejo) {
+      texto.textContent = tx`Tienes la ${realEstadoPob.version ?? "?"} y ya está la ${motorPob.novedad}. Abre Path of Building PoE2 y pulsa «Update Ready» cuando aparezca.`;
     } else {
       texto.textContent = tx("Permite calcular el DPS y las defensas sin instalar Path of Building PoE2. Se bajan unos 40 MB de su repositorio oficial, sin su ventana ni sus imágenes.");
     }
-    if (propio && !motorPob.preguntado) {
-      motorPob.preguntado = true;
+    // Al cambiar de PoB2 o de versión (p. ej., tras actualizarlo) se vuelve a preguntar.
+    const cual = realEstadoPob?.instalado ? `${propio}|${realEstadoPob.version}` : "";
+    if (cual !== motorPob.preguntado) {
+      motorPob.preguntado = cual;
+      motorPob.novedad = null;
+      motorPob.alDia = false;
+      renderAvisosPob();
+      renderMotorPob();
       buscarNovedadMotor();
     }
   }
 
   function buscarNovedadMotor() {
-    if (!controladorReal || !realEstadoPob?.propio) {
-      motorPob.preguntado = false;
-      return;
-    }
-    controladorReal.novedadMotorPob().then((v) => {
+    if (!realEstadoPob?.instalado) return;
+    const cual = motorPob.preguntado;
+    void invoke<string | null>("pob_motor_novedad").then((v) => {
+      if (cual !== motorPob.preguntado) return; // ha cambiado de PoB2 mientras tanto
       motorPob.novedad = v;
+      motorPob.alDia = !v;
       renderMotorPob();
+      renderAvisosPob();
     }).catch(() => {});
   }
   // La app puede pasar días abierta; el núcleo pregunta a la red como mucho una vez al día.
@@ -3019,14 +3009,11 @@ traducirPagina();
     const filaPegada = document.getElementById("pob-pegada-fila");
     if (filaPegada) filaPegada.hidden = !actual?.pegada;
     const desc = document.getElementById("setting-pob-build-desc");
-    if (desc && actual?.pegada) {
-      desc.textContent = tx`Se usa automáticamente en «Upgrade». Pegada el ${new Date(actual.modificada * 1000).toLocaleString(LOCAL, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}; para actualizarla, pega otra vez el código con el mismo nombre.`;
-    } else if (desc) {
-      const guardada = actual?.modificada;
-      const cuando = guardada
-        ? ` ${tx`Guardada en PoB2 el ${new Date(guardada * 1000).toLocaleString(LOCAL, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.`}`
+    if (desc) {
+      const cuando = actual?.modificada
+        ? new Date(actual.modificada * 1000).toLocaleString(LOCAL, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
         : "";
-      desc.textContent = tx`Se usa automáticamente en «Upgrade». Si la guardas de nuevo en PoB2, se actualiza sola cada 2 minutos.${cuando}`;
+      desc.textContent = !cuando ? "" : actual.pegada ? tx`Pegada el ${cuando}` : tx`Guardada en PoB2 el ${cuando}`;
     }
 
     const nombreVisible = realInfoBuild?.nombre || nombreBuildDesdeRuta(realBuildPob, builds) || tx("Ninguna");
@@ -3035,6 +3022,13 @@ traducirPagina();
     document.querySelectorAll("[data-bind-pob-build]").forEach((el) => {
       el.textContent = nombreVisible;
     });
+    const enBarra = document.getElementById("topbar-build");
+    if (enBarra) {
+      enBarra.hidden = !realBuildPob || realEstadoPob?.instalado === false;
+      const version = realEstadoPob?.version ? ` · PoB2 ${realEstadoPob.version}` : "";
+      enBarra.title = tx`Build de PoB2` + `: ${nombreVisible}${version}`;
+      document.getElementById("topbar-build-name").textContent = nombreVisible;
+    }
 
     if (realInfoBuild?.ascendencia || realInfoBuild?.clase) {
       aplicarFondoClase(realInfoBuild.ascendencia, realInfoBuild.clase);
@@ -3056,10 +3050,14 @@ traducirPagina();
     const claseTag = document.getElementById("char-class-tag");
     if (claseTag) {
       const clase = realInfoBuild?.ascendencia || realInfoBuild?.clase || "";
-      const nivel = realInfoBuild?.nivel ? tx`Nivel ${realInfoBuild.nivel}` : "";
-      const texto = [clase, nivel].filter(Boolean).join(" · ");
-      claseTag.textContent = texto;
-      claseTag.hidden = !texto;
+      claseTag.textContent = clase;
+      claseTag.hidden = !clase;
+    }
+    const nivelEl = document.getElementById("char-level");
+    if (nivelEl) {
+      nivelEl.textContent = realInfoBuild?.nivel ? String(realInfoBuild.nivel) : "";
+      nivelEl.title = realInfoBuild?.nivel ? tx`Nivel ${realInfoBuild.nivel}` : "";
+      nivelEl.hidden = !realInfoBuild?.nivel;
     }
     const fuente = document.getElementById("char-source");
     if (fuente) {
@@ -3111,7 +3109,7 @@ traducirPagina();
   function lecturaPatrimonioActual() {
     const hist = realStash?.historico ?? [];
     const ultima = hist[hist.length - 1];
-    return realStash?.estado === "listo" && ultima ? ultima : null;
+    return realStash?.valoracion && ultima ? ultima : null;
   }
   function fijarBaseSesion() {
     const inicio = sesionRust?.sesion?.inicio;
@@ -3151,7 +3149,7 @@ traducirPagina();
       return;
     }
     $("home-session-title").textContent = resumen.enCurso ? tx("Sesión actual") : tx("Última sesión");
-    const hInicio = new Date(resumen.inicioMs).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+    const hInicio = new Date(resumen.inicioMs).toLocaleTimeString(LOCAL, { hour: "2-digit", minute: "2-digit" });
     $("home-session-label").textContent = tx`desde las ${hInicio}`;
     $("home-session-duration").textContent = formatearDuracion(resumen.totalS);
     const total = Math.max(1, resumen.totalS);
@@ -3199,9 +3197,9 @@ traducirPagina();
       nota.hidden = false;
       const muertes = resumen.muertes ? ` · ${resumen.muertes} ${resumen.muertes === 1 ? tx("muerte") : tx("muertes")}` : "";
       const base = ben.valor === null
-        ? tx("Beneficio: pulsa «Actualizar» en Patrimonio al empezar y otra vez después; se compara el valor de tus pestañas públicas.")
-        : tx("Beneficio estimado: diferencia de Patrimonio (pestañas públicas) desde la primera lectura de esta sesión.");
-      nota.textContent = `${resumen.mapas} ${resumen.mapas === 1 ? "mapa" : "mapas"}${muertes} · ${base}`;
+        ? tx("Beneficio: actualiza Patrimonio al empezar y otra vez después; se compara el valor total.")
+        : tx("Beneficio estimado: diferencia de Patrimonio desde la primera lectura de esta sesión.");
+      nota.textContent = `${resumen.mapas} ${resumen.mapas === 1 ? tx("mapa") : tx("mapas")}${muertes} · ${base}`;
     }
   }
   // Loot medido con el inventario (loot.ts): el overlay guarda las lecturas y aquí se comparan.
@@ -3236,15 +3234,15 @@ traducirPagina();
     const muertes = mapas.reduce((a, m) => a + m.muertes, 0);
     const lectura = lecturaPatrimonioActual();
     const ben = resumen ? calcularBeneficio(leerBase(localStorage), sesionRust.sesion.inicio, realStash?.ligaTrade || "", lectura?.total, lectura ? Date.parse(lectura.fecha) : Date.now()) : { valor: null };
-    const mmss = (seg) => `${Math.floor(seg / 60)}m ${String(Math.round(seg % 60)).padStart(2, "0")}s`;
+    const medidos = ben.valor !== null ? mapasMedidos(mapas, leerBase(localStorage), Date.parse(lectura.fecha)).length : 0;
     const celda = (label, valor, sub = "", cls = "") => `<div class="ses-dato"><div class="ses-etiqueta">${label}</div><div class="ses-valor num ${cls}">${valor}</div>${sub ? `<div class="ses-sub num">${sub}</div>` : ""}</div>`;
     const pctMapas = resumen ? Math.round((resumen.porTipo.mapas / Math.max(1, resumen.totalS)) * 100) : 0;
     kpis.innerHTML = [
       celda(tx("Mapas"), String(n), n && horas >= 0.1 ? tx`${fmtComma(n / horas, 1)} por hora` : ""),
-      celda(tx("Tiempo por mapa"), n ? mmss(tEnMapas / n) : "—", resumen ? tx`${pctMapas} % en mapas` : ""),
+      celda(tx("Tiempo por mapa"), n ? minutosSegundos(tEnMapas / n) : "—", resumen ? tx`${pctMapas} % en mapas` : ""),
       celda(tx("Muertes"), String(muertes), "", muertes ? "c-bad" : ""),
       // Con un solo mapa sería el mismo número que el beneficio de la sesión.
-      n > 1 && ben.valor !== null ? celda(tx("Beneficio por mapa"), precioConIcono(conSigno(ben.valor / n)), "", claseSigno(ben.valor)) : "",
+      medidos > 1 ? celda(tx("Beneficio por mapa"), precioConIcono(conSigno(ben.valor / medidos)), "", claseSigno(ben.valor)) : "",
     ].join("");
     const thTier = document.getElementById("home-maps-th-tier");
     if (thTier) thTier.textContent = tx("Nivel");
@@ -3263,7 +3261,7 @@ traducirPagina();
       ? ultimos.map((m) => `<tr>
           <td>${escHtml(m.nombre)}</td>
           <td class="num">${m.nivel}</td>
-          <td class="ta-r num">${mmss(m.segundos)}</td>
+          <td class="ta-r num">${minutosSegundos(m.segundos)}</td>
           <td class="ta-c num ${m.muertes ? "c-bad" : ""}">${m.muertes}</td>
           ${celdaLoot(m)}
         </tr>`).join("")
@@ -3516,76 +3514,71 @@ traducirPagina();
     const prePips = document.getElementById("craft-pre-pips");
     const sufCount = document.getElementById("craft-suf-count");
     const sufPips = document.getElementById("craft-suf-pips");
-    const modsTitle = document.getElementById("craft-mods-title");
-    const modsSub = document.getElementById("craft-mods-sub");
     const modsBody = document.getElementById("craft-mods-body");
-    const currTitle = document.getElementById("craft-currency-title");
     const currTag = document.getElementById("craft-currency-est-tag");
     const controlsEl = document.getElementById("craft-real-controls");
     const currHead = document.getElementById("craft-currency-head");
     const currBody = document.getElementById("craft-currency-body");
-    const estNoteEl = document.getElementById("craft-real-est-note");
+    const afijosEl = document.getElementById("craft-afijos");
+    const huecosEl = document.getElementById("craft-affix-slots");
 
     if (currHead) {
       currHead.innerHTML = `
         <tr>
           <th>${tx`Método`}</th>
-          <th>${tx`Efecto`}</th>
-          <th class="ta-r">${tx`Prob. por intento`}</th>
-          <th class="ta-r">${tx`Intentos esperados`}</th>
-          <th class="ta-r">${tx`Coste esperado`}</th>
+          <th class="ta-r" title="${tx`Probabilidad de que salga en cada intento`}">${tx`Acierto`}</th>
+          <th class="ta-r" title="${tx`Intentos que hacen falta de media`}">${tx`Intentos`}</th>
+          <th class="ta-r" title="${tx`Lo que cuestan esos intentos`}">${tx`Coste`}</th>
         </tr>
       `;
     }
     const pesosUsados = realCrafteo?.estado === "listo" ? realCrafteo.crafteo.modsPob.pesos : undefined;
-    if (currTag) currTag.textContent = notaPesos(pesosUsados).etiqueta;
-    if (estNoteEl) {
-      estNoteEl.style.display = "block";
-      estNoteEl.textContent = notaPesos(pesosUsados).nota;
+    if (currTag) {
+      currTag.textContent = notaPesos(pesosUsados).etiqueta;
+      currTag.title = notaPesos(pesosUsados).nota;
     }
 
     const est = realCrafteo;
-    const ponerEstadoSimple = (titulo, nota, cuerpoMods, cuerpoCurr, itemRef = null) => {
-      if (iconEl) iconEl.innerHTML = iconoItemReal(itemRef, 48);
+    // Sin item con el que trabajar solo queda su panel, con el selector de base abierto.
+    const listo = est?.estado === "listo";
+    if (afijosEl) afijosEl.hidden = !listo;
+    if (huecosEl) huecosEl.hidden = !listo;
+    // De estas cifras sale la marca del menú lateral: sin item, ninguna.
+    if (!listo) for (const c of [preCount, sufCount]) if (c) c.textContent = "";
+    const plegarBase = Boolean(est) && est.estado !== "sin-item" && est.estado !== "sin-pob" && est.estado !== "no-crafteable";
+    const baseEl = document.getElementById("craft-base");
+    // Solo al pasar de un caso a otro: si se ha abierto a mano, se queda como estaba.
+    if (baseEl && plegarBase !== craftBasePlegada) {
+      baseEl.open = !plegarBase;
+      craftBasePlegada = plegarBase;
+    }
+    const ponerEstadoSimple = (titulo, notaHtml, itemRef = null) => {
+      if (iconEl) {
+        iconEl.hidden = !itemRef;
+        iconEl.innerHTML = itemRef ? iconoItemReal(itemRef, 48) : "";
+      }
       if (titleEl) {
         titleEl.style.color = "var(--text-strong)";
         titleEl.textContent = titulo;
       }
-      if (noteEl) noteEl.textContent = nota;
-      if (preCount) preCount.textContent = "—";
-      if (prePips) prePips.innerHTML = "";
-      if (sufCount) sufCount.textContent = "—";
-      if (sufPips) sufPips.innerHTML = "";
-      if (modsTitle) modsTitle.textContent = tx("Mods actuales");
-      if (modsSub) modsSub.textContent = "";
-      if (modsBody) modsBody.innerHTML = `<tr><td colspan="5" class="ta-c c-muted" style="padding: 16px;">${cuerpoMods}</td></tr>`;
-      if (controlsEl) {
-        controlsEl.style.display = "none";
-        controlsEl.innerHTML = "";
-      }
-      if (currTitle) currTitle.textContent = tx("Probabilidades por método");
-      if (currBody) currBody.innerHTML = `<tr><td colspan="5" class="ta-c c-muted" style="padding: 16px;">${cuerpoCurr}</td></tr>`;
+      if (noteEl) noteEl.innerHTML = notaHtml;
     };
 
-    if (!est || est.estado === "sin-pob") {
-      const msg = est
-        ? tx("Para un item copiado, descarga PoB2 en Ajustes > Path of Building 2; o elige una base arriba.")
-        : tx("Comprobando instalación de Path of Building PoE2…");
+    if (!est) {
+      ponerEstadoSimple(tx("Cargando…"), tx("Comprobando instalación de Path of Building PoE2…"));
+      return;
+    }
+    if (est.estado === "sin-pob") {
       ponerEstadoSimple(
-        est ? tx("Path of Building PoE2 no detectado") : tx("Cargando…"),
-        msg,
-        escHtml(msg),
-        escHtml(msg),
+        tx("Path of Building PoE2 no detectado"),
+        tx("Para un item copiado, descarga PoB2 en Ajustes > Path of Building 2; o elige una base aquí abajo."),
       );
       return;
     }
-
     if (est.estado === "sin-item") {
       ponerEstadoSimple(
         tx("Aún no has copiado ningún item"),
-        tx("Pasa el ratón por un objeto Normal, Mágico o Raro en Path of Exile 2 y pulsa ") + teclaAnalizar() + tx(". También puedes elegir una base arriba."),
-        `${tx`Pulsa`} <span class="kbd">` + teclaAnalizar() + `</span> ${tx`sobre un item equipable en PoE2.`}`,
-        tx("Copia un item para simular probabilidades de crafteo."),
+        tx`Pulsa <span class="kbd">${escHtml(teclaAnalizar())}</span> sobre un item Normal, Mágico o Raro en el juego, o elige una base aquí abajo.`,
       );
       return;
     }
@@ -3595,30 +3588,21 @@ traducirPagina();
     const itemVisual = realCurrentItem?.texto === it.texto ? realCurrentItem : it;
 
     if (est.estado === "no-crafteable") {
-      ponerEstadoSimple(
-        tituloItem,
-        tx("Craft solo aplica a items equipables de rareza Normal, Mágico o Raro."),
-        tx("Los únicos, divisas, gemas, mapas y tablets no tienen pool de afijos crafteables."),
-        tx("No aplicable a este tipo de objeto."),
-        itemVisual,
-      );
+      ponerEstadoSimple(tituloItem, tx("Solo se craftean items equipables de rareza Normal, Mágico o Raro."), itemVisual);
       return;
     }
 
     if (est.estado === "cargando") {
-      const sp = `<span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>${tx`Consultando pool de mods en PoB2…`}</span></span>`;
-      ponerEstadoSimple(tituloItem, tx("Leyendo pool de afijos y esencias aplicables…"), sp, sp, itemVisual);
+      ponerEstadoSimple(
+        tituloItem,
+        `<span class="trade-loading-state"><span class="trade-spinner" aria-hidden="true"></span><span>${tx`Consultando pool de mods en PoB2…`}</span></span>`,
+        itemVisual,
+      );
       return;
     }
 
     if (est.estado === "error") {
-      ponerEstadoSimple(
-        tituloItem,
-        est.mensaje,
-        `<span class="mejora-error-txt">${escHtml(est.mensaje)}</span>`,
-        `<span class="mejora-error-txt">${escHtml(est.mensaje)}</span>`,
-        itemVisual,
-      );
+      ponerEstadoSimple(tituloItem, `<span class="mejora-error-txt">${escHtml(est.mensaje)}</span>`, itemVisual);
       return;
     }
 
@@ -3628,49 +3612,29 @@ traducirPagina();
     const ilvl = it.nivelItem ?? c.modsPob.nivelItem;
     const rarityVar = it.rareza === "Rare" ? "var(--rarity-rare)" : it.rareza === "Magic" ? "var(--rarity-magic)" : "var(--rarity-normal)";
 
-    if (iconEl) iconEl.innerHTML = iconoItemReal(itemVisual, 48);
+    if (iconEl) {
+      iconEl.hidden = false;
+      iconEl.innerHTML = iconoItemReal(itemVisual, 48);
+    }
     if (titleEl) {
       titleEl.style.color = rarityVar;
-      const meta = [c.modsPob.tipo, ilvl ? `ilvl ${ilvl}` : "", it.corrupto ? tx("Corrupto") : ""].filter(Boolean).join(" · ");
-      titleEl.innerHTML = `${escHtml(tituloItem)} <span class="c-muted" style="font-family: var(--font-body); font-variant: normal;">(${escHtml(meta)})</span>`;
+      titleEl.textContent = tituloItem;
     }
-
     if (noteEl) {
-      if (it.corrupto) {
-        noteEl.textContent = tx("Item corrupto: no admite orbs ni esencias.");
-      } else if (it.rareza === "Normal") {
-        noteEl.textContent = tx("Base normal: admite Esencia directa, Transmutation o Alchemy.");
-      } else if (it.rareza === "Magic") {
-        const libres = h.prefijosLibres + h.sufijosLibres;
-        noteEl.textContent = libres > 0
-          ? tx("Item mágico con hueco libre: admite Orb of Augmentation, Regal Orb o Esencia.")
-          : tx("Item mágico completo (1/1 P · 1/1 S): admite Regal Orb o Esencia para subir a raro.");
-      } else if (h.prefijosLibres === 0 && h.sufijosLibres === 0) {
-        noteEl.textContent = tx`Item raro completo (${h.maxPrefijos}/${h.maxPrefijos} P · ${h.maxSufijos}/${h.maxSufijos} S): sin huecos para Exalted Orb; requiere Chaos Orb o abrir hueco.`;
-      } else {
-        const partes = [];
-        if (h.prefijosLibres > 0) partes.push(`${h.prefijosLibres} ${h.prefijosLibres === 1 ? tx("prefijo libre") : tx("prefijos libres")}`);
-        if (h.sufijosLibres > 0) partes.push(`${h.sufijosLibres} ${h.sufijosLibres === 1 ? tx("sufijo libre") : tx("sufijos libres")}`);
-        noteEl.textContent = tx`Huecos disponibles para Exalted Orb: ${partes.join(tx(" y "))}.`;
-      }
+      const meta = [it.clase || c.modsPob.tipo, ilvl ? `iLvl ${ilvl}` : ""].filter(Boolean).map(escHtml).join(" · ");
+      noteEl.innerHTML = it.corrupto ? `${meta} · <span class="c-bad">${tx`Corrupto: no admite crafteo`}</span>` : meta;
     }
+    // Una base normal aún no tiene huecos que contar.
+    if (huecosEl) huecosEl.hidden = h.maxPrefijos + h.maxSufijos <= 0;
 
     if (preCount) preCount.textContent = `${h.prefijosOcupados}/${h.maxPrefijos}`;
     if (prePips) prePips.innerHTML = renderPipsCraft(h.prefijosOcupados, h.maxPrefijos);
     if (sufCount) sufCount.textContent = `${h.sufijosOcupados}/${h.maxSufijos}`;
     if (sufPips) sufPips.innerHTML = renderPipsCraft(h.sufijosOcupados, h.maxSufijos);
 
-    if (modsTitle) modsTitle.textContent = ilvl ? tx`Mods actuales y techo de ilvl ${ilvl}` : tx("Mods actuales");
-    if (modsSub) {
-      const tieneAvanzado = c.emparejados.some((e) => e.tierEstimado === false);
-      modsSub.textContent = tieneAvanzado
-        ? tx("Tiers de copia avanzada (Ctrl+Alt+C) combinados con rangos de PoB2")
-        : tx("Tiers estimados a partir de los rangos de PoB2 (copia con Ctrl+Alt+C para ver el tier exacto del juego)");
-    }
-
     if (modsBody) {
       if (c.emparejados.length === 0) {
-        modsBody.innerHTML = `<tr><td colspan="5" class="ta-c c-muted" style="padding: 14px;">${tx`Este item no tiene modificadores explícitos.`}</td></tr>`;
+        modsBody.innerHTML = `<tr><td colspan="3" class="ta-c c-muted" style="padding: 14px;">${tx`Este item no tiene modificadores explícitos.`}</td></tr>`;
       } else {
         const mods = it.mods.map((m) => m.texto);
         const nImplicitos = contarImplicitos(it.mods);
@@ -3678,7 +3642,6 @@ traducirPagina();
         const faltan = perdidosHtml(mods, ref, nImplicitos);
         modsBody.innerHTML = c.emparejados
           .map((e) => {
-            const tipoTxt = e.afijo === "prefix" ? tx("Prefijo") : e.afijo === "suffix" ? tx("Sufijo") : "—";
             const fractTag = e.mod.tipo === "fractured" ? ` <span class="tag tag-warn">${tx`Fracturado`}</span>` : "";
             const tierCls = e.tier === 1 ? "tier-badge tier-1" : (e.totalTiers && e.tier >= Math.max(5, e.totalTiers - 1)) ? "tier-badge tier-low" : "tier-badge";
             const estCls = e.tierEstimado ? " is-est" : "";
@@ -3687,33 +3650,31 @@ traducirPagina();
               ? `<span class="${tierCls}${estCls}"${title ? ` title="${escHtml(title)}"` : ""}>T${e.tier}</span>`
               : '<span class="c-muted">—</span>';
             const rangoTxt = formatearRangos(e.rangos) || "—";
-            const posiblesHtml = e.totalTiers
-              ? `T1–T${e.totalTiers}${e.tier === 1 ? ` <span class="c-good">${tx`(máximo)`}</span>` : ""}`
-              : `<span class="c-muted">${tx`No encontrado en el pool`}</span>`;
+            const lado = e.afijo === "prefix" ? ladoHtml("Prefix") : e.afijo === "suffix" ? ladoHtml("Suffix") : "";
+            const deCuantos = e.totalTiers
+              ? `<span class="craft-de-tiers" title="${tx`Tiers que admite a este nivel de item`}">/${e.totalTiers}</span>`
+              : `<span class="c-muted" title="${tx`No encontrado en el pool`}">?</span>`;
             return `
               <tr>
-                <td class="c-muted">${tipoTxt}</td>
-                <td class="c-mod">${escHtml(e.mod.texto)}${marcasEquipado(e.mod.texto, ref, mods, it.mods.indexOf(e.mod), nImplicitos).despues}${fractTag}</td>
-                <td>${tierHtml}</td>
-                <td class="num">${escHtml(rangoTxt)}</td>
-                <td class="c-muted">${posiblesHtml}</td>
+                <td class="c-mod">${lado}${escHtml(e.mod.texto)}${marcasEquipado(e.mod.texto, ref, mods, it.mods.indexOf(e.mod), nImplicitos).despues}${fractTag}</td>
+                <td class="craft-tier">${tierHtml}${deCuantos}</td>
+                <td class="ta-r num">${escHtml(rangoTxt)}</td>
               </tr>
             `;
           })
-          .join("") + (faltan ? `<tr><td colspan="5">${faltan}</td></tr>` : "");
+          .join("") + (faltan ? `<tr><td colspan="3">${faltan}</td></tr>` : "");
       }
     }
 
     const grupos = gruposDisponibles(c);
-    if (currTitle) currTitle.textContent = tx("Probabilidad y coste esperado por método");
 
     if (grupos.length === 0) {
       if (controlsEl) {
-        controlsEl.style.display = "none";
+        controlsEl.hidden = true;
         controlsEl.innerHTML = "";
       }
       if (currBody) {
-        currBody.innerHTML = `<tr><td colspan="5" class="ta-c c-muted" style="padding: 14px;">${tx`No hay mods disponibles en el pool para este item.`}</td></tr>`;
+        currBody.innerHTML = `<tr><td colspan="4" class="ta-c c-muted" style="padding: 14px;">${tx`No hay mods disponibles en el pool para este item.`}</td></tr>`;
       }
       return;
     }
@@ -3744,14 +3705,14 @@ traducirPagina();
         })
         .join("");
 
-      controlsEl.style.display = "grid";
+      controlsEl.hidden = false;
       controlsEl.innerHTML = `
-        <label class="craft-control-field">
-          <span>${tx`Mod objetivo`}</span>
+        <label class="craft-control-field is-mod">
+          <span>${tx`Mod`}</span>
           <select id="craft-real-grupo">${optsGrupo}</select>
         </label>
         <label class="craft-control-field">
-          <span>${tx`Tier mínimo`}</span>
+          <span>${tx`Peor tier`}</span>
           <select id="craft-real-tier">${optsTier}</select>
         </label>
       `;
@@ -3770,17 +3731,17 @@ traducirPagina();
 
     if (currBody) {
       if (it.corrupto) {
-        currBody.innerHTML = `<tr><td colspan="5" class="ta-c c-bad" style="padding: 14px;">${tx`Item corrupto: no admite crafteo.`}</td></tr>`;
+        currBody.innerHTML = `<tr><td colspan="4" class="ta-c c-bad" style="padding: 14px;">${tx`Item corrupto: no admite crafteo.`}</td></tr>`;
         return;
       }
       const ninja = controladorReal?.obtenerNinja();
       const metodos = metodosParaObjetivo(c, { grupo: elegido.grupo, tipo: elegido.tipo, tierMin }, (n) => precioMoneda(n, ninja));
       if (metodos.length === 0) {
-        currBody.innerHTML = `<tr><td colspan="5" class="ta-c c-muted" style="padding: 14px;">${tx`Ningún material da este mod en el estado actual del item. En Planificador tienes la ruta para llegar a él.`}</td></tr>`;
+        currBody.innerHTML = `<tr><td colspan="4" class="ta-c c-muted" style="padding: 14px;">${tx`Ningún material da este mod en el estado actual del item. En Planificador tienes la ruta para llegar a él.`}</td></tr>`;
         return;
       }
       currBody.innerHTML = filasMetodosHtml(metodos, {
-        icono: (n) => iconoMonedaCraft(n, 28),
+        icono: (n) => iconoMonedaCraft(n, 26),
         coste: (v) => (ninja ? precioConIcono(ninja.divisas.formatear(v)) : '<span class="c-muted">—</span>'),
         todos: realCraftTodos,
       });
@@ -3889,12 +3850,12 @@ traducirPagina();
 
   function formatearFechaCortaStash(iso) {
     if (!iso || typeof iso !== "string") return "";
-    return fechaCorta(iso);
+    return fechaCorta(diaLocal(iso) || iso);
   }
 
   function formatearFechaLargaStash(iso) {
     if (!iso || typeof iso !== "string") return "";
-    return fechaLarga(iso);
+    return fechaLarga(diaLocal(iso) || iso);
   }
 
   function divisaPrimariaActual() {
@@ -3950,15 +3911,7 @@ traducirPagina();
     totalEl.innerHTML = precioConIcono(formatearEnPrimaria(ultimo.total));
 
     if (historico.length >= 2) {
-      const anterior = historico[historico.length - 2];
-      const diff = ultimo.total - anterior.total;
-      const pct = anterior.total > 0 ? (diff / anterior.total) * 100 : null;
-      const signo = diff > 0.005 ? "+" : diff < -0.005 ? "−" : "";
-      const cls = diff > 0.005 ? "tag tag-good num" : diff < -0.005 ? "tag tag-bad num" : "tag num";
-      const diffTxt = `${signo}${formatearEnPrimaria(Math.abs(diff))}`;
-      const pctTxt = pct !== null ? ` (${formatearCambio(pct)})` : "";
-      deltaEl.className = cls;
-      deltaEl.innerHTML = precioConIcono(`${diffTxt}${pctTxt}`);
+      pintarCambioStash(deltaEl, historico);
     } else {
       deltaEl.className = "tag num";
       deltaEl.textContent = tx("1 día registrado");
@@ -3986,9 +3939,25 @@ traducirPagina();
     `;
   }
 
-  function textoPendientesStash(val) {
-    const dudosos = val.pestañas.reduce((s, p) => s + (p.captura?.dudosos ?? 0), 0);
-    return (dudosos > 0 ? ` ${tx`· ${dudosos} «?» sin contar`}` : "") + (val.sinValorar > 0 ? ` ${tx`· ${val.sinValorar} sin precio`}` : "");
+  /** Etiqueta con lo que ha cambiado el total desde el día anterior que hay guardado. */
+  function pintarCambioStash(el, historico) {
+    const [anterior, ultimo] = historico.slice(-2);
+    const diff = ultimo.total - anterior.total;
+    const [simbolo, cls] = diff > 0.005 ? ["▲", " tag-good"] : diff < -0.005 ? ["▼", " tag-bad"] : ["=", ""];
+    const pct = cls && anterior.total > 0 ? ` (${formatearCambio((diff / anterior.total) * 100)})` : "";
+    el.className = `tag num${cls}`;
+    el.innerHTML = cls ? precioConIcono(`${simbolo} ${formatearEnPrimaria(Math.abs(diff))}${pct}`) : simbolo;
+    el.title = tx`Cambio desde el ${formatearFechaLargaStash(anterior.fecha)}`;
+  }
+
+  /** De dónde sale una pestaña: leída en el juego (pantalla) o pública del trade (etiqueta de precio). */
+  function origenStash(p) {
+    const icono = (trazo, titulo) => `<span class="stash-origen" role="img" title="${titulo}" aria-label="${titulo}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${trazo}</svg></span>`;
+    const pantalla = '<rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8M12 16v4"/>';
+    const precio = '<path d="M3 12V3h9l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.2"/>';
+    if (!p.captura) return icono(precio, tx`Pestaña pública del trade`);
+    return icono(pantalla, tx`Leída en el juego`)
+      + (p.captura.publica ? icono(precio, tx`Sin lo que ya vendes en «${escHtml(p.captura.publica)}»`) : "");
   }
 
   function haceTiempoStash(iso) {
@@ -3996,31 +3965,59 @@ traducirPagina();
     return edad === tx("ahora") ? tx("ahora") : tx`hace ${edad}`;
   }
 
-  /** Precio de una unidad (muchas valen mucho menos de 1 div: se enseña en la moneda menor). */
-  function precioUnidadStash(it) {
-    return controladorReal?.obtenerNinja()?.divisas.formatear(it.precio.cantidad) ?? formatearEnPrimaria(it.precio.cantidad);
+  /** Un valor de la divisa primaria, en la moneda menor si no llega a una unidad (casi todo vale mucho menos de 1 div). */
+  function formatearStash(valor) {
+    return controladorReal?.obtenerNinja()?.divisas.formatear(valor) ?? formatearEnPrimaria(valor);
   }
 
-  /** Fila de un hueco que no se ha podido leer del todo, con los campos para completarlo. */
-  function filaDudosaStash(it) {
+  /** Gráfica del patrimonio: día y valor de cada punto; al pasar por encima, el cambio desde el día anterior. */
+  function graficoDiasHtml(historico, dir) {
+    const { puntos, marcas } = graficoDias(historico.map((e) => ({ dia: diaLocal(e.fecha) || e.fecha, total: e.total })));
+    const pc = (n) => `${(n * 100).toFixed(2)}%`;
+    const linea = puntos.map((p) => `${(p.x * 100).toFixed(2)},${(p.y * 100).toFixed(2)}`).join(" ");
+    const resumen = puntos.map((p) => `${fechaCorta(p.dia)}: ${formatearEnPrimaria(p.total)}`).join("; ");
+    return `
+      <div class="graf-plano ${dir}" role="img" aria-label="${escHtml(resumen)}">
+        ${marcas.map((m) => `<div class="graf-marca" style="top:${pc(m.y)}"><span>${escHtml(redondear(m.valor))}</span></div>`).join("")}
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <polygon points="0,100 ${linea} 100,100"/>
+          <polyline points="${linea}"/>
+        </svg>
+        ${puntos.map((p, i) => {
+          const dif = i ? p.total - puntos[i - 1].total : 0;
+          const cambio = dif ? ` <span class="${dif > 0 ? "c-good" : "c-bad"}">${dif > 0 ? "▲" : "▼"} ${escHtml(redondear(Math.abs(dif)))}</span>` : "";
+          const ancho = p.hasta - p.desde;
+          return `<div class="graf-dia" style="left:${pc(p.desde)};width:${pc(ancho)};--x:${pc((p.x - p.desde) / ancho)};--yn:${p.y.toFixed(4)}">
+            <i></i>
+            ${p.conValor ? `<span class="graf-valor${p.abajo ? " is-abajo" : ""}">${precioConIcono(formatearEnPrimaria(p.total))}</span>` : ""}
+            ${p.conDia ? `<span class="graf-fecha">${escHtml(fechaCorta(p.dia))}</span>` : ""}
+            <span class="graf-detalle">${escHtml(fechaCorta(p.dia))} · ${precioConIcono(formatearEnPrimaria(p.total))}${cambio}</span>
+          </div>`;
+        }).join("")}
+      </div>`;
+  }
+
+  /** Fila de un hueco con los campos para completarlo o, con `editar`, para cambiar el nombre que se le puso. */
+  function filaDudosaStash(it, editar = false) {
     const { id, falta } = it.casilla;
-    const pideNombre = falta.includes("nombre");
+    const pideNombre = editar || falta.includes("nombre");
     const pideCantidad = falta.includes("cantidad");
     const conocido = it.nombre === tx("Objeto sin identificar") ? "" : it.nombre;
     const [x, y] = id.split(",").map(Number);
     const lugar = tx`hueco ${x < 330 ? tx("de la izquierda") : x < 550 ? tx("del centro") : tx("de la derecha")}, ${y < 450 ? tx("arriba") : y < 720 ? tx("a media altura") : tx("abajo")}`;
     return `
       <tr>
-        <td colspan="3">
+        <td colspan="4">
           <form class="stash-corregir" data-casilla="${escHtml(id)}">
-            <span class="tag tag-warn">?</span>
+            <span class="tag tag-warn">${editar ? "✎" : "?"}</span>
             ${pideNombre
               ? `<input type="text" name="nombre" list="stash-nombres" value="${escHtml(conocido)}" placeholder="${tx`¿Qué objeto es?`}" aria-label="${tx`Objeto`}" required>`
               : `<strong>${escHtml(it.nombre)}</strong>`}
             ${pideCantidad
               ? `<input type="number" name="cantidad" min="1" step="1" placeholder="${tx`Cantidad`}" aria-label="${tx`Cantidad`}" required>`
               : `<span class="num">× ${it.cantidad.toLocaleString(LOCAL)}</span>`}
-            <button type="submit">${pideNombre && conocido ? tx("Confirmar") : tx("Guardar")}</button>
+            <button type="submit">${pideNombre && conocido && !editar ? tx("Confirmar") : tx("Guardar")}</button>
+            ${editar ? `<button type="button" class="btn-link" data-editar-stash="" title="${tx`Cancelar`}" aria-label="${tx`Cancelar`}">✕</button>` : ""}
             <span class="stash-item-base">${escHtml(lugar)}</span>
           </form>
         </td>
@@ -4029,292 +4026,188 @@ traducirPagina();
 
   function renderStashReal() {
     if (!esTauri) return;
-    const subView = document.getElementById("stash-view-sub");
-    const totalEl = document.getElementById("stash-real-total");
-    const secEl = document.getElementById("stash-real-secondary");
-    const countEl = document.getElementById("stash-real-count");
-    const statusEl = document.getElementById("stash-real-status");
-    const inputEl = document.getElementById("stash-account-input");
-    const btnEl = document.getElementById("btn-refresh-stash");
-    const alertsEl = document.getElementById("stash-real-alerts");
-    const fixedNoteEl = document.getElementById("stash-fixed-note");
-    const chartReadoutEl = document.getElementById("stash-real-chart-readout");
-    const sparkEl = document.getElementById("stash-real-spark");
-    const datesEl = document.getElementById("stash-real-chart-dates");
-    const tabsSubEl = document.getElementById("stash-real-tabs-sub");
-    const tabsBodyEl = document.getElementById("stash-real-tabs-body");
-    const itemsTitleEl = document.getElementById("stash-real-items-title");
-    const itemsSubEl = document.getElementById("stash-real-items-sub");
-    const itemsBodyEl = document.getElementById("stash-real-items-body");
-
-    if (fixedNoteEl) fixedNoteEl.textContent = NOTA_STASH_PUBLICO;
-
-    const st = realStash || {
-      estado: "reposo",
-      ligaTrade: "",
-      cuentaPoe: "",
-      historico: [],
-    };
-    const ligaTrade = st.ligaTrade || tx("Sin liga");
-    if (subView) {
-      subView.textContent = tx`Pestañas leídas en el juego y pestañas públicas del trade · Liga ${ligaTrade}`;
-    }
-
-    if (inputEl && document.activeElement !== inputEl && inputEl.value !== (st.cuentaPoe || "")) {
-      inputEl.value = st.cuentaPoe || "";
-    }
-
-    const leyendo = st.estado === "leyendo";
-    if (btnEl) {
-      btnEl.disabled = leyendo;
-      if (leyendo) {
-        const l = st.progreso?.leidos ?? 0;
-        const t = st.progreso?.total ?? 0;
-        const label = t > 0 ? tx`Leyendo ${l}/${t}…` : tx("Buscando listados…");
-        btnEl.innerHTML = `<span class="trade-spinner" aria-hidden="true"></span><span>${escHtml(label)}</span>`;
-      } else {
-        btnEl.textContent = tx("Actualizar");
-      }
-    }
-    if (inputEl) inputEl.disabled = leyendo;
-
-    const divisas = controladorReal?.obtenerNinja()?.divisas;
+    const $ = (id) => document.getElementById(id);
+    const st = realStash || { estado: "reposo", ligaTrade: "", cuentaPoe: "", historico: [] };
     const historico = st.historico || [];
+    const ultimo = historico[historico.length - 1];
     const val = st.valoracion;
-    const totalMostrar = val
-      ? val.total
-      : (historico.length > 0 ? historico[historico.length - 1].total : null);
+    const leyendo = st.estado === "leyendo";
+    const divisas = controladorReal?.obtenerNinja()?.divisas;
 
-    if (totalEl) {
-      totalEl.innerHTML = totalMostrar !== null
-        ? precioConIcono(formatearEnPrimaria(totalMostrar))
-        : "—";
+    $("stash-view-sub").textContent = st.ligaTrade ? tx`Liga ${st.ligaTrade}` : tx("Sin liga");
+
+    const inputEl = $("stash-account-input");
+    if (document.activeElement !== inputEl && inputEl.value !== (st.cuentaPoe || "")) inputEl.value = st.cuentaPoe || "";
+    inputEl.disabled = leyendo;
+
+    const btnEl = $("btn-refresh-stash");
+    btnEl.disabled = leyendo;
+    if (leyendo) {
+      const { leidos = 0, total = 0 } = st.progreso ?? {};
+      const label = total > 0 ? tx`Leyendo ${leidos}/${total}…` : tx("Buscando listados…");
+      btnEl.innerHTML = `<span class="trade-spinner" aria-hidden="true"></span><span>${escHtml(label)}</span>`;
+    } else {
+      btnEl.textContent = tx("Actualizar");
     }
 
-    if (secEl) {
-      const tasaSec = divisas?.tasas?.get(divisas.menor);
-      if (totalMostrar !== null && tasaSec && tasaSec > 0 && divisas.menor !== divisas.primaria) {
-        secEl.innerHTML = precioConIcono(`≈ ${redondear(totalMostrar * tasaSec)} ${abreviar(divisas.menor)}`);
-      } else {
-        secEl.textContent = "";
-      }
-    }
+    // Total, equivalente, cambio y lo que se queda fuera de la suma.
+    const total = val ? val.total : ultimo?.total;
+    $("stash-real-total").innerHTML = total === undefined ? "—" : precioConIcono(formatearEnPrimaria(total));
+    const tasaSec = divisas?.tasas?.get(divisas.menor);
+    $("stash-real-secondary").innerHTML = total !== undefined && tasaSec > 0 && divisas.menor !== divisas.primaria
+      ? precioConIcono(`≈ ${redondear(total * tasaSec)} ${abreviar(divisas.menor)}`)
+      : "";
+    const deltaEl = $("stash-real-delta");
+    deltaEl.hidden = historico.length < 2;
+    if (historico.length >= 2) pintarCambioStash(deltaEl, historico);
+    const dudosos = val ? val.pestañas.reduce((s, p) => s + (p.captura?.dudosos ?? 0), 0) : 0;
+    $("stash-real-dudosos").hidden = !dudosos;
+    $("stash-real-dudosos").textContent = `? ${dudosos}`;
+    const sinPrecio = val?.sinValorar ?? 0;
+    $("stash-real-sin-precio").hidden = !sinPrecio;
+    $("stash-real-sin-precio").textContent = `— ${sinPrecio}`;
+    $("stash-real-status").textContent = val
+      ? (st.actualizado ? tx`Actualizado a las ${st.actualizado}` : tx("Últimas lecturas guardadas"))
+      : (ultimo ? tx`Último total guardado: ${formatearFechaLargaStash(ultimo.fecha)}` : "");
 
-    if (countEl) {
-      if (leyendo) {
-        const l = st.progreso?.leidos ?? 0;
-        const t = st.progreso?.total ?? 0;
-        countEl.className = "tag tag-warn num";
-        countEl.textContent = t > 0 ? tx`Leyendo ${l}/${t}…` : tx("Consultando trade…");
-      } else if (val) {
-        const nItems = val.items.length;
-        const nTabs = val.pestañas.length;
-        countEl.className = "tag tag-good num";
-        countEl.textContent = `${nItems} ${nItems === 1 ? "item" : "items"} · ${nTabs} ${nTabs === 1 ? tx("pestaña") : tx("pestañas")}`;
-      } else if (historico.length > 0) {
-        countEl.className = "tag num";
-        countEl.textContent = tx`Último histórico (${formatearFechaCortaStash(historico[historico.length - 1].fecha)})`;
-      } else {
-        countEl.className = "tag";
-        countEl.textContent = tx("Sin lectura");
-      }
-    }
+    const alertsEl = $("stash-real-alerts");
+    alertsEl.innerHTML = [
+      st.error ? `<div class="stash-alert is-error">${escHtml(st.error)}</div>` : "",
+      st.avisoLimite ? `<div class="stash-alert is-warn">${escHtml(st.avisoLimite)}</div>` : "",
+    ].join("");
+    alertsEl.hidden = !alertsEl.innerHTML;
 
-    if (statusEl) {
-      if (leyendo) {
-        const l = st.progreso?.leidos ?? 0;
-        const t = st.progreso?.total ?? 0;
-        statusEl.textContent = t > 0
-          ? tx`Leyendo listados públicos en lotes de 10 (${l}/${t}) respetando los límites de GGG…`
-          : tx`Consultando listados públicos de ${st.cuentaPoe} en ${ligaTrade}…`;
-      } else if (val && st.actualizado) {
-        statusEl.textContent = tx`Actualizado a las ${st.actualizado}${textoPendientesStash(val)}`;
-      } else if (val) {
-        statusEl.textContent = tx`Últimas lecturas guardadas${textoPendientesStash(val)}`;
-      } else if (historico.length > 0) {
-        const ult = historico[historico.length - 1];
-        statusEl.textContent = tx`Mostrando último total guardado (${formatearFechaLargaStash(ult.fecha)}). Pulsa «Actualizar» para ver el desglose por pestaña.`;
-      } else {
-        statusEl.textContent = tx("Abre una pestaña del stash en el juego, o introduce tu cuenta (Nombre#1234) y pulsa «Actualizar».");
-      }
-    }
-
-    if (alertsEl) {
-      const avisos = [];
-      if (st.error) {
-        avisos.push(`<div class="stash-alert is-error">${escHtml(st.error)}</div>`);
-      }
-      if (st.avisoLimite) {
-        avisos.push(`<div class="stash-alert is-warn">${escHtml(st.avisoLimite)}</div>`);
-      }
-      if (avisos.length > 0) {
-        alertsEl.hidden = false;
-        alertsEl.innerHTML = avisos.join("");
-      } else {
-        alertsEl.hidden = true;
-        alertsEl.innerHTML = "";
-      }
-    }
-
-    // Gráfico del histórico con grafico.ts (svgSparkline)
-    if (sparkEl && chartReadoutEl && datesEl) {
-      const serie = serieHistoricoStash(historico);
-      if (!serie) {
-        chartReadoutEl.textContent = tx("Sin histórico en esta liga");
-        sparkEl.innerHTML = `<div class="empty-item-box">${tx`Lee una pestaña o pulsa «Actualizar» para registrar el primer punto.`}</div>`;
-        datesEl.innerHTML = "";
-      } else {
-        const primero = historico[0];
-        const ultimo = historico[historico.length - 1];
-        const primAbr = abreviar(divisaPrimariaActual());
-        const cambioTxt = historico.length >= 2 ? ` (${formatearCambio(serie.cambio)})` : "";
-        const lectura = historico.length >= 2
-          ? tx`${historico.length} días · ${redondear(primero.total)} → ${redondear(ultimo.total)} ${primAbr}${cambioTxt}`
-          : `${formatearFechaLargaStash(ultimo.fecha)} · ${redondear(ultimo.total)} ${primAbr}`;
-        chartReadoutEl.innerHTML = precioConIcono(lectura);
-        sparkEl.innerHTML = svgSparkline(serie, lectura, 720, 112);
-
-        if (historico.length === 1) {
-          datesEl.innerHTML = `<span>${escHtml(formatearFechaCortaStash(ultimo.fecha))}</span><span>${escHtml(redondear(ultimo.total))} ${escHtml(primAbr)}</span>`;
-        } else {
-          const medio = historico.length >= 3 ? historico[Math.floor(historico.length / 2)] : null;
-          datesEl.innerHTML = [
-            `<span>${escHtml(formatearFechaCortaStash(primero.fecha))}</span>`,
-            medio ? `<span>${escHtml(formatearFechaCortaStash(medio.fecha))}</span>` : "",
-            `<span>${escHtml(formatearFechaCortaStash(ultimo.fecha))}</span>`,
-          ].join("");
-        }
-      }
+    // Evolución: con un solo día no hay nada que comparar y el total ya está arriba.
+    const serie = historico.length >= 2 ? serieHistoricoStash(historico) : undefined;
+    $("stash-real-chart").hidden = !serie;
+    if (serie) {
+      $("stash-real-chart-readout").textContent = tx`Desde el ${formatearFechaCortaStash(historico[0].fecha)}: ${formatearCambio(serie.cambio)}`;
+      $("stash-real-spark").innerHTML = graficoDiasHtml(historico, tendencia(serie.cambio));
     }
 
     // Tabla por pestaña y lista de items de la pestaña seleccionada
-    if (!tabsBodyEl || !itemsBodyEl) return;
-
-    if (!val) {
-      if (tabsSubEl) tabsSubEl.textContent = tx("Abre una pestaña en el juego o pulsa «Actualizar»");
-      tabsBodyEl.innerHTML = `<tr><td colspan="3" class="ta-c c-muted" style="padding: 18px;">${tx`Todavía no hay ninguna pestaña leída.`}</td></tr>`;
-      if (itemsTitleEl) itemsTitleEl.textContent = tx("Items de la pestaña");
-      if (itemsSubEl) itemsSubEl.textContent = "";
-      itemsBodyEl.innerHTML = `<tr><td colspan="3" class="ta-c c-muted" style="padding: 18px;">${tx`Aquí aparecerán los items de la pestaña seleccionada.`}</td></tr>`;
-      return;
-    }
-
-    if (val.pestañas.length === 0) {
-      if (tabsSubEl) tabsSubEl.textContent = tx("0 listados con precio");
-      tabsBodyEl.innerHTML = `<tr><td colspan="3" class="ta-c c-muted" style="padding: 18px;">${tx`No se encontraron items con precio en pestañas públicas para «${escHtml(st.cuentaPoe)}» en ${escHtml(ligaTrade)}.`}</td></tr>`;
-      if (itemsTitleEl) itemsTitleEl.textContent = tx("Items de la pestaña");
-      if (itemsSubEl) itemsSubEl.textContent = "";
-      itemsBodyEl.innerHTML = `<tr><td colspan="3" class="ta-c c-muted" style="padding: 18px;">${tx`Sin items que mostrar.`}</td></tr>`;
+    const hayPestanas = Boolean(val?.pestañas.length);
+    $("stash-real-grid").hidden = !hayPestanas;
+    $("stash-real-vacio").hidden = hayPestanas;
+    if (!hayPestanas) {
+      $("stash-real-vacio").textContent = val && st.fechaPublicas
+        ? tx`No se encontraron items con precio en pestañas públicas para «${st.cuentaPoe}» en ${st.ligaTrade}.`
+        : tx("Abre una pestaña del stash en el juego, o introduce tu cuenta (Nombre#1234) y pulsa «Actualizar».");
       return;
     }
 
     // Una pestaña pública y una leída en el juego pueden llamarse igual.
     const claveTab = (p) => (p.captura ? `captura:${p.captura.id}` : `publica:${p.nombre}`);
-    if (!val.pestañas.some((p) => claveTab(p) === selectedRealStashTab)) {
-      selectedRealStashTab = claveTab(val.pestañas[0]);
-    }
+    const pestanaActiva = val.pestañas.find((p) => claveTab(p) === selectedRealStashTab) || val.pestañas[0];
+    selectedRealStashTab = claveTab(pestanaActiva);
 
-    if (tabsSubEl) {
-      tabsSubEl.textContent = tx`${val.pestañas.length} ${val.pestañas.length === 1 ? tx("pestaña") : tx("pestañas")} · ordenadas por valor`;
-    }
-
+    const tabsBodyEl = $("stash-real-tabs-body");
+    const conFoco = tabsBodyEl.contains(document.activeElement);
     tabsBodyEl.innerHTML = val.pestañas
       .map((p, idx) => {
-        const activa = claveTab(p) === selectedRealStashTab;
-        const detalle = p.captura
-          ? `<div class="stash-item-base">${tx`Leída en el juego ${escHtml(haceTiempoStash(p.captura.fecha))}${p.captura.dudosos ? tx` · ${p.captura.dudosos} «?»` : ""}${p.captura.publica ? ` ${tx`· sin lo que ya vendes en «${escHtml(p.captura.publica)}»`}` : ""}`}</div>`
-          : `<div class="stash-item-base">${tx`Pública`}</div>`;
-        const valorHtml = p.valor > 0
-          ? precioConIcono(formatearEnPrimaria(p.valor))
-          : '<span class="c-muted">—</span>';
+        const fecha = p.captura?.fecha ?? st.fechaPublicas;
+        const faltan = p.captura?.dudosos
+          ? ` <span class="c-warn" title="${tx`Huecos sin contar: complétalos en su pestaña`}">? ${p.captura.dudosos}</span>`
+          : "";
         return `
-          <tr class="${activa ? "is-selected" : ""}" data-real-stash-idx="${idx}" style="cursor: pointer;">
-            <td style="color: var(--text-strong); font-weight: 600;">${escHtml(p.nombre)}${detalle}</td>
+          <tr class="${p === pestanaActiva ? "is-selected" : ""}" data-real-stash-idx="${idx}" tabindex="0" aria-current="${p === pestanaActiva}" style="cursor: pointer;">
+            <td style="color: var(--text-strong); font-weight: 600;">${escHtml(p.nombre)}
+              <div class="stash-item-base num">${origenStash(p)}${fecha ? escHtml(haceTiempoStash(fecha)) : ""}${faltan}</div></td>
             <td class="ta-r num c-muted">${p.items.length}</td>
-            <td class="ta-r num c-rare" style="font-weight: 600;">${valorHtml}</td>
+            <td class="ta-r num c-rare" style="font-weight: 600;">${p.valor > 0 ? precioConIcono(formatearStash(p.valor)) : '<span class="c-muted">—</span>'}</td>
           </tr>
         `;
       })
       .join("");
+    if (conFoco) tabsBodyEl.querySelector("tr.is-selected")?.focus();
 
-    tabsBodyEl.querySelectorAll("tr[data-real-stash-idx]").forEach((row) => {
-      row.addEventListener("click", () => {
-        const idx = Number(row.dataset.realStashIdx);
-        const tab = val.pestañas[idx];
-        if (tab) {
-          selectedRealStashTab = claveTab(tab);
-          renderStashReal();
-        }
-      });
-    });
-
-    const pestanaActiva = val.pestañas.find((p) => claveTab(p) === selectedRealStashTab) || val.pestañas[0];
-    if (itemsTitleEl) itemsTitleEl.textContent = tx`Pestaña: ${pestanaActiva.nombre}`;
-    if (itemsSubEl) {
-      const n = pestanaActiva.items.length;
-      itemsSubEl.textContent = `${n} ${n === 1 ? "item" : "items"} · ${formatearEnPrimaria(pestanaActiva.valor)}`;
-      if (pestanaActiva.captura) {
-        const quitar = document.createElement("button");
-        quitar.type = "button";
-        quitar.textContent = tx("Quitar lectura");
-        quitar.title = tx("Deja de contar esta pestaña hasta que la vuelvas a leer");
-        quitar.style.marginLeft = "8px";
-        quitar.addEventListener("click", () => controladorReal?.quitarCapturaStash(pestanaActiva.captura.id));
-        itemsSubEl.append(quitar);
-      }
-    }
+    $("stash-real-items-title").textContent = pestanaActiva.nombre;
+    $("btn-quitar-captura").hidden = !pestanaActiva.captura;
 
     // No se repinta la lista mientras se está escribiendo en ella.
+    const itemsBodyEl = $("stash-real-items-body");
     if (itemsBodyEl.contains(document.activeElement) && document.activeElement?.tagName === "INPUT") return;
-    const sugerencias = document.getElementById("stash-nombres");
-    if (sugerencias && pestanaActiva.captura?.dudosos) {
-      sugerencias.innerHTML = (controladorReal?.obtenerNinja()?.todosLosExchange() ?? [])
-        .map((p) => `<option value="${escHtml(p.nombre)}"></option>`)
-        .join("");
+    const sugerencias = $("stash-nombres");
+    const conocidos = pestanaActiva.captura ? controladorReal?.obtenerNinja()?.todosLosExchange() ?? [] : [];
+    if (conocidos.length && sugerencias.childElementCount !== conocidos.length) {
+      sugerencias.innerHTML = conocidos.map((p) => `<option value="${escHtml(p.nombre)}"></option>`).join("");
     }
 
     // Los huecos por completar van recogidos tras un botón para que la lista empiece por lo que ya se conoce.
     const faltantes = pestanaActiva.items.filter((it) => it.casilla?.falta.length);
     const abiertos = faltantesStashAbiertos === selectedRealStashTab;
     const filasFaltantes = faltantes.length
-      ? `<tr><td colspan="3"><button type="button" data-faltantes-stash aria-expanded="${abiertos}">${abiertos ? tx`Ocultar los que faltan (${faltantes.length})` : tx`Añadir los que faltan (${faltantes.length})`}</button></td></tr>${abiertos ? faltantes.map(filaDudosaStash).join("") : ""}`
+      ? `<tr><td colspan="4"><button type="button" data-faltantes-stash aria-expanded="${abiertos}">${abiertos ? tx`Ocultar los que faltan (${faltantes.length})` : tx`Añadir los que faltan (${faltantes.length})`}</button></td></tr>${abiertos ? faltantes.map((it) => filaDudosaStash(it)).join("") : ""}`
       : "";
+    const sinPrecioHtml = `<span class="c-muted" title="${tx`Sin precio en poe.ninja`}">—</span>`;
 
     itemsBodyEl.innerHTML = filasFaltantes + pestanaActiva.items
       .filter((it) => !it.casilla?.falta.length)
       .map((it) => {
+        if (it.casilla && stashEditando === `${selectedRealStashTab}|${it.casilla.id}`) return filaDudosaStash(it, true);
         const rCls = it.rareza ? rarityColorClass(it.rareza) : "";
         const baseVisible = it.base && it.base !== it.nombre
           ? `<div class="stash-item-base">${escHtml(it.base)}</div>`
           : "";
-        const edad = it.indexado ? haceCuanto(it.indexado) : "";
-        const edadTexto = edad === tx("ahora") ? tx("ahora") : tx`hace ${edad}`;
-        const subPrecio = it.cantidad > 1 && it.valorPrimaria !== undefined
-          ? `<div class="stash-item-base num">Total: ${escHtml(formatearEnPrimaria(it.valorPrimaria))}</div>`
-          : (edad && edad !== "—" ? `<div class="stash-item-base num">${escHtml(edadTexto)}</div>` : "");
+        const editar = it.casilla?.nombrePuesto
+          ? ` <button type="button" class="btn-link" data-editar-stash="${escHtml(it.casilla.id)}" title="${tx`Cambiar el nombre que le pusiste`}" aria-label="${tx`Cambiar el nombre que le pusiste`}">✎</button>`
+          : "";
+        // Lo que está a la venta conserva la divisa que le pusiste; lo leído en el juego va a precio de poe.ninja.
+        const unidad = !it.casilla
+          ? precioListadoHtml(it.precio)
+          : it.valorPrimaria === undefined ? sinPrecioHtml : precioConIcono(formatearStash(it.precio.cantidad));
+        const totalHtml = it.valorPrimaria === undefined ? sinPrecioHtml : precioConIcono(formatearStash(it.valorPrimaria));
+        const varias = it.cantidad > 1;
+        const publicado = !it.casilla && it.indexado ? ` title="${tx`A la venta ${escHtml(haceTiempoStash(it.indexado))}`}"` : "";
         return `
-          <tr>
+          <tr${publicado}>
             <td>
               <span class="item-cell">
                 ${iconoListadoStash(it, 32)}
                 <span style="min-width: 0;">
-                  <div class="stash-item-name ${rCls}">${escHtml(it.nombre)}</div>
+                  <div class="stash-item-name ${rCls}">${escHtml(it.nombre)}${editar}</div>
                   ${baseVisible}
                 </span>
               </span>
             </td>
-            <td class="ta-r num">${it.casilla?.aproximada ? "≈ " : ""}${it.cantidad}</td>
-            <td class="ta-r num c-rare" style="font-weight: 600;">
-              ${it.casilla ? (it.valorPrimaria === undefined ? `<span class="c-muted">${tx`sin precio`}</span>` : precioConIcono(precioUnidadStash(it))) : precioListadoHtml(it.precio)}
-              ${subPrecio}
-            </td>
+            <td class="ta-r num">${it.casilla?.aproximada ? "≈ " : ""}${it.cantidad.toLocaleString(LOCAL)}</td>
+            <td class="ta-r num c-muted">${varias ? unidad : ""}</td>
+            <td class="ta-r num c-rare" style="font-weight: 600;">${varias ? totalHtml : unidad}</td>
           </tr>
         `;
       })
       .join("");
   }
 
+  function elegirPestanaStash(e) {
+    const fila = e.target.closest("tr[data-real-stash-idx]");
+    const tab = fila && realStash?.valoracion?.pestañas[Number(fila.dataset.realStashIdx)];
+    if (!tab) return;
+    selectedRealStashTab = tab.captura ? `captura:${tab.captura.id}` : `publica:${tab.nombre}`;
+    stashEditando = "";
+    renderStashReal();
+    document.getElementById("stash-real-items-body").closest(".table-wrap").scrollTop = 0;
+  }
+  document.getElementById("stash-real-tabs-body")?.addEventListener("click", elegirPestanaStash);
+  document.getElementById("stash-real-tabs-body")?.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    elegirPestanaStash(e);
+  });
+
+  document.getElementById("btn-quitar-captura")?.addEventListener("click", () => {
+    if (selectedRealStashTab.startsWith("captura:")) controladorReal?.quitarCapturaStash(selectedRealStashTab.slice("captura:".length));
+  });
+
   document.getElementById("stash-real-items-body")?.addEventListener("click", (e) => {
+    const editar = e.target.closest("[data-editar-stash]");
+    if (editar) {
+      const id = editar.dataset.editarStash;
+      stashEditando = id ? `${selectedRealStashTab}|${id}` : "";
+      renderStashReal();
+      if (id) document.querySelector(`.stash-corregir[data-casilla="${CSS.escape(id)}"] input`)?.select();
+      return;
+    }
     if (!e.target.closest("[data-faltantes-stash]")) return;
     faltantesStashAbiertos = faltantesStashAbiertos === selectedRealStashTab ? "" : selectedRealStashTab;
     renderStashReal();
@@ -4329,6 +4222,7 @@ traducirPagina();
     const nombre = String(datosForm.get("nombre") ?? "").trim();
     const cantidad = Number(datosForm.get("cantidad") ?? 0);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    stashEditando = "";
     const guardada = controladorReal?.corregirCasillaStash(selectedRealStashTab.slice("captura:".length), form.dataset.casilla, {
       ...(nombre ? { nombre } : {}),
       ...(cantidad > 0 ? { cantidad } : {}),
@@ -4398,14 +4292,11 @@ traducirPagina();
 
   function renderAjustesMapas() {
     renderChecklistMapas("mapas-evitar-list", "mapas-evitar-count");
-    renderChecklistMapas("ajustes-mapas-list", "ajustes-mapas-count");
   }
 
   function renderChequeoMapa() {
     const bodyEl = document.getElementById("mapas-check-body");
-    const verdictEl = document.getElementById("mapas-check-verdict");
-    const titleEl = document.getElementById("mapas-check-title");
-    if (!bodyEl || !verdictEl) return;
+    if (!bodyEl) return;
 
     let itemMapa = null;
     let horaMapa = "";
@@ -4426,9 +4317,6 @@ traducirPagina();
     }
 
     if (!itemMapa || !infoMapa || !evMapa) {
-      if (titleEl) titleEl.textContent = tx("Último waystone / tablet copiado");
-      verdictEl.textContent = tx("Sin mapa");
-      verdictEl.className = "tag";
       bodyEl.innerHTML = `
         <div class="empty-item-box" style="padding: 20px 14px;">
           <div style="color: var(--text-strong); font-weight: 600; margin-bottom: 4px;">${tx`Aún no has copiado ningún waystone ni tablet`}</div>
@@ -4438,25 +4326,14 @@ traducirPagina();
       return;
     }
 
-    if (titleEl) {
-      titleEl.textContent = infoMapa.tipo === "tablet" ? tx("Último tablet copiado") : tx("Último waystone copiado");
-    }
-    verdictEl.textContent = etiquetaVeredictoMapa(evMapa.veredicto);
-    verdictEl.className = veredictoMapaTagCls(evMapa.veredicto);
-
-    const rCss = rarezaACss(itemMapa.rareza);
-    const baseVisible = itemMapa.base && itemMapa.base !== itemMapa.nombre ? itemMapa.base : "";
-    const resumenPartes = [
-      evMapa.peligros ? `${evMapa.peligros} ${evMapa.peligros === 1 ? "peligro" : "peligros"}` : "",
-      evMapa.avisos ? `${evMapa.avisos} ${evMapa.avisos === 1 ? "aviso" : "avisos"}` : "",
-      evMapa.buenos ? `${evMapa.buenos} ${evMapa.buenos === 1 ? "bueno" : "buenos"}` : "",
-    ].filter(Boolean).join(" · ") || tx("Sin mods destacados");
-    const metaExtras = [
-      resumenPartes,
-      itemMapa.corrupto ? tx("Corrupto") : "",
-      itemMapa.sinIdentificar ? tx("Sin identificar") : "",
+    // El símbolo del veredicto va dentro de la ficha; el menú lo lee de `data-veredicto` (ui-moderna.ts).
+    const v = evMapa.veredicto;
+    const palabra = escHtml(etiquetaVeredictoMapa(v));
+    const detalle = [
+      resumenEvaluacionMapa(evMapa) || (v !== "sin-identificar" && evMapa.mods.length ? tx("Sin mods destacados") : ""),
       horaMapa ? tx`Copiado a las ${horaMapa}` : "",
     ].filter(Boolean).join(" · ");
+    const linea = `<span id="mapas-check-verdict" class="${veredictoMapaTagCls(v)} mejora-simbolo" data-veredicto="${v}" role="img" title="${palabra}" aria-label="${palabra}">${simboloVeredictoMapa(v)}</span>${detalle ? `<span class="c-muted num">${escHtml(detalle)}</span>` : ""}`;
 
     const cifras = formatearPropiedadesMapa(infoMapa);
     const cifrasHtml = cifras.length
@@ -4467,30 +4344,19 @@ traducirPagina();
 
     const modsHtml = evMapa.mods.length
       ? `<div class="mapas-mods-list">${evMapa.mods.map((m) => {
-          const tag = m.patrones[0] ? `<span class="mapas-mod-tag">${escHtml(m.patrones[0].etiqueta)}</span>` : "";
-          return `<div class="mapas-mod-item is-${m.nivel}"><span>${escHtml(m.texto)}</span>${tag}</div>`;
+          const ayuda = m.patrones.map((p) => p.etiqueta).join(" · ");
+          return `<div class="mapas-mod-item is-${m.nivel}"${ayuda ? ` title="${escHtml(ayuda)}"` : ""}>${escHtml(m.texto)}</div>`;
         }).join("")}</div>`
-      : `<div class="empty-item-box" style="padding: 12px;">${itemMapa.sinIdentificar ? tx("Mapa sin identificar: identifícalo para revisar sus mods.") : tx("Sin mods de mapa.")}</div>`;
+      : `<div class="empty-item-box" style="padding: 12px;">${itemMapa.sinIdentificar ? tx("Identifica el mapa para ver sus mods.") : tx("Sin mods de mapa.")}</div>`;
 
     bodyEl.innerHTML = `
-      <div class="mapas-check-head">
-        <div>
-          <div class="mapas-check-name ${rarityColorClass(rCss)}">${escHtml(itemMapa.nombre || itemMapa.base || "Waystone")}</div>
-          ${baseVisible ? `<div class="mapas-check-base">${escHtml(baseVisible)}</div>` : ""}
-        </div>
-        <div class="mapas-check-meta num">${escHtml(metaExtras)}</div>
-      </div>
+      <article class="item-card mapas-ficha" data-arte="${arteDeFicha(itemMapa)}">${fichaMejoraHtml(itemMapa, linea)}</article>
       ${cifrasHtml}
       ${modsHtml}
     `;
   }
 
   document.getElementById("btn-reset-mapas-vista")?.addEventListener("click", () => {
-    actualizarMapasPeligroUi(idsPeligroPorDefecto());
-    showToast(tx("Mods de mapa a evitar restablecidos por defecto."));
-  });
-
-  document.getElementById("btn-reset-mapas-ajustes")?.addEventListener("click", () => {
     actualizarMapasPeligroUi(idsPeligroPorDefecto());
     showToast(tx("Mods de mapa a evitar restablecidos por defecto."));
   });
@@ -4527,12 +4393,9 @@ traducirPagina();
     const lectura = lecturaPatrimonioActual();
     const ben = resumen
       ? calcularBeneficio(leerBase(localStorage), sesionRust.sesion.inicio, realStash?.ligaTrade || "", lectura?.total, lectura ? Date.parse(lectura.fecha) : Date.now())
-      : { valor: null };
+      : { valor: null, porHora: null };
     const loot = lootActual();
     renderEstadoLoot(loot);
-    const horas = resumen ? resumen.totalS / 3600 : 0;
-    const mmss = (seg) => `${Math.floor(seg / 60)}m ${String(Math.round(seg % 60)).padStart(2, "0")}s`;
-    const signo = (v) => `${v >= 0 ? "+" : "−"}${formatearEnPrimaria(Math.abs(v))}`;
     const fuente = document.getElementById("mapas-fuente");
     if (fuente) {
       fuente.textContent = sesionRust?.archivo ? "" : tx("No se encontró logs/Client.txt de Path of Exile 2.");
@@ -4544,16 +4407,17 @@ traducirPagina();
     if (kpis) {
       const panel = (label, valor, cls, sub, estilo = "") =>
         `<div class="panel"><div class="kpi-label">${label}</div><div class="kpi-val num ${cls}" style="${estilo}">${valor}</div><div class="c-muted num" style="font-size: var(--fs-sm);">${sub}</div></div>`;
-      const sinBen = tx("Fija «Mi cuenta» en Patrimonio para medirlo");
-      const porHora = ben.valor !== null && horas >= 0.1 ? ben.valor / horas : null;
+      // El mismo ritmo que en Inicio: desde la primera lectura de Patrimonio, no desde el inicio de la sesión.
+      const porHora = ben.porHora;
+      const sinRitmo = ben.valor === null ? tx("Actualiza Patrimonio al empezar y al acabar") : tx("Hace falta más tiempo desde la primera lectura");
       const rapido = mapas.filter((m) => m.segundos >= 30).sort((a, b) => a.segundos - b.segundos)[0];
       const paneles = [
-        panel(tx("Beneficio por hora"), porHora !== null ? precioConIcono(`${signo(porHora)}/h`) : "—", porHora !== null && porHora < 0 ? "c-bad" : "c-good",
-          porHora !== null ? tx`${mapas.length} mapas · ${fmtComma(horas, 1)} h de sesión` : sinBen),
-        panel(tx("Beneficio de la sesión"), ben.valor !== null ? precioConIcono(signo(ben.valor)) : "—", ben.valor !== null && ben.valor < 0 ? "c-bad" : "c-rare",
+        panel(tx("Beneficio por hora"), porHora !== null ? precioConIcono(`${conSigno(porHora)}/h`) : "—", claseSigno(porHora ?? 0),
+          porHora !== null ? tx("Desde la primera lectura de Patrimonio") : sinRitmo),
+        panel(tx("Beneficio de la sesión"), ben.valor !== null ? precioConIcono(conSigno(ben.valor)) : "—", claseSigno(ben.valor ?? 0),
           resumen ? tx`${formatearDuracion(resumen.totalS)} · ${resumen.muertes} muerte${resumen.muertes === 1 ? "" : "s"}${resumen.enCurso ? tx(" · en curso") : ""}` : tx("Sin sesión en el registro")),
         panel(tx("Mapa más rápido"), rapido ? escHtml(rapido.nombre) : "—", "c-good",
-          rapido ? tx`${mmss(rapido.segundos)} · nivel ${rapido.nivel}${rapido.muertes ? ` ${tx`· ${rapido.muertes} muerte${rapido.muertes === 1 ? "" : "s"}`}` : ""}` : tx("Aún sin mapas en esta sesión"),
+          rapido ? tx`${minutosSegundos(rapido.segundos)} · nivel ${rapido.nivel}${rapido.muertes ? ` ${tx`· ${rapido.muertes} muerte${rapido.muertes === 1 ? "" : "s"}`}` : ""}` : tx("Aún sin mapas en esta sesión"),
           "font-size: var(--fs-md); margin-top: 8px;"),
       ];
       if (loot?.cubiertos.size) {
@@ -4617,8 +4481,8 @@ traducirPagina();
             return `<tr>
             <td><strong style="color: var(--text-strong);">${escHtml(m.nombre)}</strong></td>
             <td><span class="tag num">${m.nivel}</span></td>
-            <td class="c-muted num">${new Date(m.inicioMs).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</td>
-            <td class="ta-r num">${mmss(m.segundos)}</td>
+            <td class="c-muted num">${new Date(m.inicioMs).toLocaleTimeString(LOCAL, { hour: "2-digit", minute: "2-digit" })}</td>
+            <td class="ta-r num">${minutosSegundos(m.segundos)}</td>
             <td class="ta-c num ${m.muertes ? "c-bad" : "c-muted"}">${m.muertes}</td>
             <td class="ta-r">${celda}</td>
           </tr>${detalle}`;
@@ -4876,62 +4740,112 @@ traducirPagina();
     }, 750);
   }
 
+  /** Fila del historial, igual con datos reales y de ejemplo. */
+  function filaHistorialHtml({ atributos, activa, hora, iconoHtml, claseNombre, nombre, base, nivel, precio, fuente, veredictoHtml, botonHtml }) {
+    // En divisas, gemas y bases normales la base es el propio nombre: no se repite.
+    const detalle = [base && base !== nombre ? escHtml(base) : "", nivel ? `<span class="hist-ilvl">ilvl ${nivel}</span>` : ""].filter(Boolean).join(" · ");
+    return `
+      <tr class="hist-fila ${activa ? "is-selected" : ""}" ${atributos} tabindex="0" ${activa ? 'aria-current="true"' : ""}>
+        <td class="num c-muted">${escHtml(hora)}</td>
+        <td>
+          <span class="item-cell">
+            ${iconoHtml}
+            <span class="hist-item">
+              <span class="hist-nombre ${claseNombre}">${escHtml(nombre)}</span>
+              ${detalle ? `<span class="c-muted">${detalle}</span>` : ""}
+            </span>
+          </span>
+        </td>
+        <td class="ta-r num c-rare hist-precio" ${fuente ? `title="${escHtml(fuente)}"` : ""}>${precio ? precioConIcono(precio) : '<span class="c-muted">—</span>'}</td>
+        <td class="ta-c">${veredictoHtml || '<span class="c-muted">—</span>'}</td>
+        <td class="ta-r">${botonHtml}</td>
+      </tr>
+    `;
+  }
+
+  function botonTradeHistorialHtml(atributos, nombre) {
+    return `<button type="button" class="btn-trade-row" ${atributos} title="${tx`Buscar en el trade`}" aria-label="${tx`Buscar ${escHtml(nombre)} en el trade`}">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+        <circle cx="10.5" cy="10.5" r="6.5"/>
+        <path d="M15.5 15.5L20 20"/>
+      </svg>
+    </button>`;
+  }
+
+  /** Deja el número de entradas para el menú lateral y cuántas hay de cada veredicto en los filtros. */
+  function ponerCuentasHistorial(total, veredictos) {
+    document.getElementById("history-table-body").dataset.total = String(total);
+    document.getElementById("history-toolbar").hidden = total === 0;
+    document.getElementById("history-table-head").hidden = total === 0;
+    document.querySelectorAll("[data-hist-filter]").forEach((btn) => {
+      const cuenta = btn.querySelector("[data-hist-cuenta]");
+      if (cuenta) cuenta.textContent = String(veredictos.filter((v) => v === btn.dataset.histFilter).length);
+    });
+  }
+
+  function filaAvisoHistorial(html) {
+    return `<tr class="hist-aviso"><td colspan="5" class="ta-c c-muted">${html}</td></tr>`;
+  }
+
+  function tituloDiaHistorial(dia) {
+    if (dia === "hoy") return tx("Hoy");
+    if (dia === "ayer") return tx("Ayer");
+    return dia ? fechaLarga(dia) : tx("Sin fecha");
+  }
+
   function renderRealHistory() {
     const tbody = document.getElementById("history-table-body");
     if (!tbody) return;
 
+    const encontradas = buscarEnHistorial(realHistory, document.getElementById("history-search").value);
+    ponerCuentasHistorial(realHistory.length, encontradas.map(({ entrada }) => entrada.veredicto));
+
     if (realHistory.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="6" class="ta-c c-muted" style="padding: 24px;">${tx`Aún no has copiado ningún item`}</td></tr>`;
+      tbody.innerHTML = filaAvisoHistorial(`${tx`Aún no has copiado ningún item.`} ${tx`Copia un item con`} <span class="kbd">${escHtml(teclaAnalizar())}</span>`);
       return;
     }
 
-    const q = document.getElementById("history-search").value.trim().toLowerCase();
-    const filtered = realHistory
-      .map((entry, idx) => ({ entry, idx }))
-      .filter(({ entry }) => {
-        if (historyVerdictFilter !== "all" && entry.veredicto !== historyVerdictFilter) return false;
-        if (!q) return true;
-        const haystack = `${entry.nombre} ${entry.base} ${entry.texto}`.toLowerCase();
-        return haystack.includes(q);
-      });
-
-    if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="6" class="ta-c c-muted" style="padding: 18px;">${tx`No hay coincidencias en el historial.`}</td></tr>`;
+    const visibles = encontradas.filter(({ entrada }) => historyVerdictFilter === "all" || entrada.veredicto === historyVerdictFilter);
+    if (visibles.length === 0) {
+      tbody.innerHTML = filaAvisoHistorial(tx`No hay coincidencias en el historial.`);
       return;
     }
 
     const buscando = estaBuscandoTrade();
-    tbody.innerHTML = filtered
-      .map(({ entry, idx }) => {
-        const isActive = idx === selectedRealHistoryIndex;
-        const rCss = rarezaACss(entry.rareza);
-        const baseMeta = [entry.base || "—", entry.nivelItem ? `ilvl ${entry.nivelItem}` : ""].filter(Boolean).join(" · ");
-        const priceHtml = entry.precio ? precioConIcono(entry.precio) : '<span class="c-muted">—</span>';
-        return `
-          <tr class="${isActive ? "is-selected" : ""}" data-real-hist-idx="${idx}" style="cursor: pointer;">
-            <td class="num c-muted">${escHtml(entry.hora)}</td>
-            <td>
-              <span class="item-cell">
-                ${iconoItemReal(entry, 32)}
-                <span class="${rarityColorClass(rCss)}" style="font-family: var(--font-display); font-variant: small-caps; font-weight: 600;">${escHtml(entry.nombre)}</span>
-              </span>
-            </td>
-            <td class="c-muted">${escHtml(baseMeta)}</td>
-            <td class="ta-r num c-rare">${priceHtml}</td>
-            <td class="ta-c">${entry.veredicto ? veredictoSimboloHtml(verdictTagClassReal(entry.veredicto), etiquetaVeredicto(entry.veredicto), simboloVeredictoOverlay(entry.veredicto)) : '<span class="c-muted">—</span>'}</td>
-            <td class="ta-r">
-              <button type="button" class="btn-trade-row" data-real-trade-idx="${idx}" ${buscando ? "disabled" : ""} title="${tx`Buscar en el trade`}" aria-label="${tx`Buscar ${escHtml(entry.nombre)} en el trade`}">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-                  <circle cx="10.5" cy="10.5" r="6.5"/>
-                  <path d="M15.5 15.5L20 20"/>
-                </svg>
-                <span>${tx`Buscar trade`}</span>
-              </button>
-            </td>
-          </tr>
-        `;
+    const conDias = realHistory.some((e) => e.cuando !== undefined);
+    // Se repinta al llegar precios y filtros: la fila con el foco del teclado no debe perderlo.
+    const conFoco = document.activeElement?.closest?.("#history-table-body tr.hist-fila")?.dataset.realHistIdx;
+    let diaAnterior = null;
+    tbody.innerHTML = visibles
+      .map(({ entrada, indice }) => {
+        const dia = diaDeEntrada(entrada);
+        const cabecera = conDias && dia !== diaAnterior
+          ? `<tr class="hist-dia"><th colspan="5" scope="rowgroup">${tituloDiaHistorial(dia)}</th></tr>`
+          : "";
+        diaAnterior = dia;
+        return cabecera + filaHistorialHtml({
+          atributos: `data-real-hist-idx="${indice}"`,
+          activa: indice === selectedRealHistoryIndex && realCurrentItem?.texto === entrada.texto,
+          hora: entrada.hora,
+          iconoHtml: iconoItemReal(entrada, 32),
+          claseNombre: rarityColorClass(rarezaACss(entrada.rareza)),
+          nombre: entrada.nombre,
+          base: entrada.base,
+          nivel: entrada.nivelItem,
+          precio: entrada.precio,
+          fuente: entrada.precio ? (fuenteDePrecio(entrada) === "trade" ? tx("Trade oficial") : "poe.ninja") : "",
+          veredictoHtml: entrada.veredicto
+            ? veredictoSimboloHtml(verdictTagClassReal(entrada.veredicto), etiquetaVeredicto(entrada.veredicto), simboloVeredictoOverlay(entrada.veredicto))
+            : "",
+          // Las divisas no se buscan en el trade (igual que en Price Check).
+          botonHtml: entrada.rareza === "Currency"
+            ? ""
+            : botonTradeHistorialHtml(`data-real-trade-idx="${indice}" ${buscando ? "disabled" : ""}`, entrada.nombre),
+        });
       })
       .join("");
+
+    if (conFoco !== undefined) tbody.querySelector(`tr[data-real-hist-idx="${conFoco}"]`)?.focus({ preventScroll: true });
 
     tbody.querySelectorAll("tr[data-real-hist-idx]").forEach((row) => {
       row.addEventListener("click", () => {
@@ -4962,47 +4876,33 @@ traducirPagina();
     }
 
     const q = document.getElementById("history-search").value.trim().toLowerCase();
-    const filtered = SAMPLE_ITEMS.filter((item) => {
-      if (historyVerdictFilter !== "all" && ({ Lateral: "mixto", Incierto: "igual" }[item.verdict] ?? item.verdict.toLowerCase()) !== historyVerdictFilter) return false;
-      if (!q) return true;
-      const haystack = (item.name + " " + item.base + " " + item.mods.map((m) => m.text).join(" ")).toLowerCase();
-      return haystack.includes(q);
-    });
+    const veredictoDe = (item) => ({ Lateral: "mixto", Incierto: "igual" }[item.verdict] ?? item.verdict.toLowerCase());
+    const encontrados = SAMPLE_ITEMS.filter((item) =>
+      (item.name + " " + item.base + " " + item.mods.map((m) => m.text).join(" ")).toLowerCase().includes(q));
+    ponerCuentasHistorial(SAMPLE_ITEMS.length, encontrados.map(veredictoDe));
 
     const tbody = document.getElementById("history-table-body");
-    if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="6" class="ta-c c-muted" style="padding: 18px;">${tx`No hay coincidencias en el historial de ejemplo.`}</td></tr>`;
+    const visibles = encontrados.filter((item) => historyVerdictFilter === "all" || veredictoDe(item) === historyVerdictFilter);
+    if (visibles.length === 0) {
+      tbody.innerHTML = filaAvisoHistorial(tx`No hay coincidencias en el historial.`);
       return;
     }
 
-    tbody.innerHTML = filtered
-      .map((item) => {
-        const isActive = SAMPLE_ITEMS[currentItemIndex].id === item.id;
-        const safeName = escHtml(item.name);
-        return `
-          <tr class="${isActive ? "is-selected" : ""}" data-item-id="${item.id}" style="cursor: pointer;">
-            <td class="num c-muted">${escHtml(item.time)}</td>
-            <td>
-              <span class="item-cell">
-                ${icono(itemIconName(item), 32)}
-                <span class="${rarityColorClass(item.rarity)}" style="font-family: var(--font-display); font-variant: small-caps; font-weight: 600;">${safeName}</span>
-              </span>
-            </td>
-            <td class="c-muted">${escHtml(item.base)} · ilvl ${item.ilvl}</td>
-            <td class="ta-r num c-rare">${precioConIcono(item.price)}</td>
-            <td class="ta-c">${veredictoSimboloHtml(verdictTagClass(item.verdict), tx(item.verdict), simboloVeredicto(item.verdict)?.simbolo ?? "=")}</td>
-            <td class="ta-r">
-              <button type="button" class="btn-trade-row" data-trade-search="${item.id}" aria-label="${tx`Buscar ${safeName} en el trade`}" title="${tx`Buscar en el trade`}">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-                  <circle cx="10.5" cy="10.5" r="6.5"/>
-                  <path d="M15.5 15.5L20 20"/>
-                </svg>
-                <span>${tx`Buscar trade`}</span>
-              </button>
-            </td>
-          </tr>
-        `;
-      })
+    tbody.innerHTML = visibles
+      .map((item) => filaHistorialHtml({
+        atributos: `data-item-id="${item.id}"`,
+        activa: SAMPLE_ITEMS[currentItemIndex].id === item.id,
+        hora: item.time,
+        iconoHtml: icono(itemIconName(item), 32),
+        claseNombre: rarityColorClass(item.rarity),
+        nombre: item.name,
+        base: item.base,
+        nivel: item.ilvl,
+        precio: item.price,
+        fuente: "",
+        veredictoHtml: veredictoSimboloHtml(verdictTagClass(item.verdict), tx(item.verdict), simboloVeredicto(item.verdict)?.simbolo ?? "="),
+        botonHtml: botonTradeHistorialHtml(`data-trade-search="${item.id}"`, item.name),
+      }))
       .join("");
 
     tbody.querySelectorAll("tr[data-item-id]").forEach((row) => {
@@ -5012,7 +4912,6 @@ traducirPagina();
           currentItemIndex = idx;
           renderRightRail(SAMPLE_ITEMS[idx]);
           renderHistory();
-          showToast(tx("Item cargado en el panel derecho: ") + SAMPLE_ITEMS[idx].name);
         }
       });
     });
@@ -5028,11 +4927,16 @@ traducirPagina();
     });
   }
 
+  // Con el teclado, Intro o espacio sobre una fila hacen lo mismo que el clic.
+  document.getElementById("history-table-body").addEventListener("keydown", (e) => {
+    if ((e.key !== "Enter" && e.key !== " ") || !e.target.matches("tr.hist-fila")) return;
+    e.preventDefault();
+    e.target.click();
+  });
   document.getElementById("history-search").addEventListener("input", renderHistory);
   document.querySelectorAll("[data-hist-filter]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll("[data-hist-filter]").forEach((b) => b.classList.remove("is-active"));
-      btn.classList.add("is-active");
+      document.querySelectorAll("[data-hist-filter]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
       historyVerdictFilter = btn.dataset.histFilter;
       renderHistory();
     });
@@ -5055,23 +4959,43 @@ traducirPagina();
 
   function syncLeague(value) {
     if (!value) return;
-    asegurarOpcionSelect(document.getElementById("topbar-league"), value);
     asegurarOpcionSelect(document.getElementById("setting-league"), value);
     document.querySelectorAll("[data-bind-league]").forEach((el) => {
       el.textContent = value;
     });
   }
 
-  document.getElementById("topbar-league").addEventListener("change", (e) => {
-    if (esTauri) return;
-    syncLeague(e.target.value);
-    showToast(tx("Liga cambiada a ") + e.target.value);
-  });
+  // En la app las ligas salen de poe.ninja y del trade; en la vista previa web, las de ejemplo del HTML.
+  let ligasApp = [];
+  let cargandoLigas = false;
+  const selLiga = document.getElementById("setting-league");
 
-  document.getElementById("setting-league").addEventListener("change", (e) => {
-    if (esTauri) return;
-    syncLeague(e.target.value);
-    showToast(tx("Liga cambiada a ") + e.target.value);
+  function pintarSelectorLiga(titulo) {
+    const actual = leerLigaOverlay() || selLiga.value;
+    const nombres = ligasApp.length ? ligasApp.map((l) => l.ligaNinja) : actual ? [actual] : [];
+    selLiga.replaceChildren(...nombres.map((n) => new Option(n, n)));
+    selLiga.disabled = !ligasApp.length;
+    selLiga.title = titulo;
+    syncLeague(actual);
+  }
+
+  /** Si falla, se reintenta al volver a abrir Ajustes o al actualizarse las divisas. */
+  async function cargarLigas() {
+    if (!controladorReal || cargandoLigas || ligasApp.length) return;
+    cargandoLigas = true;
+    ligasApp = await controladorReal.listarLigas().catch(() => []);
+    cargandoLigas = false;
+    pintarSelectorLiga(ligasApp.length ? "" : tx("No se pudo cargar la lista de ligas"));
+  }
+
+  selLiga.addEventListener("change", () => {
+    if (esTauri) {
+      const elegida = ligasApp.find((l) => l.ligaNinja === selLiga.value);
+      if (!elegida) return;
+      controladorReal?.elegirLiga(elegida);
+    }
+    syncLeague(selLiga.value);
+    showToast(tx("Liga cambiada a ") + selLiga.value);
   });
 
   // Divisa por defecto de los price check (compartida con el overlay).
@@ -5079,7 +5003,7 @@ traducirPagina();
   const selEstado = document.getElementById("setting-estado");
   const selTolerancia = document.getElementById("setting-tolerancia");
   selEstado.innerHTML = ESTADOS_TRADE.map(([v, t]) => `<option value="${v}">${escHtml(t)}</option>`).join("");
-  selTolerancia.innerHTML = [0, 0.05, 0.1, 0.2, 0.3].map((t) => `<option value="${t}">−${t * 100}${PCT}</option>`).join("");
+  selTolerancia.innerHTML = opcionesMargen();
   const pintarDivisaDefecto = () => {
     const a = leerAjustesTrade();
     selDivisa.value = a.divisa;
@@ -5102,6 +5026,7 @@ traducirPagina();
   window.addEventListener("storage", (ev) => {
     if (ev.key !== "ajustes") return;
     pintarDivisaDefecto();
+    leerOpacidad();
     pintarLecturaLibro();
     pintarLecturaRitual();
     pintarLecturaPozo();
@@ -5111,20 +5036,20 @@ traducirPagina();
   const opacitySlider = document.getElementById("setting-opacity");
   const pintarOpacidad = (val) => {
     document.getElementById("setting-opacity-val").textContent = val + PCT;
-    document.getElementById("preview-op-text").textContent = val + PCT;
     document.getElementById("overlay-preview").style.backgroundColor = `rgba(20, 15, 10, ${(val / 100).toFixed(2)})`;
   };
   // Opacidad real del overlay: se guarda en sus ajustes («ajustes».opacidad, 0,4–1) y el overlay la aplica al momento.
   const leerAjustesOverlay = () => {
     try { return JSON.parse(localStorage.getItem("ajustes") || "{}") || {}; } catch { return {}; }
   };
-  if (esTauri) {
+  // También al cambiarla allí (con Ctrl+rueda o en sus ajustes).
+  const leerOpacidad = () => {
     const op = Number(leerAjustesOverlay().opacidad);
     const val = Math.round((Number.isFinite(op) && op > 0 ? op : 0.94) * 100);
-    opacitySlider.min = "40";
     opacitySlider.value = String(val);
     pintarOpacidad(val);
-  }
+  };
+  leerOpacidad();
   opacitySlider.addEventListener("input", () => {
     const val = Number(opacitySlider.value);
     pintarOpacidad(val);
@@ -5137,15 +5062,8 @@ traducirPagina();
 
   // Lectura automática del libro de runas (compartida con el overlay en localStorage 'ajustes').
   const chkLecturaLibro = document.getElementById("setting-lectura-libro");
-  const descLecturaLibro = document.getElementById("setting-lectura-libro-desc");
   const pintarLecturaLibro = () => {
-    const guardados = leerAjustesOverlay();
-    if (chkLecturaLibro) chkLecturaLibro.checked = guardados.lecturaLibroAutomatica === true;
-    if (descLecturaLibro) {
-      const comboCaptura = leerAtajos(guardados).atajoCaptura;
-      const teclaCaptura = comboCaptura ? formatearAtajo(comboCaptura) : tx("el atajo de captura");
-      descLecturaLibro.textContent = tx`Sin marcar: pulsa ${teclaCaptura} con el libro abierto. Solo lee la pantalla.`;
-    }
+    if (chkLecturaLibro) chkLecturaLibro.checked = leerAjustesOverlay().lecturaLibroAutomatica === true;
   };
   pintarLecturaLibro();
   chkLecturaLibro?.addEventListener("change", () => {
@@ -5165,15 +5083,8 @@ traducirPagina();
 
   // Lectura automática del altar de Ritual (compartida con el overlay en localStorage 'ajustes').
   const chkLecturaRitual = document.getElementById("setting-lectura-ritual");
-  const descLecturaRitual = document.getElementById("setting-lectura-ritual-desc");
   const pintarLecturaRitual = () => {
-    const guardados = leerAjustesOverlay();
-    if (chkLecturaRitual) chkLecturaRitual.checked = guardados.lecturaRitualAutomatica === true;
-    if (descLecturaRitual) {
-      const comboCaptura = leerAtajos(guardados).atajoCaptura;
-      const teclaCaptura = comboCaptura ? formatearAtajo(comboCaptura) : tx("el atajo de captura");
-      descLecturaRitual.textContent = tx`Sin marcar: pulsa ${teclaCaptura} con el altar abierto. Solo lee la pantalla.`;
-    }
+    if (chkLecturaRitual) chkLecturaRitual.checked = leerAjustesOverlay().lecturaRitualAutomatica === true;
   };
   pintarLecturaRitual();
   chkLecturaRitual?.addEventListener("change", () => {
@@ -5371,7 +5282,7 @@ traducirPagina();
       const boton = document.getElementById("btn-rescan-pob");
       if (!controladorReal || boton.disabled) return;
       boton.disabled = true;
-      boton.textContent = tx("Actualizando…");
+      boton.classList.add("is-girando");
       controladorReal.actualizarPob().then((est) => {
         if (!est.instalado) {
           showToast(tx("No se encontró Path of Building PoE2 instalado."));
@@ -5381,7 +5292,7 @@ traducirPagina();
         }
       }).catch((e) => showToast(tx`No se pudo actualizar PoB2: ${e}`)).finally(() => {
         boton.disabled = false;
-        boton.textContent = tx("Actualizar datos");
+        boton.classList.remove("is-girando");
       });
       return;
     }
@@ -5426,6 +5337,7 @@ traducirPagina();
       sidebarEl: document.getElementById("sidebar-shortcuts"),
       invocar: esTauri ? invoke : undefined,
       alAvisar: showToast,
+      alGuardar: pintarLecturaStash, // la tecla de captura sale en las explicaciones de la lectura
     });
   }
 
@@ -5442,17 +5354,8 @@ traducirPagina();
 
   if (esTauri) {
     iniciarBarraTitulo();
-    // Modo real en Tauri: liga de solo lectura desde el overlay, historial real, eventos y divisas reales.
-    const topLeague = document.getElementById("topbar-league");
-    const setLeague = document.getElementById("setting-league");
-    if (topLeague) {
-      topLeague.disabled = true;
-      topLeague.title = tx("La liga se configura desde los ajustes del overlay");
-    }
-    if (setLeague) {
-      setLeague.disabled = true;
-      setLeague.title = tx("La liga se configura desde los ajustes del overlay");
-    }
+    // Modo real en Tauri: liga compartida con el overlay, historial real, eventos y divisas reales.
+    pintarSelectorLiga(tx("Cargando las ligas…"));
 
     const simBtn = document.getElementById("btn-sim-ctrlc");
     if (simBtn) simBtn.style.display = "none";
@@ -5461,7 +5364,15 @@ traducirPagina();
       void invoke("abrir_capturas").catch((e) => showToast(String(e)));
     });
     void listen("inventario-tapado", () => { inventarioTapado = true; renderVistaMapasReal(); });
-    void listen("captura-guardada", () => showToast(tx("Captura guardada")));
+    void listen("captura-guardada", (ev) => {
+      showToast(tx("Captura guardada"));
+      // La misma captura sirve para el templo: si se ve el tablero, se abre el planificador con él.
+      void temploEnCaptura(ev.payload).then((png) => {
+        if (!png) return;
+        void invoke("abrir_principal");
+        uiModerna?.leerTemplo(png);
+      }).catch(() => {});
+    });
     void listen("captura-error", (ev) => showToast(tx`No se pudo capturar: ${ev.payload}`));
 
     // Quitar etiquetas «Datos de ejemplo» y controles de ejemplo donde ya hay datos reales de PoB2 y Stash.
@@ -5543,9 +5454,15 @@ traducirPagina();
       abrirEnlace: (url) => void controladorReal?.abrirUrl(url),
     });
     buscarMejora = crearBuscarMejora(document.getElementById("buscar-mejora"), {
+      ficha: document.getElementById("mejora-puesta"),
       huecos: async () => {
         void controladorReal?.obtenerNinja()?.cargarUnicos().catch(() => {});
         return (await controladorReal?.huecosMejora()) ?? null;
+      },
+      mods: () => controladorReal.modsTrade(),
+      modsBase: async (base) => {
+        const r = await modsDeBase({ base, nivelItem: 82, rareza: "Rare" });
+        return r ? [...r.pool, ...r.esencias.map((e) => e.mod), ...(r.abyss ?? []), ...(r.sangre ?? [])].flatMap((m) => m.lineas) : [];
       },
       buscar: async (o, alAvanzar) => {
         const r = await controladorReal.buscarMejora(o, alAvanzar);
@@ -5557,6 +5474,10 @@ traducirPagina();
       icono: (nombre, base) => controladorReal?.obtenerNinja()?.icono({ rareza: 'Unique', nombre, base }),
       abrirEnlace: (url) => void controladorReal?.abrirUrl(url),
       craftear: craftearOferta,
+    });
+    if (GUIA_VISIBLE) compararGuia = crearGuia(document.getElementById("comparar-guia"), {
+      guias: async () => (await controladorReal?.guias()) ?? null,
+      comparar: (archivo) => controladorReal.compararConGuia(archivo),
     });
     const depCraft = {
       ninja: async () => {
@@ -5582,9 +5503,6 @@ traducirPagina();
         alCambiar: () => renderRightRailReal(realCurrentItem),
       });
     }
-    const craftSub = document.getElementById("crafteo-view-sub");
-    if (craftSub) craftSub.textContent = tx("Tiers estimados y probabilidades locales con Path of Building 2 · Precios de poe.ninja");
-
     // El veredicto grande es del ejemplo: con datos reales el resultado va en la ficha del item.
     document.querySelector("#view-mejora .verdict-banner")?.remove();
 
@@ -5792,6 +5710,7 @@ traducirPagina();
         document.body.dataset.itemMapa = esMapa(item) ? "1" : "";
         renderRightRailReal(item);
         renderPriceReal(item);
+        renderRealHistory(); // marca la fila del item activo, o ninguna si se ha quitado
         recetas?.mostrar(item);
         if (item?.rareza === "Currency") exchange?.proponer(item.nombre);
       },
@@ -5807,6 +5726,7 @@ traducirPagina();
         if (clave !== buscarMejoraPob) {
           buscarMejoraPob = clave;
           void buscarMejora?.actualizar();
+          void compararGuia?.actualizar();
         }
       },
       alCambiarMejora(mejora) {
@@ -5873,11 +5793,12 @@ traducirPagina();
         if (realCurrentItem) renderRightRailReal(realCurrentItem);
       },
       alCambiarHistorial(lista) {
+        if (hayCopiaNueva(realHistory, lista) || selectedRealHistoryIndex >= lista.length) selectedRealHistoryIndex = 0;
         realHistory = lista;
-        if (selectedRealHistoryIndex >= lista.length) selectedRealHistoryIndex = 0;
         renderRealHistory();
       },
       alCambiarDivisas(tasas) {
+        void cargarLigas();
         if (tasas.liga) syncLeague(tasas.liga);
         if (tasas.divAEx) {
           DIV_TO_EX = tasas.divAEx;
@@ -5908,10 +5829,12 @@ traducirPagina();
       }
     }).then((ctrl) => {
       controladorReal = ctrl;
+      void cargarLigas();
       // Si los precios llegaron antes que el controlador, el mercado aún no se ha pintado.
       void renderHomeMoversReal().then(() => renderHomeFavoritesReal());
       if (vistoPendiente) void craftearVisto(vistoPendiente);
       void buscarMejora?.actualizar(); // el estado de PoB2 pudo llegar antes que el controlador
+      void compararGuia?.actualizar();
     }).catch((err) => {
       console.error(tx("Error al iniciar datos reales:"), err);
       const rs = document.getElementById("home-rates-status");

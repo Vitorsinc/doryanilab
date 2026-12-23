@@ -1,7 +1,8 @@
 // «Buscar mejora»: PoB2 dice cuánto vale cada mod para la build en un hueco (trabajador.lua, orden «pesos») y con eso se
 // monta una búsqueda ponderada en el trade, que devuelve primero los items con más puntos.
-import type { Divisas } from './ninja';
+import { tx } from './i18n';
 import type { Prioridad } from './ofertas-mejora';
+import type { LineaPropiedad } from './propiedades';
 import type { Oferta, ResultadoTrade, Trade } from './trade';
 
 export interface ModPesado { id: string; peso: number; aporte: number }
@@ -20,28 +21,71 @@ export interface RespuestaPesosPob {
 /** Lo que contesta `poesessid_estado`. */
 export type EstadoPoesessid = 'no' | 'guardado' | 'caducado';
 
-export interface HuecoMejora { hueco: string; actual?: string }
+/** La pieza puesta en un hueco, entera, tal como la lee PoB2. Las listas vacías llegan de Lua como `{}` o no llegan. */
+export interface PiezaPuesta {
+  rareza?: string;
+  nombre?: string;
+  base?: string;
+  tipo?: string;
+  nivel?: number;
+  corrupto?: boolean;
+  mods?: string[];
+  nImplicitos?: number;
+  propiedades?: LineaPropiedad[];
+}
+
+export interface HuecoMejora { hueco: string; actual?: string; pieza?: PiezaPuesta }
 
 export interface OpcionesMejora {
   hueco: string;
   prioridad: Prioridad;
-  /** Sin él, sin límite de precio. */
-  precioMaximo?: { cantidad: number; divisa: 'divine' | 'exalted' };
+  /** Sin él, sin límite de precio. En la moneda de `divisa`. */
+  precioMaximo?: number;
+  /** Divisa del trade, como en Price Check: '' = cualquiera, en su equivalente en exalted. */
+  divisa: string;
+  /** Mods que la oferta debe tener, por su texto en el trade, con un mínimo opcional. */
+  conMods?: ModPedido[];
+  /** Mods que la oferta no debe tener. */
+  sinMods?: string[];
 }
 
-/** Precio máximo tal como lo pide el trade. Sin `option`, compara el equivalente en exalted de cualquier divisa. */
-export interface PrecioTrade { max: number; option?: string }
+export interface ModPedido { texto: string; min?: number }
 
-/**
- * El precio máximo en exalted, para que cuenten las ofertas en cualquier divisa. Si no se sabe el cambio, solo las que
- * piden esa divisa.
- */
-export function precioParaTrade(p: OpcionesMejora['precioMaximo'], divisas: Divisas): PrecioTrade | undefined {
-  if (!p) return undefined;
-  if (p.divisa === 'exalted') return { max: p.cantidad };
-  const enPrimaria = divisas.aPrimaria(p.cantidad, p.divisa);
-  const tasa = divisas.primaria === 'exalted' ? 1 : divisas.tasas.get('exalted');
-  return enPrimaria !== undefined && tasa ? { max: Math.round(enPrimaria * tasa) } : { max: p.cantidad, option: p.divisa };
+/** Grupo de `query.stats` que acompaña a los mods que ha elegido PoB2. */
+export interface GrupoMods { type: 'count' | 'not'; value?: { min: number }; filters: Array<{ id: string; value?: { min: number } }> }
+
+/** Los mods pedidos y los que se evitan, como grupos del trade. Un mod tiene varios ids: basta con uno de ellos. */
+export function gruposDeMods(o: Pick<OpcionesMejora, 'conMods' | 'sinMods'>, idsDeMod: (texto: string) => string[]): GrupoMods[] {
+  const ids = (texto: string): string[] => {
+    const lista = idsDeMod(texto);
+    if (!lista.length) throw new Error(tx`El trade no tiene el mod «${texto}». Quítalo para buscar.`);
+    return lista;
+  };
+  const evitar = (o.sinMods ?? []).flatMap(ids);
+  return [
+    ...(o.conMods ?? []).map((m): GrupoMods => ({
+      type: 'count', value: { min: 1 },
+      filters: ids(m.texto).map((id) => ({ id, ...(m.min !== undefined ? { value: { min: m.min } } : {}) })),
+    })),
+    ...(evitar.length ? [{ type: 'not' as const, filters: evitar.map((id) => ({ id })) }] : []),
+  ];
+}
+
+/** Los mods que se evitan no cuentan entre los que mejoran la build. */
+export function sinEvitados(pesos: RespuestaPesosPob, grupos: readonly GrupoMods[]): RespuestaPesosPob {
+  const evitar = new Set(grupos.filter((g) => g.type === 'not').flatMap((g) => g.filters.map((f) => f.id)));
+  return evitar.size ? { ...pesos, mods: pesos.mods.filter((m) => !evitar.has(m.id)) } : pesos;
+}
+
+/** Precio tal como lo pide el trade. Con `option`, solo salen las ofertas en esa divisa. */
+export interface PrecioTrade { max?: number; option?: string }
+
+/** Si `max` va en el equivalente en exalted: sin divisa y con «exalted_divine» (comprobado en trade2 el 2026-12-23). */
+export const maximoEnExalted = (divisa: string): boolean => divisa === '' || divisa === 'exalted_divine';
+
+export function precioParaTrade(o: Pick<OpcionesMejora, 'precioMaximo' | 'divisa'>): PrecioTrade | undefined {
+  if (!o.precioMaximo && !o.divisa) return undefined;
+  return { ...(o.precioMaximo ? { max: o.precioMaximo } : {}), ...(o.divisa ? { option: o.divisa } : {}) };
 }
 
 /** El trade admite una complejidad de 200 y cada mod gasta 4: con la base de la búsqueda, caben unos 32 (los de PoB2). */
@@ -54,16 +98,17 @@ const RESERVA_SIN_SESION = 2;
 
 export function consultaMejora(
   pesos: RespuestaPesosPob,
-  o: { estado: string; minimo: number; mods: number; precio?: PrecioTrade },
+  o: { estado: string; minimo: number; mods: number; precio?: PrecioTrade; grupos?: readonly GrupoMods[] },
 ) {
+  const stats: [{ type: 'weight'; value: { min: number }; filters: Array<{ id: string; value: { weight: number } }> }, ...GrupoMods[]] = [{
+    type: 'weight',
+    value: { min: Math.round(o.minimo * 100) / 100 },
+    filters: pesos.mods.slice(0, o.mods).map((m) => ({ id: m.id, value: { weight: Number(m.peso.toPrecision(5)) } })),
+  }, ...(o.grupos ?? [])]; // los pesos, primero: se ordena por el grupo 0
   return {
     query: {
       status: { option: o.estado },
-      stats: [{
-        type: 'weight',
-        value: { min: Math.round(o.minimo * 100) / 100 },
-        filters: pesos.mods.slice(0, o.mods).map((m) => ({ id: m.id, value: { weight: Number(m.peso.toPrecision(5)) } })),
-      }],
+      stats,
       filters: {
         type_filters: { filters: { category: { option: pesos.categoria }, rarity: { option: 'nonunique' } } },
         ...(pesos.build.nivel ? { req_filters: { filters: { lvl: { max: pesos.build.nivel } } } } : {}),
@@ -97,7 +142,7 @@ function minimoDeMod(m: ModPesado): { value?: { min: number } } {
  */
 export function consultaMejoraSinSesion(
   pesos: RespuestaPesosPob,
-  o: { estado: string; precio?: PrecioTrade; minimoMods?: number },
+  o: { estado: string; precio?: PrecioTrade; minimoMods?: number; grupos?: readonly GrupoMods[] },
 ) {
   const mejores = pesos.mods.slice(0, 8);
   const min = Math.max(1, Math.min(mejores.length, o.minimoMods ?? Math.min(3, Math.ceil(mejores.length / 3))));
@@ -108,14 +153,14 @@ export function consultaMejoraSinSesion(
         type: 'count',
         value: { min },
         filters: mejores.map((m) => ({ id: m.id, ...minimoDeMod(m) })),
-      }],
+      }, ...(o.grupos ?? [])],
       filters: {
         type_filters: { filters: { category: { option: pesos.categoria }, rarity: { option: 'nonunique' } } },
         ...(pesos.build.nivel ? { req_filters: { filters: { lvl: { max: pesos.build.nivel } } } } : {}),
         ...(o.precio ? { trade_filters: { filters: { price: o.precio } } } : {}),
       },
     },
-    sort: o.precio ? { price: 'desc' } : { price: 'asc' },
+    sort: o.precio?.max ? { price: 'desc' } : { price: 'asc' },
   };
 }
 
@@ -129,7 +174,7 @@ export type ResultadoBusquedaMejora = ResultadoTrade & {
 async function buscarSinSesion(
   trade: Pick<Trade, 'buscar'>,
   pesos: RespuestaPesosPob,
-  o: { estado: string; precio?: PrecioTrade; cuantas?: number },
+  o: { estado: string; precio?: PrecioTrade; cuantas?: number; grupos?: readonly GrupoMods[] },
 ): Promise<ResultadoBusquedaMejora> {
   const n = Math.min(8, pesos.mods.length);
   const inicial = Math.min(3, Math.max(1, Math.ceil(n / 3)));
@@ -147,19 +192,21 @@ async function buscarSinSesion(
 export async function buscarMejoras(
   trade: Pick<Trade, 'buscar'>,
   pesos: RespuestaPesosPob,
-  o: { estado: string; precio?: PrecioTrade; cuantas?: number; conSesion?: boolean },
+  o: { estado: string; precio?: PrecioTrade; cuantas?: number; conSesion?: boolean; grupos?: readonly GrupoMods[] },
 ): Promise<ResultadoBusquedaMejora> {
   if (o.conSesion === false) return buscarSinSesion(trade, pesos, o);
   // La suma del trade se queda corta frente a la pieza entera, donde los mods se multiplican entre sí: PoB2 pide la mitad.
   let minimo = Math.max(0, pesos.suma * 0.5);
-  let mods = Math.min(modsAdmitidos, pesos.mods.length);
+  // Los mods pedidos y los que se evitan gastan de la misma complejidad.
+  const extra = (o.grupos ?? []).reduce((n, g) => n + g.filters.length, 0);
+  let mods = Math.min(Math.max(4, modsAdmitidos - extra), pesos.mods.length);
   let ampliada = false;
   let mejor: ResultadoTrade | undefined;
   for (let i = 0; i < MAX_BUSQUEDAS; i++) {
     let r: ResultadoTrade;
     try {
       r = await trade.buscar(consultaMejora(pesos, { ...o, minimo, mods }), o.cuantas ?? 20, undefined, o.conSesion);
-      if (mods < pesos.mods.length) modsAdmitidos = mods;
+      if (mods < pesos.mods.length) modsAdmitidos = Math.min(modsAdmitidos, mods + extra);
     } catch (e) {
       if (/too complex|logging in|HTTP 401/i.test(String(e))) {
         // Con sesión no la pediría: quitar mods no sirve de nada.

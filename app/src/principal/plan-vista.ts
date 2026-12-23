@@ -1,5 +1,5 @@
 // Interfaz del planificador de crafteo para la ventana principal (interior de #craft-planner-grid).
-// Renderiza los dos paneles («Planificador de ruta» y «¿Merece la pena?») y gestiona sus eventos delegados.
+// Renderiza los dos paneles («Planificador» y «¿Merece la pena?») y gestiona sus eventos delegados.
 import { COMA, tx } from '../i18n';
 import './plan-vista.css';
 import {
@@ -76,7 +76,7 @@ const UNIDADES = [['', tx('Automática')], ['chaos', 'Chaos'], ['exalted', 'Exal
 
 export function selectorUnidad(elegida = ''): string {
   const opciones = UNIDADES.map(([v, t]) => `<option value="${v}"${v === elegida ? ' selected' : ''}>${t}</option>`).join('');
-  return `<label class="plan-unidad c-muted">${tx`Precios en`} <select data-plan="unidad">${opciones}</select></label>`;
+  return `<select class="plan-unidad" data-plan="unidad" title="${tx`Precios en`}" aria-label="${tx`Precios en`}">${opciones}</select>`;
 }
 
 /** «131 – 634 [orbe]»: si las dos cifras van en la misma moneda, la unidad sale una vez. */
@@ -88,6 +88,18 @@ function rango(desde: string, hasta: string, icono?: IconoMoneda): string {
 
 const cupo = (nombre: string, n: number, max: number): string =>
   `<span class="plan-cupo-dato${n >= max ? ' is-lleno' : ''}">${nombre} <strong class="num">${n}/${max}</strong></span>`;
+
+/** «P» o «S» con el color de su lado y el nombre entero al apuntar. */
+export const ladoHtml = (tipo: TipoAfijoPob): string =>
+  tipo === 'Prefix' ? `<span class="afijo prefix" title="${tx`Prefijo`}">P</span>` : `<span class="afijo suffix" title="${tx`Sufijo`}">S</span>`;
+
+/** Lo que se lee una vez y no en cada consulta, en una línea que se despliega. */
+export const detalleHtml = (titulo: string, cuerpo: string): string =>
+  `<details class="craft-detalle"><summary>${titulo}</summary><div>${cuerpo}</div></details>`;
+
+/** Materiales sin precio: cuántos son, y cuáles al desplegarlo. */
+export const sinPrecioHtml = (lista: readonly string[]): string =>
+  lista.length ? detalleHtml(lista.length === 1 ? tx('⚠ 1 material sin precio') : tx`⚠ ${lista.length} materiales sin precio`, tx`Sin precio en poe.ninja, y por eso fuera de la ruta: ${lista.map(esc).join(', ')}.`) : '';
 
 function formatearUno(n: number): string {
   return (Number.isFinite(n) ? n : 0).toFixed(1).replace('.', COMA);
@@ -134,7 +146,20 @@ export function esResultadoOk(r: DatosPlan['resultado']): r is ResultadoPlan {
   return !!r && r !== 'calculando' && !('error' in r);
 }
 
-export function pasoHtml(
+/** Los pasos de la ruta, uno por fila: con qué item, qué se usa y sus cifras en columnas. */
+export function pasosHtml(
+  pasos: readonly PasoPlan[],
+  totalObjetivos: number,
+  formatear: (v: number) => string,
+  icono?: IconoMoneda,
+  descripcion?: DescripcionMoneda,
+): string {
+  if (!pasos.length) return '';
+  return `<div class="paso-cab" aria-hidden="true"><span>${tx`Con este item`}</span><span title="${tx`Veces que sale otro de los mods`}">${tx`Acierto`}</span><span title="${tx`Usos de media`}">${tx`Usos`}</span><span>${tx`Por uso`}</span></div>
+    <ol class="step-list">${pasos.map((p, i) => pasoHtml(p, i, totalObjetivos, formatear, icono, descripcion)).join('')}</ol>`;
+}
+
+function pasoHtml(
   paso: PasoPlan,
   indice: number,
   totalObjetivos: number,
@@ -142,29 +167,17 @@ export function pasoHtml(
   icono?: IconoMoneda,
   descripcion?: DescripcionMoneda,
 ): string {
-  const estadoTxt = textoEstado(paso.estado, totalObjetivos);
-  const probHtml =
-    !paso.reinicio && paso.probObjetivo > 0
-      ? `<span class="plan-paso-prob num">${esc(formatearProbabilidad(paso.probObjetivo))}</span>`
-      : '';
-  const usosHtml = `<span class="num">${tx`×${esc(formatearUno(paso.usos))} de media`}</span>`;
-  const costeHtml = `<span class="num">${tx`${conIcono(formatear(paso.coste), icono)} / uso`}</span>`;
-
+  const probHtml = !paso.reinicio && paso.probObjetivo > 0 ? `<span class="plan-paso-prob num">${esc(formatearProbabilidad(paso.probObjetivo))}</span>` : '<span></span>';
   return `
     <li class="step-item${paso.reinicio ? ' is-reinicio' : ''}">
       <span class="step-num num">${indice + 1}</span>
       <div class="plan-paso-cuerpo">
-        <div class="plan-paso-linea">
-          <span class="plan-paso-estado">${esc(estadoTxt)}</span>
-          <span class="plan-paso-flecha" aria-hidden="true">→</span>
-          <strong class="plan-paso-accion">${imagenesMonedas(paso.monedas, icono, descripcion)}${esc(paso.accion)}</strong>
-        </div>
-        <div class="plan-paso-meta">
-          ${probHtml}
-          ${usosHtml}
-          ${costeHtml}
-        </div>
+        <span class="plan-paso-estado">${esc(textoEstado(paso.estado, totalObjetivos))}</span>
+        <strong class="plan-paso-accion">${imagenesMonedas(paso.monedas, icono, descripcion)}${esc(paso.accion)}</strong>
       </div>
+      ${probHtml}
+      <span class="num">×${esc(formatearUno(paso.usos))}</span>
+      <span class="num">${conIcono(formatear(paso.coste), icono)}</span>
     </li>
   `;
 }
@@ -258,59 +271,21 @@ function renderPanelIzquierdo(
     ? `<div class="plan-aviso-base" role="status">${tx`El plan guardado es para ${esc(d.plan.base)}. Al añadir un mod se empezará un plan nuevo para esta base.`}</div>`
     : '';
 
-  const listaObjetivosHtml = objetivos.length
+  const fila = (clase: string, tipo: TipoAfijoPob, marca: string, texto: string, accion: string, i: number, quitar: string) => `
+    <li class="plan-objetivo-item${clase}">
+      ${ladoHtml(tipo)}${marca}
+      <span class="plan-objetivo-txt" title="${esc(texto)}">${esc(texto)}</span>
+      <button type="button" class="plan-quitar" data-plan="${accion}" data-i="${i}" title="${quitar}" aria-label="${quitar}">✕</button>
+    </li>`;
+  const listaHtml = totalMods
     ? `<ul class="plan-objetivos">${objetivos
-        .map((o, i) => {
-          const tierTxt = o.tierMin <= 1 ? 'T1' : `T1–T${o.tierMin}`;
-          const marcaTipo = o.tipo === 'Prefix' ? 'P' : 'S';
-          const claseTipo = o.tipo === 'Prefix' ? 'prefix' : 'suffix';
-          return `
-            <li class="plan-objetivo-item">
-              <span class="plan-objetivo-info">
-                <span class="afijo ${claseTipo}">${marcaTipo}</span>
-                <span class="tier-badge${o.tierMin <= 1 ? ' tier-1' : ''}">${esc(tierTxt)}</span>
-                <span class="plan-objetivo-txt">${esc(etiquetaObjetivo(d.crafteo, o))}</span>
-              </span>
-              <button type="button" class="plan-quitar" data-plan="quitar" data-i="${i}" title="${tx`Quitar objetivo`}" aria-label="${tx`Quitar objetivo`}">✕</button>
-            </li>
-          `;
-        })
+        .map((o, i) => fila('', o.tipo, `<span class="tier-badge${o.tierMin <= 1 ? ' tier-1' : ''}">${o.tierMin <= 1 ? 'T1' : `T1–T${esc(o.tierMin)}`}</span>`,
+          etiquetaObjetivo(d.crafteo, o), 'quitar', i, tx('Quitar objetivo')))
+        .join('')}${evitar
+        .map((e, i) => fila(' is-evitar', e.tipo, `<span class="tag tag-bad">${tx`Evitar`}</span>`, etiquetaObjetivo(d.crafteo, e), 'quitar-evitar', i, tx('Quitar mod a evitar')))
         .join('')}</ul>`
     : '';
-
-  const listaEvitarHtml = evitar.length
-    ? `<ul class="plan-evitar-lista">${evitar
-        .map((e, i) => {
-          const ladoTxt = e.tipo === 'Prefix' ? tx('Prefijo') : tx('Sufijo');
-          const claseTipo = e.tipo === 'Prefix' ? 'prefix' : 'suffix';
-          return `
-            <li class="plan-evitar-ficha">
-              <span class="plan-evitar-info">
-                <span class="plan-evitar-lado ${claseTipo}">${ladoTxt}</span>
-                <span class="plan-evitar-txt">${esc(etiquetaObjetivo(d.crafteo, e))}</span>
-              </span>
-              <button type="button" class="plan-quitar" data-plan="quitar-evitar" data-i="${i}" title="${tx`Quitar mod a evitar`}" aria-label="${tx`Quitar mod a evitar`}">✕</button>
-            </li>
-          `;
-        })
-        .join('')}</ul>`
-    : '';
-
-  const bloqueEvitarHtml = `
-    <div class="plan-evitar${sinObjetivos ? ' is-desactivado' : ''}" data-plan-zona="evitar">
-      <div class="plan-evitar-controles">
-        <label class="plan-campo">
-          <span>${tx`Mods a evitar`}</span>
-          <select data-plan="evitar-grupo"${puedeEvitar ? '' : ' disabled'}>
-            ${optgroupsHtml || `<option value="" disabled selected>${tx`Sin mods disponibles`}</option>`}
-          </select>
-        </label>
-        <button type="button" data-plan="evitar-anadir"${puedeEvitar ? '' : ' disabled'}>${tx`Evitar`}</button>
-      </div>
-      ${sinObjetivos ? `<div class="plan-evitar-nota c-muted">${tx`Elige antes un objetivo`}</div>` : ''}
-      ${listaEvitarHtml}
-    </div>
-  `;
+  const tituloEvitar = sinObjetivos ? tx('Elige antes un objetivo') : tx`Que no salga este mod (${evitar.length}/${MAX_EVITAR})`;
 
   let rutaHtml = '';
   const res = d.resultado;
@@ -328,22 +303,16 @@ function renderPanelIzquierdo(
     const sigTxt = res.completo || res.siguiente ? textoSiguiente(res) : '';
     const claseSig = res.completo ? ' is-completo' : res.siguiente?.reinicio ? ' is-reinicio' : '';
     const sigHtml = sigTxt ? `<div class="plan-siguiente${claseSig}">${imagenesMonedas(res.siguiente?.monedas ?? [], d.icono, desc)}${esc(sigTxt)}</div>` : '';
-    const resumenEvitarHtml = evitar.length
-      ? `<div class="plan-resumen-evitar">${tx`Evitar: ${evitar.map((e) => esc(etiquetaObjetivo(d.crafteo, e))).join(', ')}`}</div>`
-      : '';
     const nObj = objetivos.length || d.plan?.objetivos.length || 0;
-    const pasosHtml = res.pasos.length
-      ? `<ol class="step-list">${res.pasos.map((p, i) => pasoHtml(p, i, nObj, d.formatear, d.icono, desc)).join('')}</ol>`
-      : '';
-    rutaHtml = `${sigHtml}${resumenEvitarHtml}${pasosHtml}`;
+    rutaHtml = `${sigHtml}${pasosHtml(res.pasos, nObj, d.formatear, d.icono, desc)}`;
   }
 
   return `
     <div class="panel plan-panel-izq">
       <div class="panel-title">
-        <span>${tx`Planificador de ruta`}</span>
+        <span>${tx`Mods que buscas`}</span>
         <span class="panel-title-right">
-          <span class="plan-cupo">${cupo('Mods', totalMods, maxMods(d.crafteo))}${cupo(tx('Prefijos'), nPref, porLado)}${cupo(tx('Sufijos'), nSuf, porLado)}${cupo(tx('Evitar'), evitar.length, MAX_EVITAR)}</span>
+          <span class="plan-cupo">${cupo(tx('Prefijos'), nPref, porLado)}${cupo(tx('Sufijos'), nSuf, porLado)}</span>
           <button type="button" class="plan-btn-compartir${compartirAbierto ? ' is-activo' : ''}" data-plan="compartir" aria-expanded="${compartirAbierto ? 'true' : 'false'}">${tx`Compartir`}</button>
           <button type="button" class="plan-btn-borrar" data-plan="borrar"${hayAlgoQueBorrar ? '' : ' disabled'}>${tx`Borrar`}</button>
         </span>
@@ -354,8 +323,8 @@ function renderPanelIzquierdo(
       ${avisoBaseHtml}
 
       <div class="plan-controles">
-        <label class="plan-campo">
-          <span>${tx`Mod objetivo`}</span>
+        <label class="plan-campo is-mod">
+          <span>${tx`Mod`}</span>
           <select data-plan="grupo"${puedeAnadir ? '' : ' disabled'}>
             ${optgroupsHtml || `<option value="" disabled selected>${tx`Sin mods disponibles`}</option>`}
           </select>
@@ -367,17 +336,14 @@ function renderPanelIzquierdo(
           </select>
         </label>
         <button type="button" class="btn-primary" data-plan="anadir"${puedeAnadir ? '' : ' disabled'}>${tx`Añadir`}</button>
-      </div>
-
-      <div class="plan-base-fila">
-        <label class="plan-campo-base">
-          <span>${tx`Precio de otra base (ex)`}</span>
+        <button type="button" data-plan="evitar-anadir" title="${tituloEvitar}"${puedeEvitar ? '' : ' disabled'}>${tx`Evitar`}</button>
+        <label class="plan-campo-base" title="${tx`Lo que cuesta otra base igual, en exalted: cuenta cada vez que hay que empezar de nuevo.`}">
+          <span>${tx`Otra base (ex)`}</span>
           <input type="number" min="0" step="any" data-plan="base" value="${esc(String(precioBaseEx))}">
         </label>
       </div>
 
-      ${listaObjetivosHtml}
-      ${bloqueEvitarHtml}
+      ${listaHtml}
       ${rutaHtml}
       <div class="plan-materiales" data-plan-zona="materiales">${materialesHtml(d)}</div>
     </div>
@@ -446,10 +412,11 @@ function renderCompraHtml(d: DatosPlan, objetivos: ObjetivoPlan[]): string {
   `;
 }
 
-/** Una fila por material: cuánto pide el plan, cuánto hay en el stash y el botón para comprar lo que falta. */
+/** Una fila por material: lo que se gasta de media, cuánto hay que tener, cuánto hay en el stash y el botón para comprar lo que falta. */
 function materialHtml(c: ResultadoPlan['consumo'][number], d: DatosPlan): string {
   let texto = tx`Necesitas ${c.necesarios}`;
-  let clase = 'c-muted';
+  let cifras = String(c.necesarios);
+  let clase = '';
   let falta = c.necesarios;
   if (d.existencias) {
     const m = materialDelPlan(c.moneda, c.necesarios, d.existencias);
@@ -457,19 +424,22 @@ function materialHtml(c: ResultadoPlan['consumo'][number], d: DatosPlan): string
     const cifra = `${tienes.aproximada ? '≈ ' : ''}${tienes.cantidad}`;
     falta = m.falta;
     clase = !falta ? 'c-good' : m.seguro ? 'c-bad' : 'c-warn';
-    if (falta && !tienes.cantidad && tienes.sinLeer) texto = tx`Necesitas ${c.necesarios} · falta leer la pestaña ${esc(tienes.sinLeer)}`;
-    else if (falta && !tienes.cantidad && tienes.sinHueco) texto = tx`Necesitas ${c.necesarios} · la app no lee dónde se guarda`;
+    const sinSaber = falta > 0 && !tienes.cantidad && (tienes.sinLeer || tienes.sinHueco);
+    cifras = `${sinSaber ? '?' : `${cifra}${m.seguro ? '' : '+'}`} / ${c.necesarios}`;
+    if (sinSaber && tienes.sinLeer) texto = tx`Necesitas ${c.necesarios} · falta leer la pestaña ${esc(tienes.sinLeer)}`;
+    else if (sinSaber) texto = tx`Necesitas ${c.necesarios} · la app no lee dónde se guarda`;
     else if (!m.seguro) texto = tx`Tienes ${cifra} de ${c.necesarios}, puede que más`;
     else texto = tx`Tienes ${cifra} de ${c.necesarios}`;
   }
   const boton = falta
-    ? `<button type="button" class="btn btn-sm" data-plan="comprar-material" data-moneda="${esc(c.moneda)}" data-cantidad="${falta}" title="${tx`Buscar ofertas en Compra al por mayor`}">${tx`Comprar ${falta}`}</button>`
-    : '';
+    ? `<button type="button" class="btn btn-sm" data-plan="comprar-material" data-moneda="${esc(c.moneda)}" data-cantidad="${falta}" title="${tx`Buscar ${falta} en Compra al por mayor`}">${tx`Comprar`}</button>`
+    : '<span class="c-good" aria-hidden="true">✓</span>';
   const desc: DescripcionMoneda = (m) => descripcionMoneda(m, d.crafteo.modsPob, ilvlDe(d.crafteo));
   return `<li class="plan-material">
-    <span class="plan-consumo-ico">${imagenesMonedas([c.moneda], d.icono, desc)}</span>
-    <span class="plan-material-nombre">${esc(c.moneda)}</span>
-    <span class="${clase} num">${texto}</span>
+    <span class="plan-material-nombre">${imagenesMonedas([c.moneda], d.icono, desc)}${esc(c.moneda)}</span>
+    <span class="num c-muted">×${esc(formatearUno(c.usos))}</span>
+    <span class="num">${conIcono(d.formatear(c.coste), d.icono)}</span>
+    <span class="${clase} num" title="${texto}">${cifras}</span>
     <span class="plan-material-boton">${boton}</span>
   </li>`;
 }
@@ -498,13 +468,13 @@ export function materialesHtml(d: DatosPlan): string {
   } else {
     notas.push(tx('Abre tus pestañas del stash en el juego y pulsa la tecla de captura (F8): aquí verás qué tienes y qué te falta.'));
   }
-  notas.push(tx('Cada cantidad basta en 3 de cada 4 crafteos.'));
   const raros = r.consumo.filter((c) => !c.necesarios).map((c) => esc(c.moneda));
   if (raros.length) notas.push(tx`Casi nunca hacen falta: ${raros.join(', ')}.`);
   return `
     <div class="plan-materiales-cab"><span class="plan-subtitulo">${tx`Materiales`}</span>${total}</div>
+    <div class="plan-material is-cab" aria-hidden="true"><span></span><span title="${tx`Usos de media`}">${tx`Usos`}</span><span title="${tx`Lo que cuesta el gasto medio`}">${tx`Coste`}</span><span title="${tx`Con esta cantidad te basta en 3 de cada 4 crafteos`}">${d.existencias ? tx`Tienes` : tx`Necesitas`}</span><span></span></div>
     <ul class="plan-consumo-lista">${lista.map((c) => materialHtml(c, d)).join('')}</ul>
-    <div class="plan-material-nota c-muted">${notas.join(' ')}</div>`;
+    ${notas.length ? `<div class="plan-material-nota c-muted">${notas.join(' ')}</div>` : ''}`;
 }
 
 function renderPanelDerecho(d: DatosPlan, objetivos: ObjetivoPlan[]): string {
@@ -545,47 +515,19 @@ function renderPanelDerecho(d: DatosPlan, objetivos: ObjetivoPlan[]): string {
         `
         : '';
 
-    const desc: DescripcionMoneda = (m) => descripcionMoneda(m, d.crafteo.modsPob, ilvlDe(d.crafteo));
-    const consumoHtml = r.consumo.length
-      ? `
-        <div class="plan-consumo">
-          <div class="plan-subtitulo">${tx`Consumo de currency`}</div>
-          <ul class="plan-consumo-lista">
-            ${r.consumo
-              .map(
-                (c) => `
-                  <li class="plan-consumo-fila">
-                    <span class="plan-consumo-ico">${imagenesMonedas([c.moneda], d.icono, desc)}</span>
-                    <span class="plan-consumo-moneda">${esc(c.moneda)}<span class="plan-consumo-usos num">${tx`×${esc(formatearUno(c.usos))} usos`}</span></span>
-                    <span class="plan-consumo-precio num">${conIcono(d.formatear(c.coste), d.icono)}</span>
-                  </li>
-                `,
-              )
-              .join('')}
-          </ul>
-        </div>
-      `
-      : '';
-
     cuerpoCoste = `
       <div class="cost-row plan-coste-medio">
-        <span class="c-muted">${tx`Coste medio`} <span class="tag tag-est">${tx`estimado`}</span></span>
+        <span class="c-muted">${tx`Coste medio`}</span>
         <span class="cost-big c-rare plan-valor num">${conIcono(d.formatear(r.costeMedio), d.icono)}</span>
       </div>
       <div class="cost-row plan-fila-sec">
-        <span class="c-muted">${tx`Rango típico`} <small>P25–P75</small></span>
+        <span class="c-muted" title="${tx`La mitad de los crafteos cuesta entre estas dos cifras`}">${tx`Rango típico`}</span>
         ${rangoHtml}
       </div>
       ${probBaseHtml}
       ${basesExtraHtml}
-      ${consumoHtml}
     `;
 
-    if (r.sinPrecio.length > 0) {
-      const lista = r.sinPrecio.slice(0, 4).map(esc).join(', ');
-      const sufijo = r.sinPrecio.length > 4 ? '…' : '';
-      avisos.push(`<div class="plan-aviso c-warn">${tx`Sin precio en poe.ninja: ${lista}${sufijo}`}</div>`);
-    }
     if (r.aproximado) {
       avisos.push(`<div class="plan-aviso c-warn">${tx`Con 5 o 6 mods las cifras son algo optimistas`}</div>`);
     }
@@ -602,9 +544,9 @@ function renderPanelDerecho(d: DatosPlan, objetivos: ObjetivoPlan[]): string {
         </div>
         ${avisos.join('')}
       </div>
-      <div class="plan-pie c-muted">
-        <div>${esc(notaPesos(d.crafteo.modsPob.pesos).nota)} ${esc(NOTA_PLAN)}</div>
-        <div>${tx`No se modela Omen of Light.`}</div>
+      <div class="plan-pie">
+        ${esResultadoOk(res) ? sinPrecioHtml(res.sinPrecio) : ''}
+        ${detalleHtml(tx('Cómo se calcula'), `${esc(notaPesos(d.crafteo.modsPob.pesos).nota)} ${esc(NOTA_PLAN)} ${tx`No se modela Omen of Light.`}`)}
       </div>
     </div>
   `;
@@ -780,7 +722,7 @@ export function conectarPlan(contenedor: HTMLElement, acciones: AccionesPlan): v
       if ((target as HTMLButtonElement).disabled) return;
       const planActivo = coincidePlan(d.plan, d.crafteo) ? d.plan : null;
       if (!planActivo) return;
-      const selEvitar = contenedor.querySelector<HTMLSelectElement>('select[data-plan="evitar-grupo"]');
+      const selEvitar = contenedor.querySelector<HTMLSelectElement>('select[data-plan="grupo"]');
       if (!selEvitar) return;
       const elegido = parsearClaveGrupo(selEvitar.value);
       if (!elegido) return;

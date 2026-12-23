@@ -27,8 +27,8 @@ describe('overlay-ui: navegación por pestañas', () => {
     expect(resolverTabOverlay('mapa', ['trade', 'mejora'])).toBe('trade');
   });
 
-  it('define las 4 subpestañas de Ajustes del overlay en español', () => {
-    expect(TABS_AJUSTES_OVERLAY.map((t) => t.id)).toEqual(['general', 'trade', 'mapas', 'atajos']);
+  it('define las 5 subpestañas de Ajustes del overlay en español', () => {
+    expect(TABS_AJUSTES_OVERLAY.map((t) => t.id)).toEqual(['general', 'trade', 'lectura', 'mapas', 'atajos']);
   });
 
   it('mapea veredictos a símbolos compactos (▲ / ▼ / ± / =)', () => {

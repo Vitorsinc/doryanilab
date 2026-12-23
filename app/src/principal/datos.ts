@@ -40,10 +40,12 @@ import { piezasDePob, piezasGuardadas, type CraftPob, type PiezaEquipada } from 
 import { alCambiarEquipado, compararBasica, huecosPosibles, leerEquipado } from '../equipado';
 import { type Divisas, monedaPreferida, Ninja, precioEn, redondear } from '../ninja';
 import {
-  buscarMejoras, type HuecoMejora, type OpcionesMejora, precioParaTrade, type RespuestaPesosPob, sinRepetidas,
+  buscarMejoras, gruposDeMods, type HuecoMejora, type OpcionesMejora, precioParaTrade, type RespuestaPesosPob, sinEvitados, sinRepetidas,
   type EstadoPoesessid,
 } from '../buscar-mejora';
 import type { FaseMejora, ResultadoMejora } from './buscar-mejora-vista';
+import type { Guia } from './guia-vista';
+import type { RespuestaGuia } from '../comparar-guia';
 import { calcularOfertas, type MejoraOferta, PESOS_PRIORIDAD } from '../ofertas-mejora';
 import { resumirOfertas, type Valoracion, valorar } from '../precio';
 import { formatearPropiedades, leerPropiedades, type LineaPropiedad, type Propiedades } from '../propiedades';
@@ -245,6 +247,10 @@ export interface ControladorPrincipal {
   obtenerHistorial: () => EntradaHistorial[];
   seleccionarEntradaHistorial: (indice: number) => void;
   revalorarActual: () => Promise<void>;
+  /** Ligas de poe.ninja y del trade; vacía si no se han podido cargar. */
+  listarLigas: () => Promise<LigaElegible[]>;
+  /** Cambia de liga aquí y en el overlay (localStorage "ajustes"). */
+  elegirLiga: (liga: LigaElegible) => void;
   abrirUrl: (url: string) => void;
   /** Abre una oferta en el trade, o `similares` si ya se ha vendido: entonces la marca y devuelve true. */
   abrirOferta: (oferta: Oferta, similares: string) => Promise<boolean>;
@@ -285,7 +291,6 @@ export interface ControladorPrincipal {
   /** Borra el motor de PoB2 descargado por la app. */
   borrarMotorPob: () => Promise<void>;
   /** Versión nueva del motor descargado, si la hay (se pregunta como mucho una vez al día). */
-  novedadMotorPob: () => Promise<string | null>;
   guardarCuentaPoe: (cuenta: string) => void;
   actualizarStash: (cuentaOverride?: string) => Promise<void>;
   /** Dice qué hay (o cuánto) en un hueco dudoso de una pestaña leída por captura. False si no se ha podido guardar. */
@@ -305,7 +310,12 @@ export interface ControladorPrincipal {
   buscarHistorialEnTrade: (indice: number) => Promise<void>;
   /** Huecos de la build de PoB2 para los que se puede buscar una mejora; null sin PoB2 o sin build. */
   huecosMejora: () => Promise<HuecoMejora[] | null>;
+  /** Builds del planificador del juego; null sin PoB2 o sin build. */
+  guias: () => Promise<Guia[] | null>;
+  compararConGuia: (archivo: string) => Promise<RespuestaGuia>;
   /** Busca en el trade lo que más mejora la build en un hueco. Solo al pulsar el botón. */
+  /** Textos de los mods del trade, para elegir cuáles se piden o se evitan. */
+  modsTrade: () => Promise<string[]>;
   buscarMejora: (o: OpcionesMejora, alAvanzar: (fase: FaseMejora) => void) => Promise<ResultadoMejora>;
   buscarHecho: (objetivo: Item) => Promise<{ precio?: number; total: number; enlace: string; sinReconocer: number }>;
 }
@@ -369,6 +379,46 @@ export function leerLigaTradeOverlay(storage: AlmacenamientoAjustes | undefined 
     return '';
   } catch {
     return '';
+  }
+}
+
+export interface LigaElegible {
+  /** Nombre en poe.ninja (precios). */
+  ligaNinja: string;
+  /** Id en el trade oficial. */
+  ligaTrade: string;
+}
+
+/** Ligas que se pueden elegir: las que están en poe.ninja y en el trade, en el orden de poe.ninja. */
+export function ligasElegibles(
+  ninja: readonly { name: string }[],
+  trade: readonly { id: string; text?: string }[],
+): LigaElegible[] {
+  return ninja.flatMap(({ name }) => {
+    if (!trade.length) return [{ ligaNinja: name, ligaTrade: name }]; // el trade no ha respondido
+    const t = trade.find((l) => l.id === name || l.text === name);
+    return t ? [{ ligaNinja: name, ligaTrade: t.id }] : [];
+  });
+}
+
+/** Guarda solo `ligaNinja` y `ligaTrade` dentro del objeto JSON de localStorage ("ajustes"). */
+export function guardarLigaElegida(
+  { ligaNinja, ligaTrade }: LigaElegible,
+  storage: AlmacenamientoAjustes | undefined = storageAjustesPorDefecto(),
+): void {
+  if (!storage) return;
+  try {
+    const raw = storage.getItem('ajustes');
+    let obj: Record<string, unknown> = {};
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        obj = parsed as Record<string, unknown>;
+      }
+    }
+    storage.setItem('ajustes', JSON.stringify({ ...obj, ligaNinja, ligaTrade }));
+  } catch {
+    // Ignorar errores de cuota o JSON en localStorage.
   }
 }
 
@@ -1165,15 +1215,23 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     return (await invoke<{ huecos: HuecoMejora[] }>('pob_huecos', { build: buildPob })).huecos;
   }
 
+  const guias = async (): Promise<Guia[] | null> => (hayBuildPob() ? invoke<Guia[]>('guias_listar') : null);
+  const compararConGuia = (archivo: string): Promise<RespuestaGuia> => invoke<RespuestaGuia>('guia_comparar', { build: buildPob, archivo });
+
+  async function modsTrade(): Promise<string[]> {
+    const t = await asegurarTrade();
+    await t.cargarStats();
+    return t.textosMods();
+  }
+
   async function buscarMejora(o: OpcionesMejora, alAvanzar: (fase: FaseMejora) => void): Promise<ResultadoMejora> {
     const build = buildPob;
     alAvanzar('pesos');
-    const [pesos, n, t] = await Promise.all([
+    const [todos, n, t] = await Promise.all([
       invoke<RespuestaPesosPob>('pob_pesos', { build, hueco: o.hueco, pesos: PESOS_PRIORIDAD[o.prioridad] }),
       asegurarNinja(),
       asegurarTrade(),
     ]);
-    if (!pesos.mods.length) throw new Error(tx('PoB2 no encuentra ningún mod que suba tu build en ese hueco.'));
     alAvanzar('trade');
     const [sesion] = await Promise.all([
       invoke<EstadoPoesessid>('poesessid_estado').catch((): EstadoPoesessid => 'no'),
@@ -1181,9 +1239,13 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       cargarIconos(peticion),
       t.cargarStats(),
     ]);
+    const grupos = gruposDeMods(o, (texto) => t.idsDeMod(texto));
+    const pesos = sinEvitados(todos, grupos);
+    if (!pesos.mods.length) throw new Error(tx('PoB2 no encuentra ningún mod que suba tu build en ese hueco.'));
     const res = await buscarMejoras(t, pesos, {
+      grupos,
       estado: ajustesTrade.estado,
-      precio: precioParaTrade(o.precioMaximo, n.divisas),
+      precio: precioParaTrade(o),
       conSesion: sesion === 'guardado',
     });
     const ofertas = sinRepetidas(res.ofertas);
@@ -1197,6 +1259,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       sinPonderar: Boolean(res.sinPonderar),
       sesionCaducada: sesion === 'caducado' || Boolean(res.sesionCaducada),
       conPrecio: Boolean(o.precioMaximo),
+      conMods: grupos.length > 0,
     };
   }
 
@@ -1227,27 +1290,38 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   let seqStash = 0;
   /** Ha llegado una captura o una corrección mientras se leían las pestañas públicas. */
   let recalcularAlTerminar = false;
+  /** Liga con una lectura que aún no ha entrado en el histórico (poe.ninja no respondía u otro cálculo se adelantó). */
+  let ligaPorRegistrar: string | null = null;
 
   /**
    * Suma la última lectura de las pestañas públicas y las leídas por captura. Si no es al arrancar, apunta el total en el
    * histórico.
    */
   async function recalcularStash(motivo: 'inicio' | 'lectura' | 'correccion'): Promise<void> {
-    const registrar = motivo !== 'inicio';
     if (estadoStash.estado === 'leyendo') {
       recalcularAlTerminar = true; // cuando acabe la lectura de las públicas, también si falla
       return;
     }
     recalcularAlTerminar = false;
     const mio = ++seqStash;
+    // Si mientras tanto empieza la lectura de las públicas, se calcula al acabar ella.
+    const adelantado = () => {
+      if (mio === seqStash && estadoStash.estado === 'leyendo') recalcularAlTerminar = true;
+      return mio !== seqStash || estadoStash.estado === 'leyendo';
+    };
     const n = await asegurarNinja();
     ligaTrade ||= liga;
+    const registrar = motivo !== 'inicio' || ligaPorRegistrar === ligaTrade;
+    if (registrar) ligaPorRegistrar = ligaTrade;
     const capturas = Object.entries(leerCapturas(ligaTrade));
     const guardadas = leerPublicas(ligaTrade);
     const publicas = guardadas?.cuenta === cuentaPoe ? guardadas : undefined;
-    if (!registrar && !capturas.length && !publicas) return;
+    if (!registrar && !capturas.length && !publicas) {
+      if (!adelantado()) notificarStash({ ...estadoStash, estado: 'reposo', progreso: undefined, valoracion: undefined, fechaPublicas: undefined });
+      return;
+    }
     await (capturas.length ? n.cargarExchange() : n.cargarDivisas());
-    if (mio !== seqStash) return;
+    if (adelantado()) return;
     if (capturas.length && !n.todosLosExchange().length) {
       ninja = undefined; // para volver a intentarlo la próxima vez
       notificarStash({ ...estadoStash, estado: 'error', ligaTrade, error: tx('poe.ninja no responde: no se pueden valorar las pestañas leídas.') });
@@ -1262,7 +1336,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
 
     const valores = new Map<string, { valor: number; fecha: string }>();
     for (const p of valoracion.pestañas) {
-      const clave = p.captura?.id ?? tx('públicas');
+      const clave = p.captura?.id ?? `publicas:${cuentaPoe}`;
       valores.set(clave, { valor: (valores.get(clave)?.valor ?? 0) + p.valor, fecha: p.captura?.fecha ?? publicas?.fecha ?? '' });
     }
     const antes = aportaciones.liga === ligaTrade ? aportaciones.valores : new Map<string, { valor: number; fecha: string }>();
@@ -1271,7 +1345,9 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       valor: valores.get(k)?.valor ?? 0,
       ajeno: motivo === 'correccion' || !valores.has(k),
     }));
-    aportaciones = { liga: ligaTrade, valores };
+    if (registrar) ligaPorRegistrar = null;
+    // Sin apuntar el total, lo que cambie se compara en la próxima lectura con la última apuntada.
+    if (registrar || aportaciones.liga !== ligaTrade) aportaciones = { liga: ligaTrade, valores };
 
     notificarStash({
       ...estadoStash,
@@ -1331,9 +1407,11 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
 
   function guardarCuentaPoe(cuenta: string): void {
     const limpia = cuenta.trim();
+    if (limpia === cuentaPoe) return;
     guardarCuentaPoeOverlay(limpia);
     cuentaPoe = limpia;
-    notificarStash({ ...estadoStash, cuentaPoe });
+    notificarStash({ ...estadoStash, cuentaPoe, avisoLimite: undefined, error: undefined });
+    void recalcularStash('inicio').catch(() => {}); // las públicas de la otra cuenta dejan de contar
   }
 
   async function actualizarStash(cuentaOverride?: string): Promise<void> {
@@ -1376,7 +1454,9 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
         ligaTrade = ligasT[0]?.id || n.liga || 'Standard';
       }
 
-      const res = await leerListados(peticion, ligaTrade, cuentaPoe, (leidos, total) => {
+      // La liga o la cuenta pueden cambiar en el overlay a mitad de la lectura: lo leído es de las de ahora.
+      const [ligaLeida, cuentaLeida] = [ligaTrade, cuentaPoe];
+      const res = await leerListados(peticion, ligaLeida, cuentaLeida, (leidos, total) => {
         notificarStash({
           ...estadoStash,
           estado: 'leyendo',
@@ -1387,9 +1467,14 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
         });
       });
 
-      guardarPublicas(ligaTrade, { cuenta: cuentaPoe, fecha: new Date().toISOString(), items: res.items });
-      estadoStash = { ...estadoStash, estado: 'reposo', totalListados: res.total, leidos: res.leidos, avisoLimite: res.aviso };
-      await recalcularStash('lectura');
+      guardarPublicas(ligaLeida, { cuenta: cuentaLeida, fecha: new Date().toISOString(), items: res.items });
+      const vigente = ligaLeida === ligaTrade && cuentaLeida === cuentaPoe;
+      estadoStash = {
+        ...estadoStash,
+        estado: 'reposo',
+        ...(vigente ? { totalListados: res.total, leidos: res.leidos, avisoLimite: res.aviso } : {}),
+      };
+      await recalcularStash(vigente ? 'lectura' : 'inicio');
     } catch (e) {
       const mensaje = e instanceof Error ? e.message : String(e);
       notificarStash({
@@ -1781,9 +1866,12 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     try {
       const n = await asegurarNinja();
       await n.cargarDivisas();
+      if (n !== ninja) return; // se ha cambiado de liga mientras tanto
       cb.alCambiarDivisas(construirTasasDivisas(n));
       if (historial.length > 0) cb.alCambiarHistorial(historial);
       notificarTrade();
+      // Si poe.ninja no respondía al arrancar, las pestañas guardadas siguen sin valorar.
+      if (!estadoStash.valoracion && estadoStash.estado !== 'leyendo') void recalcularStash('inicio').catch(() => {});
     } catch (e) {
       console.warn(tx('No se pudieron cargar las divisas de poe.ninja:'), e);
       cb.alFallarDivisas?.();
@@ -1854,6 +1942,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     const iconoInicial = resolverIconoItem(item, ninja, iconosCargados());
     const entrada: EntradaHistorial = {
       hora,
+      cuando: Date.now(),
       nombre: item.nombre || item.base || 'Item',
       base: item.base || item.clase || '',
       rareza: item.rareza,
@@ -1992,13 +2081,31 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       });
       return;
     }
-    if (ev.key !== 'ajustes') return;
+    if (ev.key === 'ajustes') aplicarAjustesGuardados();
+  });
+
+  /** El item actual se vuelve a valorar en la liga nueva, sin devolver lo quitado con «Limpiar». */
+  function revalorarTrasCambiarLiga(): void {
+    const antes = itemActual;
+    if (!antes) return;
+    const base = baseElegida;
+    void valorarYNotificar(antes.item, antes.hora);
+    baseElegida = base;
+    if (precioLimpiado === antes) precioLimpiado = itemActual;
+    if (mejoraLimpiada === antes) mejoraLimpiada = itemActual;
+    if (crafteoLimpiado === antes) crafteoLimpiado = itemActual;
+  }
+
+  /** Recoge lo que haya cambiado en localStorage "ajustes", desde el overlay o desde aquí. */
+  function aplicarAjustesGuardados(): void {
     const nuevaLiga = leerLigaOverlay();
     if (nuevaLiga && nuevaLiga !== liga) {
       liga = nuevaLiga;
       ninja = undefined;
       cb.alCambiarLiga(liga);
       void refrescarDivisas();
+      revalorarTrasCambiarLiga();
+      if (crafteoActual.estado === 'listo') void asegurarPreciosCrafteo();
     }
     const nuevaLigaTrade = leerLigaTradeOverlay();
     const nuevaCuenta = leerCuentaPoeOverlay();
@@ -2049,7 +2156,8 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       ajustesTrade = nuevosTrade;
       if (cambioLigaT) {
         trade = undefined;
-        if (itemActual && busquedaTrade !== 'buscando') {
+        // También con una búsqueda en curso: así se descarta y no se pinta como de la liga nueva.
+        if (itemActual) {
           void prepararFiltrosTrade(itemActual.item);
           return;
         }
@@ -2069,7 +2177,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       }
       notificarTrade();
     }
-  });
+  }
 
   // Escuchar items copiados emitidos por el núcleo Rust.
   await listen<{ texto: string; origen: string }>('item-copiado', (ev) => {
@@ -2095,6 +2203,17 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       if (itemActual) {
         await valorarYNotificar(itemActual.item, itemActual.hora);
       }
+    },
+    async listarLigas() {
+      const [ninjaL, tradeL] = await Promise.all([
+        Ninja.ligas(peticion).catch(() => []),
+        Trade.ligas(peticion).catch(() => []),
+      ]);
+      return ligasElegibles(ninjaL, tradeL);
+    },
+    elegirLiga(eleccion) {
+      guardarLigaElegida(eleccion);
+      aplicarAjustesGuardados(); // el evento 'storage' solo llega a las otras ventanas
     },
     abrirUrl: abrirUrlExterna,
     abrirOferta: async (o, similares) => {
@@ -2134,7 +2253,6 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     actualizarPob,
     descargarMotorPob,
     borrarMotorPob,
-    novedadMotorPob: () => invoke<string | null>('pob_motor_novedad'),
     guardarCuentaPoe,
     actualizarStash,
     corregirCasillaStash(pestana, casilla, correccion) {
@@ -2158,6 +2276,9 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     buscarEnTrade,
     buscarHistorialEnTrade,
     huecosMejora,
+    guias,
+    compararConGuia,
+    modsTrade,
     buscarMejora,
     buscarHecho,
   };

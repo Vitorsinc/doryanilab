@@ -24,10 +24,13 @@ const INTENTOS: u32 = 3;
 const MAX_ARCHIVO: usize = 32 * 1024 * 1024;
 /// Cada cuánto se mira si hay versión nueva.
 const REVISAR: Duration = Duration::from_secs(24 * 3600);
+/// Si falló la red (p. ej., la app arranca con Windows antes que la conexión), se reintenta antes.
+const REINTENTAR: Duration = Duration::from_secs(15 * 60);
 
 static CARPETA: OnceLock<PathBuf> = OnceLock::new();
 static DESCARGANDO: AtomicBool = AtomicBool::new(false);
-static REVISADA: Mutex<Option<(Instant, String)>> = Mutex::new(None);
+/// Última consulta y la versión publicada (nada si no se pudo leer).
+static REVISADA: Mutex<Option<(Instant, Option<String>)>> = Mutex::new(None);
 
 /// Fija dónde se guarda el motor. Se llama una vez, al arrancar la app.
 pub fn preparar(app: &AppHandle) {
@@ -299,7 +302,7 @@ pub async fn pob_motor_descargar(app: AppHandle, pob: tauri::State<'_, Pob>) -> 
         .await
         .map_err(|e| e.to_string())??
         .map_err(|e| tr!("No se pudo guardar PoB2: {e}", "Couldn't save PoB2: {e}"))?;
-    *REVISADA.lock().unwrap() = Some((Instant::now(), numero.clone()));
+    *REVISADA.lock().unwrap() = Some((Instant::now(), Some(numero.clone())));
     Ok(numero)
 }
 
@@ -324,22 +327,31 @@ pub async fn pob_motor_borrar(pob: tauri::State<'_, Pob>) -> Result<(), String> 
     .map_err(|e| tr!("No se pudo borrar PoB2: {e}", "Couldn't delete PoB2: {e}"))
 }
 
-/// Versión nueva disponible para el motor descargado, o nada. Pregunta como mucho una vez al día y no descarga nada más.
+/// `a` es posterior a `b`, número a número («0.27.0» > «0.9.1»). Un PoB2 en beta, más nuevo que el publicado, no avisa.
+fn es_posterior(a: &str, b: &str) -> bool {
+    let numeros = |v: &str| v.split(|c: char| !c.is_ascii_digit()).map(|n| n.parse().unwrap_or(0)).collect::<Vec<u32>>();
+    numeros(a) > numeros(b)
+}
+
+/// Versión nueva disponible para el PoB2 que se usa (instalado o descargado por la app), o nada. Pregunta como mucho una
+/// vez al día y no descarga nada más. Error si no se pudo comprobar, para no decir que está al día sin saberlo.
 #[tauri::command]
-pub async fn pob_motor_novedad() -> Option<String> {
-    let instalada = version(&std::fs::read_to_string(carpeta()?.join("manifest.xml")).ok()?)?;
-    let vista = REVISADA.lock().unwrap().clone().filter(|(t, _)| t.elapsed() < REVISAR).map(|(_, v)| v);
+pub async fn pob_motor_novedad() -> Result<Option<String>, String> {
+    let instalada = crate::pob::carpeta_pob2()
+        .and_then(|d| std::fs::read_to_string(d.join("manifest.xml")).ok())
+        .and_then(|xml| version(&xml))
+        .ok_or("sin versión de PoB2")?;
+    let vista = REVISADA.lock().unwrap().clone().filter(|(t, v)| t.elapsed() < if v.is_some() { REVISAR } else { REINTENTAR }).map(|(_, v)| v);
     let ultima = match vista {
         Some(v) => v,
         None => {
-            // Si falla la red, tampoco se insiste hasta mañana.
             let leida = async { version(&bajar_manifest(&cliente().ok()?).await.ok()?) }.await;
-            let v = leida.unwrap_or_else(|| instalada.clone());
-            *REVISADA.lock().unwrap() = Some((Instant::now(), v.clone()));
-            v
+            *REVISADA.lock().unwrap() = Some((Instant::now(), leida.clone()));
+            leida
         }
     };
-    (ultima != instalada).then_some(ultima)
+    let ultima = ultima.ok_or("sin respuesta del repositorio de PoB2")?;
+    Ok(es_posterior(&ultima, &instalada).then_some(ultima))
 }
 
 #[cfg(test)]
@@ -388,6 +400,15 @@ mod pruebas {
         assert!(local.contains("<Version branch=\"master\" platform=\"win32\" number=\"0.27.0\" />"));
         assert_eq!(version(&local), version(&xml));
         assert_eq!(version("<Version number=\"<script>\" />"), None);
+    }
+
+    #[test]
+    fn solo_avisa_de_versiones_posteriores() {
+        assert!(es_posterior("0.27.0", "0.26.0"));
+        assert!(es_posterior("0.10.0", "0.9.1"));
+        assert!(es_posterior("1.0.0", "0.27.0"));
+        assert!(!es_posterior("0.27.0", "0.27.0"));
+        assert!(!es_posterior("0.26.0", "0.27.0"));
     }
 
     #[test]

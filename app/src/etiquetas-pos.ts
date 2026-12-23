@@ -20,6 +20,8 @@ export interface PayloadEtiquetas {
   ancho: number;
   alto: number;
   etiquetas: EtiquetaRune[];
+  /** Icono de cada divisa por su nombre; sin él se escribe la sigla. */
+  monedas?: Record<string, string>;
 }
 
 export interface PosicionEtiqueta {

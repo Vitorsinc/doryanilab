@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extraerSerie, formatearCambio, preciosDeSerie, puntosPolilinea, svgSparkline, tendencia } from './grafico';
+import { extraerSerie, formatearCambio, graficoDias, preciosDeSerie, puntosPolilinea, svgSparkline, tendencia } from './grafico';
 import { Ninja } from './ninja';
 
 describe('extraerSerie', () => {
@@ -54,5 +54,33 @@ describe('formato', () => {
     expect(svg).toContain('<polyline');
     expect(svg).toContain('class="spark baja"');
     expect(svg).toContain('<title>a&lt;b</title>');
+  });
+});
+
+describe('graficoDias', () => {
+  const dia = (d: number, total: number) => ({ dia: `2026-12-${String(d).padStart(2, '0')}`, total });
+  it('separa los puntos según los días reales y pone texto en todos si caben', () => {
+    const { puntos, marcas } = graficoDias([dia(19, 1.87), dia(20, 1.4), dia(22, 3.6), dia(23, 4.12)]);
+    expect(puntos.map((p) => p.x)).toEqual([0, 0.25, 0.75, 1]);
+    expect(puntos.every((p) => p.conDia && p.conValor)).toBe(true);
+    expect(puntos.map((p) => p.abajo)).toEqual([false, true, false, false]);
+    expect(marcas.map((m) => m.valor)).toEqual([1, 2, 3, 4]);
+    expect([...puntos, ...marcas].every((p) => p.y >= 0 && p.y <= 1)).toBe(true);
+  });
+  it('con muchos días no amontona textos, y nunca faltan el último ni el mayor', () => {
+    const { puntos } = graficoDias(Array.from({ length: 30 }, (_, i) => dia(i + 1, i === 10 ? 99 : i)));
+    const con = puntos.filter((p) => p.conDia);
+    expect(con.length).toBeLessThanOrEqual(10);
+    expect(con.map((p) => p.total)).toEqual(expect.arrayContaining([29, 99]));
+    con.slice(1).forEach((p, i) => expect(p.x - con[i].x).toBeGreaterThanOrEqual(0.11));
+  });
+  it('aguanta valores iguales, todo a cero y un día repetido', () => {
+    for (const v of [5, 0]) {
+      const { puntos, marcas } = graficoDias([dia(1, v), dia(2, v)]);
+      expect(puntos.map((p) => p.y)).toEqual([0.5, 0.5]);
+      expect(marcas.length).toBeGreaterThan(0);
+    }
+    expect(graficoDias([dia(1, 1), dia(1, 2), dia(2, 3)]).puntos.map((p) => p.total)).toEqual([2, 3]);
+    expect(graficoDias([]).puntos).toEqual([]);
   });
 });

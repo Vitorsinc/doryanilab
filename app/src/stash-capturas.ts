@@ -248,7 +248,7 @@ export function valorarCaptura(id: string, captura: CapturaStash, nombres: Nombr
       valorPrimaria,
       indexado: captura.fecha,
       rareza: 'currency',
-      casilla: { id: c.id, falta, aproximada: c.aproximada },
+      casilla: { id: c.id, falta, aproximada: c.aproximada, ...(nombre && c.tipo !== 'fijo' ? { nombrePuesto: true } : {}) },
     });
   }
   items.sort((a, b) =>
@@ -321,7 +321,7 @@ export function etiquetasDeLectura(
     if (!c?.visible) continue;
     const duda = i.casilla!.falta.length > 0;
     const { valorPrimaria } = i;
-    const precio = valorPrimaria === undefined ? tx('sin precio') : `${i.casilla!.aproximada ? '≈ ' : ''}${formatear(valorPrimaria)}`;
+    const precio = valorPrimaria === undefined ? '—' : `${i.casilla!.aproximada ? '≈ ' : ''}${formatear(valorPrimaria)}`;
     etiquetas.push({
       x: c.x,
       y: c.y,

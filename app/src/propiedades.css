@@ -42,7 +42,7 @@
 
 /* Panel con altura máxima (pantalla o 900 px): la cabecera y el pie quedan fijos y el resto se desplaza. */
 .ov { display: flex; flex-direction: column; max-height: var(--alto-max, 900px); }
-.ov-cuerpo { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: #5a4a2e transparent; }
+.ov-cuerpo { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .ov > .foot { flex: 0 0 auto; }
 /* Título del item algo más pequeño. */
 .top h1 { font-size: 19px; }

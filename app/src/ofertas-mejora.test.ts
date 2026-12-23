@@ -209,11 +209,13 @@ describe('buscar mejora para un hueco', () => {
     await expect(con(1).buscar({}, 20)).rejects.toThrow('espera 5 s');
   });
 
-  it('el precio máximo va en exalted para contar todas las divisas', () => {
-    expect(precioParaTrade({ cantidad: 1.5, divisa: 'divine' }, divisas)).toEqual({ max: 600 });
-    expect(precioParaTrade({ cantidad: 30, divisa: 'exalted' }, divisas)).toEqual({ max: 30 });
-    expect(precioParaTrade({ cantidad: 2, divisa: 'divine' }, new Divisas())).toEqual({ max: 2, option: 'divine' });
-    expect(precioParaTrade(undefined, divisas)).toBeUndefined();
+  it('la divisa filtra como en Price Check, con o sin precio máximo', () => {
+    expect(precioParaTrade({ precioMaximo: 1.5, divisa: 'divine' })).toEqual({ max: 1.5, option: 'divine' });
+    expect(precioParaTrade({ precioMaximo: 30, divisa: '' })).toEqual({ max: 30 });
+    expect(precioParaTrade({ divisa: 'chaos' })).toEqual({ option: 'chaos' });
+    expect(precioParaTrade({ divisa: '' })).toBeUndefined();
+    // Sin máximo, primero las baratas: si no, saldrían las más caras del trade.
+    expect(consultaMejoraSinSesion(pesos, { estado: 'any', precio: { option: 'chaos' } }).sort).toEqual({ price: 'asc' });
   });
 
   it('quita anuncios repetidos', () => {

@@ -97,7 +97,7 @@ describe('corregirCasilla', () => {
     const a = almacen();
     guardarLectura('L', lectura(casilla('9,9', null, null, { tipo: 'desconocido' })), new Date(), a);
     corregirCasilla('L', 'currency', '9,9', { nombre: ' Rakiata\'s Flow ', cantidad: 4 }, a);
-    expect(valorarCaptura('currency', leerCapturas('L', a).currency, leerNombres(a), fuente)).toMatchObject({ valor: 8, captura: { dudosos: 0 } });
+    expect(valorarCaptura('currency', leerCapturas('L', a).currency, leerNombres(a), fuente)).toMatchObject({ valor: 8, captura: { dudosos: 0 }, items: [{ casilla: { nombrePuesto: true } }] });
     // En la siguiente lectura el nombre sigue, la cantidad vuelve a salir de la pantalla.
     const nueva = guardarLectura('L', lectura(casilla('9,9', null, 1, { tipo: 'desconocido' })), new Date(), a);
     expect(valorarCaptura('currency', nueva, leerNombres(a), fuente).valor).toBe(2);
@@ -161,7 +161,7 @@ describe('etiquetasDeLectura', () => {
     );
     const v = valorarCaptura('currency', guardarLectura('L', l, new Date(), almacen()), SIN_NOMBRES, fuente);
     const e = etiquetasDeLectura(l, v, (n) => `${n} div`);
-    expect(e.map((x) => x.texto).sort()).toEqual(['?', 'Currency: 190 div · 1 «?» sin contar · 1 sin precio', 'sin precio', '≈ 190 div'].sort());
+    expect(e.map((x) => x.texto).sort()).toEqual(['?', 'Currency: 190 div · 1 «?» sin contar · 1 sin precio', '—', '≈ 190 div'].sort());
     expect(e.filter((x) => x.mejor).map((x) => x.texto)).toEqual(['≈ 190 div']);
   });
 });

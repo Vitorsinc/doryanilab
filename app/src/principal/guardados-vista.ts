@@ -16,12 +16,11 @@ export function guardadosHtml(lista: readonly CrafteoGuardado[], actual: PlanGua
     <td><input type="text" name="nombre" value="${esc(c.nombre)}" maxlength="${MAX_NOMBRE}" aria-label="${tx`Nombre`}"></td>
     <td>${esc(c.plan.base)}</td><td class="num">${c.plan.objetivos.length}</td>
     <td class="ta-r"><button type="button" class="btn btn-sm" data-accion="abrir">${tx`Abrir`}</button>
-      <button type="button" class="btn btn-sm" data-accion="borrar">${tx`Borrar`}</button></td></tr>`).join('');
-  return `<div class="panel-title">${tx`Crafteos guardados`}</div>
-    ${actual
+      <button type="button" class="plan-quitar" data-accion="borrar" title="${tx`Borrar`}" aria-label="${tx`Borrar`}">✕</button></td></tr>`).join('');
+  return `${actual
     ? `<form class="rec-filtros"><input type="text" name="nuevo" maxlength="${MAX_NOMBRE}" placeholder="${tx`Nombre para el plan de ${esc(actual.base)}`}" aria-label="${tx`Nombre`}">
-      <button type="submit" class="btn btn-sm">${tx`Guardar`}</button></form>`
-    : `<p class="rec-nota">${tx`Haz un plan en «Planificador de ruta» y vuelve aquí para guardarlo con un nombre.`}</p>`}
+      <button type="submit" class="btn btn-sm btn-primary">${tx`Guardar`}</button></form>`
+    : `<p class="rec-nota">${tx`Haz un plan en «Planificador» y guárdalo aquí con un nombre.`}</p>`}
     <p class="rec-nota" data-aviso hidden></p>
     ${lista.length ? `<div class="table-wrap"><table class="poe-table"><thead><tr><th>${tx`Nombre`}</th><th>${tx`Base`}</th><th>${tx`Mods`}</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>` : ''}`;
 }
@@ -61,7 +60,8 @@ export function crearGuardados(hueco: HTMLElement, op: OpcionesGuardados) {
       pintar();
     } else {
       boton.dataset.seguro = '1';
-      boton.textContent = tx('¿Borrar? Pulsa otra vez');
+      boton.textContent = tx('¿Borrar?');
+      boton.title = tx('Pulsa otra vez para borrarlo');
     }
   });
 
