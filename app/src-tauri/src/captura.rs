@@ -7,6 +7,7 @@ use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use base64::Engine;
 use tauri::{AppHandle, Manager};
 
 /// Capturas que se conservan; las más viejas se borran.
@@ -27,6 +28,21 @@ pub fn guardar_con_pixeles(app: &AppHandle, (x, y, ancho, alto): (i32, i32, i32,
     escribir_png(&ruta, &rgb, ancho as u32, alto as u32)?;
     podar(&dir);
     Ok((ruta, rgb))
+}
+
+/// PNG de una captura de esta app, en base64: la ventana principal busca en ella el tablero del templo sin volver a capturar.
+#[tauri::command(async)]
+pub fn leer_captura(app: AppHandle, ruta: String) -> Result<String, String> {
+    let nombre = nombre_de_captura(&ruta).ok_or_else(|| tr!("Captura no válida", "Invalid screenshot"))?;
+    let png = fs::read(carpeta(&app)?.join(nombre)).map_err(|e| e.to_string())?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(png))
+}
+
+/// Solo el nombre del fichero, y solo si es de los que crea esta app: nunca se sale de la carpeta de capturas.
+fn nombre_de_captura(ruta: &str) -> Option<&str> {
+    let nombre = ruta.rsplit(['/', '\\']).next()?;
+    let instante = nombre.strip_prefix("captura-")?.strip_suffix(".png")?;
+    (!instante.is_empty() && instante.bytes().all(|b| b.is_ascii_digit())).then_some(nombre)
 }
 
 fn escribir_png(ruta: &Path, rgb: &[u8], ancho: u32, alto: u32) -> Result<(), String> {
@@ -58,6 +74,14 @@ fn podar(dir: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn solo_lee_capturas_de_la_app() {
+        assert_eq!(nombre_de_captura(r"C:\x\capturas\captura-1797861775523.png"), Some("captura-1797861775523.png"));
+        assert_eq!(nombre_de_captura(r"C:\x\ajustes.json"), None);
+        assert_eq!(nombre_de_captura("captura-1:x.png"), None);
+        assert_eq!(nombre_de_captura("captura-.png"), None);
+    }
 
     #[test]
     fn escribe_un_png_y_poda_solo_las_capturas() {

@@ -5,7 +5,8 @@ import { rarezaDeArte } from '../arte';
 import { etiquetaBasica } from '../equipado';
 import { tx } from '../i18n';
 import type { Item } from '../item';
-import { etiquetaHueco, type ResumenHuecoMejora } from '../mejora';
+import { etiquetaHueco, formatearValorLinea, type LineaMejora, nombreHuecoComparado, type ResumenHuecoMejora } from '../mejora';
+import { etiquetaLineaHtml } from '../ofertas-mejora';
 import { simboloVeredictoOverlay } from '../overlay-ui';
 import type { EstadoMejoraReal } from './datos';
 
@@ -20,13 +21,49 @@ export function simboloResultadoHtml(h: ResumenHuecoMejora): string {
   return `<span class="${(!mismo && TONOS[h.veredicto]) || 'tag'} mejora-simbolo" role="img" title="${nombre}" aria-label="${nombre}">${mismo ? '=' : simboloVeredictoOverlay(h.veredicto)}</span>`;
 }
 
-/** Cabecera por rareza del item, como en Price Check pero sin nada que pulsar. `resultado`: HTML que va debajo. */
-export function fichaMejoraHtml(item: Item, resultado = ''): string {
+/** Cabecera por rareza del item, como en Price Check pero sin nada que pulsar. `resultado`: HTML que va debajo; `cuerpo`: sus propiedades y mods. */
+export function fichaMejoraHtml(item: Item, resultado = '', cuerpo = ''): string {
   const p = partesCabecera({
     item, conTrade: false, filtros: [], mismaBase: false, filtrarCategoria: false, filtrarRareza: false, atributo: 'data-accion',
   });
   return `<div class="item-header rarity-${claseDeRareza(item.rareza) || 'normal'}"><h2 class="item-name">${p.titulo}</h2>${p.base ? `<div class="item-base">${p.base}</div>` : ''}</div>
-    <div class="item-sub">${p.sub}</div>${resultado ? `<div class="mejora-resultado">${resultado}</div>` : ''}`;
+    <div class="item-sub">${p.sub}</div>${resultado ? `<div class="mejora-resultado">${resultado}</div>` : ''}${cuerpo ? `<div class="ficha-cuerpo">${cuerpo}</div>` : ''}`;
+}
+
+/** Las líneas de todos los huecos sin repetir y en su orden: la que falta en uno va detrás de la anterior del suyo. */
+export function filasDeHuecos(huecos: readonly ResumenHuecoMejora[]): LineaMejora[] {
+  const filas: LineaMejora[] = [];
+  for (const h of huecos) {
+    let tras = -1;
+    for (const l of h.lineas) {
+      const i = filas.findIndex((f) => f.clave === l.clave && f.etiqueta === l.etiqueta);
+      if (i < 0) filas.splice(++tras, 0, l);
+      else tras = i;
+    }
+  }
+  return filas;
+}
+
+/**
+ * Lo que cambia, con una columna por hueco. Con varios, la cabecera de cada uno lo elige para el resto de la página.
+ * `despues`: el valor final de una línea; sin él (comparación básica) solo va el cambio.
+ */
+export function tablaCambioHtml(huecos: readonly ResumenHuecoMejora[], activo: ResumenHuecoMejora, despues?: (l: LineaMejora) => string): string {
+  const varios = huecos.length > 1;
+  const clase = (h: ResumenHuecoMejora) => (varios && h === activo ? ' is-activa' : '');
+  const cabeceras = huecos.map((h) => {
+    const dentro = `<span class="upg-hueco"><span>${esc(nombreHuecoComparado(h, huecos))}</span>${simboloResultadoHtml(h)}</span><span class="upg-pieza" title="${esc(h.actual ?? '')}">${esc(h.actual ?? tx('vacío'))}</span>`;
+    return `<th class="upg-th${clase(h)}">${varios
+      ? `<button type="button" data-mejora-hueco="${esc(h.huecoOriginal)}" aria-pressed="${h === activo}">${dentro}</button>` : dentro}</th>`;
+  }).join('');
+  const filas = filasDeHuecos(huecos).map((f) => `<tr><td>${etiquetaLineaHtml(f)}</td>${huecos.map((h) => {
+    const l = h.lineas.find((x) => x.clave === f.clave && x.etiqueta === f.etiqueta);
+    if (!l) return `<td class="ta-r c-muted${clase(h)}">=${despues ? '<span class="upg-despues"></span>' : ''}</td>`;
+    const final = despues ? esc(despues(l)) : '';
+    return `<td class="ta-r num${clase(h)}"${final ? ` title="${tx`Después`}: ${final}"` : ''}><span class="upg-cambio ${l.sentido === 'mejor' ? 'c-good' : 'c-bad'}">${esc(formatearValorLinea(l))}</span>${final ? `<span class="upg-despues c-muted">${final}</span>` : ''}</td>`;
+  }).join('')}</tr>`).join('');
+  return `<div class="panel upg-cambios${varios ? '' : ' upg-uno'}"><table class="poe-table upg-tabla"><thead><tr><th class="upg-titulo">${despues ? tx`Cambio en tu build` : tx`Cambio`}</th>${cabeceras}</tr></thead><tbody>${filas
+    || `<tr><td colspan="${1 + huecos.length}" class="ta-c c-muted">${tx`Sin cambios apreciables`}</td></tr>`}</tbody></table></div>`;
 }
 
 export const arteDeFicha = (item: Item): string => rarezaDeArte(item.rareza);
@@ -44,7 +81,7 @@ export function avisoMejoraHtml(m: EstadoMejoraReal | null | undefined, tecla: s
       return caja(`<div style="margin-bottom: 10px;">${tx`Elige una build de PoB2 en Ajustes para comparar.`}</div>
         <button type="button" class="btn-primary" id="mejora-btn-ir-ajustes">${tx`Elegir build en Ajustes`}</button>`);
     case 'sin-item':
-      return caja(`${tx`Pulsa`} <span class="kbd">${esc(tecla)}</span> ${tx`sobre un arma, armadura o accesorio en PoE2.`}`);
+      return caja(`${tx`Pulsa`} <span class="kbd">${esc(tecla)}</span> ${tx`sobre un arma, armadura o accesorio en PoE2.`}`, ' mejora-aviso-linea');
     case 'no-equipable':
       return caja(tx`Este objeto no se puede equipar.`);
     case 'cargando':

@@ -9,6 +9,8 @@ import {
   leerMapa,
   normalizarMapasPeligro,
   PATRONES_MAPA_DEFECTO,
+  resumenEvaluacionMapa,
+  simboloVeredictoMapa,
   type PatronModMapa,
 } from './mapas';
 import {
@@ -254,5 +256,31 @@ describe('lista de mods a evitar', () => {
     const mapa = leerMapa(parsearItem(WAYSTONE_SEGURO)!);
     expect(evaluarMapa(mapa).veredicto).toBe('ok');
     expect(evaluarMapa(mapa, PATRONES_MAPA_DEFECTO, ['aturdimiento']).veredicto).toBe('evitar');
+  });
+});
+
+describe('sin identificar, símbolo y resumen', () => {
+  const sinIdentificar = () => ({ ...parsearItem(WAYSTONE_SEGURO)!, sinIdentificar: true, mods: [], texto: 'Item Class: Waystones' });
+
+  it('un mapa sin identificar no sale como OK', () => {
+    const mapa = leerMapa(sinIdentificar());
+    expect(mapa.sinIdentificar).toBe(true);
+    expect(evaluarMapa(mapa).veredicto).toBe('sin-identificar');
+    expect(leerMapa(parsearItem(WAYSTONE_SEGURO)!)).not.toHaveProperty('sinIdentificar');
+  });
+
+  it('un peligro visible pesa más que estar sin identificar', () => {
+    const mapa = { ...leerMapa(sinIdentificar()), mods: ['Monsters deal 17% of Damage as Extra Lightning'] };
+    expect(evaluarMapa(mapa).veredicto).toBe('evitar');
+  });
+
+  it('cada veredicto tiene símbolo', () => {
+    expect((['evitar', 'precaucion', 'ok', 'sin-identificar'] as const).map(simboloVeredictoMapa)).toEqual(['✕', '!', '✓', '?']);
+  });
+
+  it('resume en singular y plural y calla si no hay nada', () => {
+    expect(resumenEvaluacionMapa({ peligros: 3, avisos: 1, buenos: 1 })).toBe('3 peligros · 1 aviso · 1 bueno');
+    expect(resumenEvaluacionMapa({ peligros: 0, avisos: 2, buenos: 0 })).toBe('2 avisos');
+    expect(resumenEvaluacionMapa({ peligros: 0, avisos: 0, buenos: 0 })).toBe('');
   });
 });

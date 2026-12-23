@@ -6,6 +6,7 @@ import {
   buscarForja, buscarPasivas, cargarRecetas, costeMateriales, forjaDelItem, materialesDePasiva, otrosOrdenes, pasivasDelItem,
   type Material, type Pasiva, type RecetaForja, type Recetas,
 } from '../recetas';
+import { conIcono, detalleHtml } from './plan-vista';
 import './recetas-vista.css';
 
 export interface OpcionesRecetas {
@@ -27,8 +28,8 @@ const materialHtml = (m: Material, op: OpcionesRecetas): string =>
 function costeHtml(materiales: Material[], op: OpcionesRecetas): string {
   const { total, sinPrecio } = costeMateriales(materiales, op.precio);
   return total !== undefined
-    ? `<strong class="num">${esc(op.formatear(total))}</strong>`
-    : `<span class="c-muted" title="${tx`Sin precio en poe.ninja: ${esc(sinPrecio.join(', '))}`}">${tx`sin precio`}</span>`;
+    ? `<strong class="num rec-coste">${conIcono(op.formatear(total), op.icono)}</strong>`
+    : `<span class="c-muted" title="${tx`Sin precio en poe.ninja: ${esc(sinPrecio.join(', '))}`}">—</span>`;
 }
 
 const masHtml = (n: number): string => (n > MAXIMO_FILAS ? `<p class="rec-nota">${tx`Hay ${n - MAXIMO_FILAS} más: escribe algo para acotar.`}</p>` : '');
@@ -100,16 +101,14 @@ export function crearRecetas(huecos: { instilling: HTMLElement; forja: HTMLEleme
 
   function montar(r: Recetas): void {
     const opciones = r.emociones.map((e) => `<option>${esc(e)}</option>`).join('');
-    huecos.instilling.innerHTML = `<div class="panel-title">${tx`Instilling de amuletos`}</div>
-      <p class="rec-nota">${tx`Tres Liquid Emotions ponen una pasiva en un amuleto. El orden importa: con otro sale otra pasiva, o ninguna.`}</p>
-      <div class="rec-filtros">
+    huecos.instilling.innerHTML = `<div class="rec-filtros">
         <input type="search" name="texto" placeholder="${tx`Pasiva o efecto`}" aria-label="${tx`Pasiva o efecto`}">
         ${[0, 1, 2].map((i) => `<select name="emocion${i}" aria-label="${tx`Emoción ${i + 1}`}"><option value="">${tx`Emoción ${i + 1}`}</option>${opciones}</select>`).join('')}
         <label><input type="checkbox" name="baratas"> ${tx`Más baratas primero`}</label>
+        ${detalleHtml(tx('Cómo funciona'), tx`Tres Liquid Emotions ponen una pasiva en un amuleto. El orden importa: con otro sale otra pasiva, o ninguna.`)}
       </div><div data-rec="lista"></div>`;
-    huecos.forja.innerHTML = `<div class="panel-title">Runeforging</div>
-      <p class="rec-nota">${tx`Mejora la base de un item con Verisium. Hay que tener la mejora desbloqueada en el juego, y aquí no se calculan las propiedades finales. Recetas de poe2db.`}</p>
-      <div class="rec-filtros"><input type="search" name="texto" placeholder="${tx`Base o único`}" aria-label="${tx`Base o único`}"></div>
+    huecos.forja.innerHTML = `<div class="rec-filtros"><input type="search" name="texto" placeholder="${tx`Base o único`}" aria-label="${tx`Base o único`}">
+        ${detalleHtml(tx('Cómo funciona'), tx`Mejora la base de un item con Verisium. Hay que tener la mejora desbloqueada en el juego, y aquí no se calculan las propiedades finales. Recetas de poe2db.`)}</div>
       <div data-rec="lista"></div>`;
     for (const h of [huecos.instilling, huecos.forja]) {
       h.addEventListener('input', pintar);

@@ -464,7 +464,15 @@ local function huecosMejora()
   for _, hueco in ipairs(HUECOS_MEJORA) do
     local slot, actual = piezaDe(hueco)
     if slot and (slot.weaponSet or 1) <= sets and (actual or not (hueco:find("^Weapon") or hueco == "Ring 3")) then
-      lista[#lista + 1] = { hueco = hueco, actual = actual and actual.name or nil }
+      local pieza
+      if actual then
+        local mods, nImplicitos = lineasItem(actual)
+        pieza = {
+          rareza = actual.rarity, nombre = actual.title or actual.name, base = actual.baseName, tipo = actual.type, nivel = actual.itemLevel,
+          corrupto = actual.corrupted and true or nil, mods = mods, nImplicitos = nImplicitos, propiedades = propiedadesItem(actual),
+        }
+      end
+      lista[#lista + 1] = { hueco = hueco, actual = actual and actual.name or nil, pieza = pieza }
     end
   end
   return { huecos = lista, build = infoBuild() }
@@ -517,6 +525,124 @@ local function pesosMejora(peticion)
   resultado.hueco = peticion.hueco
   resultado.build = infoBuild()
   return resultado
+end
+
+-- «Comparar con una guía»: la build y un archivo .build del planificador del juego con los mismos ids y nombres. Aquí solo
+-- se traducen los ids; lo que falta y lo que sobra lo decide comparar-guia.ts.
+local function desdeHasta(entrada)
+  local i = type(entrada.level_interval) == "table" and entrada.level_interval or {}
+  return tonumber(i[1]), tonumber(i[2])
+end
+
+-- Las entradas pueden ser un id suelto o { id = … }.
+local function entradas(lista)
+  local t = {}
+  for _, e in ipairs(type(lista) == "table" and lista or {}) do
+    if type(e) == "string" then e = { id = e } end
+    if type(e) == "table" and type(e.id) == "string" then t[#t + 1] = e end
+  end
+  return t
+end
+
+local function datosPasiva(nodo, set)
+  local tipo = nodo.ascendancyName and "ascendencia" or nodo.isAttribute and "atributo"
+    or ({ Keystone = "clave", Notable = "notable", Socket = "joya" })[nodo.type] or "normal"
+  return { id = nodo.stringId, nombre = nodo.dn or nodo.name, tipo = tipo, set = set or 0, stats = nodo.sd and table.concat(nodo.sd, "\n") or nil }
+end
+
+local function datosGema(gema)
+  return { id = gema.gameId, nombre = gema.name, familia = gema.gemFamily, grado = gema.Tier }
+end
+
+local function compararGuia(guia)
+  local nodos = build.spec.tree.nodes
+  local porId = {}
+  for _, nodo in pairs(nodos) do
+    if nodo.stringId then porId[nodo.stringId] = nodo end
+  end
+  if not next(porId) then
+    error(tr("el árbol de pasivas de tu build es de una versión antigua: pásala a la actual en PoB2", "your build's passive tree is from an old version: convert it to the current one in PoB2"), 0)
+  end
+
+  local desconocidas = {}
+  local pasivas, skills, equipo = {}, {}, {}
+  for _, e in ipairs(entradas(guia.passives)) do
+    if porId[e.id] then
+      local p = datosPasiva(porId[e.id], tonumber(e.weapon_set))
+      p.desde, p.hasta = desdeHasta(e)
+      p.nota = type(e.additional_text) == "string" and e.additional_text or nil
+      pasivas[#pasivas + 1] = p
+    else
+      desconocidas[#desconocidas + 1] = e.id
+    end
+  end
+  local function gemaDe(e)
+    local variantes = data.gemsByGameId[e.id]
+    local gema = variantes and variantes[next(variantes)]
+    if not gema then desconocidas[#desconocidas + 1] = e.id; return end
+    local g = datosGema(gema)
+    g.desde, g.hasta = desdeHasta(e)
+    g.nota = type(e.additional_text) == "string" and e.additional_text or nil
+    return g
+  end
+  for _, e in ipairs(entradas(guia.skills)) do
+    local g = gemaDe(e)
+    if g then
+      g.soportes = {}
+      for _, s in ipairs(entradas(e.support_skills)) do g.soportes[#g.soportes + 1] = gemaDe(s) end
+      skills[#skills + 1] = g
+    end
+  end
+  for _, e in ipairs(type(guia.inventory_slots) == "table" and guia.inventory_slots or {}) do
+    if type(e) == "table" and type(e.inventory_id) == "string" then
+      local desde, hasta = desdeHasta(e)
+      equipo[#equipo + 1] = {
+        inventario = e.inventory_id, x = tonumber(e.slot_x) or 0, desde = desde, hasta = hasta,
+        unico = type(e.unique_name) == "string" and e.unique_name or nil,
+        texto = type(e.additional_text) == "string" and e.additional_text or nil,
+      }
+    end
+  end
+
+  local mias, misSkills, miEquipo = {}, {}, {}
+  for id, nodo in pairs(build.spec.allocNodes) do
+    -- El nodo del árbol y no el de la build: uno de atributo ya elegido cambia de nombre.
+    local original = nodos[id]
+    if original and original.stringId and original.type ~= "ClassStart" and original.type ~= "AscendClassStart" then
+      mias[#mias + 1] = datosPasiva(original, nodo.allocMode)
+    end
+  end
+  for _, grupo in ipairs(build.skillsTab.socketGroupList) do
+    -- Las habilidades que da el equipo (grupo.source) no son gemas.
+    if grupo.enabled and not grupo.source then
+      local activas, soportes = {}, {}
+      for _, g in ipairs(grupo.gemList) do
+        local gema = g.enabled ~= false and g.gemData
+        if gema and gema.gameId then
+          local destino = gema.grantedEffect and gema.grantedEffect.support and soportes or activas
+          destino[#destino + 1] = datosGema(gema)
+        end
+      end
+      for _, a in ipairs(activas) do
+        a.soportes = soportes
+        misSkills[#misSkills + 1] = a
+      end
+    end
+  end
+  for _, slot in ipairs(build.itemsTab.orderedSlots) do
+    local _, item = piezaDe(slot.slotName)
+    if item and not slot.nodeId and not slot.parentSlot then
+      miEquipo[#miEquipo + 1] = { hueco = slot.slotName, nombre = item.title or item.name, base = item.baseName, rareza = item.rarity }
+    end
+  end
+  local ascendencia = type(guia.ascendancy) == "string" and build.spec.tree.internalAscendNameMap and build.spec.tree.internalAscendNameMap[guia.ascendancy]
+  return {
+    build = infoBuild(),
+    ascendencia = ascendencia and ascendencia.ascendClass and ascendencia.ascendClass.name or nil,
+    guia = { pasivas = pasivas, skills = skills, equipo = equipo },
+    mia = { pasivas = mias, skills = misSkills, equipo = miEquipo },
+    desconocidas = desconocidas,
+  }
 end
 
 -- Fase 3 (crafteo): mods que pueden salir en la base del item, con su nivel, peso y texto con rangos.
@@ -586,6 +712,7 @@ for linea in io.lines() do
     if peticion.cmd == "delta" then return delta(peticion) end
     if peticion.cmd == "huecos" then return huecosMejora() end
     if peticion.cmd == "pesos" then return pesosMejora(peticion) end
+    if peticion.cmd == "guia" then return compararGuia(peticion.guia) end
     error(tr("orden desconocida: ", "unknown command: ") .. tostring(peticion.cmd))
   end)
   if ok then responder(resultado) else responder({ error = tostring(resultado) }) end

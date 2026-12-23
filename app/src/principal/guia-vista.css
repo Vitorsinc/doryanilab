@@ -1,0 +1,26 @@
+/* Vista «Guía»: la build de PoB2 frente a una del planificador del juego. */
+.guia-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; font-size: var(--fs-sm); }
+.guia-barra[hidden] { display: none; }
+.guia-barra > select { --d-tope: 460px; }
+.guia-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px; align-items: start; font-size: var(--fs-sm); }
+.guia-cols > .guia-col { min-width: 0; margin: 0; }
+.guia-col > h3 { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--border-subtle); color: var(--text-strong); font: 600 var(--fs-sm)/1.4 var(--font-body); }
+.guia-cuenta { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.guia-cuenta.is-todo { color: var(--good); }
+.guia-bloque { margin-bottom: 6px; }
+.guia-col summary { cursor: pointer; color: var(--text-main); }
+.guia-bloque > summary { color: var(--text-muted); }
+.guia-bloque > summary > strong { color: var(--text-strong); }
+.guia-col ul { margin: 2px 0 4px; padding: 0 0 0 14px; list-style: none; line-height: 1.5; }
+.guia-col li { overflow-wrap: anywhere; }
+.guia-col li > ul, .guia-menores, .guia-set, .guia-nota, .guia-hueco, .guia-autor { color: var(--text-muted); }
+.guia-clave, .guia-notable, .guia-ascendencia { color: var(--text-strong); }
+.guia-set { font-size: 0.9em; }
+.guia-mas { color: var(--good); font-weight: 700; }
+.guia-menos { color: var(--bad); font-weight: 700; }
+.guia-unico { color: var(--rarity-unique, var(--text-strong)); }
+.guia-pieza { line-height: 1.6; }
+div.guia-pieza { padding-left: 14px; }
+.guia-pieza li { color: var(--mod-color, var(--text-main)); }
+.guia-pieza li.guia-puesta { color: var(--text-muted); }
+.guia-nota { margin: 6px 0; font-size: var(--fs-sm); }

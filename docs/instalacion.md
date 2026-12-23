@@ -52,22 +52,25 @@ Para publicar una versión nueva: sube el número de versión en `app/package.js
 ## Cómo se usa
 
 - Al abrirla se ve la ventana principal y aparece un icono en la bandeja del sistema (junto al reloj). Al cerrar la ventana, la app sigue en la bandeja: al pulsar el icono se vuelve a abrir; con el botón derecho sale el menú, desde donde se cierra la app.
-- Para que arranque sola al encender el PC: **Ajustes > Inicio y actualizaciones > Arrancar con Windows** (viene desactivado). Así arranca sin ventana, solo en la bandeja.
+- Para que arranque sola al encender el PC: **Ajustes > Sistema > Arrancar con Windows** (viene desactivado). Así arranca sin ventana, solo en la bandeja.
 - Con el juego activo, pon el ratón sobre un item y pulsa **Ctrl+C**. El panel aparece en la mitad de pantalla contraria al item, sin tapar los orbes ni la barra de habilidades.
 - **Esc** o la ✕ cierran el panel. Desde la bandeja, «Mostrar el último item» lo vuelve a abrir.
 - El panel se queda abierto hasta que lo cierres con Esc o ✕, o copies otro item. Con el botón ⚲ puedes hacer que se oculte solo al apartar el ratón.
 - **Rueda** sobre un campo mín/máx sube o baja el número (con **Mayús**, de diez en diez).
-- **PoB2:** al guardar la build en Path of Building 2, la app la relee en unos 2 minutos (o al analizar el siguiente item). Para hacerlo al momento: **Ajustes > Path of Building 2 > Actualizar datos**.
+- **PoB2:** al guardar la build en Path of Building 2, la app la relee en unos 2 minutos (o al analizar el siguiente item). Para hacerlo al momento: **Ajustes > Path of Building 2 > ↻**.
 - **Qué oferta te mejora más:** con una build elegida, cada oferta del Price Check lleva lo que cambian tu DPS y tu EHP al ponértela, y la lista se puede ordenar por **Mejora** o **Mejora por precio** (el DPS cuenta el doble que el EHP, como en el buscador de PoB2). Lo calcula PoB2 con las ofertas ya descargadas, sin más peticiones al trade. Las ofertas se calculan con calidad 20 % y, si no traen runas o pasiva de amuleto, con las tuyas.
-- **Buscar mejora:** en **Upgrade > Buscar mejora en el trade**, elige la pieza, si buscas daño o defensa y el precio máximo. PoB2 prueba qué mods suben más tu build y la app los busca en el trade, para el nivel de tu build. Usa el tipo de ofertas elegido en Ajustes. En las armas busca el mismo tipo que llevas; no busca joyas, frascos ni charms.
+- **Buscar mejora:** en **Upgrade**, debajo de la comparación, elige la pieza, si buscas daño o defensa y el precio máximo. Puedes pedir mods que la oferta debe tener (con un mínimo) y mods que no debe tener; cada pieza guarda los suyos. PoB2 prueba qué mods suben más tu build y la app los busca en el trade, para el nivel de tu build. Usa el tipo de ofertas elegido en Ajustes. En las armas busca el mismo tipo que llevas; no busca joyas, frascos ni charms.
+<!-- Guía no se publica todavía (GUIA_VISIBLE en guia-vista.ts). Al publicarla, quitar este comentario:
+- **Guía:** en el menú lateral, elige una de las builds de tu planificador del juego y verás qué pasivas, skills y supports te faltan o te sobran frente a tu build de PoB2, y qué equipo pide. Solo compara lo que toca a tu nivel, si la guía marca niveles. Las lee de `Documentos\My Games\Path of Exile 2\BuildPlanner`, sin cambiar nada; no calcula DPS ni EHP, porque esos archivos no llevan el equipo completo.
+-->
 - **Personaje de poe.ninja o cualquier código de PoB2:** en poe.ninja, abre tu personaje y copia «Import Code for Path of Building»; luego, **Ajustes > Path of Building 2 > Pegar código**. La build queda guardada en la app y elegida. Para actualizarla, pega el código nuevo con el mismo nombre. La app no consulta poe.ninja: solo lee el código que has copiado. Sin PoB2 instalado, **Usar como mi equipo** guarda las piezas para la comparación básica.
 - **PoB2 sin instalarlo:** en **Ajustes > Path of Building 2**, pulsa **Descargar PoB2** (también sale al pegar un código). La app baja unos 40 MB del repositorio oficial de PoB2 en GitHub, sin su ventana ni sus imágenes, y comprueba cada archivo con la lista oficial. Se guarda en `%APPDATA%\com.vitorsinc.onmypath\motor-pob2` y se borra con **Borrar**. Una vez al día mira si hay versión nueva y te lo dice; no la baja hasta que lo pidas. Si instalas PoB2, se usa el tuyo. Solo trae el árbol de pasivas actual: las builds de versiones anteriores del juego necesitan PoB2 instalado.
 - **Ctrl+rueda** sobre el panel cambia la opacidad del fondo; también en ⚙ Ajustes.
 - El idioma de la app (español o inglés) se elige en Ajustes, tanto en el panel como en la ventana principal. El juego tiene que seguir en inglés.
-- **Comandos de chat:** con el juego delante, **F5** te lleva a tu escondite (`/hideout`). En **Ajustes > Chat y comercio** se cambia esa tecla, se asignan otras a salir a la selección de personaje, invitar, comerciar, `/remaining`… y se añaden comandos propios.
+- **Comandos de chat:** con el juego delante, **F5** te lleva a tu escondite (`/hideout`). En **Ajustes > Chat** se cambia esa tecla, se asignan otras a salir a la selección de personaje, invitar, comerciar, `/remaining`… y se añaden comandos propios.
 - **Tarjetas de compraventa (Beta):** cuando alguien te escribe para comprarte algo, o tú escribes a un vendedor, sale una tarjeta con el objeto, el precio y botones para invitar, comerciar, responder, dar las gracias y expulsar (o ir a su escondite y salir del grupo). Se arrastran por la barra de arriba y se quitan solas a los 30 minutos. La compra inmediata no usa whispers, así que no sale. Se apagan en el mismo sitio.
 - El botón ✉ de una oferta del panel envía el whisper al vendedor; si el juego no está delante, solo lo copia.
-- En ⚙ Ajustes se elige la liga. Por defecto se usa la liga actual que indica poe.ninja.
+- La liga se elige en ⚙ Ajustes del overlay o en la ventana principal (Ajustes › General); el cambio vale para las dos. Por defecto se usa la liga actual que indica poe.ninja.
 
 ### De dónde sale cada precio
 
@@ -77,7 +80,7 @@ Para publicar una versión nueva: sube el número de versión en `app/package.js
 | Únicos | poe.ninja, todas sus variantes | Al copiar (caché 15 min) |
 | Raros, mágicos y bases | Trade oficial de GGG | Una vez al analizar el item (los mapas, a mano) y al pulsar **Buscar** |
 
-Para los raros, el panel puntúa cada mod de 0 a 5 (lo buscado que suele ser y lo buena que es la tirada en esa base) y marca solo los mejores, entre 2 y 4; la puntuación sale al pasar el ratón por el mod. Los pesos son una estimación propia. Los mágicos y las bases que no están en los datos de la app (frascos, charms, reliquias) salen con todo marcado. El mínimo queda un 10 % por debajo del valor del item (el margen se cambia en Ajustes). La primera búsqueda sale sola; si desmarcas mods o cambias los mínimos, pulsa **Buscar** para repetirla. El precio estimado es la mediana de las 5 ofertas más baratas, y se indica desde cuánto empiezan. En **Ajustes > Divisa del price check** eliges con qué divisa se busca y se muestran los precios; el desplegable **Divisa** la cambia solo para ese item.
+Para los raros, el panel puntúa cada mod de 0 a 5 (lo buscado que suele ser y lo buena que es la tirada en esa base) y marca solo los mejores, entre 2 y 4; la puntuación sale al pasar el ratón por el mod. Los pesos son una estimación propia. Los mágicos y las bases que no están en los datos de la app (frascos, charms, reliquias) salen con todo marcado. El mínimo queda un 10 % por debajo del valor del item (el margen se cambia en Ajustes). La primera búsqueda sale sola; si desmarcas mods o cambias los mínimos, pulsa **Buscar** para repetirla. El precio estimado es la mediana de las 5 ofertas más baratas, y se indica desde cuánto empiezan. En **Ajustes > General > Divisa** eliges con qué divisa se busca y se muestran los precios; el desplegable **Divisa** la cambia solo para ese item.
 
 ## Qué comprobar en esta prueba
 
@@ -90,10 +93,11 @@ Para los raros, el panel puntúa cada mod de 0 a 5 (lo buscado que suele ser y l
 ## Reglas que sigue
 
 - Lee el portapapeles una sola vez por cada Ctrl+C (o atajo de analizar) que pulsas, y solo con el juego activo. Para saber que has copiado algo mira el contador de cambios del portapapeles de Windows, que no lee su contenido.
-- Por defecto se analiza con el Ctrl+C del propio juego. Si eliges otra tecla (Ajustes > Atajos de teclado), solo funciona esa y cada pulsación envía al juego un único Ctrl+C. Nunca lee su memoria.
+- Por defecto se analiza con el Ctrl+C del propio juego. Si eliges otra tecla (Ajustes > Lectura y atajos), solo funciona esa y cada pulsación envía al juego un único Ctrl+C. Nunca lee su memoria.
 - Chat: cada atajo o botón que pulsas envía una sola línea (un comando o un mensaje). Nada se envía solo. Para enviarla se pega desde el portapapeles, que después recupera el texto que tenía.
 - `Client.txt`: con las tarjetas activadas se leen las líneas nuevas del registro del juego. Solo se muestran las ofertas de compra; el resto de la conversación se descarta y no se guarda nada.
 - «Registrar el loot de cada mapa» está apagado por defecto. Con el atajo de captura lee la pantalla una vez por pulsación. «Al abrir el inventario» la mira sola cada poco mientras juegas: las [normas de GGG](https://www.pathofexile.com/developer/docs) piden una pulsación manual por lectura, así que esa opción queda bajo tu responsabilidad.
+- Templo: el atajo de captura lee también el tablero de la consola del templo, una vez por pulsación, y abre el planificador con lo leído. No hay lectura automática.
 - poe.ninja: User-Agent identificable y caché de 15 minutos, como pide su documentación.
 - Trade: una búsqueda (2 peticiones) por item analizado o pulsación del botón (si repites el mismo item en 5 minutos, se reutiliza el resultado), respetando las cabeceras `X-Rate-Limit-*` y `Retry-After` de GGG.
 

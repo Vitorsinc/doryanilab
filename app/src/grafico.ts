@@ -69,3 +69,66 @@ export function svgSparkline(serie: Serie, etiqueta = '', ancho = 120, alto = 32
     + `<polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>`
     + `<circle cx="${ultimo[0]}" cy="${ultimo[1]}" r="2.2" fill="currentColor"/></svg>`;
 }
+
+export interface PuntoDia {
+  dia: string;
+  total: number;
+  /** Posición de 0 a 1 (y = 0 arriba) y franja que responde al ratón. */
+  x: number;
+  y: number;
+  desde: number;
+  hasta: number;
+  conDia: boolean;
+  conValor: boolean;
+  /** El valor va debajo del punto: es más bajo que sus vecinos y encima taparía la línea. */
+  abajo: boolean;
+}
+
+/**
+ * Geometría de una gráfica por días (`dia` = AAAA-MM-DD, en orden). La distancia entre puntos es la de los días reales,
+ * y solo llevan texto los que caben: primero el último, el mayor, el menor y el primero.
+ */
+export function graficoDias(entradas: readonly { dia: string; total: number }[]): { puntos: PuntoDia[]; marcas: { valor: number; y: number }[] } {
+  const porDia = new Map<string, number>();
+  for (const e of entradas) if (Number.isFinite(e.total) && Number.isFinite(Date.parse(e.dia))) porDia.set(e.dia, e.total);
+  const dias = [...porDia].map(([dia, total]) => ({ dia, total, t: Date.parse(dia) })).sort((a, b) => a.t - b.t);
+  if (!dias.length) return { puntos: [], marcas: [] };
+  const n = dias.length;
+  const totales = dias.map((d) => d.total);
+  const min = Math.min(...totales);
+  const max = Math.max(...totales);
+  const rango = max - min || Math.abs(max) * 0.4 || 1;
+  const suelo = min - rango * 0.25;
+  const alto = max - min + rango * 0.5;
+  const y = (v: number) => 1 - (v - suelo) / alto;
+  const tramo = dias[n - 1].t - dias[0].t;
+  const xs = dias.map((d) => (tramo ? (d.t - dias[0].t) / tramo : 0.5));
+
+  const orden = [...new Set([n - 1, totales.indexOf(max), totales.indexOf(min), 0, ...dias.keys()])];
+  const conTexto = new Set<number>();
+  for (const i of orden) if ([...conTexto].every((j) => Math.abs(xs[i] - xs[j]) >= 0.11)) conTexto.add(i);
+
+  const bruto = alto / 5;
+  const base = 10 ** Math.floor(Math.log10(bruto));
+  const paso = base * ([1, 2, 5, 10].find((m) => m * base >= bruto) ?? 10);
+  const marcas: { valor: number; y: number }[] = [];
+  for (let k = Math.max(0, Math.ceil(suelo / paso)); k * paso <= suelo + alto; k++) {
+    const valor = Number((k * paso).toPrecision(12));
+    marcas.push({ valor, y: y(valor) });
+  }
+
+  return {
+    marcas,
+    puntos: dias.map((d, i) => ({
+      dia: d.dia,
+      total: d.total,
+      x: xs[i],
+      y: y(d.total),
+      desde: i ? (xs[i - 1] + xs[i]) / 2 : -0.04,
+      hasta: i < n - 1 ? (xs[i] + xs[i + 1]) / 2 : 1.04,
+      conDia: conTexto.has(i),
+      conValor: conTexto.has(i),
+      abajo: (i > 0 || i < n - 1) && [i - 1, i + 1].every((j) => totales[j] === undefined || totales[j] > d.total),
+    })),
+  };
+}

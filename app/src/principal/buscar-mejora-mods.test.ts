@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest';
+import { buscarMejoras, consultaMejoraSinSesion, gruposDeMods, MAX_MODS, reiniciarLimiteMejora, type RespuestaPesosPob, sinEvitados } from '../buscar-mejora';
+import { type ResultadoTrade, Trade } from '../trade';
+import { anadirMod, modDeLinea, modsElegidosHtml, piezaPuestaHtml, modsCompatibles, sugerirMods } from './buscar-mejora-vista';
+
+const trade = new Trade(async () => ({ estado: 500, cuerpo: null }) as never, 'L');
+trade.indexarStats({ result: [
+  { id: 'explicit', entries: [
+    { id: 'explicit.vida', text: '# to maximum Life' },
+    { id: 'explicit.vel', text: '#% increased Attack Speed' },
+    { id: 'explicit.vel_local', text: '#% increased Attack Speed (Local)' },
+  ] },
+  { id: 'fractured', entries: [{ id: 'fractured.vida', text: '# to maximum Life' }] },
+] });
+const ids = (t: string) => trade.idsDeMod(t);
+const pesos: RespuestaPesosPob = {
+  hueco: 'Ring 1', categoria: 'accessory.ring', suma: 100, build: {},
+  mods: [{ id: 'explicit.vida', peso: 1, aporte: 50 }, ...Array.from({ length: 40 }, (_, i) => ({ id: `explicit.m${i}`, peso: 1, aporte: 10 }))],
+};
+const grupos = gruposDeMods({ conMods: [{ texto: '#% increased Attack Speed', min: 10 }], sinMods: ['# to maximum Life'] }, ids);
+
+describe('mods a tener en cuenta y a evitar', () => {
+  it('pide uno de los ids de cada mod y excluye todos los de los evitados', () => {
+    expect(grupos).toEqual([
+      { type: 'count', value: { min: 1 }, filters: [{ id: 'explicit.vel', value: { min: 10 } }, { id: 'explicit.vel_local', value: { min: 10 } }] },
+      { type: 'not', filters: [{ id: 'explicit.vida' }, { id: 'fractured.vida' }] },
+    ]);
+    expect(gruposDeMods({}, ids)).toEqual([]);
+    expect(() => gruposDeMods({ sinMods: ['otro'] }, ids)).toThrow('otro');
+  });
+
+  it('un mod evitado no cuenta entre los que mejoran', () => {
+    expect(sinEvitados(pesos, grupos).mods.some((m) => m.id === 'explicit.vida')).toBe(false);
+    expect(sinEvitados(pesos, [])).toBe(pesos);
+  });
+
+  it('van detrás de los pesos y dentro del tope de mods, sin rebajarlo para la búsqueda siguiente', async () => {
+    reiniciarLimiteMejora();
+    const vistas: Array<{ query: { stats: Array<{ type: string; filters: unknown[] }> } }> = [];
+    const t = { buscar: async (q: unknown) => { vistas.push(q as never); return { ofertas: [], total: 50, enlace: '' } as unknown as ResultadoTrade; } };
+    await buscarMejoras(t, pesos, { estado: 'any', conSesion: true, grupos });
+    await buscarMejoras(t, pesos, { estado: 'any', conSesion: true });
+    expect(vistas[0].query.stats.map((s) => s.type)).toEqual(['weight', 'count', 'not']);
+    expect(vistas[0].query.stats[0].filters).toHaveLength(MAX_MODS - 4);
+    expect(vistas[1].query.stats[0].filters).toHaveLength(MAX_MODS);
+    expect(consultaMejoraSinSesion(pesos, { estado: 'any', grupos }).query.stats.map((s) => s.type)).toEqual(['count', 'count', 'not']);
+  });
+
+  it('sugiere por palabras y mueve el mod de una lista a otra', () => {
+    expect(trade.textosMods()).toEqual(['# to maximum Life', '#% increased Attack Speed']);
+    expect(sugerirMods(trade.textosMods(), 'speed att')).toEqual(['#% increased Attack Speed']);
+    expect(sugerirMods(trade.textosMods(), ' ')).toEqual(['#% increased Attack Speed', '# to maximum Life']);
+    const con = anadirMod({ con: [], sin: [] }, 'con', 'a');
+    expect(anadirMod(con, 'con', 'a')).toEqual(con);
+    expect(anadirMod(con, 'sin', 'a')).toEqual({ con: [], sin: [{ texto: 'a' }] });
+  });
+
+  it('solo deja los mods que pueden salir en la pieza', () => {
+    const textos = ['# to maximum Life', 'Adds # to # Fire Damage', '#% increased Attack Speed', 'Minions have +#% to all Elemental Resistances', '# to maximum Mana'];
+    expect(modsCompatibles(textos, [
+      '+(100-119) to maximum Life', 'Adds (1-2) to (3-4) Fire Damage', '(5-7)% reduced Attack Speed', 'Minions have +(5-7)% to all Elemental Resistances',
+    ])).toEqual(textos.slice(0, 4));
+    expect(modsCompatibles(textos, [])).toEqual(textos);
+  });
+
+  it('solo los que se piden llevan mínimo', () => {
+    expect(modsElegidosHtml('con', [{ texto: '# to maximum Life', min: 80 }])).toContain('value="80"');
+    expect(modsElegidosHtml('sin', [{ texto: '# to maximum Life' }])).not.toContain('<input');
+  });
+
+  it('la pieza puesta sale entera y sus mods se reconocen en el trade', () => {
+    const html = piezaPuestaHtml({
+      rareza: 'RARE', nombre: 'Gale Coil', base: 'Sapphire Ring', tipo: 'Ring', nivel: 80, nImplicitos: 1,
+      mods: ['+30% to Cold Resistance', '+85 to maximum Life'], propiedades: {} as never,
+    }, 'Ring 1', { con: [{ texto: '# to maximum Life' }], sin: [] });
+    expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
+    for (const t of ['Gale Coil', 'Sapphire Ring', 'iLvl 80', '+30% to Cold Resistance', '+85 to maximum Life', 'rarity-rare', 'bm-pm-corte']) expect(html).toContain(t);
+    expect(piezaPuestaHtml({ nombre: 'Gale Coil', mods: ['+85 to maximum Life'] }, 'Ring 1')).not.toContain('<button');
+    expect(modDeLinea(trade.textosMods(), '+85 to maximum Life')).toBe('# to maximum Life');
+    expect(modDeLinea(trade.textosMods(), '12% increased Attack Speed')).toBe('#% increased Attack Speed');
+    expect(modDeLinea(trade.textosMods(), 'Otra cosa')).toBeUndefined();
+  });
+});

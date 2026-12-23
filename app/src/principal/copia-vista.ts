@@ -6,7 +6,7 @@ import type { Copia } from '../item-visto';
 import { descripcionMoneda, imagenesMonedas, type DescripcionMoneda, type IconoMoneda } from '../plan-calculo';
 import { estadoDeItem, faseDe, tiersObjetivo, type AccionFase, type FalloPlan, type FasePlan, type ObjetivoPlan, type ResultadoPlan } from '../planificador';
 import type { Existencias } from '../stash-materiales';
-import { conIcono, esc, esResultadoOk, ilvlDe, materialesHtml, pasoHtml, selectorUnidad, type Compra } from './plan-vista';
+import { conIcono, esc, esResultadoOk, ilvlDe, ladoHtml, materialesHtml, pasosHtml, selectorUnidad, sinPrecioHtml, type Compra } from './plan-vista';
 
 export type Ruta = 'minimo' | 'comodo';
 type Calculo = ResultadoPlan | FalloPlan | 'calculando' | null;
@@ -120,7 +120,7 @@ function modsHtml(d: DatosCopia): string {
   const puestos = d.ahora ? estadoDeItem(d.ahora.crafteo, d.copia.plan.objetivos).estado.mascara : 0;
   return `<ul class="copia-mods">${d.copia.plan.objetivos.map((o, i) => {
     const hecho = (puestos & (1 << i)) !== 0;
-    return `<li class="${hecho ? 'is-hecho' : ''}"><span class="afijo ${o.tipo === 'Prefix' ? 'prefix' : 'suffix'}">${o.tipo === 'Prefix' ? 'P' : 'S'}</span>
+    return `<li class="${hecho ? 'is-hecho' : ''}">${ladoHtml(o.tipo)}
       <span>${esc(lineaDe(d, o))}</span>${o.tierMin > 1 ? `<small class="c-muted">${tx`o mejor`}</small>` : ''}${hecho ? `<span class="c-good" title="${tx`Ya lo lleva`}">✓</span>` : ''}</li>`;
   }).join('')}</ul>`;
 }
@@ -220,14 +220,15 @@ function faseHtml(d: DatosCopia, f: FasePlan, i: number, aqui: boolean, total: n
   const fractura = f.fija && !suyas.some((a) => a.accion.startsWith('Fracturing Orb')) && f.acciones.find((a) => a.accion.startsWith('Fracturing Orb'));
   if (fractura) suyas.splice(MAX_ACCIONES - 1, 1, fractura);
   const otras = f.acciones.length - suyas.length;
-  const hasta = f.fija ? tx('que fije uno de los tuyos') : i === 0 && n > 1 ? tx`que salga cualquiera de los ${n}` : f.rareza === 'Magic' && i > 0 ? tx('que sea raro') : tx`que lleve ${f.meta} de los ${n}`;
+  // El título ya dice hasta cuándo, salvo al fijar un mod y en lo que va después.
+  const hasta = f.fija ? tx('que fije uno de los tuyos') : f.fijado ? tx`que lleve ${f.meta} de los ${n}` : '';
   return `<li class="copia-fase${aqui ? ' is-aqui' : ''}"${aqui ? ' aria-current="step"' : ''}>
     <span class="copia-fase-num num">${i + 1}</span>
     <div class="copia-fase-cuerpo">
       <h3>${tituloFase(f, i, n)}${aqui ? ` <span class="tag tag-warn">${tx`Estás aquí`}</span>` : ''}</h3>
       <dl><dt>${tx`Usa`}</dt><dd>${suyas.map((a) => `<div>${nombreAccion(d, a)} <span class="c-muted">${cuando(d, a)}</span></div>`).join('')}${
-        otras > 0 ? `<div class="c-muted">${otras === 1 ? tx('Pocas veces, otro material: te lo dice al copiar el item.') : tx`Pocas veces, otros ${otras} materiales: te lo dice al copiar el item.`}</div>` : ''}</dd>
-      <dt>${tx`Hasta`}</dt><dd>${hasta}</dd>
+        otras > 0 ? `<div class="c-muted" title="${tx`Se usan pocas veces: al copiar el item sale cuándo toca cada uno`}">${tx`+${otras} más`}</div>` : ''}</dd>
+      ${hasta ? `<dt>${tx`Hasta`}</dt><dd>${hasta}</dd>` : ''}
       <dt>${tx`Si falla`}</dt><dd>${siFalla(f, i)}</dd></dl>
     </div>
     <div class="copia-fase-coste"><span class="cost-big num">${conIcono(d.formatear(f.coste), d.icono)}</span>
@@ -260,7 +261,7 @@ function plegadosHtml(d: DatosCopia, r: ResultadoPlan): string {
   const materiales = materialesHtml({ crafteo: base, plan: copia.plan, resultado: r, formatear, icono, existencias, compra: { estado: 'libre' } });
   return `${materiales ? plegado(d, 'materiales', tx('Lista de la compra'), `<div data-copia-zona="materiales">${materiales}</div>`) : ''}
     ${n >= 2 ? plegado(d, 'renunciar', tx('Cuánto baja si renuncias a un mod'), renunciarHtml(d, r)) : ''}
-    ${r.pasos.length ? plegado(d, 'pasos', tx('Los casos que más se repiten'), `<ol class="step-list">${r.pasos.map((p, i) => pasoHtml(p, i, n, formatear, icono, describe(d))).join('')}</ol>`) : ''}`;
+    ${r.pasos.length ? plegado(d, 'pasos', tx('Los casos que más se repiten'), pasosHtml(r.pasos, n, formatear, icono, describe(d))) : ''}`;
 }
 
 /** Todo lo que va debajo del campo para pegar un item. */
@@ -273,21 +274,20 @@ export function copiaHtml(d: DatosCopia): string {
   const total = fases.reduce((a, f) => a + f.coste, 0);
   const avisos = [
     copia.fuera?.length ? tx`No entra en la ruta: ${copia.fuera.map(esc).join(' · ')}` : '',
-    listo?.sinPrecio.length ? tx`Sin precio en poe.ninja: ${listo.sinPrecio.slice(0, 4).map(esc).join(', ')}${listo.sinPrecio.length > 4 ? '…' : ''}` : '',
     listo?.aproximado ? tx('Con 5 o 6 mods las cifras son algo optimistas') : '',
   ].filter(Boolean);
   return `<div class="panel">
       <div class="panel-title"><span>${esc(copia.nombre)}</span><span class="panel-title-right">${selectorUnidad(d.unidad).replace('data-plan=', 'data-copia=')}
-        <button type="button" class="btn btn-sm" data-copia="borrar">${tx`Borrar`}</button></span></div>
+        <button type="button" class="plan-quitar" data-copia="borrar" title="${tx`Borrar`}" aria-label="${tx`Borrar`}">✕</button></span></div>
       ${modsHtml(d)}
       ${avisos.map((a) => `<div class="plan-aviso c-warn">${a}</div>`).join('')}
       <div class="copia-pregunta"><span class="plan-subtitulo">${tx`¿Cómo lo quieres conseguir?`}</span>
-        <label class="plan-campo-base"><span>${tx`Precio de otra base (ex)`}</span><input type="number" min="0" step="any" data-copia="base" value="${esc(copia.plan.precioBaseEx)}"></label></div>
+        <label class="plan-campo-base" title="${tx`Lo que cuesta otra base igual, en exalted: cuenta cada vez que hay que empezar de nuevo.`}"><span>${tx`Otra base (ex)`}</span><input type="number" min="0" step="any" data-copia="base" value="${esc(copia.plan.precioBaseEx)}"></label></div>
       ${opcionesHtml(d)}
     </div>
     ${listo ? `<div class="panel">${ahoraHtml(d, fases, fase)}
-      ${fases.length ? `<div class="plan-subtitulo">${fases.length === 1 ? tx('La ruta entera, en 1 fase') : tx`La ruta entera, en ${fases.length} fases`}</div>
+      ${fases.length ? `<div class="plan-subtitulo" title="${tx`Son medias estimadas: GGG no publica las probabilidades reales.`}">${fases.length === 1 ? tx('La ruta entera, en 1 fase') : tx`La ruta entera, en ${fases.length} fases`}</div>
       <ol class="copia-fases">${fases.map((f, i) => faseHtml(d, f, i, i === fase, total)).join('')}</ol>` : ''}
       ${plegadosHtml(d, listo)}
-      <p class="rec-nota">${tx`Son medias estimadas: GGG no publica las probabilidades reales.`}</p></div>` : ''}`;
+      ${sinPrecioHtml(listo.sinPrecio)}</div>` : ''}`;
 }

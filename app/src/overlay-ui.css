@@ -298,7 +298,7 @@
   transition: background-color 90ms ease, color 90ms ease;
 }
 
-.ov-ico-craft {
+.ov-ico-tab {
   flex: none;
   width: 18px;
   height: 18px;
@@ -366,7 +366,7 @@
 /* Subpestañas de Ajustes del overlay */
 .ov-aj-tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   background: rgba(12, 9, 7, 0.9);
   border-bottom: 1px solid rgba(122, 95, 56, 0.36);
 }
@@ -623,9 +623,41 @@
   gap: 6px;
 }
 
-.ajustes .mapa-checks {
-  max-height: 260px;
+.ov-aj-det { color: var(--tenue); font-size: 12px; }
+.ov-aj-beta {
+  padding: 0 4px;
+  border: 1px dashed var(--tenue);
+  border-radius: var(--t-radius, 3px);
+  color: var(--tenue);
+  font-size: 11px;
 }
+.ajustes .ov-aj-nota { margin: 0 0 2px; text-align: left; }
+
+/* Build de PoB2 con su botón de actualizar al lado */
+.ov-aj-build { display: flex; align-items: center; gap: 6px; }
+.ov-aj-build label { flex: 1 1 auto; min-width: 0; }
+.ov-aj-build button { width: 28px; padding: 0; }
+
+/* Atajos (solo lectura): acción a la izquierda y tecla alineada a la derecha */
+.ov-aj-atajo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 0;
+  font-size: 14px;
+}
+.ov-aj-atajo .kbd {
+  min-width: 64px;
+  padding: 1px 8px;
+  border: 1px solid var(--bronce);
+  color: #f2cf73;
+  font-size: 12px;
+  text-align: center;
+}
+html[data-modo-tema='claro'] .ov-aj-atajo .kbd { color: var(--text-strong); }
+.ov-aj-atajo.is-vacio { color: var(--tenue); }
+.ov-aj-atajo.is-vacio .kbd { border-style: dashed; opacity: 0.6; }
 
 /* Rápido / Amplio y «Buscar» en la misma línea; sin selector, el botón queda centrado. */
 .fila-buscar { align-items: center; margin-top: 6px; }

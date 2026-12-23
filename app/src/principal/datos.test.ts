@@ -14,6 +14,8 @@ import {
   formatearPropiedades,
   guardarAjustesTrade,
   guardarCuentaPoeOverlay,
+  guardarLigaElegida,
+  ligasElegibles,
   guardarMapasPeligroOverlay,
   leerAjustesTrade,
   leerCuentaPoeOverlay,
@@ -394,6 +396,32 @@ describe('ajustes compartidos de Stash (ligaTrade y cuentaPoe)', () => {
 
     guardarMapasPeligroOverlay([], storage);
     expect(leerMapasPeligroOverlay(storage)).toEqual([]);
+  });
+});
+
+describe('elegir liga desde la ventana principal', () => {
+  const ninja = [{ name: 'Nueva' }, { name: 'Solo ninja' }, { name: 'Standard' }];
+
+  it('solo ofrece las ligas que están en poe.ninja y en el trade, en el orden de poe.ninja', () => {
+    const trade = [{ id: 'Standard' }, { id: 'nueva-id', text: 'Nueva' }, { id: 'Solo trade' }];
+    expect(ligasElegibles(ninja, trade)).toEqual([
+      { ligaNinja: 'Nueva', ligaTrade: 'nueva-id' },
+      { ligaNinja: 'Standard', ligaTrade: 'Standard' },
+    ]);
+  });
+
+  it('sin la lista del trade usa el nombre de poe.ninja para las dos', () => {
+    expect(ligasElegibles([{ name: 'Nueva' }], [])).toEqual([{ ligaNinja: 'Nueva', ligaTrade: 'Nueva' }]);
+    expect(ligasElegibles([], [])).toEqual([]);
+  });
+
+  it('guarda las dos claves conservando el resto de ajustes', () => {
+    const datos = new Map([['ajustes', JSON.stringify({ ligaNinja: 'A', ligaTrade: 'A', cuentaPoe: 'V#1', opacidad: 0.8 })]]);
+    guardarLigaElegida({ ligaNinja: 'B', ligaTrade: 'b-id' }, {
+      getItem: (k) => datos.get(k) ?? null,
+      setItem: (k, v) => { datos.set(k, v); },
+    });
+    expect(JSON.parse(datos.get('ajustes')!)).toEqual({ ligaNinja: 'B', ligaTrade: 'b-id', cuentaPoe: 'V#1', opacidad: 0.8 });
   });
 });
 

@@ -160,7 +160,7 @@ function etiquetaTier(pool: RespuestaModsPob['pool'], m: ModEmulado, nivelItem: 
 const lineasHtml = (m: ModEmulado, catalizador?: string): string =>
   `<span class="emu-mod-lineas">${lineasConCalidad(m, catalizador).map((l) => `<span>${esc(l)}</span>`).join('')}</span>`;
 
-function renderListaMods(datos: DatosVistaEmulador, tipo: 'Prefix' | 'Suffix', titulo: string, vacio: string): string {
+function renderListaMods(datos: DatosVistaEmulador, tipo: 'Prefix' | 'Suffix', titulo: string): string {
   const modsPob = datos.mods!;
   const estado = datos.estado!;
   const material = materialElegido(datos);
@@ -183,7 +183,7 @@ function renderListaMods(datos: DatosVistaEmulador, tipo: 'Prefix' | 'Suffix', t
             </li>`;
           })
           .join('')}</ul>`
-      : `<div class="emu-sin-mods">${esc(vacio)}</div>`;
+      : '';
 
   return `<div class="emu-grupo-afijo">
     <div class="emu-grupo-cab">
@@ -194,7 +194,7 @@ function renderListaMods(datos: DatosVistaEmulador, tipo: 'Prefix' | 'Suffix', t
   </div>`;
 }
 
-function renderItemHtml(datos: DatosVistaEmulador): string {
+function renderItemHtml(datos: DatosVistaEmulador, acciones: string): string {
   const modsPob = datos.mods!;
   const estado = datos.estado!;
   const max = cupoLado(estado.rareza, estado.tipo, estado.mods, 'Prefix') + cupoLado(estado.rareza, estado.tipo, estado.mods, 'Suffix');
@@ -204,6 +204,7 @@ function renderItemHtml(datos: DatosVistaEmulador): string {
 
   return `<div class="emu-item ${CLASE_RAREZA[estado.rareza]}">
     <div class="emu-item-cab">
+      ${acciones}
       <div class="emu-item-base">${esc(modsPob.base)}</div>
       <div class="emu-item-meta">
         <span>${esc(ETIQUETA_RAREZA[estado.rareza])}</span>
@@ -214,8 +215,8 @@ function renderItemHtml(datos: DatosVistaEmulador): string {
       </div>
     </div>
     <div class="emu-afijos">
-      ${renderListaMods(datos, 'Prefix', tx('Prefijos'), tx('Sin prefijos'))}
-      ${renderListaMods(datos, 'Suffix', tx('Sufijos'), tx('Sin sufijos'))}
+      ${renderListaMods(datos, 'Prefix', tx('Prefijos'))}
+      ${renderListaMods(datos, 'Suffix', tx('Sufijos'))}
     </div>
     ${estado.mods.some((m) => m.marca) ? `<div class="emu-reforjar"><button type="button" data-emu="reforjar">${tx`Reforjar los mods marcados`}</button></div>` : ''}
   </div>`;
@@ -251,9 +252,7 @@ function renderEquipado(datos: DatosVistaEmulador): string {
   const cab = (derecha: string) => `<div class="emu-gasto-cab"><span class="emu-subtitulo">${tx`Frente a lo equipado`}</span>${derecha}</div>`;
   const pieza = piezas.find((p) => p.hueco === datos.hueco) ?? piezas.find((p) => p.preferida) ?? piezas[0];
   if (!pieza) {
-    return `<div class="emu-equipado">${cab('')}
-      <div class="emu-gasto-nota">${tx`No sé qué llevas puesto aquí: copia tu pieza en el juego y pulsa «Lo llevo puesto» en Price Check, o elige tu build de PoB2 en Ajustes.`}</div>
-    </div>`;
+    return `<details class="craft-detalle"><summary>${tx`Comparar con lo que llevas puesto`}</summary><div>${tx`Copia tu pieza en el juego y pulsa «Lo llevo puesto» en Price Check, o elige tu build de PoB2 en Ajustes.`}</div></details>`;
   }
   const estado = datos.estado!;
   const filas = compararCraft(estado.mods.flatMap((m) => lineasConCalidad(m, estado.catalizador)), pieza.mods);
@@ -420,7 +419,7 @@ function renderSelectorOmen({ omen: omenActivo, icono, mods, menuAbierto }: Dato
   return renderDesplegable(
     'omen',
     'elegir-omen',
-    tx('Omen activo (opcional)'),
+    tx('Omen'),
     tx('Sin omen'),
     omenActivo,
     grupos,
@@ -484,12 +483,7 @@ function renderGastoHtml(datos: DatosVistaEmulador): string {
   const estado = datos.estado!;
   const entradas = Object.entries(estado.gasto).filter(([, usos]) => usos > 0);
   if (entradas.length === 0) {
-    return `<div class="emu-gasto">
-      <div class="emu-gasto-cab">
-        <span class="emu-subtitulo">${tx`Gasto acumulado`}</span>
-      </div>
-      <div class="emu-gasto-nota">${tx`Sin gasto todavía.`}</div>
-    </div>`;
+    return '';
   }
 
   const formatear = datos.formatear ?? formatearPrecioDefecto;
@@ -550,9 +544,6 @@ function renderGastoHtml(datos: DatosVistaEmulador): string {
 export function emuladorHtml(datos: DatosVistaEmulador): string {
   if (!datos.mods || !datos.estado) {
     return `<div class="emu-panel">
-      <div class="emu-cabecera">
-        <h3 class="emu-titulo">${tx`Emulador de crafteo`}</h3>
-      </div>
       <div class="emu-vacio">${tx`Copia un item o elige una base para simular crafteos con orbes, esencias, huesos y omens.`}</div>
     </div>`;
   }
@@ -570,16 +561,12 @@ export function emuladorHtml(datos: DatosVistaEmulador): string {
     : '';
 
   return `<div class="emu-panel">
-    <div class="emu-cabecera">
-      <h3 class="emu-titulo">${tx`Emulador de crafteo`}</h3>
-      <div class="emu-acciones-cab">
-        <button type="button" data-emu="deshacer"${puedeDeshacer ? '' : ' disabled'}>${tx`Deshacer`}</button>
-        <button type="button" data-emu="reiniciar"${puedeReiniciar ? '' : ' disabled'}>${tx`Reiniciar`}</button>
-      </div>
-    </div>
     <div class="emu-grid">
       <div class="emu-col">
-        ${renderItemHtml(datos)}
+        ${renderItemHtml(datos, `<div class="emu-acciones-cab">
+          <button type="button" data-emu="deshacer"${puedeDeshacer ? '' : ' disabled'}>${tx`Deshacer`}</button>
+          <button type="button" data-emu="reiniciar"${puedeReiniciar ? '' : ' disabled'}>${tx`Reiniciar`}</button>
+        </div>`)}
         ${renderEquipado(datos)}
         ${renderGastoHtml(datos)}
       </div>

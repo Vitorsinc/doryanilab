@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 const CONFIG: &str = "poe2_production_Config.ini";
 
 /// Carpetas «Documentos\My Games\Path of Exile 2» posibles (también si Documentos está en OneDrive).
-fn carpetas_juego() -> Vec<PathBuf> {
+pub(crate) fn carpetas_juego() -> Vec<PathBuf> {
     let mut v = Vec::new();
     for var in ["USERPROFILE", "OneDrive", "OneDriveConsumer"] {
         if let Ok(base) = std::env::var(var) {
@@ -178,7 +178,7 @@ fn reunir() -> ArchivosLocales {
     }
 }
 
-/// Qué archivos locales ha encontrado la app y lo que se lee de ellos (Ajustes > Inicio y privacidad).
+/// Qué archivos locales ha encontrado la app y lo que se lee de ellos (Ajustes > Sistema).
 #[tauri::command]
 pub async fn archivos_locales() -> ArchivosLocales {
     tauri::async_runtime::spawn_blocking(reunir).await.unwrap_or_default()

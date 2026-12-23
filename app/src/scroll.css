@@ -1,0 +1,7 @@
+/* Barras de desplazamiento de toda la app, el overlay, las tarjetas y el templo: finas, sin fondo y con las puntas redondas.
+   No usar scrollbar-width ni scrollbar-color en una zona: el navegador ignora entonces estas reglas. */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: #3D2E1C; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--border-bronze, #6E5532); }

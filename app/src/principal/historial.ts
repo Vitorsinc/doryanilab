@@ -1,6 +1,8 @@
 // Historial local de items copiados con Ctrl+C (persiste en localStorage bajo "onmypath.historial").
 import type { Rareza } from '../item';
 import type { VeredictoMejora } from '../mejora';
+import { COMA, MILES } from '../i18n';
+import { diaLocal } from '../stash';
 
 export const CLAVE_HISTORIAL = 'onmypath.historial';
 export const LIMITE_HISTORIAL = 200;
@@ -9,6 +11,8 @@ export type FuentePrecio = 'trade' | 'ninja';
 
 export interface EntradaHistorial {
   hora: string;
+  /** Cuándo se copió (ms). No está en las entradas guardadas con la 0.7.0 o anteriores. */
+  cuando?: number;
   nombre: string;
   base: string;
   rareza: Rareza;
@@ -111,6 +115,34 @@ export function actualizarVeredictoHistorial(
   return copia;
 }
 
+/** Entradas cuyo nombre, base o texto contienen todas las palabras buscadas, con su posición en el historial. */
+export function buscarEnHistorial(
+  lista: readonly EntradaHistorial[],
+  busqueda: string,
+): { entrada: EntradaHistorial; indice: number }[] {
+  const palabras = busqueda.toLowerCase().split(/\s+/).filter(Boolean);
+  return lista
+    .map((entrada, indice) => ({ entrada, indice }))
+    .filter(({ entrada }) => {
+      const texto = `${entrada.nombre} ${entrada.base} ${entrada.texto}`.toLowerCase();
+      return palabras.every((p) => texto.includes(p));
+    });
+}
+
+/** Día en que se copió: «hoy», «ayer», la fecha local (AAAA-MM-DD) o '' si la entrada no lo guardó. */
+export function diaDeEntrada(e: Pick<EntradaHistorial, 'cuando'>, ahora: Date = new Date()): string {
+  if (e.cuando === undefined) return '';
+  const dia = diaLocal(new Date(e.cuando).toISOString());
+  if (dia === diaLocal(ahora.toISOString())) return 'hoy';
+  const ayer = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - 1, 12);
+  return dia === diaLocal(ayer.toISOString()) ? 'ayer' : dia;
+}
+
+/** Si lo que encabeza el historial se acaba de copiar (y no es solo un precio o un icono nuevo). */
+export function hayCopiaNueva(antes: readonly EntradaHistorial[], ahora: readonly EntradaHistorial[]): boolean {
+  return antes[0]?.texto !== ahora[0]?.texto || antes[0]?.cuando !== ahora[0]?.cuando;
+}
+
 export function serializarHistorial(lista: readonly EntradaHistorial[]): string {
   return JSON.stringify(lista.slice(0, LIMITE_HISTORIAL));
 }
@@ -120,6 +152,7 @@ function esEntradaValida(v: unknown): v is EntradaHistorial {
   const o = v as Record<string, unknown>;
   return (
     typeof o.hora === 'string' &&
+    (o.cuando === undefined || (typeof o.cuando === 'number' && Number.isFinite(o.cuando))) &&
     typeof o.nombre === 'string' &&
     typeof o.base === 'string' &&
     typeof o.rareza === 'string' &&
@@ -133,12 +166,24 @@ function esEntradaValida(v: unknown): v is EntradaHistorial {
   );
 }
 
+/**
+ * Pasa las cifras de un precio guardado a los separadores de otro idioma: «2,4 div» ↔ «2.4 div».
+ * Los precios llevan dos decimales como mucho, así que un separador seguido de tres cifras justas es de millares.
+ */
+export function precioEnIdioma(precio: string, coma: string = COMA, miles: string = MILES): string {
+  return precio.replace(/\d+(?:[.,]\d+)+/g, (cifra) =>
+    cifra.replace(/[.,](\d+)/g, (_, cifras: string) => (cifras.length === 3 ? miles : coma) + cifras));
+}
+
 export function deserializarHistorial(json: string | null | undefined): EntradaHistorial[] {
   if (!json) return [];
   try {
     const parsed: unknown = JSON.parse(json);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(esEntradaValida).slice(0, LIMITE_HISTORIAL);
+    return parsed
+      .filter(esEntradaValida)
+      .slice(0, LIMITE_HISTORIAL)
+      .map((e) => (e.precio === undefined ? e : { ...e, precio: precioEnIdioma(e.precio) }));
   } catch {
     return [];
   }

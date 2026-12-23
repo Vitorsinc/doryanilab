@@ -1,9 +1,32 @@
 /* Desplegable personalizado de piezas equipadas con imagen en «Buscar mejora en el trade». */
 
-/* Etiqueta encima de cada campo, con los controles alineados por abajo. */
-#buscar-mejora .rec-filtros {
-  align-items: flex-end;
+/* Todos los campos en una fila; si no caben, los mods y el botón en otra. */
+.bm-lado { container-type: inline-size; min-width: 0; }
+.bm-cuerpo:has(> .item-card:not([hidden])) { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr); gap: 14px; align-items: start; }
+.bm-form {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 8px;
+  align-items: start;
+  font-size: var(--fs-sm);
 }
+.bm-form > * { min-width: 0; }
+.bm-pieza, .bm-divisa { grid-column: span 3; }
+.bm-busco { grid-column: span 4; }
+.bm-precio { grid-column: span 2; }
+.bm-col-con, .bm-col-sin { grid-column: span 5; }
+.bm-buscar { grid-column: span 2; margin-top: 16px; height: var(--alto-control); }
+.bm-form .desp-etq { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#buscar-mejora .bm-form :is(select, .desp-btn, .bm-desp-btn) { width: 100%; min-width: 0; margin: 0; }
+@container (min-width: 900px) {
+  .bm-form { grid-template-columns: 3fr 3.4fr 92px 3.4fr 4.5fr 4.5fr 90px; }
+  .bm-form > .desp, .bm-form > * { grid-column: auto; }
+}
+@container (max-width: 480px) {
+  .bm-form > * { grid-column: span 6; }
+  .bm-form > .bm-buscar { grid-column: 1 / -1; margin-top: 0; }
+}
+[data-bm='salida']:not(:empty) { margin-top: 12px; }
 
 /* La medida invisible de los desplegables no tiene alto: sin esto, el hueco de la columna los subiría. */
 #buscar-mejora .desp > .desp-medida {
@@ -15,22 +38,9 @@
   left: 0;
 }
 
-#buscar-mejora input[type='number'] {
-  box-sizing: border-box;
-  width: 100px;
-  height: var(--alto-control);
-  padding: 0 9px;
-  outline: 0;
-}
-
-#buscar-mejora input[type='number']:focus-visible {
-  border-color: var(--border-bronze-hover);
-}
-
 .bm-desp {
   position: relative;
   min-width: 0;
-  max-width: 420px;
 }
 
 .bm-desp-btn {
@@ -86,3 +96,56 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Pedir o evitar un mod desde la pieza puesta: los botones van en los márgenes y se ven del todo al apuntar. */
+.bm-pm { display: grid; grid-template-columns: 20px minmax(0, 1fr) 20px; align-items: center; color: var(--mod-color); line-height: 1.5; }
+.bm-pm.is-fijo { display: block; }
+.bm-pm-corte { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--border-subtle); }
+.bm-pm.is-sin > span { text-decoration: line-through; opacity: 0.7; }
+#buscar-mejora .bm-pm-btn {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  color: var(--text-muted);
+  font: 700 14px/20px var(--font-body);
+  opacity: 0.35;
+  cursor: pointer;
+}
+#buscar-mejora :is(.bm-pm:hover .bm-pm-btn, .bm-pm-btn:focus-visible, .bm-pm-btn[aria-pressed='true']) { opacity: 1; }
+#buscar-mejora .bm-pm-con:is(:hover, [aria-pressed='true']) { color: var(--good); }
+#buscar-mejora .bm-pm-sin:is(:hover, [aria-pressed='true']) { color: var(--bad); }
+
+/* Mods a tener en cuenta y a evitar. */
+#buscar-mejora .bm-mods-col { position: relative; min-width: 0; }
+#buscar-mejora :is(.bm-mods-buscar, .bm-precio > input) {
+  box-sizing: border-box;
+  flex: none;
+  width: 100%;
+  height: var(--alto-control);
+  padding: 0 9px;
+  background: var(--d-fondo);
+  border: 1px solid var(--d-linea);
+  border-radius: var(--d-radio);
+  outline: 0;
+  color: var(--d-texto);
+  font: 500 13px/1.3 var(--font-body);
+}
+#buscar-mejora :is(.bm-mods-buscar, .bm-precio > input):focus { border-color: var(--d-linea-viva); }
+#buscar-mejora .bm-mods-col .desp-menu { top: calc(18px + var(--alto-control)); right: auto; left: 0; width: max-content; min-width: 100%; max-width: min(420px, 90cqw); max-height: 320px; overflow-y: auto; }
+#buscar-mejora .bm-col-sin .desp-menu { left: auto; right: 0; }
+#buscar-mejora .bm-mods-col .desp-op-txt { white-space: normal; }
+#buscar-mejora .bm-mods-buscar { padding-right: 28px; cursor: pointer; text-overflow: ellipsis; }
+#buscar-mejora .bm-mods-buscar:focus { cursor: text; }
+#buscar-mejora .bm-mods-col > .desp-chev { position: absolute; top: calc(17px + var(--alto-control) / 2); right: 9px; transform: translateY(-50%); pointer-events: none; }
+#buscar-mejora .bm-mods-col .desp-op { content-visibility: auto; contain-intrinsic-size: auto 26px; }
+.bm-mods-nada { padding: 6px 9px; color: var(--d-tenue); }
+.bm-mod { display: flex; align-items: center; gap: 6px; min-height: 26px; }
+.bm-mod-txt { flex: 0 1 auto; min-width: 0; color: var(--mod-color, var(--text-main)); }
+.bm-mod-sin .bm-mod-txt { color: var(--bad); }
+#buscar-mejora .bm-mod input[type='number'] { width: 62px; height: 24px; }
+.bm-mod-quitar { padding: 2px 5px; background: none; border: 0; color: var(--text-muted); font-size: 11px; cursor: pointer; }
+.bm-mod-quitar:hover { color: var(--text-strong); }

@@ -1,8 +1,14 @@
 // Campos mín/máx de los filtros del trade, iguales en el overlay y en la ventana principal:
 // se escriben (con el valor ya seleccionado), o se cambian con ▴▾, las flechas o la rueda.
-import { tx } from './i18n';
+import { PCT, tx } from './i18n';
 import { type Filtro, parsearLimite, rangoInvalido } from './trade';
 import { valorMod } from './item';
+
+/** Opciones de «Margen de los mods»: cuánto por debajo del valor del item empieza la búsqueda. Sin margen, «0 %», no «−0 %». */
+export function opcionesMargen(actual?: number): string {
+  return [0, 0.05, 0.1, 0.2, 0.3].map((t) =>
+    `<option value="${t}"${t === actual ? ' selected' : ''}>${t ? '−' : ''}${Math.round(t * 100)}${PCT}</option>`).join('');
+}
 
 /** Campos mínimo y máximo de un filtro; vacío = sin límite. `prefijo`: atributo con el índice (data-min o data-trade-min). */
 export function limitesHtml(f: Filtro, i: number, prefijo: 'data-' | 'data-trade-' = 'data-'): string {

@@ -41,6 +41,8 @@ export interface OpcionesEditorAtajos {
   invocar?: InvocadorAtajos;
   storage?: AlmacenamientoAtajos;
   alAvisar?: (mensaje: string) => void;
+  /** Tras guardar un cambio: los textos que nombran una tecla se actualizan. */
+  alGuardar?: () => void;
 }
 
 export interface ControladorEditorAtajos {
@@ -163,10 +165,7 @@ export function renderPanelAtajos(
     return `
       <div class="setting-row atajo-row${error ? ' has-error' : ''}" data-atajo-row="${clave}">
         <div class="atajo-row-main">
-          <div class="atajo-info">
-            <div>${esc(etiqueta)}</div>
-            <div class="setting-desc">${esc(ayuda)}</div>
-          </div>
+          <div class="atajo-info" title="${esc(ayuda)}">${esc(etiqueta)}</div>
           <div class="atajo-controles">
             <button type="button" class="${btnClases}" data-atajo-capturar="${clave}" aria-pressed="${esCap}"${guardando ? ' disabled' : ''} title="${esc(btnTitulo)}">${esc(btnTexto)}</button>
             <button type="button" class="atajo-limpiar" data-atajo-limpiar="${clave}"${!combo || combo === COPIA_JUEGO || guardando ? ' disabled' : ''} title="${clave === 'atajoAnalizar' ? tx('Volver a Ctrl+C') : tx('Quitar atajo')}" aria-label="${clave === 'atajoAnalizar' ? tx('Volver a Ctrl+C en') : tx('Quitar atajo de')} ${esc(etiqueta)}">✕</button>
@@ -186,6 +185,10 @@ export function renderPanelAtajos(
     </div>
     ${errorGeneralHtml}
     ${filasAcciones}
+    <details class="aj-ayuda">
+      <summary>${tx`Cuándo funciona cada uno`}</summary>
+      ${ACCIONES_ATAJO.map(({ etiqueta, ayuda }) => `<p>${esc(etiqueta)} · ${esc(ayuda)}.</p>`).join('')}
+    </details>
   `;
 }
 
@@ -202,7 +205,7 @@ export function renderAtajosRapidos(atajos: MapaAtajos): string {
 
 /** Conecta el editor interactivo de atajos en Ajustes y mantiene sincronizada la barra lateral. */
 export function iniciarEditorAtajos(opts: OpcionesEditorAtajos): ControladorEditorAtajos {
-  const { panelEl, sidebarEl, invocar, storage, alAvisar } = opts;
+  const { panelEl, sidebarEl, invocar, storage, alAvisar, alGuardar } = opts;
   let atajos: MapaAtajos = leerAtajosGuardados(storage);
   let capturando: AccionAtajo | null = null;
   let errores: ErroresAtajos = {};
@@ -271,6 +274,7 @@ export function iniciarEditorAtajos(opts: OpcionesEditorAtajos): ControladorEdit
       if (res.ok) {
         atajos = res.atajos;
         errores = {};
+        alGuardar?.();
         if (avisoOk) alAvisar?.(avisoOk);
       } else {
         errores = claveError === 'general' ? { general: res.error } : { [claveError]: res.error };

@@ -376,6 +376,41 @@ describe('resumirOfertas', () => {
     expect(r.confianza).toBe('media');
     expect(r.moneda).toBe('exalted');
   });
+
+  const resumen = async (...precios: Array<[number, string?]>) => {
+    const ninja = new Ninja(falsa([]), 'Liga');
+    await ninja.cargarDivisas();
+    const r = resumirOfertas(precios.map(([cantidad, vendedor]) => ({ cantidad, divisa: 'exalted', vendedor })), ninja.divisas);
+    const ex = (v?: number) => (v === undefined ? undefined : Math.round(v / ninja.divisas.aPrimaria(1, 'exalted')!));
+    return { ...r, valores: r.valores.map(ex), minimo: ex(r.minimo), estimado: ex(r.estimado) };
+  };
+
+  it('cuenta un solo precio por vendedor, el más bajo', async () => {
+    const r = await resumen([44, 'a'], [40, 'a'], [41, 'a'], [50, 'b'], [60, 'c']);
+    expect(r.valores).toEqual([40, 50, 60]);
+    expect(r.confianza).toBe('media');
+  });
+
+  it('no deja que un vendedor con varios anuncios baratos fije el precio', async () => {
+    const r = await resumen([1, 'a'], [1, 'a'], [1, 'a'], [40, 'b'], [42, 'c'], [45, 'd'], [50, 'e'], [52, 'f'], [55, 'g'], [55, 'h']);
+    expect(r).toMatchObject({ minimo: 40, estimado: 45, apartados: 1, confianza: 'media' });
+  });
+
+  it('aparta también a dos vendedores sospechosos', async () => {
+    expect(await resumen([1, 'a'], [2, 'b'], [40, 'c'], [42, 'd'], [45, 'e'])).toMatchObject({ minimo: 40, apartados: 2 });
+  });
+
+  it('no aparta nada si los de detrás no coinciden o son pocos', async () => {
+    expect(await resumen([1, 'a'], [5, 'b'], [20, 'c'], [60, 'd'])).toMatchObject({ minimo: 1, apartados: 0, confianza: 'baja' });
+    expect(await resumen([1, 'a'], [40, 'b'], [42, 'c'])).toMatchObject({ minimo: 1, apartados: 0, confianza: 'baja' });
+  });
+
+  it('la confianza alta pide ocho vendedores que coincidan', async () => {
+    const ocho = (...p: number[]) => resumen(...p.map((v, i): [number, string] => [v, `v${i}`]));
+    expect((await ocho(40, 42, 45, 50, 52, 55, 55, 60)).confianza).toBe('alta');
+    expect((await ocho(20, 30, 40, 50, 60, 70, 80, 90)).confianza).toBe('media');
+    expect((await ocho(1, 5, 20, 60, 150, 300, 400, 500)).confianza).toBe('baja');
+  });
 });
 
 describe('textosMods', () => {

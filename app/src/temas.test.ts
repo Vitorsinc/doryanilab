@@ -11,7 +11,7 @@ import {
 
 describe('temas de la aplicación', () => {
   it('incluye el tema clásico de PoE2 más temas oscuros y claros modernos', () => {
-    expect(TEMA_POR_DEFECTO).toBe('poe2');
+    expect(TEMA_POR_DEFECTO).toBe('doryani');
     expect(TEMAS.some((t) => t.id === 'poe2' && t.modo === 'oscuro')).toBe(true);
     expect(TEMAS.filter((t) => t.modo === 'oscuro').length).toBeGreaterThanOrEqual(4);
     expect(TEMAS.filter((t) => t.modo === 'claro').length).toBeGreaterThanOrEqual(2);
@@ -20,6 +20,7 @@ describe('temas de la aplicación', () => {
   it('valida ids de tema y devuelve el por defecto si el valor guardado es inválido', () => {
     expect(esTema('poe2')).toBe(true);
     expect(esTema('obsidiana')).toBe(true);
+    expect(esTema('doryani')).toBe(true);
     expect(esTema('papel')).toBe(true);
     expect(esTema('inventado')).toBe(false);
     expect(esTema(null)).toBe(false);
@@ -30,6 +31,8 @@ describe('temas de la aplicación', () => {
     expect(leerTema(sinValor)).toBe(TEMA_POR_DEFECTO);
     expect(leerTema(invalido)).toBe(TEMA_POR_DEFECTO);
     expect(leerTema(valido)).toBe('pergamino');
+    // Quien eligió el clásico lo conserva aunque ya no sea el predeterminado.
+    expect(leerTema({ getItem: () => 'poe2' })).toBe('poe2');
   });
 
   it('devuelve definición con modo y muestras para cada tema', () => {

@@ -98,7 +98,6 @@ function crearContenedorMock() {
 describe('emuladorHtml: estado vacío e item normal inicial', () => {
   it('muestra mensaje vacío cuando no hay base cargada', () => {
     const html = emuladorHtml({ mods: null, estado: null, omen: '' });
-    expect(html).toContain('Emulador de crafteo');
     expect(html).toContain('Copia un item o elige una base');
     expect(html).not.toContain('data-emu="orbe"');
   });
@@ -113,11 +112,10 @@ describe('emuladorHtml: estado vacío e item normal inicial', () => {
     expect(html).toContain('iLvl 80');
     expect(html).toContain('Prefijos');
     expect(html).toContain('Sufijos');
-    expect(html).toContain('Sin prefijos');
-    expect(html).toContain('Sin sufijos');
+    expect(html).not.toContain('emu-lista-mods');
     expect(html).toContain('data-emu="deshacer" disabled');
     expect(html).toContain('data-emu="reiniciar" disabled');
-    expect(html).toContain('Sin gasto todavía.');
+    expect(html).not.toContain('Gasto acumulado');
 
     // En Normal solo se pueden usar Transmutation (y sus variantes) y Alchemy
     expect(botonMoneda(html, 'Orb of Transmutation')).not.toContain(' disabled');
@@ -313,7 +311,7 @@ describe('crearEmulador: eventos delegados y persistencia ante misma base/nivel'
     // Reiniciar vuelve a Normal vacío
     mock.disparar('click', { emu: 'reiniciar' });
     expect(mock.innerHTML).toContain('Normal');
-    expect(mock.innerHTML).toContain('Sin gasto todavía.');
+    expect(mock.innerHTML).not.toContain('Gasto acumulado');
 
     // Cambiar de nivel o base SÍ reinicia el item
     mock.disparar('click', { emu: 'orbe', moneda: 'Orb of Transmutation' });

@@ -36,15 +36,14 @@ export function filasMetodosHtml(metodos: MetodoObjetivo[], op: OpcionesMetodos)
   const filas = op.todos ? metodos : metodos.slice(0, FILAS_METODOS);
   const html = filas.map((m) => `
     <tr>
-      <td class="c-currency" style="font-weight: 600;">
+      <td class="c-currency" style="font-weight: 600;" title="${esc(efectoMetodo(m))}">
         <span class="item-cell">${[...new Set(m.monedas)].map(op.icono).join('')}<span>${esc(m.nombre)}</span></span>
       </td>
-      <td class="c-muted">${esc(efectoMetodo(m))}</td>
       <td class="ta-r num c-mod" style="font-weight: 600;">${esc(formatearProbabilidad(m.prob))}</td>
       <td class="ta-r num">${esc(formatearIntentos(1 / m.prob))}</td>
       <td class="ta-r num" style="color: var(--text-strong);">${m.costeEsperado !== undefined ? op.coste(m.costeEsperado) : '<span class="c-muted">—</span>'}</td>
     </tr>`).join('');
   if (metodos.length <= FILAS_METODOS) return html;
   const boton = op.todos ? tx('Ver menos') : tx`Ver todos (${metodos.length})`;
-  return `${html}<tr><td colspan="5" class="ta-c"><button type="button" id="craft-real-todos">${boton}</button></td></tr>`;
+  return `${html}<tr><td colspan="4" class="ta-c"><button type="button" id="craft-real-todos">${boton}</button></td></tr>`;
 }

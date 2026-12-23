@@ -39,15 +39,18 @@ export function crearCopia(raiz: HTMLElement, dep: DependenciasCopia) {
   let seqSin = 0;
 
   raiz.innerHTML = `<div class="panel">
-      <div class="panel-title">${tx`Copiar un item`}</div>
-      <p class="rec-nota">${tx`Pulsa ⚒ en una oferta del trade o pega aquí el texto de un item: verás cómo craftear uno igual, paso a paso, y si te sale mejor comprarlo.`}</p>
-      <textarea spellcheck="false" placeholder="${tx`Pega aquí el texto del item`}" aria-label="${tx`Pega aquí el texto del item`}"></textarea>
-      <div class="copia-acciones"><button type="button" class="btn btn-sm" data-copia="ultimo" hidden></button><span class="c-warn" role="alert"></span></div>
+      <div class="copia-pegar">
+        <textarea rows="1" spellcheck="false" placeholder="${tx`Pega aquí el texto del item`}" aria-label="${tx`Pega aquí el texto del item`}"></textarea>
+        <button type="button" class="btn btn-sm" data-copia="ultimo" hidden></button>
+      </div>
+      <p class="rec-nota" data-copia-zona="ayuda">${tx`O pulsa ⚒ en una oferta del trade: verás cómo craftear uno igual, paso a paso, y si te sale mejor comprarlo.`}</p>
+      <div class="c-warn" role="alert"></div>
     </div><div data-copia-zona="todo"></div>`;
   const campo = raiz.querySelector('textarea')!;
   const boton = raiz.querySelector<HTMLButtonElement>('[data-copia="ultimo"]')!;
   const aviso = raiz.querySelector('[role="alert"]')!;
   const zona = raiz.querySelector<HTMLElement>('[data-copia-zona="todo"]')!;
+  const ayuda = raiz.querySelector<HTMLElement>('[data-copia-zona="ayuda"]')!;
 
   const datos = (): DatosCopia | null => {
     if (!copia || !base) return null;
@@ -64,6 +67,7 @@ export function crearCopia(raiz: HTMLElement, dep: DependenciasCopia) {
 
   function pintar(): void {
     const d = datos();
+    ayuda.hidden = !!copia;
     zona.innerHTML = d ? copiaHtml(d) : '';
   }
 
@@ -237,7 +241,8 @@ export function crearCopia(raiz: HTMLElement, dep: DependenciasCopia) {
     ponerUltimo(item: Item | null): void {
       ultimo = item;
       boton.hidden = !item || (item.rareza !== 'Rare' && item.rareza !== 'Magic') || !item.mods.length;
-      if (item) boton.innerHTML = tx`Usar el último que copiaste: ${esc(item.nombre)}`;
+      if (item) boton.innerHTML = tx`Usar ${esc(item.nombre)}`;
+      boton.title = tx('El último item que copiaste');
     },
     /** Item de Craft analizado: si es de la base que se copia, dice qué toca. */
     mostrar(crafteo: EstadoCrafteo | null): void {
