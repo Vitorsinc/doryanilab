@@ -12,7 +12,6 @@ export const LIMITE_TRADE_STASH = 100;
 export const TAMANO_LOTE_FETCH = 10;
 export const CLAVE_HISTORICO_STASH = 'onmypath.stash.historico';
 export const LIMITE_HISTORICO_STASH = 365;
-export const NOTA_STASH_PUBLICO = tx('De las pestañas públicas solo cuenta lo que tengas a la venta, al precio que pusiste tú. Lo leído en el juego va a precio de poe.ninja.');
 
 export type RarezaListado = 'normal' | 'magic' | 'rare' | 'unique' | 'currency' | 'gem';
 
@@ -32,7 +31,13 @@ export interface ListadoStash {
   indexado: string;
   rareza?: RarezaListado;
   /** Solo en las pestañas leídas por captura: hueco del que sale y qué falta por saber para poder contarlo. */
-  casilla?: { id: string; falta: ('nombre' | 'cantidad')[]; aproximada: boolean };
+  casilla?: {
+    id: string;
+    falta: ('nombre' | 'cantidad')[];
+    aproximada: boolean;
+    /** El nombre lo puso el usuario: se puede cambiar. */
+    nombrePuesto?: boolean;
+  };
 }
 
 export interface ResultadoListadosStash {
@@ -296,13 +301,16 @@ export function valorar(
   };
 }
 
-function claveDiaIso(fechaIso: string): string {
-  const m = fechaIso.match(/^(\d{4}-\d{2}-\d{2})/);
-  return m ? m[1] : '';
+/** Día local (AAAA-MM-DD) de una fecha ISO: tras la medianoche ya es otro día, aunque en UTC siga siendo el anterior. */
+export function diaLocal(fechaIso: string): string {
+  const t = new Date(fechaIso);
+  if (Number.isNaN(t.getTime())) return '';
+  const dos = (n: number) => String(n).padStart(2, '0');
+  return `${t.getFullYear()}-${dos(t.getMonth() + 1)}-${dos(t.getDate())}`;
 }
 
 /**
- * Añade o sustituye el registro del mismo día (YYYY-MM-DD de la fecha ISO) para una liga,
+ * Añade o sustituye el registro del mismo día (hora local) para una liga,
  * mantiene orden cronológico y limita a `limite` entradas (por defecto 365).
  */
 export function actualizarHistoricoLiga(
@@ -315,16 +323,11 @@ export function actualizarHistoricoLiga(
   if (max === 0) return [];
   const fechaIso = typeof fecha === 'string' ? fecha : fecha.toISOString();
   const totalLimpio = Number.isFinite(total) && total >= 0 ? Number(total.toFixed(4)) : 0;
-  const dia = claveDiaIso(fechaIso);
+  const dia = diaLocal(fechaIso);
 
   const nueva: EntradaHistoricoStash = { fecha: fechaIso, total: totalLimpio };
-  const copia = lista.slice();
-  const idx = dia ? copia.findIndex((e) => claveDiaIso(e.fecha) === dia) : -1;
-  if (idx >= 0) {
-    copia[idx] = nueva;
-  } else {
-    copia.push(nueva);
-  }
+  const copia = lista.filter((e) => !dia || diaLocal(e.fecha) !== dia);
+  copia.push(nueva);
 
   copia.sort((a, b) => a.fecha.localeCompare(b.fecha));
   return copia.slice(-max);

@@ -1,8 +1,9 @@
 // Temas visuales de la aplicación, compartidos entre el overlay y la ventana principal
 // (se guardan en localStorage y la otra ventana los recibe por el evento «storage»).
-// El tema por defecto conserva intacta la estética original de Path of Exile 2.
+// El tema por defecto es «doryani»; «poe2» conserva intacta la estética original de Path of Exile 2.
 import { tx } from './i18n';
 import './temas.css';
+import './scroll.css';
 
 export type ModoTema = 'oscuro' | 'claro';
 
@@ -16,6 +17,13 @@ export interface DefinicionTema {
 }
 
 export const TEMAS = [
+  {
+    id: 'doryani',
+    nombre: 'Doryani',
+    descripcion: tx('Oro vaal, plumas turquesa y gema roja'),
+    modo: 'oscuro',
+    muestras: ['#0E1215', '#D5C98D', '#469E97', '#D9D2BF'],
+  },
   {
     id: 'poe2',
     nombre: 'Path of Exile 2',
@@ -63,7 +71,7 @@ export const TEMAS = [
 export type IdTema = (typeof TEMAS)[number]['id'];
 
 export const CLAVE_TEMA = 'onmypath.tema';
-export const TEMA_POR_DEFECTO: IdTema = 'poe2';
+export const TEMA_POR_DEFECTO: IdTema = 'doryani';
 
 export function esTema(v: unknown): v is IdTema {
   return TEMAS.some((t) => t.id === v);

@@ -1,7 +1,7 @@
 /* =========================================================================
    TEMAS VISUALES — DORYANILAB (Overlay + Ventana Principal)
-   El tema por defecto («poe2») no altera ningún estilo original.
-   Los temas modernos (3 oscuros + 2 claros) conservan siempre los marcos de
+   El tema «poe2» no altera ningún estilo original.
+   Los demás temas (4 oscuros + 2 claros) conservan siempre los marcos de
    rareza de PoE2 en 3 piezas, los iconos de divisa/items y la opacidad.
    ========================================================================= */
 
@@ -355,6 +355,67 @@ html[data-tema='pergamino'] {
   --ov-pill-border: rgba(156, 102, 36, 0.4);
 }
 
+/* 6. DORYANI — Taumaturgo real de los vaal. Tonos sacados de su retrato y de la Cámara Negra:
+   piedra azulada de la cámara (fondos), oro viejo del casco (bordes y títulos), plumas turquesa
+   (acento y botones) y gema roja (solo la marca de lo activo, para no parecer un aviso). */
+html[data-tema='doryani'] {
+  color-scheme: dark;
+  --bg-base: #0E1215;
+  --bg-panel: rgba(23, 28, 32, 0.97);
+  --bg-panel-alt: rgba(29, 36, 40, 0.98);
+  --bg-control: #1A2125;
+  --bg-control-hover: #223034;
+  --bg-control-active: #2A3D40;
+
+  --border-outer: #080B0D;
+  --border-bronze: #5C4F2B;
+  --border-bronze-hover: #D5C98D;
+  --border-subtle: rgba(213, 201, 141, 0.16);
+
+  --text-main: #D9D2BF;
+  --text-muted: #9C9586;
+  --text-strong: #F6F0DD;
+
+  /* Mismos tonos de siempre, algo más claros para leerse sobre la piedra. */
+  --rarity-unique: #CF7A42;
+  --good: #8FBC74;
+  --bad: #E0705F;
+  --warn: #DDA548;
+
+  --omp-surface-top: rgba(27, 33, 37, 0.97);
+  --omp-surface-bot: rgba(18, 22, 26, 0.98);
+  --omp-sunken: #101518;
+  --omp-line-soft: rgba(213, 201, 141, 0.13);
+  --omp-line-mid: rgba(213, 201, 141, 0.26);
+  --omp-gold-accent: #D5C98D;
+  --omp-gold-bright: #EDE3B4;
+
+  --t-accent: #469E97;
+  --t-accent-soft: rgba(107, 203, 201, 0.13);
+  --t-accent-border: rgba(107, 203, 201, 0.5);
+  --t-btn-top: #2B726D;
+  --t-btn-bot: #1D534F;
+  --t-btn-top-h: #2E7772;
+  --t-btn-bot-h: #24635E;
+  --t-btn-text: #F6F0DD;
+  --t-topbar-bg: rgba(15, 19, 22, 0.98);
+  --t-sidebar-bg: #11161A;
+  --t-radius: 4px;
+  --t-gema: #D1323B;
+
+  /* Overlay */
+  --bronce: #5C4F2B;
+  --bronce-claro: #D5C98D;
+  --texto: #DED7C5;
+  --tenue: #A09989;
+  --ov-rgb-top: 25, 31, 35;
+  --ov-rgb-bot: 15, 19, 22;
+  --ov-bar-bg: rgba(14, 18, 21, 0.94);
+  --ov-sunken: #11171A;
+  --ov-pill-bg: rgba(107, 203, 201, 0.16);
+  --ov-pill-border: rgba(107, 203, 201, 0.42);
+}
+
 /* =========================================================================
    APLICACIÓN UNIFICADA EN VENTANA PRINCIPAL (temas distintos de «poe2»)
    ========================================================================= */
@@ -586,7 +647,6 @@ html[data-tema]:not([data-tema='poe2']) textarea {
 }
 
 /* Campos sin caja dentro de una píldora o fila que ya tiene su fondo. */
-html[data-tema]:not([data-tema='poe2']) .league-picker select,
 html[data-tema]:not([data-tema='poe2']) .cmd-search-row input {
   background: transparent;
   border-color: transparent;
@@ -606,6 +666,17 @@ html[data-tema]:not([data-tema='poe2']) .kbd {
   background: var(--omp-sunken);
   border-color: var(--omp-line-mid);
   color: var(--omp-gold-accent);
+}
+
+/* Doryani: la gema roja marca la sección activa en las dos ventanas. */
+html[data-tema='doryani']:not([data-tema='poe2']) .nav-item.is-active::before {
+  background: var(--t-gema);
+}
+html[data-tema='doryani']:not([data-tema='poe2']) .nav-btn[aria-current='page'] {
+  box-shadow: inset 2.5px 0 0 var(--t-gema);
+}
+html[data-tema='doryani']:not([data-tema='poe2']) .ov-tabs .ov-tab.activo {
+  border-bottom-color: var(--t-gema);
 }
 
 /* Ajustes específicos de MODO CLARO en la ventana principal */
@@ -762,8 +833,7 @@ html[data-tema]:not([data-tema='poe2']) .ov tr.mod-fila:has(.ov-chk-oculta:check
 html[data-tema]:not([data-tema='poe2']) .ov .campo-lim input.min,
 html[data-tema]:not([data-tema='poe2']) .ov-ninja-bar,
 html[data-tema]:not([data-tema='poe2']) .ov-mejora-vista .mejora-col,
-html[data-tema]:not([data-tema='poe2']) .mapa-cifra,
-html[data-tema]:not([data-tema='poe2']) .ajustes-mapas {
+html[data-tema]:not([data-tema='poe2']) .mapa-cifra {
   background: var(--ov-sunken);
   border-color: var(--omp-line-mid);
   color: var(--texto);
@@ -866,6 +936,28 @@ html[data-modo-tema='claro'] .ov .mapa-mod {
   color: var(--texto);
 }
 
+/* El color por nivel del chequeo de mapa, con tonos legibles sobre fondo claro. */
+html[data-modo-tema='claro'] .ov .mapa-mod.n-peligro,
+html[data-modo-tema='claro'] .ov .mapa-veredicto.v-evitar {
+  color: var(--bad);
+}
+
+html[data-modo-tema='claro'] .ov .mapa-mod.n-aviso,
+html[data-modo-tema='claro'] .ov .mapa-veredicto.v-precaucion {
+  color: var(--warn);
+}
+
+html[data-modo-tema='claro'] .ov .mapa-mod.n-bueno,
+html[data-modo-tema='claro'] .ov .mapa-veredicto.v-ok {
+  color: var(--good);
+}
+
+html[data-modo-tema='claro'] .ov .mapa-veredicto.v-sin-identificar {
+  background: var(--ov-sunken);
+  border-color: var(--omp-line-mid);
+  color: var(--texto);
+}
+
 html[data-modo-tema='claro'] .ov .mod-codigo.prefix { color: #B83A32; }
 html[data-modo-tema='claro'] .ov .mod-codigo.suffix { color: #2D5CA8; }
 html[data-modo-tema='claro'] .ov .mod-codigo.t1 { color: #9A6700; text-shadow: none; }
@@ -935,3 +1027,14 @@ html[data-modo-tema='claro'].arte-item .top.arte-white:not(.currency):not(.gem) 
 html[data-modo-tema='claro'].arte-item .top.arte-white:not(.currency):not(.gem) .base { color: #E2E2E2; }
 html[data-modo-tema='claro'].arte-item .top.arte-gem h1,
 html[data-modo-tema='claro'].arte-item .top.arte-gem .base { color: #2AD4CB; }
+
+/* --- Etiquetas y fichas pequeñas (app y overlay): el mismo redondeo que los botones, en todos los temas.
+   3px es el de los botones del tema «poe2», que no define --t-radius. --- */
+html :is(
+  .tag, .trade-tag, .tier-badge, .trade-tier, .emu-mod-tier, .trade-mod-pill, .kbd, .nav-badge, .step-num,
+  .verdict-word, .verdict-pip, .mapas-cifra-pill, .plan-cupo-dato, .plan-evitar-ficha,
+  .ov .mod-pill, .ov-tab-badge, .ov-mejora-vista .mejora-badge.is-sym, .mejora-badge, .mejora-tag, .crafteo-tag,
+  .mapa-veredicto, .mapa-cifra
+) {
+  border-radius: var(--t-radius, 3px);
+}

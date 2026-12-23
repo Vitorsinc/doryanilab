@@ -5,7 +5,7 @@ import { tx } from './i18n';
  */
 
 export type TabOverlay = 'mapa' | 'trade' | 'mejora';
-export type TabAjustesOverlay = 'general' | 'trade' | 'mapas' | 'atajos';
+export type TabAjustesOverlay = 'general' | 'trade' | 'lectura' | 'mapas' | 'atajos';
 
 export interface ContextoTabsOverlay {
   esUnMapa: boolean;
@@ -58,6 +58,7 @@ export function etiquetaAfijoTier(afijo?: 'prefix' | 'suffix', tier?: number): s
 export const TABS_AJUSTES_OVERLAY: ReadonlyArray<{ id: TabAjustesOverlay; etiqueta: string }> = [
   { id: 'general', etiqueta: 'General' },
   { id: 'trade', etiqueta: 'Trade' },
+  { id: 'lectura', etiqueta: tx('Lectura') },
   { id: 'mapas', etiqueta: tx('Mapas') },
   { id: 'atajos', etiqueta: tx('Atajos') },
 ];

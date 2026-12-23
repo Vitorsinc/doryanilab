@@ -1,6 +1,7 @@
 // Interfaz del overlay. Recibe el texto del item desde el núcleo (evento "item-copiado"),
 // lo analiza, busca el precio y lo pinta con el estilo de los tooltips de PoE2.
-import { IDIOMA, LOCAL, PCT, cambiarIdioma, esIdioma, opcionesIdioma, seguirIdioma, tx } from './i18n';
+import { IDIOMA, LOCAL, cambiarIdioma, esIdioma, opcionesIdioma, seguirIdioma, tx } from './i18n';
+import { cambioDeLiga, conservarSoloApp } from './ajustes-compartidos';
 import './estilo.css';
 import './derivados.css';
 import './propiedades.css';
@@ -59,6 +60,8 @@ import {
   normalizarMapasPeligro,
   PATRONES_MAPA_DEFECTO,
   patronesEvitables,
+  resumenEvaluacionMapa,
+  simboloVeredictoMapa,
 } from './mapas';
 import {
   esEquipableParaPob,
@@ -104,14 +107,14 @@ import {
 } from './stash-capturas';
 import { baseEnPantalla, etiquetasDelPozo, etiquetasSinBase, familiasDelPozo, lineasDeOpciones, reconocerOpciones, type FamiliaMod } from './pozo';
 import type { EtiquetaRune, PayloadEtiquetas } from './etiquetas-pos';
-import { iniciarLimites, limitesHtml } from './limites';
+import { iniciarLimites, limitesHtml, opcionesMargen } from './limites';
 import { cargarHistorial } from './principal/historial';
 import {
   calcularOfertas, celdaMejoraHtml, detalleMejoraHtml, esOrdenOfertas, etiquetaLineaHtml, guardarOrdenOfertas, leerOrdenOfertas, type MejoraOferta, ordenarOfertas,
   selectorOrdenHtml,
 } from './ofertas-mejora';
-import { resumirOfertas, type Valoracion, valorar } from './precio';
-import { cantidadHtml, precioHtml as precioConMoneda, restaurarSigla } from './precio-html';
+import { resumirOfertas, textoApartados, type Valoracion, valorar } from './precio';
+import { cantidadHtml, precioHtml as precioConMoneda, restaurarSigla, urlMonedaTrade } from './precio-html';
 import { admiteSockets, formatearPropiedades, leerPropiedades } from './propiedades';
 import { claseDeRareza, partesCabecera, tituloOferta } from './cabecera-item';
 import { filtrosDerivados } from './pseudo';
@@ -287,7 +290,7 @@ let version = '0.2.0';
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function guardar() {
-  localStorage.setItem('ajustes', JSON.stringify(ajustes));
+  localStorage.setItem('ajustes', JSON.stringify(conservarSoloApp(ajustes, localStorage.getItem('ajustes'))));
   document.documentElement.style.setProperty('--opacidad', String(ajustes.opacidad));
   // El panel nunca más alto que la pantalla (o 900 px con su relleno exterior de 12 px): lo que sobre se desplaza dentro.
   document.documentElement.style.setProperty('--alto-max', `${Math.min(886, screen.availHeight - 36)}px`);
@@ -312,6 +315,20 @@ async function prepararLigas() {
   guardar();
   if (!ninja || ninja.liga !== ajustes.ligaNinja) ninja = new Ninja(http, ajustes.ligaNinja);
   if (!trade || trade.liga !== ajustes.ligaTrade) trade = new Trade(http, ajustes.ligaTrade);
+}
+
+/** La liga de `ajustes` ha cambiado (aquí o en la ventana principal): nada de la anterior sigue valiendo. */
+function aplicarCambioLiga(): void {
+  ninja = undefined;
+  trade = undefined;
+  cargaIndiceRitual = null;
+  indiceRitualDesde = 0;
+  cargaIndiceLoot = null;
+  seqBusqueda++; // una búsqueda en curso es de la liga anterior
+  busqueda = null;
+  ofertasPob = null;
+  void prepararLigas().then(() => { if (vista === 'ajustes') pintar(); });
+  if (esTauri) aplicarModoLoot();
 }
 
 async function cargarEstadoPob() {
@@ -499,7 +516,13 @@ async function procesar(texto: string) {
 }
 
 function emitirEtiquetas(payload: PayloadEtiquetas) {
-  if (esTauri) void emit('runeshape-etiquetas', payload).catch(() => {});
+  if (!esTauri) return;
+  const monedas: Record<string, string> = {};
+  for (const nombre of ['Divine Orb', 'Exalted Orb', 'Chaos Orb', 'Mirror of Kalandra']) {
+    const url = urlMonedaTrade(nombre);
+    if (url) monedas[nombre] = url;
+  }
+  void emit('runeshape-etiquetas', { ...payload, monedas } satisfies PayloadEtiquetas).catch(() => {});
 }
 
 async function procesarRuneshape(captura: CapturaTexto) {
@@ -986,11 +1009,18 @@ function badgeCrafteoOverlay(): string {
 function badgeMapaOverlay(): string {
   if (!item || !esMapa(item)) return '';
   const ev = evaluarMapa(leerMapa(item), PATRONES_MAPA_DEFECTO, ajustes.mapasPeligro);
-  return `<span class="ov-tab-badge v-${ev.veredicto}">${esc(etiquetaVeredictoMapa(ev.veredicto))}</span>`;
+  const palabra = esc(etiquetaVeredictoMapa(ev.veredicto));
+  return `<span class="ov-tab-badge is-sym v-${ev.veredicto}" title="${palabra}" aria-label="${palabra}">${simboloVeredictoMapa(ev.veredicto)}</span>`;
 }
 
-/** Yunque y martillo: el mismo icono de Craft que en el menú de la ventana principal. */
-const ICONO_CRAFT = '<svg class="ov-ico-craft" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12H22V15L16.5 17V18.3L20 20.3V22.5H7V20.3L10.5 18.3V17.2C6.5 17 3 15.5 1.5 12Z"/><g transform="rotate(-20 9 6)"><path d="M4 2H12V10H4L2.8 8.8V3.2Z"/><path opacity=".55" d="M13 4.5H22V7.5H13Z"/></g></svg>';
+/** Iconos de las pestañas: los mismos que en el menú de la ventana principal. */
+const iconoTab = (trazos: string): string => `<svg class="ov-ico-tab" viewBox="0 0 24 24" aria-hidden="true">${trazos}</svg>`;
+const ICONOS_TAB: Record<TabOverlay | 'crafteo', string> = {
+  mapa: iconoTab('<path fill-rule="evenodd" d="M7.6 1.5H15.4L19.2 5.3V17.2L15.4 21H7.6L3.2 16.6V5.9ZM10.4 4.2V8.4L6.6 11.3L10.4 14.2V18.4H12.2V14.2L16 11.3L12.2 8.4V4.2ZM11.3 9.4L13.2 11.3L11.3 13.2L9.4 11.3Z"/><path opacity=".55" d="M15.4 1.5H17L21.6 6.1V17.8L16.9 22.5H9.2L7.6 21H15.4L19.2 17.2V5.3Z"/>'),
+  trade: iconoTab('<path d="M12 1.5L14.6 4.2L12 6.8L9.4 4.2ZM3 7.8H21V9.8H13.1V18.8H17L19 21.8H5L7 18.8H10.9V9.8H3Z"/><path opacity=".55" d="M5.5 9.8L2.2 14.8H8.8ZM18.5 9.8L15.2 14.8H21.8Z"/><path d="M1.8 15.2H9.2L7.5 17.6H3.5ZM14.8 15.2H22.2L20.5 17.6H16.5Z"/>'),
+  mejora: iconoTab('<path d="M7.5 1.2L11.2 5.6L9.2 10.2H7.5ZM5.8 10.2H9.2V12.2H12.8L11.4 14.4H9V19L10.6 20.8L7.5 23L4.4 20.8L6 19V14.4H3.6L2.2 12.2H5.8Z"/><path opacity=".55" d="M7.5 1.2L3.8 5.6L5.8 10.2H7.5ZM7.5 3.8L9.1 5.8L7.5 7.8L5.9 5.8Z"/><path d="M18.6 3L22.8 7.6V10.8L18.6 6.2L14.4 10.8V7.6ZM18.6 9.4L22.8 14V17.2L18.6 12.6L14.4 17.2V14Z"/>'),
+  crafteo: iconoTab('<path d="M12 1.8L16.2 7.5L12 13.2L7.8 7.5Z"/><path opacity=".55" d="M12 4.4L14.1 7.5L12 10.6L9.9 7.5ZM3.8 6.8L5.3 8.3L3.8 9.8L2.3 8.3ZM20.2 6.8L21.7 8.3L20.2 9.8L18.7 8.3Z"/><path d="M3 14.8H21L19.2 17.8H21.8V21.8H2.2V17.8H4.8Z"/><path opacity=".55" d="M6.5 17.8H17.5L16.2 19.8H7.8Z"/>'),
+};
 
 function barraTabsOverlay(disponibles: readonly TabOverlay[], activa: TabOverlay): string {
   const conCrafteo = tieneAccesoCrafteoOverlay();
@@ -1003,13 +1033,13 @@ function barraTabsOverlay(disponibles: readonly TabOverlay[], activa: TabOverlay
   const tabsHtml = disponibles.map((id) => {
     const d = defs[id];
     const on = id === activa;
-    return `<button type="button" class="ov-tab${on ? ' activo' : ''}" role="tab" aria-selected="${on}" data-ov-tab="${id}"><span>${d.etiqueta}</span>${d.badge()}</button>`;
+    return `<button type="button" class="ov-tab${on ? ' activo' : ''}" role="tab" aria-selected="${on}" data-ov-tab="${id}">${ICONOS_TAB[id]}<span>${d.etiqueta}</span>${d.badge()}</button>`;
   }).join('');
   const resumenCraft = crafteo && typeof crafteo === 'object' && 'huecos' in crafteo
     ? ` · ${resumenHuecosTexto(crafteo.huecos)}`
     : '';
   const accesoCraft = conCrafteo
-    ? `<button type="button" class="ov-tab-link" data-accion="crafteo" title="${tx`Abrir Craft con este item${esc(resumenCraft)}`}" aria-label="Craft">${ICONO_CRAFT}${badgeCrafteoOverlay()}<span class="ov-tab-arrow" aria-hidden="true">›</span></button>`
+    ? `<button type="button" class="ov-tab-link" data-accion="crafteo" title="${tx`Abrir Craft con este item${esc(resumenCraft)}`}">${ICONOS_TAB.crafteo}<span>Craft</span>${badgeCrafteoOverlay()}<span class="ov-tab-arrow" aria-hidden="true">›</span></button>`
     : '';
   return `<div class="ov-tabs" role="tablist" aria-label="${tx`Vistas del item`}">${tabsHtml}${accesoCraft}</div>`;
 }
@@ -1020,27 +1050,20 @@ function seccionMapa(): string {
   const mapa = leerMapa(item);
   const ev = evaluarMapa(mapa, PATRONES_MAPA_DEFECTO, ajustes.mapasPeligro);
   const cifras = formatearPropiedadesMapa(mapa);
-  const resumenPartes = [
-    ev.peligros ? `${ev.peligros} ${ev.peligros === 1 ? tx('peligro') : tx('peligros')}` : '',
-    ev.avisos ? `${ev.avisos} ${ev.avisos === 1 ? tx('aviso') : tx('avisos')}` : '',
-    ev.buenos ? `${ev.buenos} ${ev.buenos === 1 ? tx('bueno') : tx('buenos')}` : '',
-  ].filter(Boolean).join(' · ');
+  const resumen = resumenEvaluacionMapa(ev);
   const cifrasHtml = cifras.length
     ? `<div class="mapa-cifras">${cifras.map((c) => `<span class="mapa-cifra"><span class="mapa-cifra-etq">${esc(c.etiqueta)}</span><span class="mapa-cifra-val">${esc(c.valor)}</span></span>`).join('')}</div>`
     : '';
   const modsHtml = ev.mods.length
     ? `<div class="mapa-mods">${ev.mods.map((m) => {
-      const tag = m.patrones[0] ? `<span class="mapa-tag">${esc(m.patrones[0].etiqueta)}</span>` : '';
-      return `<div class="mapa-mod n-${m.nivel}"><span class="mapa-mod-txt">${esc(m.texto)}</span>${tag}</div>`;
+      const ayuda = m.patrones.map((p) => p.etiqueta).join(' · ');
+      return `<div class="mapa-mod n-${m.nivel}"${ayuda ? ` title="${esc(ayuda)}"` : ''}>${esc(m.texto)}</div>`;
     }).join('')}</div>`
-    : `<div class="mapa-vacio">${item.sinIdentificar ? tx('Sin identificar: identifica el mapa para ver sus mods.') : tx('Sin mods de mapa.')}</div>`;
+    : `<div class="mapa-vacio">${item.sinIdentificar ? tx('Identifica el mapa para ver sus mods.') : tx('Sin mods de mapa.')}</div>`;
   return `<div class="sec mapa">
     <div class="mapa-cab">
-      <div class="mapa-titulo">
-        <h2>${mapa.tipo === 'tablet' ? 'Tablet' : tx('Mapa')}</h2>
-        ${resumenPartes ? `<span class="mapa-conteos">${esc(resumenPartes)}</span>` : ''}
-      </div>
       <span class="mapa-veredicto v-${ev.veredicto}">${esc(etiquetaVeredictoMapa(ev.veredicto))}</span>
+      ${resumen ? `<span class="mapa-conteos">${esc(resumen)}</span>` : ''}
     </div>
     ${cifrasHtml}
     ${modsHtml}
@@ -1327,7 +1350,8 @@ function seccionTrade(bajoBuscar = ''): string {
            <span class="enlace-trade">${tx`${busqueda.total.toLocaleString(LOCAL)} ofertas ·`} <a data-url="${esc(busqueda.enlace)}">${tx`abrir trade`} ⚖</a></span>
          </div>`
       : `<div class="nota">${ajustes.modoPrecio === 'amplio' ? tx('No hay ofertas parecidas: prueba con menos mods o mínimos más bajos.') : tx('No hay ofertas parecidas: prueba el modo Amplio o con menos mods.')} <a data-url="${esc(busqueda.enlace)}">${tx`abrir en el trade`}</a></div>`;
-    resultado = `${resumen}${listaOfertas(busqueda.ofertas)}`;
+    const apartados = r.apartados ? `<div class="nota">${textoApartados(r.apartados)}</div>` : '';
+    resultado = `${resumen}${apartados}${listaOfertas(busqueda.ofertas)}`;
   }
 
   return `<div class="sec">
@@ -1491,7 +1515,7 @@ function seccionAjustes(): string {
   const notaPob = estadoPob && !estadoPob.instalado
     ? `<div class="nota mejora-nota">${tx`PoB2 no detectado (es opcional): los items se comparan con lo que guardes con «Lo llevo puesto»`}</div>`
     : '';
-  const check = (k: keyof Ajustes, txt: string) => `<label>${txt}<input type="checkbox" data-ajuste="${k}" ${ajustes[k] ? 'checked' : ''}></label>`;
+  const check = (k: keyof Ajustes, txt: string, detalle = '') => `<label><span>${txt}${detalle && ` <span class="ov-aj-det">${detalle}</span>`}</span><input type="checkbox" data-ajuste="${k}" ${ajustes[k] ? 'checked' : ''}></label>`;
   const patronesMapa = patronesEvitables();
   const activosMapa = new Set(ajustes.mapasPeligro);
   const tabsHtml = `<div class="ov-aj-tabs" role="tablist" aria-label="${tx`Secciones de ajustes`}">${TABS_AJUSTES_OVERLAY.map((t) =>
@@ -1499,11 +1523,12 @@ function seccionAjustes(): string {
 
   let bloque = '';
   if (tabAjustes === 'general') {
-    const comboCaptura = leerAtajos(ajustes as unknown as Record<string, unknown>).atajoCaptura;
-    const teclaCaptura = comboCaptura ? formatearAtajo(comboCaptura) : tx('el atajo de captura');
     bloque = `<div class="ajustes-bloque">
-      <label>${tx`Build de PoB2`}<select data-ajuste="buildPob">${opcionesPob}</select></label>
-      ${notaPob}
+      <div class="ov-aj-build">
+        <label>${tx`Build de PoB2`}<select data-ajuste="buildPob">${opcionesPob}</select></label>
+        <button type="button" data-accion="actualizar-pob" title="${tx`Vuelve a leer la build de PoB2. Se hace solo cada 2 minutos si la guardas en PoB2`}" aria-label="${tx`Actualizar PoB2`}" ${actualizandoPob ? 'disabled' : ''}>↻</button>
+      </div>
+      ${actualizandoPob ? `<div class="nota mejora-nota" role="status">${esc(actualizandoPob)}</div>` : notaPob}
       <label>${tx`Idioma`}<select data-idioma-sel>${opcionesIdioma()}</select></label>
       <label>${tx`Tema`}<select data-tema-sel>
         ${TEMAS.map((t) => `<option value="${t.id}" ${leerTema() === t.id ? 'selected' : ''}>${t.nombre} (${t.modo === 'claro' ? tx('Claro') : tx('Oscuro')})</option>`).join('')}</select></label>
@@ -1513,20 +1538,25 @@ function seccionAjustes(): string {
       ${check('soloJuego', tx('Solo con el juego activo'))}
       ${check('fijado', tx('Mantener el panel abierto al mover el ratón'))}
       ${check('tomarFoco', tx('El panel toma el foco (si los clics no funcionan)'))}
-      ${check('lecturaLibroAutomatica', tx('Leer Expedición automáticamente'))}
-      <div class="nota mejora-nota" style="text-align:left">${tx`Sin marcar: pulsa ${esc(teclaCaptura)} con el libro abierto. Solo lee la pantalla.`}</div>
-      ${check('lecturaRitualAutomatica', tx('Leer Ritual automáticamente (Beta)'))}
-      <div class="nota mejora-nota" style="text-align:left">${tx`Sin marcar: pulsa ${esc(teclaCaptura)} con el altar abierto. Solo lee la pantalla.`}</div>
-      ${check('lecturaPozoAutomatica', tx('Leer Well of Souls automáticamente (Beta)'))}
-      <div class="nota mejora-nota" style="text-align:left">${tx`Tier de cada opción. Sin marcar: pulsa ${esc(teclaCaptura)} con las opciones a la vista. Solo lee la pantalla.`}</div>
-      ${check('lecturaStashAutomatica', tx('Leer stash automáticamente (Beta)'))}
-      <div class="nota mejora-nota" style="text-align:left">${tx`Currency y pestañas especiales. Sin marcar: pulsa ${esc(teclaCaptura)} con la pestaña abierta. Solo lee la pantalla.`}</div>
       <div class="nota">${tx`Arrastra por la cabecera para mover el panel; se recuerda por monitor`}</div>
       <div class="acciones">
         <button data-accion="restablecer-posicion">${tx`Restablecer posición`}</button>
         <button data-accion="buscar-actualizacion">${tx`Actualizaciones`}</button>
-        <button data-accion="actualizar-pob" title="${tx`Vuelve a leer la build de PoB2. Se hace solo cada 2 minutos si la guardas en PoB2`}" ${actualizandoPob ? 'disabled' : ''}>${esc(actualizandoPob || tx('Actualizar PoB2'))}</button>
       </div>
+    </div>`;
+  } else if (tabAjustes === 'lectura') {
+    const comboCaptura = leerAtajos(ajustes as unknown as Record<string, unknown>).atajoCaptura;
+    const teclaCaptura = comboCaptura ? formatearAtajo(comboCaptura) : tx('el atajo de captura');
+    const beta = '<span class="ov-aj-beta">Beta</span>';
+    const modos: Array<[ModoLoot, string]> = [['no', tx('No')], ['tecla', tx('Con el atajo de captura')], ['auto', tx('Al abrir el inventario')]];
+    bloque = `<div class="ajustes-bloque">
+      <div class="nota mejora-nota ov-aj-nota">${tx`Se lee sola al abrir su ventana en el juego. Sin marcar, pulsa ${esc(teclaCaptura)} con ella abierta. Solo lee la pantalla.`}</div>
+      ${check('lecturaLibroAutomatica', tx('Expedición'), tx('libro de runas'))}
+      ${check('lecturaRitualAutomatica', `Ritual ${beta}`, tx('altar'))}
+      ${check('lecturaPozoAutomatica', `Well of Souls ${beta}`, tx('tier de cada opción'))}
+      ${check('lecturaStashAutomatica', `Stash ${beta}`, tx('Currency y pestañas especiales'))}
+      <label title="${tx`Compara tu inventario antes y después del mapa. Ábrelo en el escondite al volver y antes de salir.`}"><span>${tx`Loot por mapa`} ${beta}</span><select data-ajuste="lecturaInventario">
+        ${modos.map(([v, t]) => `<option value="${v}" ${ajustes.lecturaInventario === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     </div>`;
   } else if (tabAjustes === 'trade') {
     bloque = `<div class="ajustes-bloque">
@@ -1537,7 +1567,7 @@ function seccionAjustes(): string {
       <label>${tx`Ofertas del trade`}<select data-ajuste="estado">
         ${ESTADOS_TRADE.map(([v, t]) => `<option value="${v}" ${ajustes.estado === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label>${tx`Margen de los mods`}<select data-ajuste="tolerancia">
-        ${[0, 0.05, 0.1, 0.2, 0.3].map((t) => `<option value="${t}" ${t === ajustes.tolerancia ? 'selected' : ''}>−${t * 100}${PCT}</option>`).join('')}</select></label>
+        ${opcionesMargen(ajustes.tolerancia)}</select></label>
     </div>`;
   } else if (tabAjustes === 'mapas') {
     bloque = `<div class="ajustes-bloque">
@@ -1552,7 +1582,7 @@ function seccionAjustes(): string {
   } else {
     bloque = `<div class="ajustes-bloque">
       ${atajosHtml()}
-      <div class="acciones"><button data-accion="ver-texto">${tx`${verTexto ? tx('Ocultar') : tx('Ver')} texto copiado`}</button></div>
+      <div class="acciones"><button data-accion="principal">${tx`Editar en la ventana principal`}</button><button data-accion="ver-texto">${tx`${verTexto ? tx('Ocultar') : tx('Ver')} texto copiado`}</button></div>
       ${verTexto ? `<pre class="crudo">${esc(textoCrudo || tx('(vacío)'))}</pre>` : ''}
     </div>`;
   }
@@ -1600,10 +1630,9 @@ async function instalarActualizacion() {
 /** Atajos en Ajustes del overlay: solo se muestran; se editan en la ventana principal (allí hay foco de teclado). */
 function atajosHtml(): string {
   const a = leerAtajos(ajustes as unknown as Record<string, unknown>);
-  const filas = ACCIONES_ATAJO.map(({ clave, etiqueta }) =>
-    `<div class="fila-atajo"><span class="kbd">${esc(formatearAtajo(a[clave]))}</span> ${esc(etiqueta)}</div>`).join('');
-  return `<div class="atajos-ov"><div class="nota">${tx`Atajos de teclado`}</div>${filas}
-    <div class="acciones"><button data-accion="principal">${tx`Editar en la ventana principal`}</button></div></div>`;
+  const filas = ACCIONES_ATAJO.map(({ clave, etiqueta, ayuda }) =>
+    `<div class="ov-aj-atajo${a[clave] ? '' : ' is-vacio'}" title="${esc(ayuda)}"><span>${esc(etiqueta)}</span><span class="kbd">${esc(formatearAtajo(a[clave]))}</span></div>`).join('');
+  return `<div class="ov-aj-atajos">${filas}</div>`;
 }
 
 function pintar() {
@@ -1945,7 +1974,7 @@ app.addEventListener('change', (e) => {
     if (el.checked) set.add(id); else set.delete(id);
     ajustes.mapasPeligro = [...set];
     guardar();
-    return pintar();
+    return pintarSinMover();
   }
   if (el.dataset.modo === 'rapido' || el.dataset.modo === 'amplio') {
     ajustes.modoPrecio = el.dataset.modo;
@@ -1974,7 +2003,7 @@ app.addEventListener('change', (e) => {
   if (!k) return;
   const valor = el.type === 'checkbox' ? el.checked : ['opacidad', 'tolerancia'].includes(k) ? Number(el.value) : el.value;
   (ajustes as unknown as Record<string, unknown>)[k] = valor;
-  if (k === 'ligaNinja' || k === 'ligaTrade') { ninja = undefined; trade = undefined; cargaIndiceRitual = null; indiceRitualDesde = 0; cargaIndiceLoot = null; void prepararLigas(); if (esTauri) aplicarModoLoot(); }
+  if (k === 'ligaNinja' || k === 'ligaTrade') aplicarCambioLiga();
   if (k === 'divisa') divisaItem = null;
   if (k === 'mismaBase') baseItem = null;
   if (k === 'lecturaLibroAutomatica' && esTauri) {
@@ -1989,6 +2018,10 @@ app.addEventListener('change', (e) => {
   }
   if (k === 'lecturaStashAutomatica' && esTauri) {
     void invoke('configurar_lectura_stash', { automatica: ajustes.lecturaStashAutomatica }).catch(() => {});
+  }
+  if (k === 'lecturaInventario') {
+    ajustes.lecturaInventario = leerModoLoot(valor);
+    if (esTauri) aplicarModoLoot();
   }
   if (k === 'buildPob') {
     if (item && esEquipableParaPob(item)) void calcularMejora(item);
@@ -2117,6 +2150,12 @@ async function arrancar() {
         const nuevosMapas = normalizarMapasPeligro(nuevos.mapasPeligro);
         if (nuevosMapas.join('|') !== ajustes.mapasPeligro.join('|')) {
           ajustes.mapasPeligro = nuevosMapas;
+          repintar = true;
+        }
+        const liga = cambioDeLiga(ajustes, nuevos);
+        if (liga) {
+          Object.assign(ajustes, liga);
+          aplicarCambioLiga();
           repintar = true;
         }
         if (repintar) pintar();

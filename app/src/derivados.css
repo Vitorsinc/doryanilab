@@ -41,8 +41,3 @@ input.min.editado { border-color: #c9a04a; color: #f2cf73; }
 .desp-btn .desp-ico + .desp-ico, .desp-op .desp-ico + .desp-ico { margin-left: -8px; }
 .desp-op-txt { display: flex; align-items: center; min-width: 0; }
 .desp-btn .desp-txt { flex: 1 1 auto; }
-/* Atajos de teclado en Ajustes del overlay (solo lectura). */
-.atajos-ov { margin-top: 10px; }
-.fila-atajo { font-size: 13px; color: #b8a27a; margin: 3px 0; }
-.fila-atajo .kbd { display: inline-block; min-width: 34px; padding: 1px 6px; margin-right: 6px; border: 1px solid #6b5631;
-  border-radius: 3px; color: #f2cf73; font-size: 12px; text-align: center; }

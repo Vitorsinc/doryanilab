@@ -68,3 +68,13 @@
 #price-exchange-panel {
   margin-top: 14px;
 }
+
+.rec-coste { white-space: nowrap; }
+
+/* «Cómo funciona» cierra la fila de filtros; abierto, ocupa la de debajo. */
+.rec-filtros .craft-detalle { margin-left: auto; }
+.rec-filtros .craft-detalle[open] { flex-basis: 100%; margin-left: 0; }
+
+/* Las tres emociones en una fila, con su número. */
+#craft-instilling .rec-orden { display: flex; flex-direction: column; gap: 1px; }
+#craft-guardados td .plan-quitar { margin-left: 6px; }

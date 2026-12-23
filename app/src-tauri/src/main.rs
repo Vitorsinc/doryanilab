@@ -12,6 +12,7 @@ mod archivos;
 mod arranque;
 mod captura;
 mod chat;
+mod guias;
 mod idioma;
 mod inventario;
 mod ocr;
@@ -1823,6 +1824,8 @@ fn main() {
             pob::pob_craft,
             pob::pob_delta_trade,
             pob::pob_huecos,
+            guias::guias_listar,
+            guias::guia_comparar,
             pob::pob_pesos,
             pob::pob_mods,
             pob_codigo::pob_pegar_codigo,
@@ -1847,6 +1850,7 @@ fn main() {
             chat::sonar_aviso,
             configurar_idioma,
             abrir_capturas,
+            captura::leer_captura,
             mostrar_etiquetas_pozo,
             ritual::ritual_icono,
             ritual::ritual_leer_cache,

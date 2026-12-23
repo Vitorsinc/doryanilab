@@ -170,17 +170,23 @@ button.btn-primary:hover {
   border-radius: 3px;
 }
 
-.league-picker select:not(:disabled) {
-  background: transparent;
-  border: 0;
-  outline: 0;
-  padding: 1px 2px;
+.league-nombre {
   color: var(--omp-gold-accent);
+  font-weight: 500;
+  white-space: nowrap;
 }
 
-.league-picker select:disabled {
+.topbar-build { min-width: 0; white-space: nowrap; }
+.topbar-build[hidden] { display: none; }
+.topbar-build strong {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
   color: var(--omp-gold-accent);
 }
+@media (max-width: 1220px) { .topbar-build strong { max-width: 110px; } }
+@media (max-width: 960px) { .topbar-build { display: none; } }
 
 /* Botón central de paleta de comandos (Ctrl+K) */
 .topbar-cmd-btn {
@@ -668,16 +674,28 @@ button.btn-primary:hover {
   background: linear-gradient(180deg, transparent 0%, rgba(181, 144, 86, 0.13) 100%);
 }
 
+/* Templo: el planificador ocupa todo el alto de la vista y se desplaza por dentro. */
+#view-templo.is-visible {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+#view-templo .view-header {
+  margin-bottom: 4px;
+}
+#templo-marco {
+  flex: 1;
+  width: 100%;
+  min-height: 460px;
+  border: 0;
+}
+
 /* Ocultación exclusiva de subpestañas (no pisa el atributo HTML `hidden` del motor) */
 .is-subtab-hidden {
   display: none !important;
 }
 
 /* Ajustes con submenú horizontal (.omp-subtabs) + buscador + switches modernos */
-.settings-layout {
-  display: block;
-}
-
 .settings-tabs-bar {
   display: flex;
   align-items: center;
@@ -719,9 +737,9 @@ button.btn-primary:hover {
 
 .settings-search {
   position: relative;
-  width: 220px;
+  flex: 0 1 220px;
+  min-width: 130px;
   margin-bottom: 5px;
-  flex-shrink: 0;
 }
 
 .settings-search svg {
@@ -766,18 +784,18 @@ button.btn-primary:hover {
   display: none !important;
 }
 
+/* Los bloques de pestaña no pintan caja: sus paneles van directos a la rejilla de dos columnas. */
+#view-ajustes .aj-bloque,
+#view-ajustes .is-buscando .settings-stack-col {
+  display: contents;
+}
+
 #view-ajustes .settings-grid {
   align-items: stretch;
 }
 
-#view-ajustes .settings-grid > .panel {
-  display: flex;
-  flex-direction: column;
-}
-
-#view-ajustes .settings-full {
-  max-width: 1040px;
-  width: 100%;
+#view-ajustes .settings-grid.is-buscando {
+  align-items: start;
 }
 
 .settings-stack-col {
@@ -787,12 +805,9 @@ button.btn-primary:hover {
   min-width: 0;
 }
 
-.settings-stack-col > .panel:last-child {
-  flex: 1 1 auto;
-}
-
 #view-ajustes .setting-row {
-  padding: 10px 6px;
+  min-height: 40px;
+  padding: 5px 6px;
   margin: 0 -6px;
   border-radius: 4px;
   transition: background 100ms ease;
@@ -802,8 +817,242 @@ button.btn-primary:hover {
   background: rgba(168, 135, 84, 0.08);
 }
 
-#view-ajustes .opacity-preview {
-  margin-top: auto;
+/* Los títulos miden lo mismo con botón o sin él, y las filas de las dos columnas quedan a la par. */
+#view-ajustes .panel-title {
+  min-height: 28px;
+  margin-bottom: 6px;
+}
+
+/* Aclaración corta detrás del nombre de un ajuste */
+#view-ajustes .setting-row > :is(span, label) > .setting-desc:not(.aj-linea) {
+  margin-left: 6px;
+}
+
+/* Fila con algo debajo (ayuda plegada, error, aviso): ocupa su propia línea dentro de la fila. */
+#view-ajustes .setting-row:has(> .aj-ayuda, > .atajo-error, > .aj-aviso, > .aj-previa) {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+#view-ajustes .setting-row > :is(.aj-ayuda, .atajo-error, .aj-aviso, .aj-previa) {
+  flex: 0 0 100%;
+}
+
+#view-ajustes .atajo-row {
+  justify-content: center;
+}
+
+.aj-nota {
+  margin: 0 0 6px;
+}
+
+.aj-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.aj-opacidad {
+  min-width: 42px;
+  text-align: right;
+}
+
+/* Botón de un solo símbolo (↻) */
+button.aj-ico {
+  width: 28px;
+  min-width: 28px;
+  padding: 0;
+  text-align: center;
+}
+
+button.aj-ico.is-girando > span {
+  display: inline-block;
+  animation: trade-spin 900ms linear infinite;
+}
+
+/* Ayudas plegadas */
+.aj-ayuda {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.panel > .aj-ayuda {
+  margin-top: 8px;
+}
+
+.aj-ayuda summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.aj-ayuda summary:hover,
+.aj-plegable summary:hover {
+  color: var(--text-strong);
+}
+
+.aj-ayuda p {
+  margin: 6px 0 0;
+}
+
+/* Muestra de la opacidad: el panel del overlay sobre un fondo claro y oscuro, como el del juego */
+.aj-previa {
+  padding: 6px;
+  border-radius: 3px;
+  background: linear-gradient(100deg, #6a5c44, #3c473b 30%, #8d7a58 55%, #2f3634 78%, #5f523d);
+}
+
+#overlay-preview {
+  padding: 4px 10px;
+  border: 1px solid #6b5631;
+  border-radius: 3px;
+  background: rgba(20, 15, 10, 0.94);
+  color: #e8dcc4;
+  font-size: var(--fs-sm);
+}
+
+#overlay-preview .c-rare {
+  color: #ffff77;
+}
+
+.aj-linea {
+  display: block;
+}
+
+.aj-linea:empty {
+  display: none;
+}
+
+.aj-pegar input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Sesión del trade: aviso, campo con sus botones y detalle plegado */
+#view-ajustes .aj-sesion {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.aj-sesion p {
+  flex: 0 0 100%;
+  margin: 0;
+}
+
+.aj-sesion .aj-ayuda p {
+  margin-top: 6px;
+}
+
+.aj-sesion input {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+/* Archivos del juego: rutas recortadas por el principio y listas plegadas en su propia fila */
+#ajustes-archivos {
+  font-size: var(--fs-sm);
+}
+
+#ajustes-archivos .setting-row > span:first-child {
+  flex-shrink: 0;
+}
+
+.aj-datos {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aj-ruta {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  direction: rtl;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#view-ajustes .aj-plegable {
+  display: block;
+  padding-block: 0;
+}
+
+.aj-plegable summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.aj-plegable summary > :last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aj-plegable summary > :last-child::after {
+  content: ' ▸';
+}
+
+.aj-plegable[open] summary > :last-child::after {
+  content: ' ▾';
+}
+
+.aj-lista {
+  max-height: 180px;
+  padding: 0 8px 8px 12px;
+  overflow: auto;
+}
+
+.aj-lista .aj-ruta {
+  text-align: right;
+}
+
+/* Donde un panel puede ocupar bastante menos que el de al lado, cada uno lleva su propio alto. */
+#view-ajustes :is([data-ajustes-panel="chat"], [data-ajustes-panel="pob"]) > .panel,
+#view-ajustes .settings-stack-col {
+  align-self: start;
+}
+
+#ajustes-chat-panel button.kbd.atajo-btn:not(.is-capturing) {
+  min-width: 92px;
+}
+
+#view-ajustes button.kbd.atajo-btn.is-empty:not(:hover) {
+  color: var(--text-muted);
+}
+
+/* Comando de chat en una línea: acción y, detrás, lo que se envía */
+.aj-comando {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.aj-comando span {
+  flex: 0 0 auto;
+}
+
+.aj-comando code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#view-ajustes .aj-respuestas {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 5px;
 }
 
 /* Interruptores modernos (switches) en CSS puro sobre checkboxes de Ajustes */
@@ -842,6 +1091,15 @@ button.btn-primary:hover {
 #view-ajustes .setting-row input[type="checkbox"]:checked::after {
   transform: translateX(16px);
   background: #140f0a;
+}
+
+/* Temas claros: el interruptor apagado y las etiquetas se distinguen del fondo. */
+html[data-tema][data-modo-tema='claro'] #view-ajustes .setting-row input[type="checkbox"]:not(:checked)::after {
+  background: var(--text-muted);
+}
+
+html[data-modo-tema='claro'] #view-ajustes .tag {
+  background: var(--bg-control);
 }
 
 /* Pulido visual de filtros de mods de mapa */
@@ -1010,11 +1268,6 @@ button.btn-primary:hover {
   .topbar-cmd-label {
     display: none;
   }
-  /* Con el inspector abierto la tabla del Historial no cabe: el botón se queda en la lupa. */
-  .workspace:not(.hide-inspector) #history-table-body button {
-    font-size: 0;
-    gap: 0;
-  }
   .sidebar .nav-btn {
     padding-inline: 8px;
     gap: 7px;
@@ -1028,7 +1281,7 @@ input[type="number"] {
 
 @media (max-width: 960px) {
   .settings-search {
-    width: 100%;
+    flex: 1 1 100%;
   }
 }
 
@@ -1354,13 +1607,9 @@ input[type="number"] {
 }
 
 /* =========================================================================
-   11. REDISEÑO DE UPGRADE (subpestañas + veredicto limpio + tarjetas niveladas)
+   11. REDISEÑO DE UPGRADE (veredicto limpio + tarjetas niveladas)
    Basado en Screenrove (Raycast tabs + Upstash metrics + StackBlitz table).
    ========================================================================= */
-#view-mejora #mejora-subtabs[hidden] {
-  display: none;
-}
-
 #view-mejora .verdict-banner {
   padding: 14px 18px;
 }
@@ -1383,7 +1632,6 @@ input[type="number"] {
   margin-top: auto;
 }
 
-#view-mejora .pob-note {
-  padding: 9px 14px;
-  font-size: 12.5px;
+#pob-build-meta:not(:empty)::before {
+  content: ' · ';
 }

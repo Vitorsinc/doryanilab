@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actualizarBase, ajustarBase, calcularBeneficio, formatearDuracion, muertesPersonaje, resumirSesion, tipoArea } from './sesion';
+import { actualizarBase, ajustarBase, calcularBeneficio, formatearDuracion, mapasMedidos, minutosSegundos, muertesPersonaje, resumirSesion, tipoArea } from './sesion';
 
 describe('sesión desde Client.txt', () => {
   it('clasifica las áreas', () => {
@@ -118,5 +118,21 @@ describe('ajustarBase', () => {
 
   it('corregir un hueco o quitar una pestaña no cambia el beneficio', () => {
     expect(ajustarBase(base, [{ antes: antes(30, '19T00:10'), valor: 0, ajeno: true }], inicio).total).toBe(70);
+  });
+});
+
+describe('mapasMedidos', () => {
+  it('deja fuera los mapas anteriores a la primera lectura y los posteriores a la última', () => {
+    const base = { inicio: '', liga: '', total: 0, fecha: '2026-12-23T10:00:00.000Z' };
+    const mapas = ['09:30', '10:05', '10:20', '10:45'].map((h) => ({ inicioMs: Date.parse(`2026-12-23T${h}:00.000Z`) }));
+    expect(mapasMedidos(mapas, base, Date.parse('2026-12-23T10:30:00.000Z'))).toEqual(mapas.slice(1, 3));
+  });
+});
+
+describe('minutosSegundos', () => {
+  it('redondea antes de separar minutos y segundos', () => {
+    expect(minutosSegundos(258)).toBe('4m 18s');
+    expect(minutosSegundos(59.6)).toBe('1m 00s');
+    expect(minutosSegundos(0)).toBe('0m 00s');
   });
 });

@@ -1,40 +1,44 @@
+/* Selector de base: una línea bajo el item, que se despliega. */
 .craft-base {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 16px;
-  margin-bottom: 12px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
   font-size: var(--fs-sm);
+  color: var(--text-muted);
 }
 
 .craft-base[hidden] {
   display: none;
 }
 
-.craft-base label {
+.craft-base summary {
+  width: max-content;
+  cursor: pointer;
+}
+
+.craft-base summary:hover {
+  color: var(--text-main);
+}
+
+.base-campos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 8px;
+}
+
+.base-campos label {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--text-muted);
 }
 
-.craft-base .base-titulo {
-  font-family: var(--font-display);
-  font-variant: small-caps;
-  font-size: var(--fs-md);
-  color: var(--text-strong);
-}
-
-.craft-base .base-version {
-  margin-left: auto;
-  color: var(--text-muted);
-}
-
-.craft-base input {
-  width: 70px;
+.base-campos input {
+  width: 64px;
   padding: 4px 8px;
   color: var(--text-main);
   background: var(--bg-control);
   border: 1px solid var(--border-bronze);
-  border-radius: var(--radius);
+  border-radius: var(--t-radius, var(--radius));
 }

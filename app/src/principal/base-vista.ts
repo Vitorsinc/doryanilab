@@ -35,12 +35,11 @@ export function crearSelectorBase(contenedor: HTMLElement, usar: (texto: string)
       }
       const clases = [...porClase.keys()].sort();
       contenedor.hidden = clases.length === 0;
-      contenedor.innerHTML = `<span class="base-titulo">${tx`Elegir base`}</span>
-        <label>${tx`Clase`} <select name="clase">${clases.map((c) => `<option>${esc(c)}</option>`).join('')}</select></label>
+      contenedor.innerHTML = `<summary title="${tx`Datos del juego: ${esc(version)}`}">${tx`Elegir base`}</summary>
+        <div class="base-campos"><label>${tx`Clase`} <select name="clase">${clases.map((c) => `<option>${esc(c)}</option>`).join('')}</select></label>
         <label>${tx`Base`} <select name="base">${opcionesBase(clases[0] ?? '')}</select></label>
-        <label>${tx`Nivel de item`} <input name="nivel" type="number" min="1" max="100" value="82"></label>
-        <button type="button">${tx`Usar esta base`}</button>
-        <span class="base-version">${tx`Datos del juego: ${esc(version)}`}</span>`;
+        <label>iLvl <input name="nivel" type="number" min="1" max="100" value="82"></label>
+        <button type="button">${tx`Usar`}</button></div>`;
     },
   };
 }

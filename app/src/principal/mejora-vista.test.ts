@@ -3,7 +3,7 @@ import { compararBasica, listaComun, modsComparadosHtml } from '../equipado';
 import { parsearItem } from '../item';
 import { mejorHueco } from '../mejora';
 import { etiquetaLineaHtml } from '../ofertas-mejora';
-import { avisoMejoraHtml, fichaMejoraHtml, simboloResultadoHtml } from './mejora-vista';
+import { avisoMejoraHtml, fichaMejoraHtml, filasDeHuecos, simboloResultadoHtml, tablaCambioHtml } from './mejora-vista';
 
 const anillo = (nombre: string, mods: string[]) => `Item Class: Rings
 Rarity: Rare
@@ -65,6 +65,25 @@ describe('aviso de Upgrade', () => {
   it('con huecos comparados no hay aviso', () => {
     const huecos = compararBasica(item, { 'Ring 1': puesto });
     expect(avisoMejoraHtml({ estado: 'basica', item, huecos }, 'Ctrl+D')).toBeUndefined();
+  });
+});
+
+describe('tabla de cambios', () => {
+  const linea = (clave: string, sentido = 'mejor') => ({ clave, etiqueta: clave, delta: 1, despues: 2, sentido, unidad: '' });
+  const hueco = (huecoOriginal: string, claves: string[]) => ({ hueco: huecoOriginal, huecoOriginal, actual: 'Pieza', veredicto: 'mejora', lineas: claves.map((c) => linea(c)) }) as never;
+
+  it('junta las líneas de los huecos sin repetir y en su orden', () => {
+    expect(filasDeHuecos([hueco('Ring 1', ['A', 'C', 'D']), hueco('Ring 2', ['A', 'B', 'C', 'E'])]).map((l) => l.clave)).toEqual(['A', 'B', 'C', 'E', 'D']);
+  });
+
+  it('con varios huecos la cabecera elige; con uno no hay nada que pulsar', () => {
+    const [a, b] = [hueco('Ring 1', ['A']), hueco('Ring 2', ['B'])];
+    const html = tablaCambioHtml([a, b], b, () => '9');
+    expect(html.match(/data-mejora-hueco/g)).toHaveLength(2);
+    expect(html).toContain('data-mejora-hueco="Ring 2" aria-pressed="true"');
+    expect(html.match(/>=</g)).toHaveLength(2);
+    expect(html).toContain('title="Después: 9"');
+    expect(tablaCambioHtml([a], a)).not.toContain('<button');
   });
 });
 

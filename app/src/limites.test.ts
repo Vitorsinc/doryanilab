@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { limitesHtml, pasoLimite } from './limites';
+import { limitesHtml, opcionesMargen, pasoLimite } from './limites';
 import type { Filtro } from './trade';
+
+describe('opcionesMargen', () => {
+  it('sin margen es «0 %», no «−0 %», y conserva los valores guardados', () => {
+    const html = opcionesMargen(0.1);
+    expect([...html.matchAll(/value="([^"]+)"[^>]*>([^<]+)</g)].map((m) => [m[1], m[2]])).toEqual([
+      ['0', '0 %'], ['0.05', '−5 %'], ['0.1', '−10 %'], ['0.2', '−20 %'], ['0.3', '−30 %'],
+    ]);
+    expect(html).toContain('value="0.1" selected');
+  });
+});
 
 describe('pasoLimite', () => {
   it('sube y baja según el tamaño del valor', () => {

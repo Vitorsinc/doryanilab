@@ -206,7 +206,7 @@ Para compilaciones de prueba desde Actions o instrucciones detalladas de soluci�
 
 ## Cómo se usa
 
-Al abrir **DoryaniLab** se ve la ventana principal. Al cerrarla, la aplicación sigue en segundo plano con un icono de brújula en la **bandeja del sistema** (junto al reloj), que vuelve a abrirla al pulsarlo; con el botón derecho puedes reabrir el último item, ir directo a Precio, Crafteo, Stash, Mapas o Ajustes, o salir. Si quieres que arranque sola al encender el PC, activa **Ajustes > Arrancar con Windows**: así arranca sin ventana, solo con el icono de la bandeja.
+Al abrir **DoryaniLab** se ve la ventana principal. Al cerrarla, la aplicación sigue en segundo plano con un icono de la máscara de Doryani en la **bandeja del sistema** (junto al reloj), que vuelve a abrirla al pulsarlo; con el botón derecho puedes reabrir el último item, ir directo a Precio, Crafteo, Stash, Mapas o Ajustes, o salir. Si quieres que arranque sola al encender el PC, activa **Ajustes > Arrancar con Windows**: así arranca sin ventana, solo con el icono de la bandeja.
 
 ### Controles y atajos por defecto
 
@@ -292,3 +292,5 @@ Gracias a los proyectos de la comunidad que hacen posible el ecosistema de Path 
 La lectura del inventario para el loot de cada mapa (`app/src-tauri/src/inventario.rs`) adapta partes de [TrueDiv](https://github.com/NatanB4/truediv), de NatanB4 (GPL-3.0-or-later).
 
 Los pesos de los mods, el instilling y las recetas de Runeforging (`app/src/datos-pesos.json`, `datos-instilling.json` y `datos-runeforging.json`) vienen de [LazyPoe2](https://github.com/andyanthoine/LazyPoe2), de andyanthoine (GPL-3.0), con datos de poe2db y del árbol de pasivas de GGG. La lectura del Well of Souls (`app/src/pozo.ts`) adapta parte de su código.
+
+El planificador del templo (`app/public/templo/`) es [Temple Solver](https://github.com/HonorCodes/a-temple-solver), de HonorCodes (MPL-2.0), con los colores y el español de la app en `app/src/templo/`. Sus iconos son arte de _Path of Exile 2_, © Grinding Gear Games.

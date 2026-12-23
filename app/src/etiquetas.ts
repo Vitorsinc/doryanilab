@@ -1,9 +1,10 @@
 // Ventana de etiquetas flotantes: dibuja el valor de cada fila del libro de Runeshape encima del juego.
-// No recibe clics ni hace peticiones de red; recibe los textos ya calculados desde el overlay.
+// No recibe clics ni consulta precios: recibe los textos ya calculados desde el overlay. De la red solo carga los iconos de divisa.
 import './etiquetas.css';
 import { listen } from '@tauri-apps/api/event';
 import { posicionarEtiqueta, type EtiquetaRune, type PayloadEtiquetas } from './etiquetas-pos';
 import { iniciarFuente } from './fuentes';
+import { precioHtml, restaurarSigla } from './precio-html';
 
 iniciarFuente();
 const esTauri = '__TAURI_INTERNALS__' in window;
@@ -36,7 +37,7 @@ function pintar(payload: PayloadEtiquetas): void {
     if (e.mejor) clases.push('mejor');
     if (pos.centrado) clases.push('celda');
     div.className = clases.join(' ');
-    div.textContent = texto;
+    div.innerHTML = precioHtml(texto, (nombre) => payload.monedas?.[nombre]);
     div.style.left = `${pos.left}px`;
     div.style.top = `${pos.top}px`;
     div.style.fontSize = `${pos.fontSize}px`;
@@ -46,6 +47,11 @@ function pintar(payload: PayloadEtiquetas): void {
 
   contenedor.replaceChildren(fragmento);
 }
+
+// Si el icono de una divisa no carga, vuelve la sigla. El error de una imagen no burbujea: hay que capturarlo.
+document.addEventListener('error', (ev) => {
+  if (ev.target instanceof HTMLImageElement) restaurarSigla(ev.target);
+}, true);
 
 window.addEventListener('resize', () => {
   if (ultimoPayload) pintar(ultimoPayload);

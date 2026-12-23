@@ -24,7 +24,7 @@ html[data-tema]:not([data-tema='poe2']) {
 }
 
 /* ---- Caja cerrada ---- */
-:root:root:root :is(.desp-btn, .bm-desp-btn, .emu-desp-btn, select:not(.league-picker select)) {
+:root:root:root :is(.desp-btn, .bm-desp-btn, .emu-desp-btn, select) {
   box-sizing: border-box;
   min-height: 0;
   height: var(--alto-control);
@@ -39,7 +39,7 @@ html[data-tema]:not([data-tema='poe2']) {
   text-align: left;
   cursor: pointer;
 }
-:root:root:root :is(.desp-btn, .bm-desp-btn, .emu-desp-btn, select:not(.league-picker select)):is(:hover, [aria-expanded='true'], :open):not(:disabled) {
+:root:root:root :is(.desp-btn, .bm-desp-btn, .emu-desp-btn, select):is(:hover, [aria-expanded='true'], :open):not(:disabled) {
   background: var(--d-fondo);
   border-color: var(--d-linea-viva);
   color: var(--d-texto-vivo);
@@ -70,8 +70,6 @@ html[data-tema]:not([data-tema='poe2']) {
   min-width: 100%;
   padding: 3px;
   overflow: hidden auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--d-linea) transparent;
   background: var(--d-fondo);
   border: 1px solid var(--d-linea-viva);
   border-radius: var(--d-radio);
@@ -129,14 +127,13 @@ html[data-tema]:not([data-tema='poe2']) {
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  :root:root:root select:not(:disabled):not(.league-picker select) {
+  :root:root:root select:not(:disabled) {
     /* Texto más largo (lo mide desplegables.ts) + márgenes, flecha y borde; con tope para no ensanchar la vista. */
     width: calc(var(--d-texto-ancho, 120px) + 46px);
     max-width: min(100%, var(--d-tope));
     padding-right: 26px;
     line-height: calc(var(--alto-control) - 2px);
   }
-  :root:root:root .league-picker select:not(:disabled) { padding-right: 18px; line-height: 20px; }
   :root:root:root select::picker-icon {
     content: '˅';
     position: absolute;
@@ -149,7 +146,6 @@ html[data-tema]:not([data-tema='poe2']) {
     font-size: 13px;
     line-height: inherit;
   }
-  :root:root:root .league-picker select::picker-icon { right: 2px; padding: 0; background: none; }
   :root:root:root select:open::picker-icon { content: '˄'; }
   :root:root:root select::picker(select) {
     box-sizing: border-box;
@@ -161,7 +157,7 @@ html[data-tema]:not([data-tema='poe2']) {
     padding: 3px;
     overflow: hidden auto;
     scrollbar-width: thin;
-    scrollbar-color: var(--d-linea) transparent;
+    scrollbar-color: #3D2E1C transparent; /* aquí no llega scroll.css */
     background: var(--d-fondo);
     border: 1px solid var(--d-linea-viva);
     border-radius: var(--d-radio);

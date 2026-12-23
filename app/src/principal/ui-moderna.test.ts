@@ -6,6 +6,7 @@ import {
   convertirDivisas,
   convertirExADiv,
   extraerTasaDivEx,
+  filasQueCoinciden,
   filtrarComandos,
   simboloVeredicto,
 } from './ui-moderna';
@@ -81,5 +82,29 @@ describe('ui-moderna: símbolo del veredicto', () => {
     expect(simboloVeredicto('Igual')).toEqual({ simbolo: '=' });
     expect(simboloVeredicto('—')).toBeUndefined();
     expect(simboloVeredicto('Calculando…')).toBeUndefined();
+  });
+});
+
+describe('ui-moderna: buscador de Ajustes', () => {
+  const panel = {
+    titulo: 'Atajos de teclado',
+    suelto: 'Cuándo funciona cada uno. Una captura por pulsación',
+    filas: ['Analizar item', 'Sesión del trade  Para anularla, cierra\n sesión', 'Capturar la pantalla'],
+  };
+
+  it('no distingue acentos ni mayúsculas, ni en lo escrito ni en lo buscado', () => {
+    expect(filasQueCoinciden(panel, 'sesion')).toEqual([false, true, false]);
+    expect(filasQueCoinciden(panel, 'ANÁLIZAR')).toEqual([true, false, false]);
+    expect(filasQueCoinciden(panel, 'cierra sesión')).toEqual([false, true, false]);
+  });
+
+  it('enseña todas las filas si coincide el nombre del panel o su texto común', () => {
+    expect(filasQueCoinciden(panel, 'atajos')).toEqual([true, true, true]);
+    expect(filasQueCoinciden(panel, 'pulsacion')).toEqual([true, true, true]);
+  });
+
+  it('descarta el panel que no coincide y enseña el que no tiene filas', () => {
+    expect(filasQueCoinciden(panel, 'zzz')).toBeNull();
+    expect(filasQueCoinciden({ titulo: 'Archivos', suelto: 'Buscando…', filas: [] }, 'archivos')).toEqual([]);
   });
 });

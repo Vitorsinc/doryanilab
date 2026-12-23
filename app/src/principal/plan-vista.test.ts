@@ -77,7 +77,7 @@ function resultadoEjemplo(parcial: Partial<ResultadoPlan> = {}): ResultadoPlan {
     probSinReiniciar: 0.45,
     basesMedias: 1.2,
     consumo: [
-      { moneda: 'Exalted Orb', usos: 14.3, coste: 1.8, necesarios: 0 },
+      { moneda: 'Exalted Orb', usos: 14.3, coste: 1.8, necesarios: 19 },
       { moneda: 'Chaos Orb', usos: 2.0, coste: 0.7, necesarios: 0 },
     ],
     pasos: [
@@ -159,7 +159,7 @@ describe('planHtml: estructura inicial y selectores', () => {
 
     expect(html.match(/<div class="panel /g)).toHaveLength(2);
     expect(html).not.toContain('id="craft-planner-grid"');
-    expect(html).toContain('Planificador de ruta');
+    expect(html).toContain('Mods que buscas');
     expect(html).toContain('¿Merece la pena?');
     expect(html).toContain('<select data-plan="grupo"');
     expect(html).toContain('<optgroup label="Prefijos"');
@@ -281,19 +281,18 @@ describe('planHtml: estados, ruta, métricas y avisos', () => {
     expect(html).toContain('<ol class="step-list">');
     expect(html).toContain('Raro con 1 de 2 objetivos y de sobra 1 sufijo');
     expect(html).toContain('12,5 %');
-    expect(html).toContain('×3,4 de media');
-    expect(html).toContain('0,2 div / uso');
+    expect(html).toContain('×3,4');
+    expect(html).toContain('0,2 div');
     // Un paso con probabilidad 0 o reinicio no muestra porcentaje.
     const bloqueAnul = html.slice(html.indexOf('Orb of Annulment'), html.indexOf('Empezar con otra base'));
     expect(bloqueAnul).not.toContain('plan-paso-prob');
-    expect(bloqueAnul).toContain('×1,0 de media');
+    expect(bloqueAnul).toContain('×1,0');
 
     const bloqueReinicio = html.slice(html.indexOf('Empezar con otra base'));
     expect(bloqueReinicio.slice(0, 260)).not.toContain('plan-paso-prob');
-    expect(bloqueReinicio).toContain('×1,2 de media');
+    expect(bloqueReinicio).toContain('×1,2');
 
     // Panel derecho
-    expect(html).toContain('tag-est">estimado</span>');
     expect(html).toContain('2,5 div');
     expect(html).toContain('1,4 – 3,8 div');
     expect(html).toContain('45,0 %');
@@ -301,8 +300,8 @@ describe('planHtml: estados, ruta, métricas y avisos', () => {
     expect(html).toContain('Exalted Orb');
     expect(html).toContain('×14,3');
     expect(html).toContain('1,8 div');
-    expect(html).toContain('Moneda 1, Moneda 2, Moneda 3, Moneda 4…');
-    expect(html).not.toContain('Moneda 5');
+    expect(html).toContain('⚠ 5 materiales sin precio');
+    expect(html).toContain('Moneda 1, Moneda 2, Moneda 3, Moneda 4, Moneda 5');
     expect(html).toContain('Con 5 o 6 mods las cifras son algo optimistas');
   });
 
@@ -320,10 +319,10 @@ describe('planHtml: imagen de la currency', () => {
   const paso = { estado: { rareza: 'Normal', mascara: 0, prefijosSobrantes: 0, sufijosSobrantes: 0, profanado: false, bloqueados: 0 } as never,
     usos: 1, accion: 'Orb of Transmutation', monedas: ['Orb of Transmutation'], coste: 1, probObjetivo: 0.5, reinicio: false };
   const plan: PlanGuardado = { base: 'Sapphire Ring', clase: 'Rings', objetivos: [{ tipo: 'Prefix', grupo: 'Life', tierMin: 1 }], precioBaseEx: 1 };
-  const resultado = resultadoEjemplo({ siguiente: paso, pasos: [paso], consumo: [{ moneda: 'Orb of Transmutation', usos: 2, coste: 1, necesarios: 0 }] });
+  const resultado = resultadoEjemplo({ siguiente: paso, pasos: [paso], consumo: [{ moneda: 'Orb of Transmutation', usos: 2, coste: 1, necesarios: 3 }] });
   const icono = (m: string) => (m === 'Orb of Transmutation' ? 'https://web.poecdn.com/t.png' : undefined);
 
-  it('la pone en el siguiente paso, en la ruta y en el consumo', () => {
+  it('la pone en el siguiente paso, en la ruta y en los materiales', () => {
     const html = planHtml(datosBase({ plan, resultado, icono }));
     expect(html.match(/<img class="moneda-ico" src="https:\/\/web\.poecdn\.com\/t\.png"/g)).toHaveLength(3);
   });
@@ -533,29 +532,25 @@ function montarPlan(inicial: DatosPlan, selects: Record<string, string> = {}) {
   return { cambiarPlan, pulsar, planActual: () => actual.plan };
 }
 
-function htmlSelectEvitar(html: string): string {
-  const m = html.match(/<select data-plan="evitar-grupo"[^>]*>([\s\S]*?)<\/select>/);
+function htmlSelectMod(html: string): string {
+  const m = html.match(/<select data-plan="grupo"[^>]*>([\s\S]*?)<\/select>/);
   return m?.[1] ?? '';
 }
 
 describe('planHtml y conectarPlan: mods a evitar', () => {
-  it('desactiva el bloque con la nota «Elige antes un objetivo» cuando no hay objetivos', () => {
+  it('sin objetivos no deja evitar y dice por qué', () => {
     const html = planHtml(datosBase({ plan: null }));
 
-    expect(html).toContain('Mods a evitar');
-    expect(html).toContain('Elige antes un objetivo');
-    expect(html).toContain('<select data-plan="evitar-grupo" disabled>');
-    expect(html).toContain('data-plan="evitar-anadir" disabled');
-    expect(html).toContain('Evitar <strong class="num">0/3</strong>');
+    expect(html).toContain('data-plan="evitar-anadir" title="Elige antes un objetivo" disabled');
 
     const { cambiarPlan, pulsar } = montarPlan(datosBase({ plan: null }), {
-      'select[data-plan="evitar-grupo"]': 'Prefix:EnergyShield',
+      'select[data-plan="grupo"]': 'Prefix:EnergyShield',
     });
     pulsar('evitar-anadir');
     expect(cambiarPlan).not.toHaveBeenCalled();
   });
 
-  it('no ofrece grupos ya elegidos como objetivo ni evitados y muestra fichas y resumen', () => {
+  it('no ofrece grupos ya elegidos como objetivo ni evitados y muestra una fila por mod', () => {
     const plan: PlanGuardado = {
       base: 'Sapphire Ring',
       clase: 'Rings',
@@ -567,31 +562,26 @@ describe('planHtml y conectarPlan: mods a evitar', () => {
       precioBaseEx: 2,
     };
     const html = planHtml(datosBase({ plan, resultado: resultadoEjemplo() }));
-    const opcionesEvitar = htmlSelectEvitar(html);
+    const opciones = htmlSelectMod(html);
 
     expect(html).not.toContain('Elige antes un objetivo');
-    expect(html).toContain('Evitar <strong class="num">2/3</strong>');
-    expect(html).toContain('Mods <strong class="num">3/6</strong>');
+    expect(html).toContain('title="Que no salga este mod (2/3)"');
     expect(html).toContain('Prefijos <strong class="num">2/3</strong>');
     expect(html).toContain('Sufijos <strong class="num">1/3</strong>');
 
-    // Ni el objetivo ni los evitados aparecen en el desplegable de evitar.
-    expect(opcionesEvitar).not.toContain('value="Prefix:IncreasedLife"');
-    expect(opcionesEvitar).not.toContain('value="Prefix:EnergyShield"');
-    expect(opcionesEvitar).not.toContain('value="Suffix:ColdResistance"');
-    expect(opcionesEvitar).toContain('value="Prefix:IncreasedMana"');
-    expect(opcionesEvitar).toContain('value="Suffix:FireResistance"');
+    // Ni el objetivo ni los evitados aparecen en el desplegable.
+    expect(opciones).not.toContain('value="Prefix:IncreasedLife"');
+    expect(opciones).not.toContain('value="Prefix:EnergyShield"');
+    expect(opciones).not.toContain('value="Suffix:ColdResistance"');
+    expect(opciones).toContain('value="Prefix:IncreasedMana"');
+    expect(opciones).toContain('value="Suffix:FireResistance"');
 
-    // Fichas con nombre, lado (Prefijo/Sufijo) y botón para quitar.
-    expect(html).toContain('<span class="plan-evitar-lado prefix">Prefijo</span>');
-    expect(html).toContain('<span class="plan-evitar-lado suffix">Sufijo</span>');
+    // Filas con nombre y botón para quitar.
+    expect(html.match(/plan-objetivo-item is-evitar/g)).toHaveLength(2);
+    expect(html).toContain('+(80-89) to maximum Energy Shield');
+    expect(html).toContain('+(36-41)% to Cold Resistance');
     expect(html).toContain('data-plan="quitar-evitar" data-i="0"');
     expect(html).toContain('data-plan="quitar-evitar" data-i="1"');
-
-    // Línea de resumen en los pasos del plan.
-    expect(html).toContain(
-      'Evitar: +(80-89) to maximum Energy Shield, +(36-41)% to Cold Resistance',
-    );
   });
 
   it('añade y quita mods a evitar pasando evitar a cambiarPlan', () => {
@@ -602,7 +592,7 @@ describe('planHtml y conectarPlan: mods a evitar', () => {
       precioBaseEx: 3,
     };
     const { cambiarPlan, pulsar, planActual } = montarPlan(datosBase({ plan: planInicial }), {
-      'select[data-plan="evitar-grupo"]': 'Suffix:CastSpeed',
+      'select[data-plan="grupo"]': 'Suffix:CastSpeed',
     });
 
     pulsar('evitar-anadir');
@@ -620,7 +610,7 @@ describe('planHtml y conectarPlan: mods a evitar', () => {
   });
 
   it('respeta los límites de MAX_EVITAR, MAX_OBJETIVOS y 3 por lado (objetivos + evitar)', () => {
-    // 1) Límite MAX_EVITAR (3): desactiva el bloque de evitar pero permite seguir añadiendo objetivos.
+    // 1) Límite MAX_EVITAR (3): desactiva Evitar pero permite seguir añadiendo objetivos.
     const planMaxEvitar: PlanGuardado = {
       base: 'Sapphire Ring',
       clase: 'Rings',
@@ -634,14 +624,12 @@ describe('planHtml y conectarPlan: mods a evitar', () => {
     };
     expect(planMaxEvitar.evitar).toHaveLength(MAX_EVITAR);
     const htmlMaxEv = planHtml(datosBase({ plan: planMaxEvitar }));
-    expect(htmlMaxEv).toContain('Evitar <strong class="num">3/3</strong>');
-    expect(htmlMaxEv).toContain('<select data-plan="evitar-grupo" disabled>');
-    expect(htmlMaxEv).toContain('data-plan="evitar-anadir" disabled');
+    expect(htmlMaxEv).toContain('data-plan="evitar-anadir" title="Que no salga este mod (3/3)" disabled');
     expect(htmlMaxEv).not.toContain('data-plan="anadir" disabled');
 
     const { cambiarPlan: cpMaxEv, pulsar: pulsarMaxEv } = montarPlan(
       datosBase({ plan: planMaxEvitar }),
-      { 'select[data-plan="evitar-grupo"]': 'Prefix:EnergyShield' },
+      { 'select[data-plan="grupo"]': 'Prefix:EnergyShield' },
     );
     pulsarMaxEv('evitar-anadir');
     expect(cpMaxEv).not.toHaveBeenCalled();
@@ -659,11 +647,11 @@ describe('planHtml y conectarPlan: mods a evitar', () => {
     };
     const htmlTresPref = planHtml(datosBase({ plan: planTresPref }));
     expect(htmlTresPref).toContain('Prefijos <strong class="num">3/3</strong>');
-    expect(htmlSelectEvitar(htmlTresPref)).toContain('<optgroup label="Prefijos" disabled>');
+    expect(htmlSelectMod(htmlTresPref)).toContain('<optgroup label="Prefijos" disabled>');
 
     const { cambiarPlan: cpPref, pulsar: pulsarPref } = montarPlan(
       datosBase({ plan: planTresPref }),
-      { 'select[data-plan="evitar-grupo"]': 'Prefix:EnergyShield' },
+      { 'select[data-plan="grupo"]': 'Prefix:EnergyShield' },
     );
     pulsarPref('evitar-anadir');
     expect(cpPref).not.toHaveBeenCalled();
@@ -685,14 +673,13 @@ describe('planHtml y conectarPlan: mods a evitar', () => {
       precioBaseEx: 1,
     };
     const htmlSeis = planHtml(datosBase({ plan: planSeis }));
-    expect(htmlSeis).toContain('Mods <strong class="num">6/6</strong>');
     expect(htmlSeis).toContain('data-plan="anadir" disabled');
-    expect(htmlSeis).toContain('data-plan="evitar-anadir" disabled');
+    expect(htmlSeis).toContain('data-plan="evitar-anadir" title="Que no salga este mod (2/3)" disabled');
 
     // 4) No permite evitar un grupo ya elegido como objetivo.
     const { cambiarPlan: cpDup, pulsar: pulsarDup } = montarPlan(
       datosBase({ plan: planTresPref }),
-      { 'select[data-plan="evitar-grupo"]': 'Prefix:IncreasedLife' },
+      { 'select[data-plan="grupo"]': 'Prefix:IncreasedLife' },
     );
     pulsarDup('evitar-anadir');
     expect(cpDup).not.toHaveBeenCalled();

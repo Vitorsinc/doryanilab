@@ -103,6 +103,12 @@ export function formatearDuracion(segundos: number): string {
   return m ? `${h} h ${m} min` : `${h} h`;
 }
 
+/** «4m 18s». Se redondea antes de separar para que no salga «0m 60s». */
+export function minutosSegundos(segundos: number): string {
+  const s = Math.round(Math.max(0, segundos));
+  return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
+}
+
 // ---- Beneficio: diferencia de Patrimonio desde la primera lectura hecha en esta sesión ----
 
 export const CLAVE_BASE_SESION = 'onmypath.sesion.base';
@@ -170,6 +176,12 @@ export function calcularBeneficio(
   const valor = totalActual - base.total;
   const horas = (fechaActualMs - Date.parse(base.fecha)) / 3_600_000;
   return { valor, porHora: horas >= 0.25 ? valor / horas : null };
+}
+
+/** Mapas empezados entre la primera y la última lectura de Patrimonio: los que entran en el beneficio medido. */
+export function mapasMedidos<T extends { inicioMs: number }>(mapas: readonly T[], base: BaseSesion, ultimaLecturaMs: number): T[] {
+  const desde = Date.parse(base.fecha);
+  return mapas.filter((m) => m.inicioMs >= desde && m.inicioMs < ultimaLecturaMs);
 }
 
 export function leerBase(almacen: Pick<Storage, 'getItem'> | undefined): BaseSesion | null {

@@ -6,6 +6,29 @@ Versión de prueba de DoryaniLab: overlay de precios para Path of Exile 2 (Windo
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/doryanilab/blob/main/docs/instalacion.md).
 
+Novedades de la 0.8.0:
+- Templo: planificador del templo Vaal; F8 en el juego lee tu tablero y lo abre en la app (Beta).
+- Tema nuevo «Doryani», que es el predeterminado; si ya elegiste otro, se conserva.
+- Icono nuevo de la app, y los mismos símbolos en el menú y en las pestañas del overlay.
+- Upgrade en una sola página: item copiado, pieza puesta y cambios lado a lado, con todos los huecos en una tabla.
+- Buscar mejora: elige qué mods pedir y cuáles evitar, en una lista con todos los del trade.
+- Buscar mejora: usa las mismas divisas que Price Check.
+- Price Check: el precio estimado cuenta una sola oferta por vendedor y aparta las sospechosamente baratas.
+- La liga se elige también en la app, en Ajustes > General, y vale para el overlay.
+- Craft: cabecera única con el item, y Afijos y Planificador en columnas.
+- Mapas: aviso cuando el mapa está sin identificar y beneficio por hora igual que en Inicio.
+- Patrimonio: gráfica con el valor de cada día, y columnas de unidad y total.
+- Patrimonio: puedes corregir un nombre que pusiste a mano.
+- Historial: items agrupados por día y filtros con su número.
+- Ajustes: cinco pestañas más claras, con buscador, y pestaña «Lectura» en el overlay.
+- La build de PoB2 cargada se ve en la barra superior.
+- Aviso cuando hay una versión nueva de Path of Building 2.
+- Precios sobre el stash, Ritual y Expedición con el icono de la divisa.
+- Arreglado: el histórico de Patrimonio cambiaba de día a una hora equivocada.
+- Arreglado: una lectura del stash podía guardarse en otra liga o cuenta si cambiabas a mitad.
+- Arreglado: el número de Historial no salía en el menú.
+- Arreglado: los mapas sin identificar salían como seguros.
+
 Novedades de la 0.7.0:
 - La app pasa a llamarse DoryaniLab. Al actualizar sustituye a On my Path y conserva tus ajustes, tu historial y el arranque con Windows. Si la tenías anclada a la barra de tareas, vuelve a anclarla.
 - Price Check: ficha del item como la del overlay, con base, rareza, clase y niveles que se pulsan para filtrar.
@@ -40,7 +63,7 @@ Novedades de la 0.6.0:
 - Craft: qué materiales del plan tienes en el stash y cuáles te faltan, con botón para comprarlos.
 - Arreglado: algunos planes de Craft daban un coste más bajo del real y no elegían la mejor ruta.
 - Well of Souls (Beta): tier de cada opción, con F8 o en automático.
-- Chat: F5 para ir a tu escondite y atajos para otros comandos, en Ajustes > Chat y comercio.
+- Chat: F5 para ir a tu escondite y atajos para otros comandos, en Ajustes > Chat.
 - Tarjetas (Beta) para gestionar las compras y ventas por whisper.
 - Pega el código de tu personaje de poe.ninja, o cualquier código de PoB2, para usarlo como build.
 - Price Check: cuánto mejora tu build cada oferta del trade, y orden por mejora o por mejora según el precio (con PoB2).

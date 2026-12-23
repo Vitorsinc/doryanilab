@@ -31,7 +31,7 @@ const TRABAJADOR: &str = include_str!("../pob/trabajador.lua");
 pub const VARIABLE_CARPETA: &str = "OMP_POB2";
 
 /// PoB2 que se usa: el instalado por el usuario o, si no hay, el motor descargado por la app (pob_motor.rs).
-fn carpeta_pob2() -> Option<PathBuf> {
+pub fn carpeta_pob2() -> Option<PathBuf> {
     carpeta_instalada().or_else(crate::pob_motor::carpeta)
 }
 
@@ -214,7 +214,7 @@ pub struct BuildPob {
     pegada: bool,
 }
 
-fn segundos(ruta: &Path) -> u64 {
+pub(crate) fn segundos(ruta: &Path) -> u64 {
     std::fs::metadata(ruta)
         .and_then(|m| m.modified())
         .ok()
@@ -237,7 +237,7 @@ fn listar(dir: &Path, prefijo: &str, profundidad: u8, pegada: bool, v: &mut Vec<
 }
 
 /// Solo se aceptan builds `.xml` dentro de las carpetas de builds de PoB2 o de la de builds pegadas.
-fn ruta_valida(app: &AppHandle, ruta: &str) -> Result<PathBuf, String> {
+pub(crate) fn ruta_valida(app: &AppHandle, ruta: &str) -> Result<PathBuf, String> {
     let p = std::fs::canonicalize(ruta).map_err(|_| tr!("La build ya no existe", "The build no longer exists"))?;
     let dentro = carpetas_builds().into_iter().chain(crate::pob_codigo::carpeta(app)).filter_map(|d| std::fs::canonicalize(d).ok()).any(|d| p.starts_with(d));
     if dentro && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("xml")) {
@@ -250,7 +250,7 @@ fn ruta_valida(app: &AppHandle, ruta: &str) -> Result<PathBuf, String> {
 // ---------- Comandos ----------
 
 /// PoB2 tarda (unos 2 s la primera vez): se le pregunta fuera del hilo de la interfaz.
-async fn en_segundo_plano(pob: Pob, peticion: Value) -> Result<Value, String> {
+pub(crate) async fn en_segundo_plano(pob: Pob, peticion: Value) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || pob.peticion(peticion)).await.map_err(|e| e.to_string())?
 }
 

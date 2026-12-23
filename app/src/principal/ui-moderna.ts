@@ -1,5 +1,7 @@
 import { precioHtml, textoConSiglas } from '../precio-html';
+import { GUIA_VISIBLE } from './guia-vista';
 import { COMA, LOCAL, leerNumero, tx } from '../i18n';
+import { etiquetaVeredictoMapa, simboloVeredictoMapa, type VeredictoMapa } from '../mapas';
 /**
  * Interacciones modernas de la ventana principal:
  * - Barra lateral agrupada, colapsable y con badges en vivo
@@ -34,6 +36,7 @@ export interface ControladorUiModerna {
   activarSubtabMapas: (tab: string) => void;
   activarSubtabAjustes: (tab: string) => void;
   alCambiarVista: (vista: string) => void;
+  leerTemplo: (png: Blob) => void;
   sincronizarDesdeDom: () => void;
 }
 
@@ -132,6 +135,35 @@ function guardarSidebarColapsada(colapsada: boolean): void {
     /* sin almacenamiento disponible */
   }
 }
+
+export interface PanelBuscable {
+  titulo: string;
+  /** Texto del panel fuera de sus filas: explicaciones comunes y ayudas plegadas. */
+  suelto: string;
+  filas: readonly string[];
+}
+
+/**
+ * Filas de un panel de Ajustes que se enseñan al buscar, o null si el panel no coincide. Sin mirar mayúsculas ni acentos;
+ * si coincide el título o el texto común del panel, valen todas.
+ */
+export function filasQueCoinciden(panel: PanelBuscable, consulta: string): boolean[] | null {
+  const q = normalizarTexto(consulta);
+  const contiene = (t: string) => normalizarTexto(t).replace(/\s+/g, ' ').includes(q);
+  const filas = panel.filas.map(contiene);
+  if (filas.some(Boolean) && !contiene(panel.titulo)) return filas;
+  return contiene(panel.titulo) || contiene(panel.suelto) ? filas.map(() => true) : null;
+}
+
+/** Texto en el que se busca: lo escrito y también los nombres de los símbolos y los campos. */
+function textoBuscable(el: Element): string {
+  const nombres = [el, ...el.querySelectorAll('[title], [aria-label], [placeholder]')]
+    .flatMap((e) => ['title', 'aria-label', 'placeholder'].map((a) => e.getAttribute(a) ?? ''));
+  return [el.textContent ?? '', ...nombres].join(' ');
+}
+
+/** Las pestañas que se unieron a otra siguen valiendo para quien las abra por su nombre de antes. */
+const TABS_AJUSTES_UNIDAS: Record<string, string> = { atajos: 'lectura' };
 
 function aplicarGrupoSubtabs(
   tabSelector: string,
@@ -289,6 +321,8 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
       'data-craft-panel',
       tab,
     );
+    // El item y su base solo cuentan aquí: el resto de pestañas va por su lado.
+    document.getElementById('craft-item-panel')?.classList.toggle('is-subtab-hidden', !['afijos', 'planificador', 'emulador'].includes(tab));
   };
 
   const activarSubtabMapas = (tab: string) => {
@@ -302,63 +336,79 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     );
   };
 
+  /** El planificador del templo se carga la primera vez que se abre. Con el foco dentro, Ctrl+V pega la captura en él. */
+  const abrirTemplo = () => {
+    const marco = document.getElementById('templo-marco') as HTMLIFrameElement | null;
+    if (!marco) return;
+    if (!marco.hasAttribute('src')) {
+      marco.addEventListener('load', () => marco.focus(), { once: true });
+      marco.src = marco.dataset.src!;
+    } else marco.focus();
+  };
+
+  /** Abre el planificador con una captura del juego ya leída, para revisarla y aplicarla. */
+  const leerTemplo = (png: Blob) => {
+    opciones.irAVista('templo');
+    const marco = document.getElementById('templo-marco') as HTMLIFrameElement;
+    const entregar = () => void marco.contentWindow?.recibirCaptura?.(png);
+    if (marco.contentWindow?.recibirCaptura) entregar();
+    else marco.addEventListener('load', entregar, { once: true });
+  };
+
   const inputBuscarAjustes = document.getElementById('ajustes-buscar') as HTMLInputElement | null;
   const bannerBuscarAjustes = document.getElementById('ajustes-buscar-banner');
+  const rejillaAjustes = document.getElementById('ajustes-rejilla');
   const textoBuscarAjustes = document.getElementById('ajustes-buscar-texto');
   const btnLimpiarBuscarAjustes = document.getElementById('ajustes-buscar-limpiar');
 
   const limpiarFiltroAjustes = () => {
-    if (inputBuscarAjustes) inputBuscarAjustes.value = '';
     if (bannerBuscarAjustes) bannerBuscarAjustes.hidden = true;
-    document.querySelectorAll<HTMLElement>('#view-ajustes .is-search-hidden').forEach((el) => {
+    rejillaAjustes?.classList.remove('is-buscando');
+    rejillaAjustes?.querySelectorAll<HTMLElement>('.is-search-hidden').forEach((el) => {
       el.classList.remove('is-search-hidden');
+    });
+    rejillaAjustes?.querySelectorAll<HTMLDetailsElement>('details[data-abierto-al-buscar]').forEach((d) => {
+      d.open = false;
+      delete d.dataset.abiertoAlBuscar;
     });
   };
 
   const filtrarAjustes = (bruto: string) => {
-    const q = bruto.trim().toLowerCase();
+    limpiarFiltroAjustes();
+    const q = normalizarTexto(bruto);
     if (!q) {
-      limpiarFiltroAjustes();
       activarSubtabAjustes(tabAjustesActual);
       return;
     }
     let encontrados = 0;
-    const paneles = document.querySelectorAll<HTMLElement>('#view-ajustes [data-ajustes-panel]');
-    paneles.forEach((bloque) => {
-      // No abrir paneles que el motor mantiene ocultos (como mapas)
-      if (bloque.hidden || bloque.dataset.ajustesPanel === 'mapas') {
-        bloque.classList.add('is-subtab-hidden');
-        return;
-      }
-      const cards = bloque.classList.contains('panel')
-        ? [bloque]
-        : Array.from(bloque.querySelectorAll<HTMLElement>(':scope > .panel'));
-      let bloqueCoincide = false;
-      cards.forEach((card) => {
-        const filas = Array.from(card.querySelectorAll<HTMLElement>('.setting-row'));
-        if (!filas.length) {
-          const okCard = (card.textContent ?? '').toLowerCase().includes(q);
-          card.classList.toggle('is-search-hidden', !okCard);
-          if (okCard) {
-            bloqueCoincide = true;
-            encontrados += 1;
-          }
-          return;
-        }
-        let cardCoincide = false;
-        filas.forEach((fila) => {
-          if (fila.hidden) return;
-          const ok = (fila.textContent ?? '').toLowerCase().includes(q);
-          fila.classList.toggle('is-search-hidden', !ok);
-          if (ok) {
-            cardCoincide = true;
-            bloqueCoincide = true;
-            encontrados += 1;
-          }
+    rejillaAjustes?.classList.add('is-buscando');
+    rejillaAjustes?.querySelectorAll<HTMLElement>('[data-ajustes-panel]').forEach((bloque) => {
+      let coincide = false;
+      bloque.querySelectorAll<HTMLElement>('.panel').forEach((panel) => {
+        // Lo que la app mantiene oculto (hidden) no se busca ni se enseña.
+        const filas = Array.from(panel.querySelectorAll<HTMLElement>('.setting-row')).filter((f) => !f.hidden);
+        const titulo = panel.querySelector<HTMLElement>('.panel-title');
+        const sueltos = Array.from(panel.children).filter((el) => el !== titulo && !el.matches('.setting-row') && !el.querySelector('.setting-row'));
+        const visibles = filasQueCoinciden({
+          titulo: titulo ? textoBuscable(titulo) : '',
+          suelto: sueltos.map(textoBuscable).join(' '),
+          filas: filas.map(textoBuscable),
+        }, q);
+        panel.classList.toggle('is-search-hidden', !visibles);
+        if (!visibles) return;
+        coincide = true;
+        filas.forEach((f, i) => f.classList.toggle('is-search-hidden', !visibles[i]));
+        encontrados += Math.max(1, visibles.filter(Boolean).length);
+        // Si lo buscado está plegado, se abre mientras dura la búsqueda.
+        panel.querySelectorAll<HTMLDetailsElement>('details:not([open])').forEach((d) => {
+          if (d.closest('.is-search-hidden')) return;
+          const plegado = Array.from(d.children).filter((el) => el.tagName !== 'SUMMARY').map((el) => el.textContent).join(' ');
+          if (!normalizarTexto(plegado).includes(q)) return;
+          d.open = true;
+          d.dataset.abiertoAlBuscar = '';
         });
-        card.classList.toggle('is-search-hidden', !cardCoincide);
       });
-      bloque.classList.toggle('is-subtab-hidden', !bloqueCoincide);
+      bloque.classList.toggle('is-subtab-hidden', !coincide);
     });
     document.querySelectorAll<HTMLElement>('#ajustes-subnav [data-ajustes-tab]').forEach((btn) => {
       btn.classList.remove('is-active');
@@ -374,8 +424,10 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     if (bannerBuscarAjustes) bannerBuscarAjustes.hidden = false;
   };
 
-  const activarSubtabAjustes = (tab: string) => {
+  const activarSubtabAjustes = (pedida: string) => {
+    const tab = TABS_AJUSTES_UNIDAS[pedida] ?? pedida;
     limpiarFiltroAjustes();
+    if (inputBuscarAjustes) inputBuscarAjustes.value = '';
     tabAjustesActual = tab;
     aplicarGrupoSubtabs(
       '#ajustes-subnav [data-ajustes-tab]',
@@ -389,6 +441,12 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
   inputBuscarAjustes?.addEventListener('input', () => {
     filtrarAjustes(inputBuscarAjustes.value);
   });
+  // Los paneles que se rellenan solos (atajos, chat, archivos) se vuelven a filtrar si cambian a mitad de una búsqueda.
+  if (rejillaAjustes) {
+    new MutationObserver(() => {
+      if (inputBuscarAjustes?.value.trim()) filtrarAjustes(inputBuscarAjustes.value);
+    }).observe(rejillaAjustes, { childList: true, subtree: true });
+  }
   btnLimpiarBuscarAjustes?.addEventListener('click', () => {
     activarSubtabAjustes(tabAjustesActual);
     inputBuscarAjustes?.focus();
@@ -510,21 +568,22 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     { id: 'v-inicio', titulo: tx('Ir a Inicio'), categoria: tx('Vista'), palabrasClave: tx('home resumen sesion'), ejecutar: () => opciones.irAVista('inicio') },
     { id: 'v-precio', titulo: tx('Ir a Price Check'), categoria: tx('Item activo'), palabrasClave: tx('trade ofertas mercado'), ejecutar: () => opciones.irAVista('precio') },
     { id: 'v-mejora', titulo: tx('Ir a Upgrade (PoB2)'), categoria: tx('Item activo'), palabrasClave: 'pob build dps upgrade', ejecutar: () => opciones.irAVista('mejora') },
-    { id: 'v-craft-afijos', titulo: tx('Craft › Afijos y simulación'), categoria: 'Craft', palabrasClave: 'tiers mods currency omen', ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('afijos'); } },
-    { id: 'v-craft-plan', titulo: tx('Craft › Planificador de ruta'), categoria: 'Craft', palabrasClave: tx('plan pasos coste base'), ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('planificador'); } },
+    { id: 'v-craft-afijos', titulo: tx('Craft › Afijos'), categoria: 'Craft', palabrasClave: 'tiers mods currency omen', ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('afijos'); } },
+    { id: 'v-craft-plan', titulo: tx('Craft › Planificador'), categoria: 'Craft', palabrasClave: tx('plan pasos coste base'), ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('planificador'); } },
     { id: 'v-craft-copiar', titulo: tx('Craft › Copiar un item'), categoria: 'Craft', palabrasClave: tx('craftear igual visto trade fases receta'), ejecutar: () => { opciones.irAVista('crafteo'); document.querySelector<HTMLElement>('#craft-subtabs [data-craft-tab="copiar"]')?.click(); } },
     { id: 'v-craft-emu', titulo: tx('Craft › Emulador'), categoria: 'Craft', palabrasClave: tx('simular tirar orbes'), ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('emulador'); } },
     { id: 'v-mapas-chequeo', titulo: tx('Mapas › Chequeo de Waystones y filtros'), categoria: tx('Mapas'), palabrasClave: tx('waystone tablet peligro evitar'), ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('chequeo'); } },
     { id: 'v-mapas-sesion', titulo: tx('Mapas › Sesión del Atlas'), categoria: tx('Mapas'), palabrasClave: tx('beneficio hora kpis tabla'), ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('sesion'); } },
+    ...(GUIA_VISIBLE ? [{ id: 'v-guia', titulo: tx('Ir a Guía'), categoria: 'PoB2', palabrasClave: tx('comparar build planificador guia pasivas skills supports'), ejecutar: () => opciones.irAVista('guia') }] : []),
+    { id: 'v-templo', titulo: tx('Ir a Templo'), categoria: 'Atlas', palabrasClave: tx('templo vaal atziri salas medallones'), ejecutar: () => opciones.irAVista('templo') },
     { id: 'v-stash', titulo: tx('Ir a Patrimonio'), categoria: tx('Economía'), palabrasClave: tx('stash pestanas valor riqueza capturas'), ejecutar: () => opciones.irAVista('stash') },
-    { id: 'v-historial', titulo: tx('Ir a Historial de consultas'), categoria: tx('Archivo'), palabrasClave: tx('recientes items copiados'), ejecutar: () => opciones.irAVista('historial') },
-    { id: 'v-aj-overlay', titulo: tx('Ajustes › Overlay, fuente y liga'), categoria: tx('Ajustes'), palabrasClave: tx('opacidad tipografia poe.ninja'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('overlay'); } },
-    { id: 'v-aj-lectura', titulo: tx('Ajustes › Lectura de pantalla'), categoria: tx('Ajustes'), palabrasClave: tx('expedicion ritual pozo well of souls stash loot captura f8'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('lectura'); } },
-    { id: 'v-aj-chat', titulo: tx('Ajustes › Chat y comercio'), categoria: tx('Ajustes'), palabrasClave: tx('whisper hideout comandos ofertas tarjetas'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('chat'); } },
-    { id: 'v-aj-atajos', titulo: tx('Ajustes › Atajos de teclado'), categoria: tx('Ajustes'), palabrasClave: tx('hotkeys teclas ctrl'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('atajos'); } },
+    { id: 'v-historial', titulo: tx('Ir a Historial'), categoria: tx('Archivo'), palabrasClave: tx('recientes items copiados'), ejecutar: () => opciones.irAVista('historial') },
+    { id: 'v-aj-overlay', titulo: tx('Ajustes › General'), categoria: tx('Ajustes'), palabrasClave: tx('idioma tema fuente tipografia opacidad liga divisa ofertas margen overlay'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('overlay'); } },
+    { id: 'v-aj-lectura', titulo: tx('Ajustes › Lectura y atajos'), categoria: tx('Ajustes'), palabrasClave: tx('pantalla expedicion ritual pozo well of souls stash loot captura f8 teclado teclas hotkeys'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('lectura'); } },
+    { id: 'v-aj-chat', titulo: tx('Ajustes › Chat'), categoria: tx('Ajustes'), palabrasClave: tx('comercio whisper hideout comandos ofertas tarjetas'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('chat'); } },
     { id: 'v-aj-pob', titulo: tx('Ajustes › Path of Building 2'), categoria: tx('Ajustes'), palabrasClave: tx('build xml ruta'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('pob'); } },
     { id: 'v-aj-mapas', titulo: tx('Mapas › Mods de mapa a evitar'), categoria: tx('Mapas'), palabrasClave: tx('peligros waystone ajustes'), ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('chequeo'); } },
-    { id: 'v-aj-sistema', titulo: tx('Ajustes › Arranque, updates y privacidad'), categoria: tx('Ajustes'), palabrasClave: tx('windows actualizar version'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('sistema'); } },
+    { id: 'v-aj-sistema', titulo: tx('Ajustes › Sistema'), categoria: tx('Ajustes'), palabrasClave: tx('arranque windows actualizar version poesessid sesion archivos privacidad'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('sistema'); } },
     { id: 'a-inspector', titulo: tx('Abrir o cerrar inspector rápido del item'), categoria: tx('Acción'), palabrasClave: tx('panel derecho rail'), ejecutar: () => alternarInspector() },
     { id: 'a-sidebar', titulo: tx('Contraer o expandir menú lateral'), categoria: tx('Acción'), palabrasClave: tx('barra compacta iconos'), ejecutar: () => alternarSidebar() },
     { id: 'a-conversor', titulo: tx('Abrir conversor rápido de divisas'), categoria: tx('Acción'), palabrasClave: tx('divine exalted cambio'), ejecutar: () => alternarConversor() },
@@ -680,18 +739,19 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
 
     // Badge Mapas (veredicto del último waystone)
     // Símbolo como el de ¿Me mejora?, con la palabra en el título. En la app solo con un mapa activo.
-    const mapaVer = document.getElementById('mapas-check-verdict')?.textContent?.trim() ?? '';
-    const mNorm = document.body.dataset.itemMapa === '' ? '' : normalizarTexto(mapaVer);
-    if ((mNorm.includes('evitar') || mNorm.includes('avoid'))) ponerBadge('nav-badge-mapas', '✕', 'is-bad', { titulo: tx('Evitar'), simbolo: true });
-    else if ((mNorm.includes('precaucion') || mNorm.includes('caution'))) ponerBadge('nav-badge-mapas', '!', 'is-warn', { titulo: tx('Precaución'), simbolo: true });
-    else if (mNorm === 'ok') ponerBadge('nav-badge-mapas', '✓', 'is-good', { titulo: 'OK', simbolo: true });
-    else ponerBadge('nav-badge-mapas', '');
+    const mapaVer = document.body.dataset.itemMapa === ''
+      ? undefined
+      : (document.getElementById('mapas-check-verdict')?.dataset.veredicto as VeredictoMapa | undefined);
+    if (mapaVer) {
+      const tono = ({ evitar: 'is-bad', precaucion: 'is-warn', ok: 'is-good', 'sin-identificar': undefined } as const)[mapaVer];
+      ponerBadge('nav-badge-mapas', simboloVeredictoMapa(mapaVer), tono, { titulo: etiquetaVeredictoMapa(mapaVer), simbolo: true });
+    } else ponerBadge('nav-badge-mapas', '');
 
     // Patrimonio: sin cifra en el menú, no cabe junto al nombre sin cortarse (ya está en Inicio y en la vista).
     ponerBadge('nav-badge-stash', '');
 
     // Badge Historial (nº de entradas)
-    const filasHist = document.querySelectorAll('#history-table-body tr[data-item-id], #history-table-body tr[data-real-idx]').length;
+    const filasHist = Number(document.getElementById('history-table-body')?.dataset.total ?? 0);
     ponerBadge('nav-badge-historial', filasHist > 0 ? String(filasHist) : '');
 
     // En la banda KPI de Inicio, oculta el guion duplicado de ritmo (div/h) cuando no hay beneficio medido
@@ -700,7 +760,6 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
       const t = (rateEl.textContent ?? '').trim();
       rateEl.hidden = !t || t === '—' || t === '-';
     }
-    sincronizarTabBuscarMejora();
   };
 
   let timerSync: number | null = null;
@@ -722,7 +781,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
       'craft-suf-count',
       'craft-emulador',
       'craft-planner-grid',
-      'mapas-check-verdict',
+      'mapas-check-body',
       'history-table-body',
       'price-rate-summary',
       'home-session-rate',
@@ -741,40 +800,6 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
       }
     }
   }
-
-  // -------------------------------------------------------------------------
-  // 2c. Subpestañas de Upgrade (Comparar item / Buscar mejora en el trade)
-  // -------------------------------------------------------------------------
-  let tabMejoraActiva = 'comparar';
-  const activarSubtabMejora = (tabId: string) => {
-    const botones = document.querySelectorAll<HTMLButtonElement>('#mejora-subtabs [data-mejora-tab]');
-    const paneles = document.querySelectorAll<HTMLElement>('[data-mejora-panel]');
-    if (!botones.length || !paneles.length) return;
-    tabMejoraActiva = tabId;
-    botones.forEach((b) => {
-      const activo = b.dataset.mejoraTab === tabId;
-      b.classList.toggle('is-active', activo);
-      b.setAttribute('aria-selected', activo ? 'true' : 'false');
-    });
-    paneles.forEach((p) => {
-      p.classList.toggle('is-subtab-hidden', p.dataset.mejoraPanel !== tabId);
-    });
-  };
-  document.getElementById('mejora-subtabs')?.addEventListener('click', (e) => {
-    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-mejora-tab]');
-    if (btn?.dataset.mejoraTab) activarSubtabMejora(btn.dataset.mejoraTab);
-  });
-
-  const sincronizarTabBuscarMejora = () => {
-    const panelBuscar = document.getElementById('buscar-mejora');
-    const tabBuscar = document.getElementById('mejora-tab-buscar');
-    const barra = document.getElementById('mejora-subtabs');
-    if (!panelBuscar || !tabBuscar || !barra) return;
-    const disponible = !panelBuscar.hidden;
-    tabBuscar.hidden = !disponible;
-    barra.hidden = !disponible;
-    if (!disponible && tabMejoraActiva === 'buscar') activarSubtabMejora('comparar');
-  };
 
   // -------------------------------------------------------------------------
   // 2b. Pestañas de Mercado · 7 días en Inicio (Subidas / Bajadas / Divisas)
@@ -807,11 +832,13 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     activarSubtabCrafteo,
     activarSubtabMapas,
     activarSubtabAjustes,
+    leerTemplo,
     alCambiarVista(vista: string) {
       // En Precio, Inicio y Ajustes cerramos el inspector para evitar duplicar o tapar contenido
       if (vista === 'precio' || vista === 'inicio' || vista === 'ajustes') {
         cerrarInspector();
       }
+      if (vista === 'templo') abrirTemplo();
       sincronizarDesdeDom();
     },
     sincronizarDesdeDom,

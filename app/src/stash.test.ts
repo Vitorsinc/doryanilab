@@ -329,6 +329,13 @@ describe('histórico de stash en localStorage', () => {
   });
 
   it('limita el histórico a 365 entradas por liga descartando las más antiguas', () => {
+    // El día es el del reloj del PC, no el de UTC: a las 23:30 y a las 0:30 son dos días.
+    const noche = new Date(2026, 11, 18, 23, 30).toISOString();
+    const madrugada = new Date(2026, 11, 19, 0, 30).toISOString();
+    const tarde = new Date(2026, 11, 19, 18, 0).toISOString();
+    const dias = [noche, madrugada, tarde].reduce<EntradaHistoricoStash[]>((l, f, i) => actualizarHistoricoLiga(l, i + 1, f), []);
+    expect(dias).toEqual([{ fecha: noche, total: 1 }, { fecha: tarde, total: 3 }]);
+
     let lista: EntradaHistoricoStash[] = [];
     const base = Date.UTC(2025, 0, 1, 12, 0, 0);
     for (let i = 0; i < 380; i++) {
