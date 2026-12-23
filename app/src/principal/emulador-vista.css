@@ -616,10 +616,6 @@
   gap: 10px;
 }
 
-.emu-calculo-cab .is-mejora { color: var(--good); }
-.emu-calculo-cab .is-empeora { color: var(--bad); }
-.emu-calculo-cab .is-mixto { color: var(--warn); }
-
 .emu-calculo ul {
   list-style: none;
   margin: 0;

@@ -38,7 +38,7 @@ export interface OpcionesBuscarMejora {
   /** Huecos de la build elegida; null si no hay PoB2 o build. */
   huecos: () => Promise<HuecoMejora[] | null>;
   /** Textos de los mods del trade. */
-  mods: () => Promise<string[]>;
+  mods: (todas?: boolean) => Promise<string[]>;
   /** Líneas de los mods que pueden salir en una base, con sus rangos. */
   modsBase: (base: string) => Promise<string[]>;
   buscar: (o: OpcionesMejora, alAvanzar: (fase: FaseMejora) => void) => Promise<ResultadoMejora>;
@@ -83,14 +83,9 @@ interface Preferencias { prioridad: Prioridad; maximo: string; divisa: string; m
 export interface ModsHueco { con: ModPedido[]; sin: ModPedido[] }
 type ListaMods = keyof ModsHueco;
 
-const LISTAS: Array<[ListaMods, string, string]> = [
-  ['con', tx('Mods a tener en cuenta'), tx('Solo salen ofertas que los tengan todos')],
-  ['sin', tx('Mods a evitar'), tx('No salen ofertas que tengan alguno')],
-];
-
 const esModPedido = (m: unknown): m is ModPedido => {
-  const { texto, min } = (m ?? {}) as Partial<ModPedido>;
-  return typeof texto === 'string' && (min === undefined || Number.isFinite(min));
+  const { texto, min, max } = (m ?? {}) as Partial<ModPedido>;
+  return typeof texto === 'string' && [min, max].every((n) => n === undefined || Number.isFinite(n));
 };
 
 /** Mods que contienen todas las palabras escritas: primero los más cortos, que son los más comunes. Sin texto, todos por orden alfabético. */
@@ -104,7 +99,7 @@ const sinCifras = (t: string): string => t.replace(/^[+#%\s-]+/, '');
 /** Los mods del trade que pueden salir en la pieza, por las líneas de su base. Sin líneas (base desconocida), todos. */
 export function modsCompatibles(textos: readonly string[], lineas: readonly string[]): string[] {
   if (!lineas.length) return [...textos];
-  const claves = new Set(lineas.flatMap((l) => l.split('\n')).map((l) => claveMod(l.replace(/\(-?[\d.]+-(-?[\d.]+)\)/g, '$1'))));
+  const claves = new Set(lineas.flatMap((l) => l.split('\n')).map(claveMod));
   return textos.filter((t) => claves.has(claveMod(t)) || claves.has(claveMod(t).replace(' increased ', ' reduced ')));
 }
 
@@ -115,9 +110,18 @@ export function anadirMod(m: ModsHueco, lista: ListaMods, texto: string): ModsHu
   return m[lista].some((x) => x.texto === texto) ? nuevo : { ...nuevo, [lista]: [...m[lista], { texto }] };
 }
 
-export function modsElegidosHtml(lista: ListaMods, mods: readonly ModPedido[]): string {
-  return mods.map((m, i) => `<div class="bm-mod bm-mod-${lista}"><span class="bm-mod-txt">${esc(m.texto)}</span>${lista === 'con' && m.texto.includes('#')
-    ? `<input type="number" step="any" data-bm-min="${i}" value="${m.min ?? ''}" placeholder="${tx`mín`}" aria-label="${tx`mín`}">` : ''}<button type="button" class="bm-mod-quitar" data-bm-quitar="${lista}:${i}" title="${tx`Quitar`}" aria-label="${tx`Quitar`}">✕</button></div>`).join('');
+/** Los mods elegidos, con las filas del planificador de Craft. */
+export function modsElegidosHtml(m: ModsHueco): string {
+  const limite = (cual: 'min' | 'max', etiqueta: string, i: number, valor?: number) =>
+    `<label class="bm-min">${etiqueta}<input type="number" step="any" data-bm-limite="${cual}" data-bm-i="${i}" value="${valor ?? ''}"></label>`;
+  const fila = (lista: ListaMods, { texto, min, max }: ModPedido, i: number) => `<li class="plan-objetivo-item${lista === 'sin' ? ' is-evitar' : ''}">
+      ${lista === 'con' ? `<span class="tag tag-good">${tx`Incluir`}</span>` : `<span class="tag tag-bad">${tx`Evitar`}</span>`}
+      <span class="plan-objetivo-txt" title="${esc(texto)}">${esc(texto)}</span>
+      ${lista === 'con' && texto.includes('#') && !texto.includes(' reduced ') ? limite('min', tx`mín`, i, min) + limite('max', tx`máx`, i, max) : ''}
+      <button type="button" class="plan-quitar" data-bm-quitar="${lista}:${i}" title="${tx`Quitar`}" aria-label="${tx`Quitar`}">✕</button>
+    </li>`;
+  const filas = [...m.con.map((x, i) => fila('con', x, i)), ...m.sin.map((x, i) => fila('sin', x, i))].join('');
+  return filas && `<ul class="plan-objetivos">${filas}</ul>`;
 }
 
 function leerPreferencias(): Preferencias {
@@ -138,13 +142,29 @@ function leerPreferencias(): Preferencias {
 
 const esc = (s: unknown): string => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-/** Un mod sin cifras ni signo: iguala la línea de una pieza con el texto del trade. */
-const claveMod = (t: string): string => plantillaMod(t).replace(/[+-]#/g, '#').toLowerCase();
+/** Un mod sin cifras, rangos ni signo: iguala la línea de una pieza con el texto del trade. */
+const claveMod = (t: string): string => plantillaMod(t.replace(/\(-?[\d.]+-(-?[\d.]+)\)/g, '$1')).replace(/[+-]#/g, '#').toLowerCase();
 
-/** El mod del trade que corresponde a una línea de la pieza («+85 to maximum Life» → «# to maximum Life»). */
-export function modDeLinea(textos: readonly string[], linea: string): string | undefined {
+/** Con un 100 %, el juego no escribe «100% chance to» y el trade sí. */
+const sinSiempre = (t: string): string => t.replace(/^#% chance to /, '');
+
+/** La línea de la pieza es de ese mod del trade: entero o una de sus líneas. */
+const esDeMod = (texto: string, linea: string): boolean => [texto, sinSiempre(texto), ...texto.split('\n')].some((t) => claveMod(t) === claveMod(linea));
+
+/**
+ * El mod del trade que corresponde a una línea de la pieza («+85 to maximum Life» → «# to maximum Life»). Uno de varias líneas
+ * solo vale si la pieza las tiene todas (`mods`): hay mods que comparten la primera. «reduced» puede estar como «increased».
+ */
+export function modDeLinea(textos: readonly string[], linea: string, mods: readonly string[] = []): string | undefined {
   const buscado = claveMod(linea);
-  return textos.find((t) => claveMod(t) === buscado);
+  const puestas = new Set(mods.map(claveMod));
+  const directo = textos.find((t) => claveMod(t) === buscado)
+    ?? textos.find((t) => t.includes('\n') && esDeMod(t, linea) && t.split('\n').every((l) => puestas.has(claveMod(l))));
+  if (directo) return directo;
+  const siempre = textos.find((t) => claveMod(sinSiempre(t)) === buscado);
+  if (siempre || !buscado.includes(' reduced ')) return siempre;
+  const inverso = buscado.replace(' reduced ', ' increased ');
+  return textos.find((t) => claveMod(t) === inverso)?.replace(' increased ', ' reduced ');
 }
 
 const RAREZAS: Record<string, string> = { NORMAL: 'Normal', MAGIC: 'Magic', RARE: 'Rare', UNIQUE: 'Unique', RELIC: 'Unique' };
@@ -160,7 +180,7 @@ export function piezaPuestaHtml(p: PiezaPuesta, hueco: string, elegidos?: ModsHu
   const mods = lista(p.mods).map((m, i) => {
     const corte = i === p.nImplicitos && i > 0 ? ' bm-pm-corte' : '';
     if (!elegidos) return `<div class="bm-pm is-fijo${corte}"><span>${esc(m)}</span></div>`;
-    const esta = (id: ListaMods) => elegidos[id].some((x) => claveMod(x.texto) === claveMod(m));
+    const esta = (id: ListaMods) => elegidos[id].some((x) => esDeMod(x.texto, m));
     const boton = (id: ListaMods, signo: string, ayuda: string) =>
       `<button type="button" class="bm-pm-btn bm-pm-${id}" data-bm-de-pieza="${id}" data-bm-linea="${esc(m)}" aria-pressed="${esta(id)}" title="${ayuda}" aria-label="${ayuda}">${signo}</button>`;
     return `<div class="bm-pm${corte}${esta('sin') ? ' is-sin' : ''}">${boton('sin', '−', tx`Evitar este mod`)}<span>${esc(m)}</span>${boton('con', '+', tx`Tener en cuenta este mod`)}</div>`;
@@ -226,12 +246,18 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
       <label class="desp bm-busco"><span class="desp-etq">${tx`Busco`}</span><select name="prioridad">${PRIORIDADES.map(([id, t]) => `<option value="${id}">${t}</option>`).join('')}</select></label>
       <label class="desp bm-precio"><span class="desp-etq">${tx`Precio máximo`}</span><input type="number" name="maximo" min="0" step="any" placeholder="${tx`Sin límite`}"></label>
       <div class="bm-divisa" data-bm="divisa"></div>
-      ${LISTAS.map(([id, nombre, ayuda]) => `<div class="desp bm-mods-col bm-col-${id}" data-bm-lista="${id}">
-        <label class="desp-etq" for="bm-mods-${id}" title="${ayuda}">${nombre}</label>
-        <input type="text" id="bm-mods-${id}" class="bm-mods-buscar" role="combobox" aria-expanded="false" autocomplete="off" spellcheck="false" placeholder="${tx`Elige o escribe un mod`}" title="${ayuda}"><span class="desp-chev" aria-hidden="true">˅</span>
-        <div data-bm="sugerencias"></div><div class="bm-mods-lista" data-bm="elegidos"></div>
-      </div>`).join('')}
       <button type="submit" class="btn-primary bm-buscar">${tx`Buscar`}</button>
+      <div class="bm-mods">
+        <div class="desp bm-mods-col">
+          <label class="desp-etq" for="bm-mod">${tx`Mod`}</label>
+          <input type="text" id="bm-mod" class="bm-mods-buscar" role="combobox" aria-expanded="false" autocomplete="off" spellcheck="false" placeholder="${tx`Elige o escribe un mod`}">
+          <button type="button" class="bm-mods-chev" tabindex="-1" aria-label="${tx`Elige o escribe un mod`}"><span class="desp-chev" aria-hidden="true">˅</span></button>
+          <div data-bm="sugerencias"></div>
+        </div>
+        <button type="button" class="btn-primary" data-bm-anadir="con">${tx`Añadir`}</button>
+        <button type="button" data-bm-anadir="sin">${tx`Evitar`}</button>
+      </div>
+      <div class="bm-mods-lista" data-bm="elegidos"></div>
     </form><div data-bm="salida" aria-live="polite"></div></div></div>`;
   const campo = <T extends HTMLElement = HTMLSelectElement>(n: string) => raiz.querySelector<T>(`[name="${n}"]`)!;
   const cajaFicha = raiz.querySelector<HTMLElement>('[data-bm="ficha"]')!;
@@ -255,9 +281,25 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
   pintarDivisa();
 
   const modsDe = (hueco: string): ModsHueco => pref.mods[hueco] ?? { con: [], sin: [] };
-  const columna = (lista: ListaMods) => raiz.querySelector<HTMLElement>(`[data-bm-lista="${lista}"]`)!;
-  const pintarMods = () => {
-    for (const [id] of LISTAS) columna(id).querySelector('[data-bm="elegidos"]')!.innerHTML = modsElegidosHtml(id, modsDe(huecoElegido)[id]);
+  const colMods = raiz.querySelector<HTMLElement>('.bm-mods-col')!;
+  const buscador = colMods.querySelector<HTMLInputElement>('.bm-mods-buscar')!;
+  const cajaSugerencias = colMods.querySelector<HTMLElement>('[data-bm="sugerencias"]')!;
+  /** El mod escogido en el selector, a falta de pulsar Añadir o Evitar. */
+  let modEscogido = '';
+  const escogerMod = (texto: string) => {
+    modEscogido = buscador.value = buscador.title = texto;
+    pintarBotonesMod();
+  };
+  const pintarBotonesMod = () => {
+    for (const b of raiz.querySelectorAll<HTMLButtonElement>('[data-bm-anadir]')) {
+      b.disabled = !modEscogido;
+      b.title = !modEscogido ? tx('Elige antes un mod') : b.dataset.bmAnadir === 'con' ? tx('Solo salen ofertas que tengan este mod') : tx('No salen ofertas que tengan este mod');
+    }
+  };
+  pintarBotonesMod();
+  const pintarMods = (aviso = '') => {
+    raiz.querySelector('[data-bm="elegidos"]')!.innerHTML =
+      (aviso && `<p class="bm-mods-aviso" role="status">${esc(aviso)}</p>`) + modsElegidosHtml(modsDe(huecoElegido));
     pintarFicha();
   };
   const pintarFicha = () => {
@@ -268,36 +310,35 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
       if (h?.pieza) caja.dataset.arte = rarezaDeArte(rarezaPuesta(h.pieza));
     };
     poner(op.ficha, huecoComparado);
+    if (!op.ficha.hidden) op.ficha.insertAdjacentHTML('afterbegin', `<div class="upg-rotulo">${tx`Pieza equipada`}</div>`);
     poner(cajaFicha, huecoElegido, modsDe(huecoElegido));
   };
   const cerrarSugerencias = () => {
     seqSugerencias++;
-    for (const [id] of LISTAS) {
-      columna(id).querySelector('[data-bm="sugerencias"]')!.innerHTML = '';
-      columna(id).querySelector('.bm-mods-buscar')!.setAttribute('aria-expanded', 'false');
-    }
+    cajaSugerencias.innerHTML = '';
+    buscador.setAttribute('aria-expanded', 'false');
   };
   let catalogo: Promise<string[]> | null = null;
   let seqSugerencias = 0;
-  async function sugerir(lista: ListaMods): Promise<void> {
-    const entrada = columna(lista).querySelector<HTMLInputElement>('.bm-mods-buscar')!;
-    const caja = columna(lista).querySelector<HTMLElement>('[data-bm="sugerencias"]')!;
+  async function sugerir(): Promise<void> {
     cerrarSugerencias();
     const mio = seqSugerencias;
     const abrir = (html: string) => {
       if (mio !== seqSugerencias) return;
-      caja.innerHTML = `<div class="desp-menu" role="listbox" aria-multiselectable="true">${html}</div>`;
-      entrada.setAttribute('aria-expanded', 'true');
-      caja.firstElementChild?.scrollIntoView?.({ block: 'nearest' });
+      cajaSugerencias.innerHTML = `<div class="desp-menu" role="listbox">${html}</div>`;
+      buscador.setAttribute('aria-expanded', 'true');
+      cajaSugerencias.firstElementChild?.scrollIntoView?.({ block: 'nearest' });
     };
     const aviso = (texto: string) => abrir(`<div class="bm-mods-nada">${esc(texto)}</div>`);
     aviso(tx('Cargando…'));
     try {
       const base = huecosLista.find((h) => h.hueco === huecoElegido)?.pieza?.base;
       const [textos, lineas] = await Promise.all([catalogo ??= op.mods(), base ? op.modsBase(base).catch(() => []) : []]);
-      const puestos = new Set(modsDe(huecoElegido)[lista].map((m) => m.texto));
-      const html = sugerirMods(modsCompatibles(textos, lineas), entrada.value).map((t) =>
-        `<button type="button" class="desp-op${puestos.has(t) ? ' is-sel' : ''}" role="option" aria-selected="${puestos.has(t)}" tabindex="-1" data-bm-mod="${esc(t)}"><span class="desp-op-txt"><span>${esc(t)}</span></span></button>`).join('');
+      const m = modsDe(huecoElegido);
+      const puestos = new Set([...m.con, ...m.sin].map((x) => x.texto));
+      // Con un mod ya escogido se enseñan todos, para poder cambiarlo.
+      const html = sugerirMods(modsCompatibles(textos, lineas).filter((t) => !puestos.has(t)), modEscogido ? '' : buscador.value).map((t) =>
+        `<button type="button" class="desp-op" role="option" aria-selected="${t === modEscogido}" tabindex="-1" data-bm-mod="${esc(t)}"><span class="desp-op-txt"><span>${esc(t)}</span></span></button>`).join('');
       if (html) abrir(html);
       else aviso(tx('Esta pieza no puede llevar ningún mod con ese texto. Escríbelo en inglés, como en el juego.'));
     } catch (e) {
@@ -307,39 +348,30 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
   }
   const elegirMod = (lista: ListaMods, texto: string) => {
     pref.mods[huecoElegido] = anadirMod(modsDe(huecoElegido), lista, texto);
-    columna(lista).querySelector<HTMLInputElement>('.bm-mods-buscar')!.value = '';
+    escogerMod('');
     cerrarSugerencias();
     pintarMods();
   };
 
-  /** Marca o desmarca un mod en la lista abierta, que no se cierra: así se eligen varios seguidos. */
-  const alternarMod = (lista: ListaMods, op: HTMLElement) => {
-    const texto = op.dataset.bmMod!;
-    const m = modsDe(huecoElegido);
-    const estaba = m[lista].some((x) => x.texto === texto);
-    pref.mods[huecoElegido] = estaba ? { ...m, [lista]: m[lista].filter((x) => x.texto !== texto) } : anadirMod(m, lista, texto);
-    op.classList.toggle('is-sel', !estaba);
-    op.setAttribute('aria-selected', String(!estaba));
-    pintarMods();
-  };
-
-  /** Pide o evita un mod de la pieza puesta. Si el trade no lo tiene con ese texto, se deja escrito para elegirlo. */
+  /** Pide o evita un mod de la pieza puesta. Si el trade no lo tiene, se dice. */
   async function modDePieza(lista: ListaMods, linea: string): Promise<void> {
     const hueco = huecoElegido;
     const m = modsDe(hueco);
-    const quedan = m[lista].filter((x) => claveMod(x.texto) !== claveMod(linea));
+    const quedan = m[lista].filter((x) => !esDeMod(x.texto, linea));
     if (quedan.length < m[lista].length) { // ya estaba: se quita
       pref.mods[hueco] = { ...m, [lista]: quedan };
       return pintarMods();
     }
-    const textos = await (catalogo ??= op.mods()).catch(() => { catalogo = null; return [] as string[]; });
+    let texto: string | undefined;
+    let fallo = '';
+    try {
+      texto = modDeLinea(await op.mods(true), linea, huecosLista.find((h) => h.hueco === hueco)?.pieza?.mods);
+    } catch (e) {
+      fallo = e instanceof Error ? e.message : String(e);
+    }
     if (hueco !== huecoElegido) return;
-    const texto = modDeLinea(textos, linea);
     if (texto) return elegirMod(lista, texto);
-    const entrada = columna(lista).querySelector<HTMLInputElement>('.bm-mods-buscar')!;
-    entrada.value = linea.replace(/[+-]?\d+(?:\.\d+)?%?/g, ' ').replace(/\s+/g, ' ').trim();
-    entrada.focus();
-    await sugerir(lista);
+    pintarMods(fallo || tx`El trade no permite buscar por «${linea}».`);
   }
 
   const etiquetaHueco = (h: HuecoMejora): string => `${traducirHueco(h.hueco)}: ${h.actual ?? tx('vacío')}`;
@@ -454,37 +486,34 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
   raiz.addEventListener('input', (e) => {
     const el = e.target;
     if (!(el instanceof HTMLInputElement)) return;
-    const lista = el.closest('[data-bm-lista]')?.getAttribute('data-bm-lista') as ListaMods | null | undefined;
-    if (!lista) return;
-    if (el.classList.contains('bm-mods-buscar')) return void sugerir(lista);
-    const mod = modsDe(huecoElegido).con[Number(el.dataset.bmMin)];
-    if (mod) mod.min = el.value.trim() && Number.isFinite(el.valueAsNumber) ? el.valueAsNumber : undefined;
+    if (el === buscador) {
+      modEscogido = buscador.title = '';
+      pintarBotonesMod();
+      return void sugerir();
+    }
+    const limite = el.dataset.bmLimite as 'min' | 'max' | undefined;
+    if (!limite) return;
+    const mod = modsDe(huecoElegido).con[Number(el.dataset.bmI)];
+    if (mod) mod[limite] = el.value.trim() && Number.isFinite(el.valueAsNumber) ? el.valueAsNumber : undefined;
   });
   raiz.addEventListener('keydown', (e) => {
     const el = e.target;
-    const col = el instanceof Element ? el.closest<HTMLElement>('[data-bm-lista]') : null;
-    if (col && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && !(el instanceof HTMLInputElement && el.type === 'number')) {
+    const col = el instanceof Element ? el.closest<HTMLElement>('.bm-mods-col') : null;
+    if (col && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       const ops = [...col.querySelectorAll<HTMLElement>('[data-bm-mod]')];
       const i = ops.indexOf(el as HTMLElement) + (e.key === 'ArrowDown' ? 1 : -1);
       e.preventDefault();
-      (i < 0 ? col.querySelector<HTMLElement>('.bm-mods-buscar') : ops[Math.min(i, ops.length - 1)])?.focus();
+      (i < 0 ? buscador : ops[Math.min(i, ops.length - 1)])?.focus();
       return;
     }
     if (col && e.key === 'Escape') return cerrarSugerencias();
-    if (!(el instanceof HTMLInputElement) || !el.classList.contains('bm-mods-buscar')) return;
-    if (e.key === 'Enter' && el.value.trim()) {
-      e.preventDefault(); // elige el primero en vez de buscar en el trade
-      const primero = col?.querySelector<HTMLElement>('[data-bm-mod][aria-selected="false"]');
-      if (!primero) return;
-      const lista = col!.dataset.bmLista as ListaMods;
-      alternarMod(lista, primero);
-      el.value = '';
-      void sugerir(lista);
-    }
+    if (el !== buscador || e.key !== 'Enter' || !buscador.value.trim()) return;
+    e.preventDefault(); // escoge el primero y, con uno ya escogido, lo añade, en vez de buscar en el trade
+    if (modEscogido) return elegirMod('con', modEscogido);
+    colMods.querySelector<HTMLElement>('[data-bm-mod]')?.click();
   });
   raiz.addEventListener('focusout', (e) => {
-    const col = e.target instanceof Element ? e.target.closest('[data-bm-lista]') : null;
-    if (col && e.relatedTarget instanceof Node && !col.contains(e.relatedTarget)) cerrarSugerencias();
+    if (e.target instanceof Node && colMods.contains(e.target) && e.relatedTarget instanceof Node && !colMods.contains(e.relatedTarget)) cerrarSugerencias();
   });
   cajaFicha.addEventListener('click', (e) => {
     const b = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-bm-de-pieza]') : null;
@@ -493,17 +522,24 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
   raiz.addEventListener('click', (e) => {
     const el = e.target;
     if (!(el instanceof Element)) return;
-    const buscador = el.closest('.bm-mods-buscar');
-    if (buscador) {
-      if (buscador.getAttribute('aria-expanded') !== 'true') void sugerir(buscador.closest('[data-bm-lista]')!.getAttribute('data-bm-lista') as ListaMods);
+    const flecha = el.closest('.bm-mods-chev');
+    if (flecha || el === buscador) {
+      // Pulsar abre y cierra; con algo a medio escribir, el campo solo mueve el cursor.
+      if (buscador.getAttribute('aria-expanded') !== 'true') void sugerir();
+      else if (flecha || modEscogido || !buscador.value) cerrarSugerencias();
+      if (flecha) buscador.focus();
       return;
     }
-    const mod = el.closest<HTMLElement>('[data-bm-mod]');
+    const mod = el.closest<HTMLElement>('[data-bm-mod]')?.dataset.bmMod;
     if (mod) {
-      const col = mod.closest<HTMLElement>('[data-bm-lista]')!;
-      alternarMod(col.dataset.bmLista as ListaMods, mod);
-      if (e instanceof MouseEvent && e.detail) col.querySelector<HTMLInputElement>('.bm-mods-buscar')!.select(); // para escribir otro encima
-      return;
+      escogerMod(mod);
+      buscador.focus();
+      return cerrarSugerencias();
+    }
+    const anadir = el.closest<HTMLElement>('[data-bm-anadir]')?.dataset.bmAnadir as ListaMods | undefined;
+    if (anadir) {
+      if (modEscogido) elegirMod(anadir, modEscogido);
+      return buscador.focus();
     }
     const quitar = el.closest('[data-bm-quitar]')?.getAttribute('data-bm-quitar')?.split(':');
     if (quitar) {
@@ -574,7 +610,7 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
   if (typeof document !== 'undefined') {
     document.addEventListener('click', (e) => {
       const fuera = e.target as Node | null;
-      if (!(fuera instanceof Element && fuera.closest('[data-bm-lista]'))) cerrarSugerencias();
+      if (!(fuera instanceof Element && colMods.contains(fuera))) cerrarSugerencias();
       if (divisaAbierta && !(fuera instanceof Element && cajaDivisa.contains(fuera))) cerrarDivisa();
       if (!menuAbierto) return;
       const nodo = e.target as Node | null;
@@ -603,6 +639,7 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
     resultado = null;
     salida.innerHTML = '';
     menuAbierto = false;
+    escogerMod('');
     pintarSelectorHuecos();
     pintarMods();
   }

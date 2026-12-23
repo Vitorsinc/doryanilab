@@ -1,10 +1,10 @@
 //! Builds pegadas como código de Path of Building 2: el «Import Code for Path of Building» de la página de un
 //! personaje en poe.ninja o el que da el propio PoB2 en Import/Export.
 //!
-//! El código es el XML de la build comprimido con zlib y en base64 (con `-` y `_`). Todo se hace en local: el
-//! portapapeles se lee una vez, al pulsar el botón, y la build se guarda en la carpeta de datos de la app, nunca en
-//! la de PoB2. No se consulta poe.ninja: sus páginas de personajes no están abiertas a otras aplicaciones.
+//! El código es el XML de la build comprimido con zlib y en base64 (con `-` y `_`). Todo se hace en local:
+//! la build se guarda en la carpeta de datos de la app, nunca en la de PoB2. No se consulta poe.ninja: sus páginas de personajes no están abiertas a otras aplicaciones.
 
+use crate::pob::{en_segundo_plano, ruta_valida, segundos, Pob};
 use crate::tr;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -13,8 +13,8 @@ use base64::alphabet::URL_SAFE;
 use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
 use base64::Engine;
 use serde::Serialize;
+use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
-use tauri_plugin_clipboard_manager::ClipboardExt;
 
 /// Tope del código pegado y de la build ya descomprimida: las reales no llegan a 1 MB.
 const MAX_CODIGO: usize = 4 * 1024 * 1024;
@@ -27,6 +27,17 @@ pub struct BuildPegada {
     ruta: String,
     /// La build, para que la interfaz saque de ella el equipo cuando no hay PoB2.
     xml: String,
+    /// La build que estaba elegida antes, para decir qué piezas cambian.
+    anterior: Option<String>,
+}
+
+/// Una build sacada de un `.build`, con lo que se ha podido usar de él.
+#[derive(Serialize)]
+pub struct BuildPlanificador {
+    nombre: String,
+    ruta: String,
+    /// Pasivas, skills, desconocidas, sueltas, atributos y gemas sin nivel (ver `aplicarPlanificador` en trabajador.lua).
+    resumen: Value,
 }
 
 /// Carpeta de las builds pegadas (`%APPDATA%\com.vitorsinc.onmypath\builds`). Puede no existir todavía.
@@ -44,8 +55,8 @@ fn descodificar(texto: &str) -> Result<String, String> {
     }
     let no_es_codigo = || {
         tr!(
-            "En el portapapeles no hay un código de Path of Building 2. Cópialo y vuelve a pulsar",
-            "There's no Path of Building 2 code on the clipboard. Copy it and press again"
+            "Eso no es un código de Path of Building 2. Cópialo entero y pégalo otra vez",
+            "That isn't a Path of Building 2 code. Copy all of it and paste it again"
         )
     };
     if codigo.is_empty() || codigo.len() > MAX_CODIGO {
@@ -84,6 +95,12 @@ fn nombre_por_defecto(xml: &str) -> String {
     let clase = atributo_build(xml, "ascendClassName").or_else(|| atributo_build(xml, "className")).unwrap_or("Build");
     let nivel = atributo_build(xml, "level").unwrap_or_default();
     format!("{clase} {nivel}")
+}
+
+/// ¿Es (parte de) un código y no un nombre? La casilla del nombre está al lado del botón y es fácil pegarlo ahí.
+fn parece_codigo(nombre: &str) -> bool {
+    let n = nombre.trim();
+    n.len() >= 40 && n.starts_with('e') && n.chars().all(|c| c.is_ascii_alphanumeric() || "-_+/=".contains(c))
 }
 
 /// Nombre válido como archivo de Windows. Solo ASCII: PoB2 abre la build con la API ANSI de Lua.
@@ -125,7 +142,7 @@ fn limpiar_nombre(nombre: &str) -> String {
 fn guardar(dir: &Path, nombre: &str, xml: &str) -> Result<(String, PathBuf), String> {
     let error = |e: std::io::Error| tr!("No se pudo guardar la build: {e}", "Couldn't save the build: {e}");
     std::fs::create_dir_all(dir).map_err(error)?;
-    let elegido = limpiar_nombre(nombre);
+    let elegido = if parece_codigo(nombre) { String::new() } else { limpiar_nombre(nombre) };
     let ruta_de = |n: &str| dir.join(format!("{n}.xml"));
     let nombre = if elegido.is_empty() {
         let base = limpiar_nombre(&nombre_por_defecto(xml));
@@ -143,14 +160,44 @@ fn guardar(dir: &Path, nombre: &str, xml: &str) -> Result<(String, PathBuf), Str
     Ok((nombre, ruta))
 }
 
-/// Botón «Pegar código»: lee el portapapeles una vez y guarda la build.
+/// Guarda la build de un código pegado. `anterior`: ruta de la build elegida hasta ahora.
 #[tauri::command]
-pub async fn pob_pegar_codigo(app: AppHandle, nombre: String) -> Result<BuildPegada, String> {
-    let texto = app.clipboard().read_text().unwrap_or_default();
-    let xml = descodificar(&texto)?;
+pub async fn pob_pegar_codigo(app: AppHandle, nombre: String, codigo: String, anterior: Option<String>) -> Result<BuildPegada, String> {
+    let xml = descodificar(&codigo)?;
+    // Se lee antes de guardar: con el mismo nombre, la nueva la sustituye.
+    let anterior = anterior.and_then(|r| ruta_valida(&app, &r).ok()).and_then(|r| std::fs::read_to_string(r).ok());
     let dir = carpeta(&app).ok_or_else(|| tr!("No se encuentra la carpeta de datos de la app", "Couldn't find the app data folder"))?;
     let (nombre, ruta) = guardar(&dir, &nombre, &xml)?;
-    Ok(BuildPegada { nombre, ruta: ruta.to_string_lossy().into_owned(), xml })
+    Ok(BuildPegada { nombre, ruta: ruta.to_string_lossy().into_owned(), xml, anterior })
+}
+
+/// Carga un `.build` del planificador del juego. Solo trae ascendencia, pasivas y skills: los items, el nivel del personaje
+/// y los niveles de las gemas salen de `base`, la build elegida. Guarda una build nueva; ni `base` ni el `.build` cambian.
+#[tauri::command]
+pub async fn pob_cargar_planificador(app: AppHandle, pob: tauri::State<'_, Pob>, base: String, contenido: String, archivo: String) -> Result<BuildPlanificador, String> {
+    let guia = crate::guias::interpretar(&contenido).map_err(|e| tr!("No se puede leer el .build: {e}", "Couldn't read the .build: {e}"))?;
+    if !["passives", "skills"].iter().any(|k| guia[*k].as_array().is_some_and(|a| !a.is_empty())) {
+        return Err(tr!("Ese .build está vacío: no trae pasivas ni skills", "That .build is empty: it has no passives or skills"));
+    }
+    if base.is_empty() {
+        return Err(tr!(
+            "Un .build no trae los items ni el nivel del personaje. Pega antes el código de tu personaje y vuelve a cargarlo",
+            "A .build has no items or character level. Paste your character's code first, then load it again"
+        ));
+    }
+    let titulo = guia["name"].as_str().map(str::trim).filter(|t| !t.is_empty()).map(String::from);
+    let titulo = titulo.unwrap_or_else(|| Path::new(&archivo).file_stem().unwrap_or_default().to_string_lossy().into_owned());
+    let ruta = ruta_valida(&app, &base)?;
+    let peticion = json!({ "cmd": "planificador", "build": ruta.to_string_lossy(), "mtime": segundos(&ruta), "guia": guia });
+    let mut res = en_segundo_plano(pob.inner().clone(), peticion).await?;
+    let xml = res["xml"].as_str().unwrap_or_default().to_string();
+    if !xml.contains("<PathOfBuilding2") {
+        return Err(tr!("PoB2 no pudo cargar ese .build", "PoB2 couldn't load that .build"));
+    }
+    let dir = carpeta(&app).ok_or_else(|| tr!("No se encuentra la carpeta de datos de la app", "Couldn't find the app data folder"))?;
+    // Con nombre propio: volver a cargar el mismo .build actualiza la suya, sin tocar la del código.
+    let (nombre, ruta) = guardar(&dir, &format!("{} - planner", limpiar_nombre(&titulo).chars().take(MAX_NOMBRE - 10).collect::<String>()), &xml)?;
+    Ok(BuildPlanificador { nombre, ruta: ruta.to_string_lossy().into_owned(), resumen: res["resumen"].take() })
 }
 
 /// Borra una build pegada. Las de PoB2 no se tocan.
@@ -237,6 +284,8 @@ mod pruebas {
         assert_eq!(guardar(&d, "Mi arquera", &otra).unwrap().1, ruta);
         assert_eq!(std::fs::read_to_string(&ruta).unwrap(), otra);
         assert_eq!(std::fs::read_dir(&d).unwrap().count(), 3);
+        // Un código en la casilla del nombre no es un nombre.
+        assert_eq!(guardar(&d, &codigo(XML).chars().take(MAX_NOMBRE).collect::<String>(), XML).unwrap().0, "Deadeye 92");
         let _ = std::fs::remove_dir_all(d);
     }
 

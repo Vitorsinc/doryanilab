@@ -216,6 +216,9 @@ export function valorFiltro(f: Pick<Filtro, 'min' | 'max'>): { value?: { min?: n
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
+const CATEGORIAS_MOD = ['explicit', 'implicit', 'fractured', 'desecrated'] as const;
+const CATEGORIAS_RESTO = ['rune', 'enchant', 'crafted'] as const;
+
 export class Trade {
   private stats = new Map<string, EntradaStat[]>(); // clave: categoría|texto normalizado sin "(Local)"
   private cargado?: Promise<void>;
@@ -263,16 +266,28 @@ export class Trade {
     return undefined;
   }
 
-  /** Textos de los mods explícitos del trade, sin la marca de local ni repetidos. */
-  textosMods(): string[] {
+  /** Textos de los mods explícitos del trade, sin la marca de local ni repetidos. Con `todas`, detrás van los que solo existen de otro tipo (runas, implícitos…). */
+  textosMods(todas = false): string[] {
     const textos = new Set<string>();
-    for (const [clave, lista] of this.stats) if (clave.startsWith('explicit|')) textos.add(lista[0].text.replace(/\s*\(Local\)$/i, ''));
+    for (const cat of todas ? [...CATEGORIAS_MOD, ...CATEGORIAS_RESTO] : ['explicit']) {
+      for (const [clave, lista] of this.stats) if (clave.startsWith(`${cat}|`)) textos.add(lista[0].text.replace(/\s*\(Local\)$/i, ''));
+    }
     return [...textos];
   }
 
-  /** Todos los ids de un mod por su texto: explícito, implícito, fracturado y desecrated, local o no. */
+  /**
+   * Todos los ids de un mod por su texto: explícito, implícito, fracturado y desecrated, local o no. Si no es de esos, los de
+   * runa, encantamiento o banco. Un «reduced» que el trade solo tiene como «increased» usa los ids de este.
+   */
   idsDeMod(texto: string): string[] {
-    return ['explicit', 'implicit', 'fractured', 'desecrated'].flatMap((cat) => (this.stats.get(`${cat}|${norm(texto)}`) ?? []).map((s) => s.id));
+    const ids = (cats: readonly string[], t: string) => cats.flatMap((cat) => (this.stats.get(`${cat}|${norm(t)}`) ?? []).map((s) => s.id));
+    for (const t of [texto, texto.replace(' reduced ', ' increased ')]) {
+      for (const cats of [CATEGORIAS_MOD, CATEGORIAS_RESTO]) {
+        const lista = ids(cats, t);
+        if (lista.length) return lista;
+      }
+    }
+    return [];
   }
 
   /** Busca la estadística del trade para un mod. Devuelve también si el valor hay que invertirlo. */

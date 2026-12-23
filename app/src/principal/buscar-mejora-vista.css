@@ -1,30 +1,26 @@
 /* Desplegable personalizado de piezas equipadas con imagen en «Buscar mejora en el trade». */
 
-/* Todos los campos en una fila; si no caben, los mods y el botón en otra. */
+/* Una fila con los campos y el botón, otra con el selector de mods y, debajo, los elegidos. */
 .bm-lado { container-type: inline-size; min-width: 0; }
 .bm-cuerpo:has(> .item-card:not([hidden])) { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr); gap: 14px; align-items: start; }
 .bm-form {
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr)) 96px minmax(0, 1fr) 84px;
   gap: 8px;
   align-items: start;
   font-size: var(--fs-sm);
 }
 .bm-form > * { min-width: 0; }
-.bm-pieza, .bm-divisa { grid-column: span 3; }
-.bm-busco { grid-column: span 4; }
-.bm-precio { grid-column: span 2; }
-.bm-col-con, .bm-col-sin { grid-column: span 5; }
-.bm-buscar { grid-column: span 2; margin-top: 16px; height: var(--alto-control); }
+.bm-buscar { margin-top: 16px; height: var(--alto-control); }
+.bm-mods, .bm-mods-lista { grid-column: 1 / -1; }
+.bm-mods-lista:empty { display: none; }
+.bm-mods { display: grid; grid-template-columns: minmax(0, 1fr) 84px 84px; gap: 8px; align-items: end; }
+#buscar-mejora .bm-mods > button { height: var(--alto-control); margin: 0; }
 .bm-form .desp-etq { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #buscar-mejora .bm-form :is(select, .desp-btn, .bm-desp-btn) { width: 100%; min-width: 0; margin: 0; }
-@container (min-width: 900px) {
-  .bm-form { grid-template-columns: 3fr 3.4fr 92px 3.4fr 4.5fr 4.5fr 90px; }
-  .bm-form > .desp, .bm-form > * { grid-column: auto; }
-}
-@container (max-width: 480px) {
-  .bm-form > * { grid-column: span 6; }
-  .bm-form > .bm-buscar { grid-column: 1 / -1; margin-top: 0; }
+@container (max-width: 560px) {
+  .bm-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bm-form > .bm-buscar { order: 1; grid-column: 1 / -1; margin-top: 0; }
 }
 [data-bm='salida']:not(:empty) { margin-top: 12px; }
 
@@ -119,7 +115,7 @@
 #buscar-mejora .bm-pm-con:is(:hover, [aria-pressed='true']) { color: var(--good); }
 #buscar-mejora .bm-pm-sin:is(:hover, [aria-pressed='true']) { color: var(--bad); }
 
-/* Mods a tener en cuenta y a evitar. */
+/* Selector de mods; las filas de los elegidos son las del planificador (plan-vista.css). */
 #buscar-mejora .bm-mods-col { position: relative; min-width: 0; }
 #buscar-mejora :is(.bm-mods-buscar, .bm-precio > input) {
   box-sizing: border-box;
@@ -135,17 +131,17 @@
   font: 500 13px/1.3 var(--font-body);
 }
 #buscar-mejora :is(.bm-mods-buscar, .bm-precio > input):focus { border-color: var(--d-linea-viva); }
-#buscar-mejora .bm-mods-col .desp-menu { top: calc(18px + var(--alto-control)); right: auto; left: 0; width: max-content; min-width: 100%; max-width: min(420px, 90cqw); max-height: 320px; overflow-y: auto; }
-#buscar-mejora .bm-col-sin .desp-menu { left: auto; right: 0; }
+#buscar-mejora .bm-mods-col .desp-menu { top: calc(18px + var(--alto-control)); right: auto; left: 0; width: max-content; min-width: 100%; max-width: 100%; max-height: 320px; overflow-y: auto; }
 #buscar-mejora .bm-mods-col .desp-op-txt { white-space: normal; }
 #buscar-mejora .bm-mods-buscar { padding-right: 28px; cursor: pointer; text-overflow: ellipsis; }
 #buscar-mejora .bm-mods-buscar:focus { cursor: text; }
-#buscar-mejora .bm-mods-col > .desp-chev { position: absolute; top: calc(17px + var(--alto-control) / 2); right: 9px; transform: translateY(-50%); pointer-events: none; }
+#buscar-mejora .bm-mods-chev { position: absolute; right: 0; bottom: 0; width: 30px; height: var(--alto-control); min-height: 0; padding: 0; background: none; border: 0; outline: 0; box-shadow: none; }
+#buscar-mejora .bm-mods-chev > .desp-chev { position: absolute; top: 50%; right: 9px; margin: 0; transform: translateY(-50%); }
+.bm-mods-col > [data-bm='sugerencias'] { display: contents; }
 #buscar-mejora .bm-mods-col .desp-op { content-visibility: auto; contain-intrinsic-size: auto 26px; }
 .bm-mods-nada { padding: 6px 9px; color: var(--d-tenue); }
-.bm-mod { display: flex; align-items: center; gap: 6px; min-height: 26px; }
-.bm-mod-txt { flex: 0 1 auto; min-width: 0; color: var(--mod-color, var(--text-main)); }
-.bm-mod-sin .bm-mod-txt { color: var(--bad); }
-#buscar-mejora .bm-mod input[type='number'] { width: 62px; height: 24px; }
-.bm-mod-quitar { padding: 2px 5px; background: none; border: 0; color: var(--text-muted); font-size: 11px; cursor: pointer; }
-.bm-mod-quitar:hover { color: var(--text-strong); }
+.bm-mods-aviso { margin: 0 0 6px; color: var(--warn); }
+.bm-mods-lista .tag { flex: none; min-width: 52px; box-sizing: border-box; text-align: center; }
+.bm-min { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--text-muted); }
+#buscar-mejora .bm-min input { width: 64px; height: 24px; min-height: 0; padding: 0 7px; box-sizing: border-box; background: var(--d-fondo); border: 1px solid var(--d-linea); border-radius: var(--d-radio); outline: 0; color: var(--d-texto); font: 500 13px/1.3 var(--font-body); text-align: right; }
+#buscar-mejora .bm-min input:focus { border-color: var(--d-linea-viva); }

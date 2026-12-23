@@ -24,6 +24,7 @@ import {
 } from '../crafteo';
 import { formatearCambio, graficoDias, svgSparkline, tendencia } from '../grafico';
 import { iniciarDesplegables } from '../desplegables';
+import { iniciarCampoObjeto } from './objeto-stash';
 import { iconosCargados, urlIconoSegura } from '../iconos';
 import { iconoBase } from '../iconos-bases';
 import retratosClase from '../datos-retratos-clase.json';
@@ -42,10 +43,10 @@ import {
   resumenEvaluacionMapa,
   simboloVeredictoMapa,
 } from '../mapas';
-import { equipoDeBuild } from '../pob-codigo';
+import { equipoDeBuild, huecosCambiados, pareceCodigo } from '../pob-codigo';
 import { botonesEquipar, etiquetaBasica, guardarEquipado, guardarPieza, itemFrenteAEquipadoHtml, leerEquipado, modsComparadosHtml, nombrePieza } from '../equipado';
 import { traducirHueco, etiquetaHueco, etiquetaVeredicto, nombreHuecoComparado, selectorHuecoHtml, formatearValorLinea, marcaPropiedad, marcasEquipado, mejorHueco, perdidosHtml, referenciaEquipado } from '../mejora';
-import { abreviar, precioEn, redondear } from '../ninja';
+import { abreviar, precioEn, redondear, redondearCorto } from '../ninja';
 import { cantidadHtml, precioHtml, restaurarSigla, urlMonedaTrade } from '../precio-html';
 import { evaluarFavorito, guardarFavoritos, leerFavoritos, parsearObjetivo } from '../favoritos';
 import { conservarCampo, iniciarLimites, opcionesMargen } from '../limites';
@@ -76,6 +77,8 @@ import { type EstadoPoesessid, reiniciarLimiteMejora } from '../buscar-mejora';
 import { crearExchange } from './exchange-vista';
 import { crearGuardados } from './guardados-vista';
 import { crearCopia } from './copia-principal';
+import { decodificarBase64 } from '../ritual';
+import { LADO_IMAGEN_STASH } from '../stash-capturas';
 import { peticionDeOferta, type PeticionVisto } from '../item-visto';
 import { crearRecetas } from './recetas-vista';
 import { crearSelectorBase } from './base-vista';
@@ -926,11 +929,32 @@ traducirPagina();
     return `<span class="${clase} is-sym" role="img" title="${texto}" aria-label="${texto}">${simbolo}</span>`;
   }
 
+  /** Resultado de Upgrade en el panel derecho; la palabra queda en `data-veredicto`, de donde la lee el menú (ui-moderna.ts). */
+  function pintarVeredictoRail(el, clase, texto, simbolo) {
+    el.className = simbolo ? `${clase} is-sym` : clase;
+    if (simbolo) {
+      el.dataset.veredicto = texto;
+      el.title = texto;
+      el.setAttribute("role", "img");
+      el.setAttribute("aria-label", texto);
+    } else {
+      delete el.dataset.veredicto;
+      for (const a of ["title", "role", "aria-label"]) el.removeAttribute(a);
+    }
+    el.textContent = simbolo || texto;
+  }
+
   function verdictTagClass(v) {
     if (v === "Mejora") return "tag tag-good";
     if (v === "Empeora") return "tag tag-bad";
     if (v === "Incierto" || v === "Mixto" || v === "Lateral") return "tag tag-warn";
     return "tag";
+  }
+
+  /** Color de un nombre de poe.ninja: único, gema o divisa según su lista; '' si no se sabe. */
+  function claseColorNinja(tipo) {
+    if (!tipo || tipo === "PrecursorTablets") return "";
+    return rarityColorClass(tipo.startsWith("Unique") ? "unique" : /Gems$/.test(tipo) ? "gem" : "currency");
   }
 
   function rarityColorClass(r) {
@@ -1074,7 +1098,7 @@ traducirPagina();
     if (v === "mejora") return "tag tag-good";
     if (v === "empeora") return "tag tag-bad";
     if (v === "mixto") return "tag tag-warn";
-    return "tag";
+    return "tag tag-igual";
   }
 
   function veredictoMapaTagCls(v) {
@@ -1113,7 +1137,7 @@ traducirPagina();
         return {
           tagTexto: tx("Sin PoB2"),
           tagCls: "tag",
-          detalleHtml: `<div class="c-muted">${tx`Descarga PoB2 en Ajustes > Path of Building 2 para usar Upgrade.`}</div>`,
+          detalleHtml: `<div class="c-muted">${tx`Descarga PoB2 en Ajustes > Builds para usar Upgrade.`}</div>`,
         };
       case "sin-build":
         return {
@@ -1132,7 +1156,8 @@ traducirPagina();
         }
         return {
           tagTexto: etiquetaBasica(mejor),
-          tagCls: mejor.basico?.mismo ? "tag" : verdictTagClassReal(mejor.veredicto),
+          tagSimbolo: mejor.basico?.mismo ? "=" : simboloVeredictoOverlay(mejor.veredicto),
+          tagCls: mejor.basico?.mismo ? "tag tag-igual" : verdictTagClassReal(mejor.veredicto),
           detalleHtml: `<div class="c-muted">${tx`Comparado con ${escHtml(mejor.actual || "")} (${escHtml(mejor.hueco)})`}</div>`,
         };
       }
@@ -1174,6 +1199,7 @@ traducirPagina();
           : `<div class="c-muted">${tx`${prefijo}Sin cambios apreciables respecto a tu equipo.`}</div>`;
         return {
           tagTexto: etiquetaHueco(best),
+          tagSimbolo: simboloVeredictoOverlay(best.veredicto),
           tagCls: verdictTagClassReal(best.veredicto),
           detalleHtml: lineasHtml,
         };
@@ -1190,7 +1216,7 @@ traducirPagina();
         return {
           tagTexto: tx("Sin PoB2"),
           tagCls: "tag",
-          detalleHtml: `<div class="c-muted">${tx`Descarga PoB2 en Ajustes > Path of Building 2 para ver tiers y probabilidades de crafteo.`}</div>`,
+          detalleHtml: `<div class="c-muted">${tx`Descarga PoB2 en Ajustes > Builds para ver tiers y probabilidades de crafteo.`}</div>`,
         };
       case "sin-item":
         return { tagTexto: "—", tagCls: "tag", detalleHtml: `<div class="c-muted">${tx`Copia un item equipable con`} ` + teclaAnalizar() + '.</div>' };
@@ -1509,7 +1535,9 @@ traducirPagina();
           ${mapaResumenHtml}
           <div class="home-diff-row">
             <span class="c-muted">Upgrade (PoB2)</span>
-            <span class="${escHtml(mejoraResumen.tagCls)}">${escHtml(mejoraResumen.tagTexto)}</span>
+            ${mejoraResumen.tagSimbolo
+              ? veredictoSimboloHtml(mejoraResumen.tagCls, mejoraResumen.tagTexto, mejoraResumen.tagSimbolo)
+              : `<span class="${escHtml(mejoraResumen.tagCls)}">${escHtml(mejoraResumen.tagTexto)}</span>`}
           </div>
           ${mejoraResumen.detalleHtml}
           <div class="poe-sep" style="margin: 2px 0;" aria-hidden="true"><span class="poe-sep-diamond"></span></div>
@@ -1576,8 +1604,7 @@ traducirPagina();
     if (!item) {
       delete cardEl.dataset.arte;
       priceEl.textContent = "—";
-      verdictEl.textContent = "—";
-      verdictEl.className = "tag";
+      pintarVeredictoRail(verdictEl, "tag", "—");
       cardEl.innerHTML = `<div class="empty-item-box">${tx`Aún no has copiado ningún item.`}<br>${tx`Pulsa`} <span class="kbd">${teclaAnalizar()}</span> ${tx`sobre un item en PoE2.`}</div>`;
       renderHomeLastItemReal(null);
       return;
@@ -1586,12 +1613,10 @@ traducirPagina();
     priceEl.innerHTML = renderRealPriceInline(item, 16);
     const mapaActual = mapaDeItemActual(item);
     if (mapaActual) {
-      verdictEl.textContent = tx`Mapa: ${etiquetaVeredictoMapa(mapaActual.evaluacion.veredicto)}`;
-      verdictEl.className = veredictoMapaTagCls(mapaActual.evaluacion.veredicto);
+      pintarVeredictoRail(verdictEl, veredictoMapaTagCls(mapaActual.evaluacion.veredicto), tx`Mapa: ${etiquetaVeredictoMapa(mapaActual.evaluacion.veredicto)}`);
     } else {
       const mejoraResumen = resumenMejoraCorto(realMejora);
-      verdictEl.textContent = mejoraResumen.tagTexto;
-      verdictEl.className = mejoraResumen.tagCls;
+      pintarVeredictoRail(verdictEl, mejoraResumen.tagCls, mejoraResumen.tagTexto, mejoraResumen.tagSimbolo);
     }
 
     const propsHtml = renderPropiedadesReal(item);
@@ -1908,7 +1933,7 @@ traducirPagina();
         <div class="home-diff-box">
           <div class="home-diff-row">
             <span class="c-muted">Upgrade (PoB2)</span>
-            <span class="${verdictTagClass(item.verdict)}">${escHtml(tx(item.verdict))}</span>
+            ${veredictoSimboloHtml(verdictTagClass(item.verdict), tx(item.verdict), simboloVeredicto(item.verdict)?.simbolo ?? "=")}
           </div>
           <div style="color: var(--text-main);">${escHtml(item.verdictNote || tx("Simulación local lista con tu build activa."))}</div>
           <div class="c-muted">${tx`Crafteo: ${escHtml(item.craftHint || tx("Abre Craft para ver afijos y ruta."))}`}</div>
@@ -2051,8 +2076,8 @@ traducirPagina();
         ? `<span class="item-slot" style="width:32px;height:32px"><img src="${escHtml(url)}" alt="" loading="lazy" width="26" height="26"></span>`
         : `<span class="item-slot is-empty" style="width:32px;height:32px"></span>`;
       const nombre = p.enlace
-        ? `<a class="home-list-name" data-url="${escHtml(p.enlace)}" title="${tx`Ver en poe.ninja`}" style="cursor:pointer">${escHtml(p.nombre)}</a>`
-        : `<div class="home-list-name">${escHtml(p.nombre)}</div>`;
+        ? `<a class="home-list-name ${claseColorNinja(p.tipo)}" data-url="${escHtml(p.enlace)}" title="${tx`Ver en poe.ninja`}" style="cursor:pointer">${escHtml(p.nombre)}</a>`
+        : `<div class="home-list-name ${claseColorNinja(p.tipo)}">${escHtml(p.nombre)}</div>`;
       return `<div class="home-list-row">
           <div class="home-list-main">${ico}
             <div style="min-width: 0;">${nombre}
@@ -2166,8 +2191,8 @@ traducirPagina();
         ? `<span class="item-slot" style="width:32px;height:32px"><img src="${escHtml(url)}" alt="" loading="lazy" width="26" height="26"></span>`
         : icono(f.nombre, 32);
       const nombre = est.precio?.enlace
-        ? `<a class="home-list-name" data-url="${escHtml(est.precio.enlace)}" title="${tx`Ver en poe.ninja`}" style="cursor:pointer">${escHtml(f.nombre)}</a>`
-        : `<div class="home-list-name">${escHtml(f.nombre)}</div>`;
+        ? `<a class="home-list-name ${claseColorNinja(est.precio.tipo)}" data-url="${escHtml(est.precio.enlace)}" title="${tx`Ver en poe.ninja`}" style="cursor:pointer">${escHtml(f.nombre)}</a>`
+        : `<div class="home-list-name ${claseColorNinja(est.precio?.tipo)}">${escHtml(f.nombre)}</div>`;
       return filaFavorito({
         ico,
         nombre,
@@ -2519,6 +2544,10 @@ traducirPagina();
       showToast(String(e));
     }
   });
+  document.getElementById("btn-poesessid-trade")?.addEventListener("click", () => {
+    if (controladorReal) controladorReal.abrirUrl("https://www.pathofexile.com/trade2/search/poe2");
+    else showToast(tx("Solo disponible en la aplicación de escritorio."));
+  });
   void leerPoesessid();
 
   document.getElementById("btn-ajustes-update").addEventListener("click", () => {
@@ -2532,7 +2561,7 @@ traducirPagina();
     avisoPospuesto = "";
     renderAvisoActualizacion();
   });
-  // «X disponible» de PoB2: lleva a Ajustes › Path of Building 2, donde se explica cómo actualizarlo.
+  // «X disponible» de PoB2: lleva a Ajustes › Builds, donde se explica cómo actualizarlo.
   document.getElementById("footer-pob").addEventListener("click", (e) => {
     if (!e.target.closest("#footer-pob-novedad")) return;
     switchView("ajustes");
@@ -2552,8 +2581,7 @@ traducirPagina();
     document.getElementById("rail-price").innerHTML = precioConIcono(item.price);
 
     const verdictEl = document.getElementById("rail-verdict");
-    verdictEl.textContent = tx(item.verdict);
-    verdictEl.className = verdictTagClass(item.verdict);
+    pintarVeredictoRail(verdictEl, verdictTagClass(item.verdict), tx(item.verdict), simboloVeredicto(item.verdict)?.simbolo ?? "=");
 
     const implicitHtml = item.implicit
       ? `<div class="c-mod" style="font-size: var(--fs-sm); text-align: center;">${escHtml(item.implicit)}</div>
@@ -2853,7 +2881,7 @@ traducirPagina();
     const pintarFicha = (item, cuerpo = "") => {
       if (!ficha) return;
       ficha.hidden = !item;
-      ficha.innerHTML = item ? fichaMejoraHtml(item, "", cuerpo) : "";
+      ficha.innerHTML = item ? `<div class="upg-rotulo">${tx`Item copiado`}</div>${fichaMejoraHtml(item, "", cuerpo)}` : "";
       if (item) ficha.dataset.arte = arteDeFicha(item);
     };
     grid.classList.add("single-col");
@@ -2975,6 +3003,34 @@ traducirPagina();
     });
   }
 
+  /** Con el nombre de una build cargada, el botón dice que la actualiza en vez de guardar otra. */
+  function renderBotonCodigo() {
+    const nombre = document.getElementById("pob-codigo-nombre").value.trim().toLowerCase();
+    const existe = Boolean(nombre) && (realEstadoPob?.builds ?? []).some((b) => b.pegada && b.nombre.toLowerCase() === nombre);
+    document.getElementById("btn-pegar-codigo").textContent = existe ? tx("Actualizar build") : tx("Guardar build");
+  }
+
+  let borrarPendiente = ""; // ruta de la build cuyo botón espera la segunda pulsación
+  let borrarPendienteTimer = 0;
+  /** Todas las builds, con la activa marcada. Las cargadas en la app llevan botones; las de PoB2 no, que se guardan allí.
+   *  «Actualizar» es para las de código: no sale en las de un .build ni en las que tienen un código por nombre. */
+  function renderBuildsCargadas() {
+    const builds = realEstadoPob?.builds ?? [];
+    document.getElementById("pob-cargadas-vacia").hidden = builds.length > 0 || !realEstadoPob;
+    renderBotonCodigo();
+    const html = builds.map((b) => {
+      const cuando = new Date(b.modificada * 1000).toLocaleString(LOCAL, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+      return `<div class="setting-row pob-cargada">
+        <span class="pob-cargada-nombre" title="${escHtml(b.nombre)}">${escHtml(b.nombre)}</span>
+        <span class="setting-desc">${b.ruta === realBuildPob ? `<strong class="c-rare">${tx`Activa`}</strong> · ` : ""}${b.pegada ? "" : `${tx`De PoB2`} · `}${escHtml(cuando)}</span>
+        ${!b.pegada || / - planner$|^e[\w-]{39,}$/.test(b.nombre) ? "" : `<button type="button" data-actualizar-build="${escHtml(b.nombre)}" aria-label="${tx`Actualizar ${escHtml(b.nombre)}`}">${tx`Actualizar`}</button>`}
+        ${b.pegada ? `<button type="button" data-borrar-build="${escHtml(b.ruta)}" aria-label="${tx`Borrar ${escHtml(b.nombre)}`}">${b.ruta === borrarPendiente ? tx`¿Seguro?` : tx`Borrar`}</button>` : ""}
+      </div>`;
+    }).join("");
+    const lista = document.getElementById("pob-cargadas-lista");
+    if (lista.innerHTML !== html) lista.innerHTML = html;
+  }
+
   function renderAjustesPobReal() {
     if (!esTauri) return;
     const select = document.getElementById("setting-pob-build");
@@ -3006,8 +3062,7 @@ traducirPagina();
       select.value = realBuildPob || "";
     }
     const actual = builds.find((b) => b.ruta === realBuildPob);
-    const filaPegada = document.getElementById("pob-pegada-fila");
-    if (filaPegada) filaPegada.hidden = !actual?.pegada;
+    renderBuildsCargadas();
     const desc = document.getElementById("setting-pob-build-desc");
     if (desc) {
       const cuando = actual?.modificada
@@ -3571,7 +3626,7 @@ traducirPagina();
     if (est.estado === "sin-pob") {
       ponerEstadoSimple(
         tx("Path of Building PoE2 no detectado"),
-        tx("Para un item copiado, descarga PoB2 en Ajustes > Path of Building 2; o elige una base aquí abajo."),
+        tx("Para un item copiado, descarga PoB2 en Ajustes > Builds; o elige una base aquí abajo."),
       );
       return;
     }
@@ -3998,8 +4053,29 @@ traducirPagina();
   }
 
   /** Fila de un hueco con los campos para completarlo o, con `editar`, para cambiar el nombre que se le puso. */
+  // Imagen del hueco tal como se ve en el juego (RGB de 48×48 en base64).
+  const imagenesHueco = new Map();
+  function imagenHuecoHtml(b64) {
+    if (!imagenesHueco.has(b64)) {
+      const rgb = decodificarBase64(b64);
+      const lado = LADO_IMAGEN_STASH;
+      if (rgb.length !== lado * lado * 3) return "";
+      const lienzo = document.createElement("canvas");
+      lienzo.width = lienzo.height = lado;
+      const ctx = lienzo.getContext("2d");
+      const datos = ctx.createImageData(lado, lado);
+      for (let i = 0; i < lado * lado; i++) {
+        datos.data.set([rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2], 255], i * 4);
+      }
+      ctx.putImageData(datos, 0, 0);
+      imagenesHueco.set(b64, lienzo.toDataURL());
+    }
+    return `<img class="stash-hueco-img" src="${imagenesHueco.get(b64)}" alt="${tx`Lo que hay en el hueco`}">`;
+  }
+
   function filaDudosaStash(it, editar = false) {
-    const { id, falta } = it.casilla;
+    const { id, falta, imagen, posibles } = it.casilla;
+    const vista = imagen ? imagenHuecoHtml(imagen) : "";
     const pideNombre = editar || falta.includes("nombre");
     const pideCantidad = falta.includes("cantidad");
     const conocido = it.nombre === tx("Objeto sin identificar") ? "" : it.nombre;
@@ -4009,19 +4085,35 @@ traducirPagina();
       <tr>
         <td colspan="4">
           <form class="stash-corregir" data-casilla="${escHtml(id)}">
-            <span class="tag tag-warn">${editar ? "✎" : "?"}</span>
+            ${vista || (editar ? "" : `<span class="tag tag-warn">?</span>`)}
             ${pideNombre
-              ? `<input type="text" name="nombre" list="stash-nombres" value="${escHtml(conocido)}" placeholder="${tx`¿Qué objeto es?`}" aria-label="${tx`Objeto`}" required>`
+              ? `<span class="stash-objeto"><span class="stash-objeto-ico">${conocido ? iconoListadoStash(it, 26) : ""}</span><input type="text" name="nombre" role="combobox" aria-expanded="false" aria-controls="stash-objeto-menu" aria-autocomplete="list" autocomplete="off" spellcheck="false" value="${escHtml(conocido)}" placeholder="${!editar && posibles?.length > 1 ? tx`¿Cuál de estos es?` : tx`¿Qué objeto es?`}" aria-label="${tx`Objeto`}" required><span class="desp-chev" aria-hidden="true">˅</span></span>`
               : `<strong>${escHtml(it.nombre)}</strong>`}
             ${pideCantidad
               ? `<input type="number" name="cantidad" min="1" step="1" placeholder="${tx`Cantidad`}" aria-label="${tx`Cantidad`}" required>`
               : `<span class="num">× ${it.cantidad.toLocaleString(LOCAL)}</span>`}
             <button type="submit">${pideNombre && conocido && !editar ? tx("Confirmar") : tx("Guardar")}</button>
             ${editar ? `<button type="button" class="btn-link" data-editar-stash="" title="${tx`Cancelar`}" aria-label="${tx`Cancelar`}">✕</button>` : ""}
-            <span class="stash-item-base">${escHtml(lugar)}</span>
+            ${vista || editar ? "" : `<span class="stash-item-base">${escHtml(lugar)}</span>`}
           </form>
         </td>
       </tr>`;
+  }
+
+  /** El total de Patrimonio, abreviado, junto a su nombre en el menú lateral; el completo sale al apuntar. */
+  function ponerTotalEnMenu(total) {
+    const el = document.getElementById("nav-badge-stash");
+    el.hidden = total === undefined;
+    if (total === undefined) {
+      el.textContent = "";
+      el.removeAttribute("title");
+      return;
+    }
+    const prim = divisaPrimariaActual();
+    const nombre = DIVISA_NOMBRE[abreviar(prim)] || prim;
+    el.innerHTML = cantidadHtml(redondearCorto(total), abreviar(prim), nombre, urlDivisa(nombre));
+    el.querySelector("img")?.removeAttribute("title"); // manda el de la etiqueta, con la cifra entera
+    el.title = tx`Valor total: ${formatearEnPrimaria(total)}`;
   }
 
   function renderStashReal() {
@@ -4053,6 +4145,7 @@ traducirPagina();
     // Total, equivalente, cambio y lo que se queda fuera de la suma.
     const total = val ? val.total : ultimo?.total;
     $("stash-real-total").innerHTML = total === undefined ? "—" : precioConIcono(formatearEnPrimaria(total));
+    ponerTotalEnMenu(ultimo || val?.pestañas.length ? total : undefined);
     const tasaSec = divisas?.tasas?.get(divisas.menor);
     $("stash-real-secondary").innerHTML = total !== undefined && tasaSec > 0 && divisas.menor !== divisas.primaria
       ? precioConIcono(`≈ ${redondear(total * tasaSec)} ${abreviar(divisas.menor)}`)
@@ -4127,11 +4220,6 @@ traducirPagina();
     // No se repinta la lista mientras se está escribiendo en ella.
     const itemsBodyEl = $("stash-real-items-body");
     if (itemsBodyEl.contains(document.activeElement) && document.activeElement?.tagName === "INPUT") return;
-    const sugerencias = $("stash-nombres");
-    const conocidos = pestanaActiva.captura ? controladorReal?.obtenerNinja()?.todosLosExchange() ?? [] : [];
-    if (conocidos.length && sugerencias.childElementCount !== conocidos.length) {
-      sugerencias.innerHTML = conocidos.map((p) => `<option value="${escHtml(p.nombre)}"></option>`).join("");
-    }
 
     // Los huecos por completar van recogidos tras un botón para que la lista empiece por lo que ya se conoce.
     const faltantes = pestanaActiva.items.filter((it) => it.casilla?.falta.length);
@@ -4150,7 +4238,7 @@ traducirPagina();
           ? `<div class="stash-item-base">${escHtml(it.base)}</div>`
           : "";
         const editar = it.casilla?.nombrePuesto
-          ? ` <button type="button" class="btn-link" data-editar-stash="${escHtml(it.casilla.id)}" title="${tx`Cambiar el nombre que le pusiste`}" aria-label="${tx`Cambiar el nombre que le pusiste`}">✎</button>`
+          ? ` <button type="button" class="btn-link" data-editar-stash="${escHtml(it.casilla.id)}" title="${tx`No es este objeto: cambiar`}" aria-label="${tx`No es este objeto: cambiar`}">✎</button>`
           : "";
         // Lo que está a la venta conserva la divisa que le pusiste; lo leído en el juego va a precio de poe.ninja.
         const unidad = !it.casilla
@@ -4199,7 +4287,18 @@ traducirPagina();
     if (selectedRealStashTab.startsWith("captura:")) controladorReal?.quitarCapturaStash(selectedRealStashTab.slice("captura:".length));
   });
 
-  document.getElementById("stash-real-items-body")?.addEventListener("click", (e) => {
+  const itemsStash = document.getElementById("stash-real-items-body");
+  if (itemsStash) {
+    iniciarCampoObjeto(itemsStash, {
+      todos: () => controladorReal?.obtenerNinja()?.todosLosExchange() ?? [],
+      pestana: () => selectedRealStashTab.slice("captura:".length),
+      posibles: (casilla) => realStash?.valoracion?.pestañas
+        .find((p) => p.captura && `captura:${p.captura.id}` === selectedRealStashTab)?.items
+        .find((it) => it.casilla?.id === casilla)?.casilla.posibles ?? [],
+      icono: (o) => iconoListadoStash(o, 26),
+    });
+  }
+  itemsStash?.addEventListener("click", (e) => {
     const editar = e.target.closest("[data-editar-stash]");
     if (editar) {
       const id = editar.dataset.editarStash;
@@ -4772,9 +4871,8 @@ traducirPagina();
     </button>`;
   }
 
-  /** Deja el número de entradas para el menú lateral y cuántas hay de cada veredicto en los filtros. */
+  /** Cuántas entradas hay de cada veredicto en los filtros; sin historial, ni filtros ni cabecera. */
   function ponerCuentasHistorial(total, veredictos) {
-    document.getElementById("history-table-body").dataset.total = String(total);
     document.getElementById("history-toolbar").hidden = total === 0;
     document.getElementById("history-table-head").hidden = total === 0;
     document.querySelectorAll("[data-hist-filter]").forEach((btn) => {
@@ -5203,11 +5301,19 @@ traducirPagina();
     showToast(tx("Build activa de PoB2 actualizada."));
   });
 
-  // Código de PoB2 (poe.ninja o cualquier otro): se lee el portapapeles una vez, al pulsar.
+  // Código de PoB2 (poe.ninja o cualquier otro). Con el nombre de una build cargada, se actualiza esa.
   let xmlPegado = "";
-  document.getElementById("btn-pegar-codigo")?.addEventListener("click", (e) => {
-    const boton = e.currentTarget;
-    const campo = document.getElementById("pob-codigo-nombre");
+  /** Qué piezas cambian respecto a la build de antes: si ninguna, el código es de antes de cambiar de equipo. */
+  function textoPiezasCambiadas(build) {
+    const cambian = build.anterior ? huecosCambiados(build.anterior, build.xml).map(traducirHueco) : null;
+    if (!cambian) return "";
+    if (!cambian.length) return tx("Lleva los mismos items que la build anterior. Si has cambiado de equipo, poe.ninja aún no lo ha leído: recarga allí tu personaje y copia el código otra vez.");
+    return cambian.length > 6 ? tx`Cambian ${cambian.length} piezas.` : tx`Cambian: ${cambian.join(", ")}.`;
+  }
+  function guardarCodigo() {
+    const boton = document.getElementById("btn-pegar-codigo");
+    const nombre = document.getElementById("pob-codigo-nombre");
+    const codigo = document.getElementById("pob-codigo");
     const fila = document.getElementById("pob-codigo-resultado");
     const texto = document.getElementById("pob-codigo-texto");
     const equipar = document.getElementById("btn-codigo-equipo");
@@ -5215,14 +5321,22 @@ traducirPagina();
       showToast(tx("Solo funciona en la app instalada."));
       return;
     }
+    if (boton.disabled) return;
+    if (!codigo.value.trim()) {
+      codigo.focus();
+      showToast(tx("Falta el código: cópialo en poe.ninja o en PoB2 y pégalo en su casilla."));
+      return;
+    }
     boton.disabled = true;
     equipar.hidden = true;
-    controladorReal.pegarCodigoPob(campo.value).then((build) => {
+    controladorReal.pegarCodigoPob(nombre.value, codigo.value).then((build) => {
       const conPob = Boolean(realEstadoPob?.instalado);
       xmlPegado = build.xml;
-      campo.value = "";
+      nombre.value = "";
+      codigo.value = "";
+      renderBotonCodigo();
       texto.textContent = conPob
-        ? tx`«${build.nombre}» guardada y elegida. «Upgrade» ya compara con ella.`
+        ? `${tx`«${build.nombre}» guardada y elegida. «Upgrade» ya compara con ella.`} ${textoPiezasCambiadas(build)}`.trim()
         : tx`«${build.nombre}» guardada. Para ver el cambio de DPS y defensas hace falta PoB2: descárgalo aquí (unos 40 MB) o compara solo con las piezas que lleva puestas.`;
       equipar.hidden = conPob;
       document.getElementById("btn-codigo-motor").hidden = conPob;
@@ -5230,6 +5344,51 @@ traducirPagina();
       fila.hidden = false;
       boton.disabled = false;
     });
+  }
+  document.getElementById("pob-codigo-form")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    guardarCodigo();
+  });
+  document.getElementById("pob-codigo-nombre")?.addEventListener("input", renderBotonCodigo);
+  document.getElementById("pob-codigo-nombre")?.addEventListener("paste", (e) => {
+    const pegado = e.clipboardData?.getData("text") ?? "";
+    if (!pareceCodigo(pegado)) return; // un nombre
+    // El código pegado por error en el nombre pasa a su casilla.
+    e.preventDefault();
+    const codigo = document.getElementById("pob-codigo");
+    codigo.value = pegado;
+    codigo.focus();
+  });
+
+  // Un .build del planificador del juego: pasivas y skills. Los items y los niveles siguen saliendo de la build elegida.
+  const archivoBuild = document.getElementById("pob-planificador-archivo");
+  document.getElementById("btn-cargar-planificador")?.addEventListener("click", () => {
+    if (!esTauri || !controladorReal) return showToast(tx("Solo funciona en la app instalada."));
+    archivoBuild.click();
+  });
+  archivoBuild?.addEventListener("change", async () => {
+    const archivo = archivoBuild.files?.[0];
+    archivoBuild.value = ""; // para poder elegir otra vez el mismo
+    if (!archivo || !controladorReal) return;
+    const boton = document.getElementById("btn-cargar-planificador");
+    const texto = document.getElementById("pob-planificador-texto");
+    const base = nombreBuildDesdeRuta(realBuildPob, realEstadoPob?.builds);
+    boton.disabled = true;
+    texto.textContent = tx("Cargando con PoB2…");
+    document.getElementById("pob-planificador-resultado").hidden = false;
+    try {
+      const { nombre, resumen: r } = await controladorReal.cargarPlanificador(await archivo.text(), archivo.name);
+      texto.textContent = [
+        tx`«${nombre}» guardada y elegida. Del .build: ${r.pasivas} pasivas y ${r.skills} skills. De «${base}»: items, nivel y niveles de las gemas.`,
+        r.desconocidas + r.sueltas ? tx`Sin cargar: ${r.desconocidas + r.sueltas} pasivas o gemas que PoB2 no reconoce o no puede conectar.` : "",
+        r.gemas ? tx`${r.gemas} skills no estaban en «${base}»: su nivel es el que pone PoB2, no el tuyo.` : "",
+        r.atributos ? tx`${r.atributos} nodos de atributo sin elegir en el archivo: PoB2 los cuenta como Fuerza.` : "",
+      ].filter(Boolean).join(" ");
+    } catch (err) {
+      texto.textContent = String(err);
+    } finally {
+      boton.disabled = false;
+    }
   });
 
   document.getElementById("btn-motor-descargar")?.addEventListener("click", descargarMotor);
@@ -5268,11 +5427,31 @@ traducirPagina();
     }).catch((err) => { texto.textContent = String(err); });
   });
 
-  document.getElementById("btn-borrar-pegada")?.addEventListener("click", () => {
-    if (!esTauri || !realBuildPob) return;
-    const nombre = nombreBuildDesdeRuta(realBuildPob, realEstadoPob?.builds);
-    controladorReal?.borrarBuildPegada(realBuildPob).then(() => {
+  // Borrar no tiene vuelta atrás: la primera pulsación pregunta y la segunda borra.
+  document.getElementById("pob-cargadas-lista")?.addEventListener("click", (e) => {
+    const actualizar = e.target.closest("[data-actualizar-build]");
+    if (actualizar) {
+      document.getElementById("pob-codigo-nombre").value = actualizar.dataset.actualizarBuild;
+      renderBotonCodigo();
+      document.getElementById("pob-codigo").focus();
+      return;
+    }
+    const ruta = e.target.closest("[data-borrar-build]")?.dataset.borrarBuild;
+    if (!esTauri || !ruta) return;
+    clearTimeout(borrarPendienteTimer);
+    const confirmada = borrarPendiente === ruta;
+    borrarPendiente = confirmada ? "" : ruta;
+    renderBuildsCargadas();
+    const boton = [...document.querySelectorAll("[data-borrar-build]")].find((b) => b.dataset.borrarBuild === ruta);
+    boton?.focus();
+    if (!confirmada) {
+      borrarPendienteTimer = window.setTimeout(() => { borrarPendiente = ""; renderBuildsCargadas(); }, 4000);
+      return;
+    }
+    const nombre = nombreBuildDesdeRuta(ruta, realEstadoPob?.builds);
+    controladorReal?.borrarBuildPegada(ruta).then(() => {
       document.getElementById("pob-codigo-resultado").hidden = true;
+      document.getElementById("pob-planificador-resultado").hidden = true;
       showToast(tx`Build borrada: ${nombre}`);
     }).catch((err) => showToast(String(err)));
   });
@@ -5459,7 +5638,7 @@ traducirPagina();
         void controladorReal?.obtenerNinja()?.cargarUnicos().catch(() => {});
         return (await controladorReal?.huecosMejora()) ?? null;
       },
-      mods: () => controladorReal.modsTrade(),
+      mods: (todas) => controladorReal.modsTrade(todas),
       modsBase: async (base) => {
         const r = await modsDeBase({ base, nivelItem: 82, rareza: "Rare" });
         return r ? [...r.pool, ...r.esencias.map((e) => e.mod), ...(r.abyss ?? []), ...(r.sangre ?? [])].flatMap((m) => m.lineas) : [];

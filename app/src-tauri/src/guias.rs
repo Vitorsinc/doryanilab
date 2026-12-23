@@ -36,8 +36,16 @@ fn leer(ruta: &Path) -> Result<Value, String> {
         return Err(ilegible(tr!("el archivo es demasiado grande", "the file is too large")));
     }
     let texto = std::fs::read_to_string(ruta).map_err(|e| ilegible(e.to_string()))?;
-    let v: Value = serde_json::from_str(texto.trim_start_matches('\u{feff}')).map_err(|e| ilegible(e.to_string()))?;
-    if v.is_object() { Ok(v) } else { Err(ilegible(tr!("no es una build del planificador", "it isn't a planner build"))) }
+    interpretar(&texto).map_err(ilegible)
+}
+
+/// El contenido de un archivo `.build`.
+pub(crate) fn interpretar(texto: &str) -> Result<Value, String> {
+    if texto.len() as u64 > MAXIMO {
+        return Err(tr!("el archivo es demasiado grande", "the file is too large"));
+    }
+    let v: Value = serde_json::from_str(texto.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?;
+    if v.is_object() { Ok(v) } else { Err(tr!("no es una build del planificador", "it isn't a planner build")) }
 }
 
 /// Algo que comparar: hay guías que solo llevan el nombre.

@@ -285,7 +285,7 @@ function renderPanelIzquierdo(
         .map((e, i) => fila(' is-evitar', e.tipo, `<span class="tag tag-bad">${tx`Evitar`}</span>`, etiquetaObjetivo(d.crafteo, e), 'quitar-evitar', i, tx('Quitar mod a evitar')))
         .join('')}</ul>`
     : '';
-  const tituloEvitar = sinObjetivos ? tx('Elige antes un objetivo') : tx`Que no salga este mod (${evitar.length}/${MAX_EVITAR})`;
+  const tituloEvitar = sinObjetivos ? tx('Añade antes un mod que busques: la ruta se calcula para conseguirlo, y «Evitar» solo descarta lo que no quieres que salga por el camino') : tx`Que no salga este mod (${evitar.length}/${MAX_EVITAR})`;
 
   let rutaHtml = '';
   const res = d.resultado;

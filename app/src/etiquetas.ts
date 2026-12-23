@@ -1,6 +1,7 @@
 // Ventana de etiquetas flotantes: dibuja el valor de cada fila del libro de Runeshape encima del juego.
 // No recibe clics ni consulta precios: recibe los textos ya calculados desde el overlay. De la red solo carga los iconos de divisa.
 import './etiquetas.css';
+import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { posicionarEtiqueta, type EtiquetaRune, type PayloadEtiquetas } from './etiquetas-pos';
 import { iniciarFuente } from './fuentes';
@@ -10,6 +11,7 @@ iniciarFuente();
 const esTauri = '__TAURI_INTERNALS__' in window;
 const contenedor = document.getElementById('etiquetas');
 let ultimoPayload: PayloadEtiquetas | null = null;
+let tapados = new Set<string>();
 
 function textoVisible(e: EtiquetaRune): string {
   if (e.estado === 'cargando') return '…';
@@ -18,6 +20,7 @@ function textoVisible(e: EtiquetaRune): string {
 
 function limpiar(): void {
   ultimoPayload = null;
+  tapados = new Set();
   contenedor?.replaceChildren();
 }
 
@@ -38,6 +41,10 @@ function pintar(payload: PayloadEtiquetas): void {
     if (pos.centrado) clases.push('celda');
     div.className = clases.join(' ');
     div.innerHTML = precioHtml(texto, (nombre) => payload.monedas?.[nombre]);
+    if (e.hueco) {
+      div.dataset.hueco = e.hueco;
+      div.classList.toggle('tapada', tapados.has(e.hueco));
+    }
     div.style.left = `${pos.left}px`;
     div.style.top = `${pos.top}px`;
     div.style.fontSize = `${pos.fontSize}px`;
@@ -46,11 +53,30 @@ function pintar(payload: PayloadEtiquetas): void {
   }
 
   contenedor.replaceChildren(fragmento);
+  avisarDondeEstan();
 }
+
+/** El núcleo necesita saber qué píxeles son nuestros precios del stash para no tomarlos por un tooltip. */
+function avisarDondeEstan(): void {
+  if (!esTauri || !contenedor) return;
+  const dpr = window.devicePixelRatio || 1;
+  const zonas = [...contenedor.querySelectorAll('[data-hueco]')].map((div) => {
+    const c = div.getBoundingClientRect();
+    return [Math.floor(c.left * dpr), Math.floor(c.top * dpr), Math.ceil(c.width * dpr) + 1, Math.ceil(c.height * dpr) + 1];
+  });
+  void invoke('etiquetas_pintadas', { zonas }).catch(() => {});
+}
+
+// Al llegar la fuente o el icono de una divisa cambia el ancho.
+document.fonts.addEventListener('loadingdone', avisarDondeEstan);
+document.addEventListener('load', avisarDondeEstan, true);
 
 // Si el icono de una divisa no carga, vuelve la sigla. El error de una imagen no burbujea: hay que capturarlo.
 document.addEventListener('error', (ev) => {
-  if (ev.target instanceof HTMLImageElement) restaurarSigla(ev.target);
+  if (ev.target instanceof HTMLImageElement) {
+    restaurarSigla(ev.target);
+    avisarDondeEstan();
+  }
 }, true);
 
 window.addEventListener('resize', () => {
@@ -61,6 +87,10 @@ async function arrancar(): Promise<void> {
   if (!esTauri) return;
   await listen<PayloadEtiquetas>('runeshape-etiquetas', (ev) => {
     pintar(ev.payload);
+  });
+  await listen<string[]>('etiquetas-tapadas', (ev) => {
+    tapados = new Set(ev.payload);
+    for (const div of contenedor?.querySelectorAll<HTMLElement>('[data-hueco]') ?? []) div.classList.toggle('tapada', tapados.has(div.dataset.hueco!));
   });
   await listen('etiquetas-ocultas', () => {
     limpiar();

@@ -11,6 +11,7 @@ trade.indexarStats({ result: [
     { id: 'explicit.vel_local', text: '#% increased Attack Speed (Local)' },
   ] },
   { id: 'fractured', entries: [{ id: 'fractured.vida', text: '# to maximum Life' }] },
+  { id: 'rune', entries: [{ id: 'rune.vida', text: 'Bonded: # to maximum Life' }] },
 ] });
 const ids = (t: string) => trade.idsDeMod(t);
 const pesos: RespuestaPesosPob = {
@@ -25,6 +26,8 @@ describe('mods a tener en cuenta y a evitar', () => {
       { type: 'count', value: { min: 1 }, filters: [{ id: 'explicit.vel', value: { min: 10 } }, { id: 'explicit.vel_local', value: { min: 10 } }] },
       { type: 'not', filters: [{ id: 'explicit.vida' }, { id: 'fractured.vida' }] },
     ]);
+    expect(gruposDeMods({ conMods: [{ texto: 'Bonded: # to maximum Life', min: 5, max: 20 }] }, ids)[0].filters).toEqual([{ id: 'rune.vida', value: { min: 5, max: 20 } }]);
+    expect(gruposDeMods({ conMods: [{ texto: 'Bonded: # to maximum Life', max: 20 }] }, ids)[0].filters).toEqual([{ id: 'rune.vida', value: { max: 20 } }]);
     expect(gruposDeMods({}, ids)).toEqual([]);
     expect(() => gruposDeMods({ sinMods: ['otro'] }, ids)).toThrow('otro');
   });
@@ -63,9 +66,26 @@ describe('mods a tener en cuenta y a evitar', () => {
     expect(modsCompatibles(textos, [])).toEqual(textos);
   });
 
-  it('solo los que se piden llevan mínimo', () => {
-    expect(modsElegidosHtml('con', [{ texto: '# to maximum Life', min: 80 }])).toContain('value="80"');
-    expect(modsElegidosHtml('sin', [{ texto: '# to maximum Life' }])).not.toContain('<input');
+  it('reconoce los mods de runa, los «reduced» y los de varias líneas de la pieza', () => {
+    const textos = [...trade.textosMods(true), 'Wind Skills count\nas being boosted by Chilled Ground'];
+    expect(modDeLinea(textos, 'Bonded: +20 to maximum Life')).toBe('Bonded: # to maximum Life');
+    expect(ids('Bonded: # to maximum Life')).toEqual(['rune.vida']);
+    expect(modDeLinea(textos, '10% reduced Attack Speed')).toBe('#% reduced Attack Speed');
+    expect(ids('#% reduced Attack Speed')).toEqual(['explicit.vel', 'explicit.vel_local']);
+    expect(modDeLinea(textos, '+(80-99) to maximum Life')).toBe('# to maximum Life');
+    expect(modDeLinea(['#% chance to Intimidate on kill'], 'Intimidate on kill')).toBe('#% chance to Intimidate on kill');
+    const viento = ['Wind Skills count', 'as being boosted by Chilled Ground'];
+    expect(modDeLinea(textos, viento[1], viento)).toBe(viento.join('\n'));
+    expect(modDeLinea(textos, viento[0], [viento[0], 'as being boosted by Shocked Ground'])).toBeUndefined();
+  });
+
+  it('solo los que se piden llevan mínimo y máximo', () => {
+    const html = modsElegidosHtml({ con: [{ texto: '# to maximum Life', min: 80, max: 120 }], sin: [{ texto: '# to maximum Mana' }] });
+    expect(html.match(/<input/g)).toHaveLength(2);
+    expect(html).toContain('value="120"');
+    expect(html).toContain('value="80"');
+    expect(html.match(/class="plan-objetivo-item/g)).toHaveLength(2);
+    expect(modsElegidosHtml({ con: [], sin: [] })).toBe('');
   });
 
   it('la pieza puesta sale entera y sus mods se reconocen en el trade', () => {

@@ -824,6 +824,29 @@ html[data-tema]:not([data-tema='poe2']) .ov-tab-badge.is-gold {
   border-color: var(--t-accent-border);
 }
 
+/* Mejora / empeora en el menú y en las pestañas del overlay: con su color también en los temas. */
+html[data-tema]:not([data-tema='poe2']) :is(.nav-badge.is-good, .ov-tab-badge:is(.v-mejora, .v-ok)) {
+  color: var(--good);
+  border-color: color-mix(in srgb, var(--good) 45%, transparent);
+}
+html[data-tema]:not([data-tema='poe2']) :is(.nav-badge.is-bad, .ov-tab-badge:is(.v-empeora, .v-evitar)) {
+  color: var(--bad);
+  border-color: color-mix(in srgb, var(--bad) 45%, transparent);
+}
+html[data-tema]:not([data-tema='poe2']) :is(.nav-badge.is-warn, .ov-tab-badge:is(.v-mixto, .v-precaucion)) {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+}
+
+/* El = («igual») va en azul en todos los temas, app y overlay. */
+html { --igual: #7DB2E0; }
+html[data-modo-tema='claro'] { --igual: #2A6496; }
+html[data-tema][data-tema] :is(.tag-igual, .nav-badge.is-igual, .ov-tab-badge.v-igual, .mejora-badge.v-igual) {
+  color: var(--igual);
+  border-color: color-mix(in srgb, var(--igual) 60%, transparent);
+  background: color-mix(in srgb, var(--igual) 10%, transparent);
+}
+
 html[data-tema]:not([data-tema='poe2']) .ov tr.mod-fila:has(.ov-chk-oculta:checked) .mod-pill {
   background: var(--ov-pill-bg);
   border-color: var(--ov-pill-border);

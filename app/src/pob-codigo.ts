@@ -8,7 +8,28 @@ export interface BuildPegada {
   nombre: string;
   ruta: string;
   xml: string;
+  /** La build que estaba elegida antes de pegar esta. */
+  anterior?: string | null;
 }
+
+/** Lo que se ha usado de un `.build` del planificador (`aplicarPlanificador` en trabajador.lua). */
+export interface BuildPlanificador {
+  nombre: string;
+  ruta: string;
+  resumen: {
+    pasivas: number;
+    skills: number;
+    /** Pasivas o gemas que PoB2 no conoce, y pasivas sin conexión con el inicio: no se han cargado. */
+    desconocidas: number;
+    sueltas: number;
+    /** Nodos de atributo y gemas que la build no tenía: el archivo no dice cuál se eligió ni a qué nivel están. */
+    atributos: number;
+    gemas: number;
+  };
+}
+
+/** ¿Lo que se pega en la casilla es un código entero y no un nombre? */
+export const pareceCodigo = (texto: string): boolean => /^e[\w\-+/=]{200,}$/.test(texto.replace(/\s/g, ''));
 
 /**
  * Marca del texto de una pieza sacada de un código. PoB2 no guarda el daño, el crítico ni el bloqueo del item (los
@@ -173,9 +194,8 @@ export function textoDePieza(crudo: string, bases: ReadonlyMap<string, BasePob>,
   ].filter((s) => s.length).map((s) => s.join('\n')).join('\n--------\n');
 }
 
-/** Piezas equipadas de la build, por hueco. `omitidas`: huecos ocupados cuya base no reconoce la app. */
-export function equipoDeXml(xml: string, bases: readonly BasePob[]): { equipado: Equipado; omitidas: string[] } {
-  const porNombre = new Map(bases.map((b) => [b.nombre, b]));
+/** Las piezas que lleva puestas la build, por hueco, como las guarda PoB2. */
+function piezasDeXml(xml: string): Map<string, { crudo: string; variante?: string }> {
   const [, atrs = '', cuerpo = ''] = /<Items\b([^>]*)>([\s\S]*?)<\/Items>/.exec(xml) ?? [];
   const items = new Map<string, { crudo: string; variante?: string }>();
   for (const [, a, dentro] of cuerpo.matchAll(/<Item\b([^>]*)>([\s\S]*?)<\/Item>/g)) {
@@ -186,12 +206,28 @@ export function equipoDeXml(xml: string, bases: readonly BasePob[]): { equipado:
   const activo = atributos(atrs).activeItemSet;
   const conjunto = conjuntos.find((c) => atributos(c[1]).id === activo) ?? conjuntos[0];
 
-  const equipado: Equipado = {};
-  const omitidas: string[] = [];
+  const puestas = new Map<string, { crudo: string; variante?: string }>();
   for (const [, a] of (conjunto?.[2] ?? cuerpo).matchAll(/<Slot\b([^>]*?)\/?>/g)) {
     const { name, itemId } = atributos(a);
     const item = items.get(itemId ?? '');
-    if (!item || !HUECOS.includes(name)) continue;
+    if (item && HUECOS.includes(name)) puestas.set(name, item);
+  }
+  return puestas;
+}
+
+/** Huecos cuya pieza no es la misma en las dos builds (también los que se llenan o se vacían). */
+export function huecosCambiados(antes: string, ahora: string): string[] {
+  const [a, b] = [antes, ahora].map((xml) => new Map([...piezasDeXml(xml)].map(([hueco, p]) =>
+    [hueco, p.crudo.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('Unique ID: ')).join('\n')])));
+  return HUECOS.filter((h) => a.get(h) !== b.get(h));
+}
+
+/** Piezas equipadas de la build, por hueco. `omitidas`: huecos ocupados cuya base no reconoce la app. */
+export function equipoDeXml(xml: string, bases: readonly BasePob[]): { equipado: Equipado; omitidas: string[] } {
+  const porNombre = new Map(bases.map((b) => [b.nombre, b]));
+  const equipado: Equipado = {};
+  const omitidas: string[] = [];
+  for (const [name, item] of piezasDeXml(xml)) {
     const texto = textoDePieza(item.crudo, porNombre, item.variante);
     if (texto) equipado[name] = texto;
     else omitidas.push(name);

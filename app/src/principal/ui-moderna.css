@@ -331,6 +331,12 @@ button.btn-primary:hover {
   white-space: nowrap;
 }
 
+.topbar-item-name.r-unique { color: var(--rarity-unique); }
+.topbar-item-name.r-magic { color: var(--rarity-magic); }
+.topbar-item-name.r-gem { color: var(--rarity-gem); }
+.topbar-item-name.r-currency { color: var(--rarity-currency); }
+.topbar-item-name.r-normal { color: var(--rarity-normal); }
+
 .topbar-item-meta {
   color: var(--text-main);
   font-size: 12px;
@@ -500,6 +506,10 @@ button.btn-primary:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* El total de Patrimonio no se corta: es la etiqueta más ancha del menú, junto al nombre más largo. */
+.sidebar .nav-btn[data-view="stash"] { gap: 5px; }
+#nav-badge-stash { flex-shrink: 0; }
 
 .nav-btn:hover {
   background: rgba(168, 135, 84, 0.1);
@@ -894,6 +904,15 @@ button.aj-ico.is-girando > span {
   margin: 6px 0 0;
 }
 
+.aj-ayuda ol {
+  margin: 6px 0 0;
+  padding-left: 20px;
+}
+
+.aj-ayuda li + li {
+  margin-top: 3px;
+}
+
 /* Muestra de la opacidad: el panel del overlay sobre un fondo claro y oscuro, como el del juego */
 .aj-previa {
   padding: 6px;
@@ -920,6 +939,76 @@ button.aj-ico.is-girando > span {
 
 .aj-linea:empty {
   display: none;
+}
+
+/* Con muchas builds en PoB2, la lista se desplaza en vez de alargar el panel. */
+#pob-cargadas-lista {
+  max-height: 280px;
+  padding: 0 6px;
+  margin: 0 -6px;
+  overflow-y: auto;
+}
+
+.pob-cargada-nombre {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pob-cargada .setting-desc,
+.pob-cargada button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* Builds: pasos numerados y leyenda de los botones */
+.aj-pasos {
+  margin: 0 0 8px;
+  padding-left: 20px;
+  color: var(--text-main);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.aj-pasos li + li {
+  margin-top: 4px;
+}
+
+.aj-pasos li::marker {
+  color: var(--text-strong);
+  font-weight: 700;
+}
+
+.aj-leyenda {
+  margin: 10px 0 0;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.aj-leyenda > div {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.aj-leyenda dt {
+  color: var(--text-main);
+}
+
+.aj-leyenda dd {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+#pob-codigo-resultado + .aj-nota,
+#pob-cargadas-vacia {
+  margin-top: 8px;
+}
+
+.aj-pegar label {
+  flex: 0 0 64px;
 }
 
 .aj-pegar input {
