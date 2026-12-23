@@ -186,7 +186,7 @@ function aplicarGrupoSubtabs(
 function ponerBadge(
   id: string,
   texto: string,
-  tono?: 'is-gold' | 'is-good' | 'is-bad' | 'is-warn',
+  tono?: 'is-gold' | 'is-good' | 'is-bad' | 'is-warn' | 'is-igual',
   opts?: { titulo?: string; simbolo?: boolean },
 ): void {
   const el = document.getElementById(id);
@@ -213,12 +213,12 @@ function ponerBadge(
 }
 
 /** Símbolo y color del veredicto de «¿Me mejora?»; undefined si aún no hay (sin item, calculando…). */
-export function simboloVeredicto(texto: string): { simbolo: string; tono?: 'is-good' | 'is-bad' | 'is-warn' } | undefined {
+export function simboloVeredicto(texto: string): { simbolo: string; tono?: 'is-good' | 'is-bad' | 'is-warn' | 'is-igual' } | undefined {
   const v = normalizarTexto(texto);
   if (v.includes('empeora') || v.includes('downgrade')) return { simbolo: '▼', tono: 'is-bad' };
   if (v.includes('mejora') || v.includes('upgrade')) return { simbolo: '▲', tono: 'is-good' };
   if (v.includes('mixto') || v.includes('mixed') || v.includes('lateral') || v.includes('sidegrade')) return { simbolo: '±', tono: 'is-warn' };
-  if (v.includes('igual') || v === 'same') return { simbolo: '=' };
+  if (v.includes('igual') || v === 'same') return { simbolo: '=', tono: 'is-igual' };
   return undefined;
 }
 
@@ -581,7 +581,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     { id: 'v-aj-overlay', titulo: tx('Ajustes › General'), categoria: tx('Ajustes'), palabrasClave: tx('idioma tema fuente tipografia opacidad liga divisa ofertas margen overlay'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('overlay'); } },
     { id: 'v-aj-lectura', titulo: tx('Ajustes › Lectura y atajos'), categoria: tx('Ajustes'), palabrasClave: tx('pantalla expedicion ritual pozo well of souls stash loot captura f8 teclado teclas hotkeys'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('lectura'); } },
     { id: 'v-aj-chat', titulo: tx('Ajustes › Chat'), categoria: tx('Ajustes'), palabrasClave: tx('comercio whisper hideout comandos ofertas tarjetas'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('chat'); } },
-    { id: 'v-aj-pob', titulo: tx('Ajustes › Path of Building 2'), categoria: tx('Ajustes'), palabrasClave: tx('build xml ruta'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('pob'); } },
+    { id: 'v-aj-pob', titulo: tx('Ajustes › Builds'), categoria: tx('Ajustes'), palabrasClave: tx('path of building pob2 build xml ruta poe.ninja codigo'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('pob'); } },
     { id: 'v-aj-mapas', titulo: tx('Mapas › Mods de mapa a evitar'), categoria: tx('Mapas'), palabrasClave: tx('peligros waystone ajustes'), ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('chequeo'); } },
     { id: 'v-aj-sistema', titulo: tx('Ajustes › Sistema'), categoria: tx('Ajustes'), palabrasClave: tx('arranque windows actualizar version poesessid sesion archivos privacidad'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('sistema'); } },
     { id: 'a-inspector', titulo: tx('Abrir o cerrar inspector rápido del item'), categoria: tx('Acción'), palabrasClave: tx('panel derecho rail'), ejecutar: () => alternarInspector() },
@@ -697,7 +697,8 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     const railName = railCard?.querySelector('.item-name')?.textContent?.trim() ?? '';
     const elPrecio = document.getElementById('rail-price');
     const railPrice = elPrecio ? textoConSiglas(elPrecio) : '';
-    const railVerdict = document.getElementById('rail-verdict')?.textContent?.trim() ?? '';
+    const elVeredicto = document.getElementById('rail-verdict');
+    const railVerdict = elVeredicto?.dataset.veredicto ?? elVeredicto?.textContent?.trim() ?? '';
     const arte = railCard?.getAttribute('data-arte') ?? '';
     const hdrClass = railCard?.querySelector('.item-header')?.className ?? '';
 
@@ -711,7 +712,10 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
         pillName.textContent = railName;
         const icono = elPrecio?.querySelector<HTMLImageElement>('img.moneda')?.src;
         pillMeta.innerHTML = precioHtml(acortarPrecioBadge(railPrice), () => icono);
-        pillDot.className = `topbar-item-dot ${clasePuntoRareza(arte || hdrClass)}`;
+        // La cabecera distingue divisas y foil; el arte, no.
+        const rareza = clasePuntoRareza(/\brarity-/.test(hdrClass) ? hdrClass : arte);
+        pillDot.className = `topbar-item-dot ${rareza}`;
+        pillName.className = `topbar-item-name ${rareza}`;
       } else {
         pillItem.hidden = true;
       }
@@ -747,13 +751,6 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
       ponerBadge('nav-badge-mapas', simboloVeredictoMapa(mapaVer), tono, { titulo: etiquetaVeredictoMapa(mapaVer), simbolo: true });
     } else ponerBadge('nav-badge-mapas', '');
 
-    // Patrimonio: sin cifra en el menú, no cabe junto al nombre sin cortarse (ya está en Inicio y en la vista).
-    ponerBadge('nav-badge-stash', '');
-
-    // Badge Historial (nº de entradas)
-    const filasHist = Number(document.getElementById('history-table-body')?.dataset.total ?? 0);
-    ponerBadge('nav-badge-historial', filasHist > 0 ? String(filasHist) : '');
-
     // En la banda KPI de Inicio, oculta el guion duplicado de ritmo (div/h) cuando no hay beneficio medido
     const rateEl = document.getElementById('home-session-rate');
     if (rateEl) {
@@ -782,7 +779,6 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
       'craft-emulador',
       'craft-planner-grid',
       'mapas-check-body',
-      'history-table-body',
       'price-rate-summary',
       'home-session-rate',
       'buscar-mejora',

@@ -19,6 +19,8 @@ const ALTO_REF: usize = 1440;
 const ANCHO_PANEL: f32 = 900.0;
 /// Grosor del marco de un hueco.
 const MARCO: usize = 12;
+/// Borde exterior del marco que no se compara: ya deja ver el fondo de la pestaña, que el juego redibuja (Currency, en la 1.0.1).
+const FUERA_MARCO: usize = 5;
 /// Parecido mínimo del marco para dar un hueco por visible.
 const UMBRAL_MARCO: f64 = 0.80;
 /// Brillo mínimo del marco respecto a la plantilla (los de verdad, desde 0,5). Una zona lisa y oscura, como el fondo de un
@@ -41,6 +43,12 @@ const DIGITO_ALTO: usize = 22;
 const AZUL_OCUPADO: i32 = 4;
 /// Lado del icono de un hueco libre que se manda a la interfaz para recordarlo.
 const LADO_ICONO: usize = 16;
+/// Parte del icono que se compara: el borde de nuestra etiqueta de precio puede pisar las últimas filas.
+const BYTES_ICONO: usize = LADO_ICONO * 12 * 3;
+/// Lado de la imagen de un hueco sin objeto fijo, para enseñarla y buscar de qué objeto es.
+pub const LADO_IMAGEN: usize = 48;
+/// La casilla del inventario, con la que se comparan los iconos, es un poco mayor que el interior del hueco.
+const MARGEN_IMAGEN: usize = 1;
 /// Diferencia media por canal hasta la que dos iconos son el mismo. Los frascos solo cambian en el tapón: en capturas reales
 /// se diferencian en 2,5 o más, y el mismo objeto leído dos veces, en menos de 1.
 const ICONO_IGUAL: u32 = 2;
@@ -48,8 +56,26 @@ const ICONO_IGUAL: u32 = 2;
 const HUELLA: (usize, usize) = (10, 6);
 /// Diferencia de brillo hasta la que un punto de la muestra sigue igual.
 const PUNTO_IGUAL: u8 = 12;
+/// Lo mismo para saber si está tapado: el dibujo de la pestaña no se mueve y los tooltips son casi tan oscuros como él.
+const PUNTO_QUIETO: u8 = 4;
+/// Puntos por lado de la muestra del marco, y a cuántos píxeles del interior del hueco se toman (a 1440p): por la mitad del
+/// marco, donde no llega un precio de ancho normal.
+const PUNTOS_MARCO: usize = 12;
+const DENTRO_MARCO: usize = 7;
+/// Hay algo encima si cambian más puntos del marco que esta parte de los que se miran.
+const PARTE_TAPADA: f64 = 0.2;
+/// Lo mismo al decidir si vale lo que se relee de un hueco: basta con que un tooltip lo roce.
+const PARTE_ROZADA: f64 = 0.1;
+/// Parte del dibujo del objeto que tiene que cambiar para dar el hueco por tapado aunque en el marco no se note.
+const CENTRO_TAPADO: f64 = 0.6;
+/// Píxeles alrededor de nuestras etiquetas que tampoco se miran, y puntos libres que hacen falta para opinar.
+const MARGEN_ETIQUETA: i32 = 2;
+const PUNTOS_MARCO_MIN: usize = 5;
 /// Parte de los huecos que tiene que seguir igual. Es poca porque un tooltip puede tapar más de la mitad.
 const HUELLAS_MIN: f64 = 0.3;
+
+/// x, y, ancho y alto de un precio pintado, en píxeles de la ventana del juego.
+type Caja = (i32, i32, i32, i32);
 
 #[derive(Deserialize, Serialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "kebab-case")]
@@ -94,9 +120,17 @@ pub struct Casilla {
     pub aproximada: bool,
     /// Icono de un hueco libre ocupado (RGB de 16×16 en base64).
     pub icono: Option<String>,
+    /// Lo que se ve en un hueco ocupado sin objeto seguro (RGB de 48×48 en base64).
+    pub imagen: Option<String>,
     /// Muestra de la parte de arriba del hueco (nuestras etiquetas van en la de abajo), para saber si sigue en pantalla.
     #[serde(skip)]
     huella: Vec<u8>,
+    /// Muestra de todo el marco, para saber si algo tapa el hueco. El interior no vale: cambia con el objeto y con el ratón.
+    #[serde(skip)]
+    huella_marco: Vec<u8>,
+    /// Muestra del dibujo del objeto justo encima de nuestra etiqueta.
+    #[serde(skip)]
+    huella_centro: Vec<u8>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -137,9 +171,104 @@ impl LecturaStash {
         if total == 0 { 0.0 } else { iguales as f64 / total as f64 }
     }
 
+    /// Huecos que ahora mismo tapa algo, como la descripción de otro objeto. Los píxeles, como en `sigue_en_pantalla`.
+    /// `etiquetas`: cajas (x, y, ancho, alto) de los precios que pintamos. Lo que cae en ellas no se mira nunca, se vean o
+    /// no: si contara, cada precio se taparía a sí mismo, se quitaría y volvería a salir sin parar. `raton`: en píxeles de la
+    /// ventana del juego.
+    pub fn tapados(&self, pixeles: &[u8], ancho: usize, canales: usize, etiquetas: &[Caja], raton: Option<(i32, i32)>) -> Vec<String> {
+        self.casillas
+            .iter()
+            .filter(|c| {
+                let caja = (c.x, c.y, c.lado);
+                // Solo importa lo que hay alrededor del precio, que va abajo.
+                let desde = c.y + c.lado * 6 / 10;
+                let marco = huella_en(pixeles, ancho, canales, puntos_del_marco(self.alto, caja));
+                let centro = huella_en(pixeles, ancho, canales, puntos_del_centro(caja));
+                parte_cambiada(&c.huella_marco, &marco, &puntos_del_marco(self.alto, caja), etiquetas, desde) > PARTE_TAPADA
+                    // El juego resalta el objeto que está bajo el ratón: ahí el dibujo cambia sin que nada lo tape.
+                    || (!self.bajo_el_raton(c, raton)
+                        && parte_cambiada(&c.huella_centro, &centro, &puntos_del_centro(caja), etiquetas, i32::MIN) > CENTRO_TAPADO)
+            })
+            .map(|c| c.id.clone())
+            .collect()
+    }
+
+    fn bajo_el_raton(&self, c: &Casilla, raton: Option<(i32, i32)>) -> bool {
+        let marco = (MARCO * self.alto / ALTO_REF) as i32;
+        raton.is_some_and(|(x, y)| {
+            (c.x - marco..c.x + c.lado + marco).contains(&x) && (c.y - marco..c.y + c.lado + marco).contains(&y)
+        })
+    }
+
+    /// Con el ratón lejos de los objetos no hay tooltips: lo que se ve ahora en cada marco es lo normal. Arregla las muestras
+    /// que se tomaron con un tooltip encima.
+    pub fn renovar_marcos(&mut self, pixeles: &[u8], ancho: usize, canales: usize, etiquetas: &[Caja]) {
+        for c in self.casillas.iter_mut().filter(|c| !c.huella_marco.is_empty()) {
+            let caja = (c.x, c.y, c.lado);
+            let ahora = huella_en(pixeles, ancho, canales, puntos_del_marco(self.alto, caja));
+            for ((punto, antes), ahora) in puntos_del_marco(self.alto, caja).into_iter().zip(&mut c.huella_marco).zip(ahora) {
+                if !en_etiqueta(etiquetas, punto) {
+                    *antes = ahora;
+                }
+            }
+            c.huella_centro = huella_en(pixeles, ancho, canales, puntos_del_centro(caja));
+        }
+    }
+
+    /// true si el ratón está por encima, por debajo o a los lados de todos los huecos: ahí no hay objetos del stash.
+    pub fn fuera_de_los_huecos(&self, (x, y): (i32, i32)) -> bool {
+        let marco = (MARCO * self.alto / ALTO_REF) as i32;
+        let dentro = |v: i32, desde: fn(&Casilla) -> i32| {
+            let min = self.casillas.iter().map(desde).min().unwrap_or(0);
+            let max = self.casillas.iter().map(|c| desde(c) + c.lado).max().unwrap_or(0);
+            (min - marco..max + marco).contains(&v)
+        };
+        !(dentro(x, |c| c.x) && dentro(y, |c| c.y))
+    }
+
+    /// El juego resalta el objeto que está bajo el ratón: su dibujo de ahora no sirve de muestra.
+    pub fn olvidar_resaltado(&mut self, raton: Option<(i32, i32)>) {
+        for i in 0..self.casillas.len() {
+            if self.bajo_el_raton(&self.casillas[i], raton) {
+                self.casillas[i].huella_centro.clear();
+            }
+        }
+    }
+
+    /// Al releer la misma pestaña, da por tapados los huecos con algo encima, aunque sea por un borde, y el que está bajo el
+    /// ratón, que el juego resalta: lo que se lea ahí no es de fiar. Tampoco si ya se sabía cuánto había y ahora no se lee.
+    pub fn descartar_tapadas(&mut self, anterior: &LecturaStash, etiquetas: &[Caja], raton: Option<(i32, i32)>) {
+        if self.pestana != anterior.pestana || self.alto != anterior.alto {
+            return;
+        }
+        for (c, a) in self.casillas.iter_mut().zip(&anterior.casillas) {
+            let caja = (c.x, c.y, c.lado);
+            let dudosa = (a.cantidad.is_some() && c.cantidad.is_none())
+                || parte_cambiada(&a.huella_marco, &c.huella_marco, &puntos_del_marco(anterior.alto, caja), etiquetas, i32::MIN) > PARTE_ROZADA;
+            if a.visible && (dudosa || anterior.bajo_el_raton(a, raton)) {
+                c.visible = false;
+            }
+        }
+    }
+
     /// true si ahora se ve algún hueco que en la lectura anterior estaba tapado.
     pub fn descubre(&self, anterior: &LecturaStash) -> bool {
         self.pestana != anterior.pestana || self.casillas.iter().zip(&anterior.casillas).any(|(c, a)| c.visible && !a.visible)
+    }
+
+    /// Con nuestras etiquetas puestas, el precio tapa parte de cada objeto: donde sigue el mismo, vale la imagen de antes.
+    pub fn conservar_imagenes(&mut self, anterior: &LecturaStash) {
+        if self.pestana != anterior.pestana {
+            return;
+        }
+        for (c, a) in self.casillas.iter_mut().zip(&anterior.casillas) {
+            if !c.huella_marco.is_empty() && !a.huella_marco.is_empty() {
+                c.huella_marco = a.huella_marco.clone();
+            }
+            if c.imagen.is_some() && a.imagen.is_some() && iconos_iguales(c.icono.as_deref(), a.icono.as_deref()) {
+                c.imagen = a.imagen.clone();
+            }
+        }
     }
 
     /// Completa los huecos tapados con lo que se vio en una lectura anterior de la misma pestaña.
@@ -176,10 +305,58 @@ fn huella_del_hueco(pixeles: &[u8], ancho: usize, canales: usize, alto: usize, (
     v
 }
 
+/// `PUNTOS_MARCO` puntos en cada lado del marco del hueco.
+fn puntos_del_marco(alto: usize, (x, y, lado): (i32, i32, i32)) -> Vec<(i32, i32)> {
+    let fuera = ((DENTRO_MARCO * alto) as f64 / ALTO_REF as f64).round() as i32;
+    let n = PUNTOS_MARCO as i32;
+    let (x0, y0, largo) = (x - fuera, y - fuera, lado - 1 + 2 * fuera);
+    (0..n)
+        .flat_map(|k| {
+            let d = largo * k / (n - 1);
+            [(x0, y0 + d), (x0 + largo, y0 + d), (x0 + d, y0), (x0 + d, y0 + largo)]
+        })
+        .collect()
+}
+
+/// Tres filas del dibujo del objeto, por encima de donde va el precio.
+fn puntos_del_centro((x, y, lado): (i32, i32, i32)) -> Vec<(i32, i32)> {
+    (0..3).flat_map(|f| (1..9).map(move |c| (x + lado * c / 9, y + lado * (44 + 6 * f) / 100))).collect()
+}
+
+/// Verde de cada punto.
+fn huella_en(pixeles: &[u8], ancho: usize, canales: usize, puntos: Vec<(i32, i32)>) -> Vec<u8> {
+    puntos
+        .into_iter()
+        .map(|(px, py)| {
+            let dentro = px >= 0 && py >= 0 && (px as usize) < ancho;
+            dentro.then(|| pixeles.get((py as usize * ancho + px as usize) * canales + 1).copied()).flatten().unwrap_or(0)
+        })
+        .collect()
+}
+
+fn en_etiqueta(etiquetas: &[Caja], (px, py): (i32, i32)) -> bool {
+    etiquetas.iter().any(|&(x, y, w, h)| {
+        (x - MARGEN_ETIQUETA..x + w + MARGEN_ETIQUETA).contains(&px) && (y - MARGEN_ETIQUETA..y + h + MARGEN_ETIQUETA).contains(&py)
+    })
+}
+
+/// Parte de los puntos que ha cambiado, de la altura `desde` para abajo. Sin muestra de antes o de ahora no se sabe: 0.
+fn parte_cambiada(antes: &[u8], ahora: &[u8], puntos: &[(i32, i32)], etiquetas: &[Caja], desde: i32) -> f64 {
+    let (mut mirados, mut distintos) = (0usize, 0usize);
+    for ((p, a), b) in puntos.iter().copied().zip(antes).zip(ahora) {
+        if p.1 >= desde && !en_etiqueta(etiquetas, p) {
+            mirados += 1;
+            distintos += usize::from(a.abs_diff(*b) > PUNTO_QUIETO);
+        }
+    }
+    if mirados < PUNTOS_MARCO_MIN { 0.0 } else { distintos as f64 / mirados as f64 }
+}
+
 fn iconos_iguales(a: Option<&str>, b: Option<&str>) -> bool {
     match (a.and_then(decodificar_base64), b.and_then(decodificar_base64)) {
-        (Some(a), Some(b)) if a.len() == b.len() && !a.is_empty() => {
-            let suma: u32 = a.iter().zip(&b).map(|(x, y)| x.abs_diff(*y) as u32).sum();
+        (Some(a), Some(b)) if a.len() == b.len() && a.len() >= BYTES_ICONO => {
+            let (a, b) = (&a[..BYTES_ICONO], &b[..BYTES_ICONO]);
+            let suma: u32 = a.iter().zip(b).map(|(x, y)| x.abs_diff(*y) as u32).sum();
             suma <= ICONO_IGUAL * a.len() as u32
         }
         (None, None) => true,
@@ -266,7 +443,8 @@ fn preparar_marco(m: &MarcoJson) -> Marco {
     let mut marco = Marco { lado: h, pixeles: Vec::new(), energia: 0.0, energia_sin_esquina: 0.0 };
     for y in 0..filas {
         for x in 0..w {
-            if x >= MARCO && x < w - MARCO && y >= MARCO {
+            let interior = x >= MARCO && x < w - MARCO && y >= MARCO;
+            if interior || x < FUERA_MARCO || x >= w - FUERA_MARCO || y < FUERA_MARCO {
                 continue;
             }
             let t = datos[y * w + x] as f64;
@@ -344,6 +522,8 @@ pub fn leer(rgb: &[u8], ancho: usize, alto: usize, parcial: bool) -> Option<Lect
                 cantidad = None;
             }
             let icono = (*tipo == TipoHueco::Libre && ocupado).then(|| icono_del_hueco(img, *x, *y, *lado, escala));
+            let sin_nombre = matches!(tipo, TipoHueco::Libre | TipoHueco::PorConfirmar | TipoHueco::Desconocido);
+            let imagen = (sin_nombre && ocupado).then(|| imagen_del_hueco(img, *x, *y, *lado, escala));
             let interior = |v: usize| ((v + MARCO) as f32 * real).round() as i32;
             let caja = (interior(*x), interior(*y), ((lado - 2 * MARCO) as f32 * real).round() as i32);
             Casilla {
@@ -357,7 +537,10 @@ pub fn leer(rgb: &[u8], ancho: usize, alto: usize, parcial: bool) -> Option<Lect
                 cantidad,
                 aproximada,
                 icono,
+                imagen,
                 huella: if visible { huella_del_hueco(rgb, ancho, 3, alto, caja) } else { Vec::new() },
+                huella_marco: if visible { huella_en(rgb, ancho, 3, puntos_del_marco(alto, caja)) } else { Vec::new() },
+                huella_centro: if visible { huella_en(rgb, ancho, 3, puntos_del_centro(caja)) } else { Vec::new() },
             }
         })
         .collect();
@@ -527,6 +710,19 @@ fn icono_del_hueco(img: Imagen, x: usize, y: usize, lado: usize, escala: f32) ->
         }
     }
     codificar_base64(&salida)
+}
+
+/// Lo que se ve en el hueco, con su cantidad.
+fn imagen_del_hueco(img: Imagen, x: usize, y: usize, lado: usize, escala: f32) -> String {
+    let px = |v: usize| (v as f32 * escala).round() as usize;
+    let (x0, x1) = (px(x + MARCO - MARGEN_IMAGEN), px(x + lado - MARCO + MARGEN_IMAGEN).min(img.ancho));
+    let (y0, y1) = (px(y + MARCO - MARGEN_IMAGEN), px(y + lado - MARCO + MARGEN_IMAGEN).min(img.alto));
+    let mut recorte = Vec::with_capacity((x1 - x0) * (y1 - y0) * 3);
+    for cy in y0..y1 {
+        recorte.extend_from_slice(&img.rgb[(cy * img.ancho + x0) * 3..(cy * img.ancho + x1) * 3]);
+    }
+    let recorte = Imagen { rgb: &recorte, ancho: x1 - x0, alto: y1 - y0 };
+    codificar_base64(&reducir(recorte, recorte.ancho, LADO_IMAGEN, LADO_IMAGEN))
 }
 
 // ---- Cantidades ----
@@ -1111,8 +1307,49 @@ mod tests {
         assert_eq!((casilla(&l, "121,193").cantidad, casilla(&l, "121,193").aproximada), (Some(19_000), true));
         let libre = casilla(&l, "157,823");
         assert_eq!((libre.tipo, libre.cantidad, libre.icono.is_some()), (TipoHueco::Libre, Some(3), true));
+        // Su imagen se manda para buscar qué es; en los huecos fijos y en los vacíos no hace falta.
+        assert_eq!(decodificar_base64(libre.imagen.as_deref().unwrap()).unwrap().len(), LADO_IMAGEN * LADO_IMAGEN * 3);
+        assert_eq!(l.casillas.iter().filter(|c| c.imagen.is_some()).count(), 1);
         // El hueco de crafteo sirve para reconocer la pestaña, pero no guarda nada.
         assert!(l.casillas.iter().all(|c| c.id != "419,476"));
+    }
+
+    #[test]
+    fn el_dibujo_de_fondo_de_la_pestana_da_igual() {
+        // La 1.0.1 cambió el fondo de Currency, que se transparenta en el borde de los marcos.
+        let (mut rgb, w) = dibujar("currency", &[("40,193", "12"), ("445,724", "4")]);
+        let pestana = datos().pestanas.iter().find(|p| p.id == "currency").unwrap();
+        // Los marcos de huecos vecinos se solapan: solo es fondo lo que queda fuera de todos.
+        let dentro = |px: usize, py: usize| {
+            let en = |v: usize, inicio: usize, lado: usize| (inicio + 5..inicio + lado - 5).contains(&v);
+            pestana.huecos.iter().any(|h| en(px, h.0, h.2) && en(py, h.1, h.2))
+        };
+        for (py, px) in (180..1010).flat_map(|py| (20..870).map(move |px| (py, px))).filter(|&(py, px)| !dentro(px, py)) {
+            rgb[(py * w + px) * 3..][..3].fill(if px / 3 % 2 == py / 3 % 2 { 200 } else { 20 });
+        }
+        let l = leer(&rgb, w, ALTO_REF, false).unwrap();
+        assert!(l.casillas.iter().all(|c| c.visible));
+        assert_eq!((casilla(&l, "40,193").cantidad, casilla(&l, "445,724").cantidad), (Some(12), Some(4)));
+    }
+
+    #[test]
+    fn con_el_precio_encima_vale_la_imagen_de_antes() {
+        let (rgb, w) = dibujar("currency", &[("157,823", "3"), ("238,823", "5")]);
+        let antes = leer(&rgb, w, ALTO_REF, false).unwrap();
+        let mut tapada = rgb.clone();
+        for (y, x) in (872..902).flat_map(|y| (175..305).map(move |x| (y, x))) {
+            tapada[(y * w + x) * 3..][..3].fill(200);
+        }
+        // En el segundo hueco, además, hay otro objeto.
+        for (y, x) in (850..880).flat_map(|y| (285..315).map(move |x| (y, x))) {
+            tapada[(y * w + x) * 3..][..3].copy_from_slice(&[0, 90, 220]);
+        }
+        let mut l = leer(&tapada, w, ALTO_REF, false).unwrap();
+        assert_ne!(casilla(&l, "157,823").imagen, casilla(&antes, "157,823").imagen);
+        l.conservar_imagenes(&antes);
+        assert!(iconos_iguales(casilla(&l, "157,823").icono.as_deref(), casilla(&antes, "157,823").icono.as_deref()));
+        assert_eq!(casilla(&l, "157,823").imagen, casilla(&antes, "157,823").imagen);
+        assert_ne!(casilla(&l, "238,823").imagen, casilla(&antes, "238,823").imagen);
     }
 
     #[test]
@@ -1157,6 +1394,57 @@ mod tests {
         for malo in ["05", "K", "1.2", "1K2", "1.25K", ".5K", "99999999999"] {
             assert_eq!(interpretar(malo), (None, false), "{malo}");
         }
+    }
+
+    #[test]
+    fn sabe_que_huecos_tapa_un_tooltip() {
+        let (rgb, w) = dibujar("currency", &[("40,193", "12"), ("121,193", "3")]);
+        let l = leer(&rgb, w, ALTO_REF, false).unwrap();
+        assert!(l.tapados(&rgb, w, 3, &[], None).is_empty());
+        let con_tooltip = |x0: usize, y0: usize, x1: usize, y1: usize| {
+            let mut t = rgb.clone();
+            (y0..y1).for_each(|y| t[(y * w + x0) * 3..(y * w + x1) * 3].fill(8));
+            l.tapados(&t, w, 3, &[], None)
+        };
+        assert_eq!(con_tooltip(30, 180, 126, 370), ["40,193", "40,283"]);
+        // Solo la parte de abajo, donde va el precio.
+        assert_eq!(con_tooltip(30, 250, 126, 284), ["40,193"]);
+        // Nuestras etiquetas no tapan nada, ni las que se salen del hueco, y con ellas puestas se sigue notando un tooltip.
+        for ancho in [40, 70, 86, 110] {
+            let cajas: Vec<_> = l.casillas.iter().map(|c| (c.x + (c.lado - ancho) / 2, c.y + c.lado - 20, ancho, 18)).collect();
+            let mut etiquetada = rgb.clone();
+            for &(x, y, an, al) in &cajas {
+                for y in y..y + al {
+                    let i = (y as usize * w + x.max(0) as usize) * 3;
+                    etiquetada[i..i + an as usize * 3].fill(230);
+                }
+            }
+            assert!(l.tapados(&etiquetada, w, 3, &cajas, None).is_empty(), "{ancho}");
+            assert!(l.tapados(&rgb, w, 3, &cajas, None).is_empty(), "{ancho}");
+            (180..300).for_each(|y| etiquetada[(y * w + 30) * 3..(y * w + 126) * 3].fill(8));
+            assert_eq!(l.tapados(&etiquetada, w, 3, &cajas, None), ["40,193"], "{ancho}");
+        }
+        // Leída con algo encima por abajo: al apartar el ratón se vuelve a tomar la muestra.
+        let mut sucia = rgb.clone();
+        (250..284).for_each(|y| sucia[(y * w + 30) * 3..(y * w + 126) * 3].fill(8));
+        let limpia = l;
+        let mut l = leer(&sucia, w, ALTO_REF, false).unwrap();
+        assert_eq!(l.tapados(&rgb, w, 3, &[], None), ["40,193"]);
+        l.renovar_marcos(&rgb, w, 3, &[]);
+        assert!(l.tapados(&rgb, w, 3, &[], None).is_empty());
+        assert!(l.fuera_de_los_huecos((60, 100)) && l.fuera_de_los_huecos((w as i32 + 50, 300)));
+        assert!(!l.fuera_de_los_huecos((60, 200)) && !l.fuera_de_los_huecos((400, 500)));
+        // Al releer con un tooltip o el ratón encima vale lo que ya se sabía de ese hueco.
+        let vacio = leer(&dibujar("currency", &[]).0, w, ALTO_REF, false).unwrap();
+        let mut releida = leer(&sucia, w, ALTO_REF, false).unwrap();
+        releida.casillas[0].cantidad = None;
+        releida.descartar_tapadas(&limpia, &[], None);
+        assert!(releida.equivale(&limpia));
+        releida.completar(&limpia);
+        assert_eq!(casilla(&releida, "40,193").cantidad, Some(12));
+        let mut gastado = vacio.clone();
+        gastado.descartar_tapadas(&limpia, &[], Some((160, 200)));
+        assert!(!gastado.equivale(&limpia) && !casilla(&gastado, "121,193").visible && casilla(&gastado, "40,193").visible);
     }
 
     #[test]

@@ -541,7 +541,7 @@ describe('planHtml y conectarPlan: mods a evitar', () => {
   it('sin objetivos no deja evitar y dice por qué', () => {
     const html = planHtml(datosBase({ plan: null }));
 
-    expect(html).toContain('data-plan="evitar-anadir" title="Elige antes un objetivo" disabled');
+    expect(html).toContain('data-plan="evitar-anadir" title="Añade antes un mod que busques: la ruta se calcula para conseguirlo, y «Evitar» solo descarta lo que no quieres que salga por el camino" disabled');
 
     const { cambiarPlan, pulsar } = montarPlan(datosBase({ plan: null }), {
       'select[data-plan="grupo"]': 'Prefix:EnergyShield',
@@ -564,7 +564,7 @@ describe('planHtml y conectarPlan: mods a evitar', () => {
     const html = planHtml(datosBase({ plan, resultado: resultadoEjemplo() }));
     const opciones = htmlSelectMod(html);
 
-    expect(html).not.toContain('Elige antes un objetivo');
+    expect(html).not.toContain('Añade antes un mod que busques');
     expect(html).toContain('title="Que no salga este mod (2/3)"');
     expect(html).toContain('Prefijos <strong class="num">2/3</strong>');
     expect(html).toContain('Sufijos <strong class="num">1/3</strong>');
@@ -724,7 +724,7 @@ describe('planHtml y conectarPlan: mods a evitar', () => {
     };
     const htmlOtraBase = planHtml(datosBase({ plan: planOtraBase }));
     expect(htmlOtraBase).not.toContain('data-plan="quitar-evitar"');
-    expect(htmlOtraBase).toContain('Elige antes un objetivo');
+    expect(htmlOtraBase).toContain('Añade antes un mod que busques');
 
     const { cambiarPlan: cpOtra, pulsar: pulsarOtra } = montarPlan(
       datosBase({ plan: planOtraBase }),

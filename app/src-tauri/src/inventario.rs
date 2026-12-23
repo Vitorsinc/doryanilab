@@ -398,6 +398,54 @@ impl Reconocedor {
         Some(LecturaInventario { objetos, sin_identificar: total.saturating_sub(reconocidas) })
     }
 
+    /// Objetos que puede haber en una casilla suelta (RGB de `lado`×`lado`): uno si la imagen no deja dudas, varios si
+    /// comparten dibujo y ninguno si no se reconoce.
+    pub fn identificar(&self, rgb: &[u8], lado: usize) -> Vec<String> {
+        let Some(t) = self.tamanos.iter().find(|t| t.cw * t.ch == 1).filter(|_| rgb.len() == lado * lado * 3) else {
+            return Vec::new();
+        };
+        let img = Recorte { rgb, ancho: lado, alto: lado };
+        let Some(posibles) = self.mejor(t, &img, 0.0, 0.0, lado as f32).map(|m| m.1).or_else(|| self.sin_lo_escrito(t, &img)) else {
+            return Vec::new();
+        };
+        let nivel = nivel(rgb, lado, lado, Cuadricula { x0: 0.0, y0: 0.0, celda: lado as f32 }, 0, 0);
+        let nombres: Vec<&str> = posibles.iter().map(|&i| self.objetos[i].nombre.as_str()).collect();
+        let del_nivel: Vec<&str> = nombres.iter().copied().filter(|n| nivel_de(n) == nivel).collect();
+        let mut quedan: Vec<String> = if del_nivel.is_empty() { nombres } else { del_nivel }.into_iter().map(str::to_string).collect();
+        quedan.sort();
+        quedan.dedup();
+        quedan
+    }
+
+    /// Un nivel largo («XVI») tapa más dibujo que «II» o «III», y nuestra etiqueta de precio, toda la parte de abajo: se
+    /// compara sin esa parte y se exige más ventaja.
+    fn sin_lo_escrito(&self, t: &Tamano, img: &Recorte) -> Option<Vec<usize>> {
+        let sin_nivel = |i: usize| i % RES_CELDA < 10 || i / RES_CELDA < 14;
+        let sin_etiqueta = |i: usize| i / RES_CELDA < 14;
+        self.comparar_parte(t, img, sin_nivel).or_else(|| self.comparar_parte(t, img, sin_etiqueta))
+    }
+
+    fn comparar_parte(&self, t: &Tamano, img: &Recorte, vale: impl Fn(usize) -> bool) -> Option<Vec<usize>> {
+        let resto: Vec<usize> = t.mascara.iter().copied().filter(|i| vale(i / 3)).collect();
+        let vistas: Vec<Vec<f32>> = DESPLAZAMIENTOS
+            .iter()
+            .flat_map(|&dy| DESPLAZAMIENTOS.map(|dx| (dx, dy)))
+            .map(|(dx, dy)| normalizar(&img.reducir(dx, dy, img.ancho as f32, img.alto as f32, RES_CELDA, RES_CELDA), &resto))
+            .collect();
+        let mut orden: Vec<(f32, usize)> = t
+            .base
+            .iter()
+            .map(|p| {
+                let norma = normalizar(&p.color, &resto);
+                (vistas.iter().map(|v| producto(v, &norma)).fold(-1.0, f32::max), p.icono)
+            })
+            .collect();
+        orden.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let segundo = orden.get(1).map_or(-1.0, |o| o.0);
+        let (parecido, icono) = *orden.first()?;
+        (parecido >= PARECIDO_MIN && parecido - segundo >= VENTAJA_CLARA).then(|| self.iconos[icono].clone())
+    }
+
     /// Greater y Perfect comparten el dibujo con la versión normal y se distinguen por el número romano de la esquina.
     fn elegir(&self, posibles: &[usize], nivel: u8) -> (&Objeto, bool) {
         let todos: Vec<&Objeto> = posibles.iter().map(|&i| &self.objetos[i]).collect();
@@ -631,6 +679,20 @@ mod tests {
             vec![(0, 0, "Divine Orb", Some(1), false), (5, 2, "Chaos Orb", Some(1), false), (11, 4, "Divine Orb", Some(1), false)]
         );
         assert_eq!(l.sin_identificar, 1);
+    }
+
+    #[test]
+    fn identifica_una_casilla_suelta() {
+        let r = Reconocedor::nuevo(vec![entrada("Divine Orb", 1.0, 1), entrada("Flux (Level 16)", 0.1, 2), entrada("Flux (Level 17)", 0.1, 2)]);
+        let casilla = |dibujo: u32| {
+            let ic = icono(dibujo);
+            let punto = |i: usize| if ic[i + 3] > 0 { [ic[i], ic[i + 1], ic[i + 2]] } else { [1, 1, 29] };
+            (0..48 * 48).flat_map(|k| punto(((k / 48 / 2) * LADO + k % 48 / 2) * 4)).collect::<Vec<u8>>()
+        };
+        assert_eq!(r.identificar(&casilla(1), 48), ["Divine Orb"]);
+        assert_eq!(r.identificar(&casilla(2), 48), ["Flux (Level 16)", "Flux (Level 17)"]);
+        assert!(r.identificar(&casilla(9), 48).is_empty());
+        assert!(r.identificar(&[0; 12], 48).is_empty());
     }
 
     #[test]

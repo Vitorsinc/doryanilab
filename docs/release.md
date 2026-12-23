@@ -6,6 +6,24 @@ Versión de prueba de DoryaniLab: overlay de precios para Path of Exile 2 (Windo
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/doryanilab/blob/main/docs/instalacion.md).
 
+Novedades de la 0.8.1:
+- Stash: las pestañas de Currency y Essence se leen con el diseño del parche 1.0.1.
+- Stash: los huecos libres de Currency se reconocen por su icono; si uno no se reconoce, lo eliges en una lista con iconos.
+- Stash: los precios que tapa el tooltip del juego se ocultan mientras está abierto.
+- Mods de anillos y amuletos con los rangos y probabilidades del parche 1.0.1.
+- Buscar mejora: un solo selector con Añadir y Evitar, y mínimo y máximo para cada mod.
+- Buscar mejora: el + y el − de tu pieza añaden el mod directamente a la búsqueda.
+- Upgrade: títulos «Item copiado» y «Pieza equipada», y aviso si son la misma pieza.
+- Ajustes > Builds: añade tu personaje con el código de poe.ninja, y actualiza o borra las builds guardadas.
+- Ajustes > Builds: carga un `.build` del planificador del juego con los items de tu build.
+- Ajustes > Builds: «Mis builds» enseña también las de PoB2 y marca la activa.
+- Ajustes > Sistema: pasos para encontrar tu POESESSID.
+- Craft: el botón «Evitar» explica por qué está apagado.
+- Los mismos símbolos de mejora y empeora en toda la app, y el nombre del item en el color de su rareza.
+- Menú: Patrimonio enseña su valor total e Historial ya no lleva número.
+- Arreglado: los precios sobre los huecos libres de Currency parpadeaban.
+- Arreglado: las piezas de builds de poe.ninja salían con el rango del mod en vez de su valor.
+
 Novedades de la 0.8.0:
 - Templo: planificador del templo Vaal; F8 en el juego lee tu tablero y lo abre en la app (Beta).
 - Tema nuevo «Doryani», que es el predeterminado; si ya elegiste otro, se conserva.

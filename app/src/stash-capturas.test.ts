@@ -9,6 +9,7 @@ import {
   combinar,
   corregirCasilla,
   etiquetasDeLectura,
+  guardarPosibles,
   guardarLectura,
   leerCapturas,
   leerNombres,
@@ -112,6 +113,59 @@ describe('corregirCasilla', () => {
       casilla('5,5', null, 3, { tipo: 'libre', icono: icono(51) }),
     ), new Date(), a);
     expect(valorarCaptura('currency', nueva, leerNombres(a), fuente)).toMatchObject({ valor: 6, captura: { dudosos: 1 } });
+  });
+});
+
+describe('objetos reconocidos por su imagen', () => {
+  /** Imagen de 48×48 con el nivel escrito en la esquina de abajo a la derecha. */
+  const imagen = (nivel: number) => {
+    const rgb = new Uint8Array(48 * 48 * 3).fill(40);
+    for (let y = 30; y < 42; y++) for (let x = 26; x < 26 + nivel; x++) rgb.fill(250, (y * 48 + x) * 3, (y * 48 + x) * 3 + 3);
+    return codificarBase64(rgb);
+  };
+  const libre = (id: string, nivel: number) => casilla(id, null, 2, { tipo: 'libre', icono: icono(50), imagen: imagen(nivel) });
+  const valorDe = (c: CapturaStash, a: AlmacenamientoStash) => valorarCaptura('currency', c, leerNombres(a), fuente);
+
+  it('si solo puede ser uno se cuenta sin preguntar, y el usuario puede cambiarlo', () => {
+    const a = almacen();
+    const { fecha } = guardarLectura('L', lectura(libre('3,3', 4)), new Date(), a);
+    const c = guardarPosibles('L', 'currency', fecha, new Map([['3,3', ['Chaos Orb']]]), a)!;
+    expect(c.casillas[0].imagen).toBeUndefined();
+    expect(valorDe(c, a)).toMatchObject({ valor: 0.1, captura: { dudosos: 0 }, items: [{ nombre: 'Chaos Orb', casilla: { nombrePuesto: true } }] });
+    corregirCasilla('L', 'currency', '3,3', { nombre: 'Rakiata\'s Flow' }, a);
+    expect(valorDe(leerCapturas('L', a).currency, a).valor).toBe(4);
+  });
+
+  it('entre varios con el mismo dibujo pregunta, y no confunde un nivel con otro', () => {
+    const a = almacen();
+    const varios = ['Chaos Orb', 'Rakiata\'s Flow'];
+    const { fecha } = guardarLectura('L', lectura(libre('3,3', 4), libre('5,5', 12)), new Date(), a);
+    const c = guardarPosibles('L', 'currency', fecha, new Map([['3,3', varios], ['5,5', varios]]), a)!;
+    expect(valorDe(c, a)).toMatchObject({ valor: 0, captura: { dudosos: 2 }, items: [{ casilla: { posibles: varios, imagen: expect.any(String) } }, {}] });
+    corregirCasilla('L', 'currency', '3,3', { nombre: 'Rakiata\'s Flow' }, a);
+    expect(valorDe(leerCapturas('L', a).currency, a)).toMatchObject({ valor: 4, captura: { dudosos: 1 } });
+    corregirCasilla('L', 'currency', '5,5', { nombre: 'Chaos Orb' }, a);
+    expect(valorDe(leerCapturas('L', a).currency, a)).toMatchObject({ valor: 4.1, captura: { dudosos: 0 } });
+  });
+
+  it('al releer conserva lo reconocido si sigue el mismo objeto', () => {
+    const a = almacen();
+    const { fecha } = guardarLectura('L', lectura(libre('3,3', 4), libre('5,5', 4)), new Date(), a);
+    guardarPosibles('L', 'currency', fecha, new Map([['3,3', ['Chaos Orb']], ['5,5', ['Chaos Orb', 'Divine Orb']]]), a);
+    const otro = casilla('3,3', null, 2, { tipo: 'libre', icono: icono(90), imagen: imagen(4) });
+    expect(guardarLectura('L', lectura(libre('3,3', 9), libre('5,5', 4)), new Date(), a).casillas).toMatchObject([
+      { posibles: ['Chaos Orb'] }, { posibles: ['Chaos Orb', 'Divine Orb'], imagen: imagen(4) },
+    ]);
+    // Con otro objeto, u otro nivel del mismo dibujo, hay que volver a mirar.
+    const c = guardarLectura('L', lectura(otro, libre('5,5', 12)), new Date(), a).casillas;
+    expect(c.map((x) => x.posibles)).toEqual([undefined, undefined]);
+  });
+
+  it('no toca una lectura más nueva', () => {
+    const a = almacen();
+    guardarLectura('L', lectura(libre('3,3', 4)), new Date(), a);
+    expect(guardarPosibles('L', 'currency', 'otra', new Map([['3,3', ['Chaos Orb']]]), a)).toBeUndefined();
+    expect(leerCapturas('L', a).currency.casillas[0].posibles).toBeUndefined();
   });
 });
 

@@ -35,7 +35,7 @@ import {
   type ResumenHuecoMejora,
   mejorHueco,
 } from '../mejora';
-import type { BuildPegada } from '../pob-codigo';
+import type { BuildPegada, BuildPlanificador } from '../pob-codigo';
 import { piezasDePob, piezasGuardadas, type CraftPob, type PiezaEquipada } from '../comparar-craft';
 import { alCambiarEquipado, compararBasica, huecosPosibles, leerEquipado } from '../equipado';
 import { type Divisas, monedaPreferida, Ninja, precioEn, redondear } from '../ninja';
@@ -280,8 +280,10 @@ export interface ControladorPrincipal {
   /** Materiales de las pestañas del stash leídas en la liga actual; undefined si no hay ninguna. */
   existenciasStash: () => Existencias | undefined;
   seleccionarBuildPob: (ruta: string) => Promise<void>;
-  /** Guarda como build el código de PoB2 que haya en el portapapeles y la elige. */
-  pegarCodigoPob: (nombre: string) => Promise<BuildPegada>;
+  /** Guarda como build un código de PoB2 y la elige. Sin nombre se usa la clase y el nivel. */
+  pegarCodigoPob: (nombre: string, codigo: string) => Promise<BuildPegada>;
+  /** Carga un `.build` del planificador sobre la build elegida, de la que salen los items y los niveles. */
+  cargarPlanificador: (contenido: string, archivo: string) => Promise<BuildPlanificador>;
   /** Borra una build pegada (las de PoB2 no se pueden borrar desde aquí). */
   borrarBuildPegada: (ruta: string) => Promise<void>;
   /** Vuelve a leer PoB2 y la build activa aunque no parezcan haber cambiado. */
@@ -315,7 +317,7 @@ export interface ControladorPrincipal {
   compararConGuia: (archivo: string) => Promise<RespuestaGuia>;
   /** Busca en el trade lo que más mejora la build en un hueco. Solo al pulsar el botón. */
   /** Textos de los mods del trade, para elegir cuáles se piden o se evitan. */
-  modsTrade: () => Promise<string[]>;
+  modsTrade: (todas?: boolean) => Promise<string[]>;
   buscarMejora: (o: OpcionesMejora, alAvanzar: (fase: FaseMejora) => void) => Promise<ResultadoMejora>;
   buscarHecho: (objetivo: Item) => Promise<{ precio?: number; total: number; enlace: string; sinReconocer: number }>;
 }
@@ -1218,10 +1220,10 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   const guias = async (): Promise<Guia[] | null> => (hayBuildPob() ? invoke<Guia[]>('guias_listar') : null);
   const compararConGuia = (archivo: string): Promise<RespuestaGuia> => invoke<RespuestaGuia>('guia_comparar', { build: buildPob, archivo });
 
-  async function modsTrade(): Promise<string[]> {
+  async function modsTrade(todas = false): Promise<string[]> {
     const t = await asegurarTrade();
     await t.cargarStats();
-    return t.textosMods();
+    return t.textosMods(todas);
   }
 
   async function buscarMejora(o: OpcionesMejora, alAvanzar: (fase: FaseMejora) => void): Promise<ResultadoMejora> {
@@ -1797,13 +1799,25 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     await actualizarPob();
   }
 
-  async function pegarCodigoPob(nombre: string): Promise<BuildPegada> {
-    const pegada = await invoke<BuildPegada>('pob_pegar_codigo', { nombre });
+  async function pegarCodigoPob(nombre: string, codigo: string): Promise<BuildPegada> {
+    const pegada = await invoke<BuildPegada>('pob_pegar_codigo', { nombre, codigo, anterior: buildPob || null });
+    await usarBuildNueva(pegada.ruta);
+    return pegada;
+  }
+
+  async function cargarPlanificador(contenido: string, archivo: string): Promise<BuildPlanificador> {
+    const cargada = await invoke<BuildPlanificador>('pob_cargar_planificador', { base: buildPob, contenido, archivo });
+    await usarBuildNueva(cargada.ruta);
+    return cargada;
+  }
+
+  async function usarBuildNueva(ruta: string): Promise<void> {
     estadoPob = await invoke<EstadoPob>('pob_estado');
     estadoPobCargado = true;
-    await seleccionarBuildPob(pegada.ruta);
+    await seleccionarBuildPob(ruta);
+    // Con el mismo nombre la ruta no cambia, y el overlay no se enteraría hasta su próxima revisión.
+    void emit('pob-actualizado', 'principal').catch(() => {});
     await leerInfoBuild(); // si PoB2 no puede cargarla, que se vea el error
-    return pegada;
   }
 
   async function borrarBuildPegada(ruta: string): Promise<void> {
@@ -1811,6 +1825,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     estadoPob = await invoke<EstadoPob>('pob_estado');
     if (ruta === buildPob) await seleccionarBuildPob('');
     else cb.alCambiarEstadoPob?.(estadoPob, buildPob, infoBuild);
+    void emit('pob-actualizado', 'principal').catch(() => {}); // que también salga de la lista del overlay
   }
 
   async function seleccionarBuildPob(ruta: string): Promise<void> {
@@ -2249,6 +2264,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     asegurarPreciosCrafteo,
     seleccionarBuildPob,
     pegarCodigoPob,
+    cargarPlanificador,
     borrarBuildPegada,
     actualizarPob,
     descargarMotorPob,

@@ -43,16 +43,16 @@ export interface OpcionesMejora {
   precioMaximo?: number;
   /** Divisa del trade, como en Price Check: '' = cualquiera, en su equivalente en exalted. */
   divisa: string;
-  /** Mods que la oferta debe tener, por su texto en el trade, con un mínimo opcional. */
+  /** Mods que la oferta debe tener, por su texto en el trade, con un mínimo y un máximo opcionales. */
   conMods?: ModPedido[];
   /** Mods que la oferta no debe tener. */
   sinMods?: string[];
 }
 
-export interface ModPedido { texto: string; min?: number }
+export interface ModPedido { texto: string; min?: number; max?: number }
 
 /** Grupo de `query.stats` que acompaña a los mods que ha elegido PoB2. */
-export interface GrupoMods { type: 'count' | 'not'; value?: { min: number }; filters: Array<{ id: string; value?: { min: number } }> }
+export interface GrupoMods { type: 'count' | 'not'; value?: { min: number }; filters: Array<{ id: string; value?: { min?: number; max?: number } }> }
 
 /** Los mods pedidos y los que se evitan, como grupos del trade. Un mod tiene varios ids: basta con uno de ellos. */
 export function gruposDeMods(o: Pick<OpcionesMejora, 'conMods' | 'sinMods'>, idsDeMod: (texto: string) => string[]): GrupoMods[] {
@@ -63,10 +63,10 @@ export function gruposDeMods(o: Pick<OpcionesMejora, 'conMods' | 'sinMods'>, ids
   };
   const evitar = (o.sinMods ?? []).flatMap(ids);
   return [
-    ...(o.conMods ?? []).map((m): GrupoMods => ({
-      type: 'count', value: { min: 1 },
-      filters: ids(m.texto).map((id) => ({ id, ...(m.min !== undefined ? { value: { min: m.min } } : {}) })),
-    })),
+    ...(o.conMods ?? []).map((m): GrupoMods => {
+      const value = { ...(m.min !== undefined ? { min: m.min } : {}), ...(m.max !== undefined ? { max: m.max } : {}) };
+      return { type: 'count', value: { min: 1 }, filters: ids(m.texto).map((id) => ({ id, ...(Object.keys(value).length ? { value } : {}) })) };
+    }),
     ...(evitar.length ? [{ type: 'not' as const, filters: evitar.map((id) => ({ id })) }] : []),
   ];
 }

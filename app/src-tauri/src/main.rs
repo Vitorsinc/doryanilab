@@ -109,6 +109,8 @@ struct Estado {
     lectura_pozo_auto: AtomicBool,
     /// Generación de la capa cuando se pusieron las etiquetas del Well of Souls: si sigue igual, están a la vista.
     generacion_pozo: AtomicU64,
+    /// Cajas (x, y, ancho, alto) de los precios del stash que hay pintados, en píxeles de la ventana del juego.
+    etiquetas_stash: Mutex<Vec<Zona>>,
     /// true = las pestañas del stash con huecos fijos se leen solas al abrirlas (apagada por defecto).
     lectura_stash_auto: AtomicBool,
     /// Última lectura del stash enviada a la interfaz, para saber si algo ha cambiado.
@@ -164,6 +166,8 @@ fn ventana_etiquetas(app: &AppHandle) -> Option<WebviewWindow> {
 
 /// Cada vez que se muestra u oculta la capa cambia: quien vigila el libro solo oculta la capa que él mostró.
 static GENERACION_ETIQUETAS: AtomicU64 = AtomicU64::new(0);
+/// Generación de la capa con la que se enseñan los precios del stash.
+static GENERACION_STASH: AtomicU64 = AtomicU64::new(0);
 /// Con las etiquetas puestas, cada cuánto se mira si el libro sigue abierto (dos veces seguidas distinto = cerrado).
 const INTERVALO_CIERRE: Duration = Duration::from_millis(200);
 /// Lo mismo con el stash, que se comprueba mucho más rápido: las etiquetas tienen que irse con la pestaña.
@@ -235,6 +239,20 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
         let mut distintas = 0u8;
         let mut vueltas = 0u32;
         let es_stash = matches!(origen, OrigenEtiquetas::Stash | OrigenEtiquetas::StashAuto);
+        let mut tapados: Option<Vec<String>> = None;
+        let mut antes: Option<Vec<String>> = None;
+        // Los precios que quedarían encima de un tooltip se quitan mientras esté abierto.
+        let mut mirar_el_stash = || {
+            let Some(ahora) = sigue_el_stash(&app, rect) else { return false };
+            // Dos veces seguidas igual: una captura a medio pintar no cuenta.
+            let firme = antes.as_ref() == Some(&ahora);
+            if firme && tapados.as_ref() != Some(&ahora) && GENERACION_ETIQUETAS.load(Ordering::SeqCst) == mia {
+                let _ = app.emit("etiquetas-tapadas", &ahora);
+                tapados = Some(ahora.clone());
+            }
+            antes = Some(ahora);
+            true
+        };
         loop {
             thread::sleep(if es_stash { INTERVALO_CIERRE_STASH } else { INTERVALO_CIERRE });
             vueltas = vueltas.wrapping_add(1);
@@ -246,7 +264,7 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
                     OrigenEtiquetas::Libro => {
                         mirar_libro(rect).is_some_and(|rgb| ocr::diferencia(&firma, &firma_de(&rgb, rect)) < CAMBIO_LIBRO)
                     }
-                    OrigenEtiquetas::StashAuto => sigue_el_stash(&app, rect),
+                    OrigenEtiquetas::StashAuto => mirar_el_stash(),
                     OrigenEtiquetas::Pozo => {
                         let puestas = app.state::<Arc<Estado>>().pozo.lock().unwrap().clone();
                         // Al pasar el ratón cambia el brillo de una opción y su etiqueta puede tapar otra: basta con la mitad.
@@ -255,10 +273,10 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
                     }
                     OrigenEtiquetas::Stash => {
                         let releer = distintas > 0 || vueltas % RELEER_STASH == 0;
-                        sigue_el_stash(&app, rect)
+                        mirar_el_stash()
                             && (!releer || {
                                 let puesta = app.state::<Arc<Estado>>().stash.lock().unwrap().clone();
-                                mirar_stash(rect, true).zip(puesta).is_some_and(|(a, b)| a.equivale(&b))
+                                puesta.is_some_and(|b| releer_stash(&app, rect, &b).is_some_and(|a| a.equivale(&b)))
                             })
                     }
                     OrigenEtiquetas::Ritual => {
@@ -541,6 +559,7 @@ fn capturar(app: &AppHandle) {
     thread::spawn(move || {
         // Un par de fotogramas para que Windows deje de dibujar el panel.
         thread::sleep(Duration::from_millis(150));
+        let con_etiquetas = stash_con_etiquetas(&app);
         match captura::guardar_con_pixeles(&app, rect) {
             Ok((ruta, rgb)) => {
                 sistema::pitido();
@@ -558,9 +577,14 @@ fn capturar(app: &AppHandle) {
                         }
                     }
                 }
-                if let Some(lectura) = stash::leer(&rgb, ancho, alto, true) {
+                if let Some(mut lectura) = stash::leer(&rgb, ancho, alto, true) {
+                    lectura.olvidar_resaltado(raton_en(&app, rect));
+                    if let Some(a) = &con_etiquetas {
+                        lectura.conservar_imagenes(a);
+                    }
                     *app.state::<Arc<Estado>>().stash.lock().unwrap() = Some(lectura.clone());
                     mostrar_etiquetas(&app, rect, Vec::new(), OrigenEtiquetas::Stash);
+                    GENERACION_STASH.store(GENERACION_ETIQUETAS.load(Ordering::SeqCst), Ordering::SeqCst);
                     let _ = app.emit("stash-leido", lectura);
                     return;
                 }
@@ -768,22 +792,31 @@ fn vigilar_libro(app: AppHandle) {
         // 0. Stash: es lo más barato de reconocer y no puede coincidir con el libro ni con el altar.
         if auto_stash {
             let abierta = matches!(&puesto, Some((OrigenEtiquetas::StashAuto, _, _)));
-            let lectura = mirar_stash(rect, abierta).or_else(|| {
+            let puesta = matches!(&puesto, Some((OrigenEtiquetas::StashAuto, _, g)) if *g == visibles);
+            let anterior = estado.stash.lock().unwrap().clone().filter(|_| puesta);
+            let leer = || match &anterior {
+                Some(a) => releer_stash(&app, rect, a),
+                None => mirar_stash(rect, abierta),
+            };
+            let lectura = leer().or_else(|| {
                 if !abierta {
                     return None;
                 }
                 thread::sleep(CONFIRMAR_STASH);
-                mirar_stash(rect, true)
+                leer()
             });
             if let Some(lectura) = lectura {
                 fallos = 0;
-                let puesta = matches!(&puesto, Some((OrigenEtiquetas::StashAuto, _, g)) if *g == visibles);
-                let anterior = estado.stash.lock().unwrap().clone().filter(|_| puesta);
                 if anterior.as_ref().is_some_and(|a| lectura.equivale(a) && !lectura.descubre(a)) {
                     continue;
                 }
                 thread::sleep(CONFIRMAR_STASH);
-                let Some(mut lectura) = mirar_stash(rect, true).filter(|l| l.equivale(&lectura)) else { continue };
+                let con_etiquetas = stash_con_etiquetas(&app);
+                let Some(mut lectura) = leer().filter(|l| l.equivale(&lectura)) else { continue };
+                lectura.olvidar_resaltado(raton_en(&app, rect));
+                if let Some(a) = &con_etiquetas {
+                    lectura.conservar_imagenes(a);
+                }
                 if let Some(a) = &anterior {
                     lectura.completar(a);
                 }
@@ -793,6 +826,7 @@ fn vigilar_libro(app: AppHandle) {
                     quitar(&app, &mut puesto, &mut ultima_celda_hover);
                     mostrar_etiquetas(&app, rect, Vec::new(), OrigenEtiquetas::StashAuto);
                     puesto = Some((OrigenEtiquetas::StashAuto, Vec::new(), GENERACION_ETIQUETAS.load(Ordering::SeqCst)));
+                    GENERACION_STASH.store(GENERACION_ETIQUETAS.load(Ordering::SeqCst), Ordering::SeqCst);
                 }
                 let _ = app.emit("stash-leido", lectura);
                 continue;
@@ -1000,11 +1034,52 @@ fn mirar_stash(rect: (i32, i32, i32, i32), parcial: bool) -> Option<stash::Lectu
     Some(lectura)
 }
 
-/// ¿Sigue abierta la pestaña del stash que se leyó? Comprobación rápida, sin volver a leerla.
-fn sigue_el_stash(app: &AppHandle, rect: (i32, i32, i32, i32)) -> bool {
+/// Lectura cuyos precios están a la vista, y que por tanto salen en cualquier captura que se haga ahora.
+fn stash_con_etiquetas(app: &AppHandle) -> Option<stash::LecturaStash> {
+    let g = GENERACION_STASH.load(Ordering::SeqCst);
+    let a_la_vista = g != 0 && g == GENERACION_ETIQUETAS.load(Ordering::SeqCst);
+    app.state::<Arc<Estado>>().stash.lock().unwrap().clone().filter(|_| a_la_vista)
+}
+
+static RATON_FUERA_DEL_STASH: AtomicBool = AtomicBool::new(false);
+
+/// Si sigue abierta la pestaña del stash que se leyó, los huecos que tapa un tooltip. Comprobación rápida, sin volver a leerla.
+fn sigue_el_stash(app: &AppHandle, rect: (i32, i32, i32, i32)) -> Option<Vec<String>> {
     let w = stash::ancho_panel(rect.2.max(0) as usize, rect.3.max(0) as usize);
-    let Some(pixeles) = sistema::capturar_bgra(rect.0, rect.1, w as i32, rect.3) else { return false };
-    app.state::<Arc<Estado>>().stash.lock().unwrap().as_ref().is_some_and(|l| l.sigue_en_pantalla(&pixeles, w, 4))
+    let pixeles = sistema::capturar_bgra(rect.0, rect.1, w as i32, rect.3)?;
+    let estado = app.state::<Arc<Estado>>();
+    let etiquetas = estado.etiquetas_stash.lock().unwrap().clone();
+    let mut stash = estado.stash.lock().unwrap();
+    let l = stash.as_mut().filter(|l| l.sigue_en_pantalla(&pixeles, w, 4))?;
+    // Entre el stash y el inventario, o en los bordes del stash, no hay objetos que abran un tooltip. Al salir de uno, el
+    // tooltip aún puede verse un instante: se espera a la siguiente comprobación.
+    let raton = raton_en(app, rect);
+    let sin_objetos = raton.is_some_and(|p| p.0 < rect.2 - w as i32 && l.fuera_de_los_huecos(p));
+    if RATON_FUERA_DEL_STASH.swap(sin_objetos, Ordering::SeqCst) && sin_objetos {
+        l.renovar_marcos(&pixeles, w, 4, &etiquetas);
+        return Some(Vec::new());
+    }
+    Some(l.tapados(&pixeles, w, 4, &etiquetas, raton))
+}
+
+/// Posición del ratón en píxeles de la ventana del juego.
+fn raton_en(app: &AppHandle, rect: (i32, i32, i32, i32)) -> Option<(i32, i32)> {
+    app.cursor_position().ok().map(|p| (p.x as i32 - rect.0, p.y as i32 - rect.1))
+}
+
+/// Lee el stash sin fiarse de los huecos que ahora tapan un tooltip o el ratón y que en `anterior` se veían.
+fn releer_stash(app: &AppHandle, rect: (i32, i32, i32, i32), anterior: &stash::LecturaStash) -> Option<stash::LecturaStash> {
+    let raton = raton_en(app, rect);
+    let mut l = mirar_stash(rect, true)?;
+    let etiquetas = app.state::<Arc<Estado>>().etiquetas_stash.lock().unwrap().clone();
+    l.descartar_tapadas(anterior, &etiquetas, raton);
+    Some(l)
+}
+
+/// La capa de etiquetas dice dónde ha pintado los precios del stash, para no confundirlos con un tooltip.
+#[tauri::command]
+fn etiquetas_pintadas(app: AppHandle, zonas: Vec<Zona>) {
+    *app.state::<Arc<Estado>>().etiquetas_stash.lock().unwrap() = zonas;
 }
 
 fn mirar_cabecera_ritual(rect: (i32, i32, i32, i32)) -> Option<(Vec<u8>, usize, usize)> {
@@ -1234,6 +1309,14 @@ fn inventario_cargar_indice(app: AppHandle, entradas: Vec<ritual::EntradaIndice>
             let _ = app.emit("inventario-leido", InventarioLeido { zona, lectura });
         }
     }
+}
+
+/// Objetos que puede haber en cada hueco del stash sin objeto fijo, por su imagen. Usa los iconos del inventario.
+#[tauri::command(async)]
+fn stash_identificar(app: AppHandle, imagenes: Vec<String>) -> Vec<Vec<String>> {
+    let reconocedor = app.state::<Arc<Estado>>().inventario.lock().unwrap().reconocedor.clone();
+    let identificar = |i: &String| ritual::decodificar_base64(i).map(|rgb| reconocedor.identificar(&rgb, stash::LADO_IMAGEN));
+    imagenes.iter().map(|i| identificar(i).unwrap_or_default()).collect()
 }
 
 /// Vigila el número de secuencia del portapapeles. Solo lee el portapapeles cuando ha cambiado y el
@@ -1628,6 +1711,7 @@ fn main() {
         lectura_ritual_auto: AtomicBool::new(false),
         lectura_pozo_auto: AtomicBool::new(false),
         generacion_pozo: AtomicU64::new(0),
+        etiquetas_stash: Mutex::default(),
         lectura_stash_auto: AtomicBool::new(false),
         lectura_inventario: AtomicU8::new(INVENTARIO_NO),
         inventario: Mutex::new(Inventario::default()),
@@ -1807,11 +1891,13 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             recordar_item,
             configurar_lectura_libro,
+            etiquetas_pintadas,
             configurar_lectura_ritual,
             configurar_lectura_pozo,
             configurar_lectura_stash,
             configurar_lectura_inventario,
             inventario_cargar_indice,
+            stash_identificar,
             red::http_json,
             red::trade_limites,
             red::poesessid_estado,
@@ -1830,6 +1916,7 @@ fn main() {
             pob::pob_mods,
             pob_codigo::pob_pegar_codigo,
             pob_codigo::pob_borrar_pegada,
+            pob_codigo::pob_cargar_planificador,
             pob_motor::pob_motor_descargar,
             pob_motor::pob_motor_borrar,
             pob_motor::pob_motor_novedad,

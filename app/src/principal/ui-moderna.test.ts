@@ -79,7 +79,7 @@ describe('ui-moderna: símbolo del veredicto', () => {
     expect(simboloVeredicto('Mejora')).toEqual({ simbolo: '▲', tono: 'is-good' });
     expect(simboloVeredicto('Empeora')).toEqual({ simbolo: '▼', tono: 'is-bad' });
     expect(simboloVeredicto('Mixto')).toEqual({ simbolo: '±', tono: 'is-warn' });
-    expect(simboloVeredicto('Igual')).toEqual({ simbolo: '=' });
+    expect(simboloVeredicto('Igual')).toEqual({ simbolo: '=', tono: 'is-igual' });
     expect(simboloVeredicto('—')).toBeUndefined();
     expect(simboloVeredicto('Calculando…')).toBeUndefined();
   });

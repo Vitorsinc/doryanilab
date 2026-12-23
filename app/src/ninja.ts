@@ -95,6 +95,13 @@ export function redondear(n: number): string {
   return Number(n.toFixed(d)).toLocaleString(LOCAL);
 }
 
+/** Como `redondear`, con los miles abreviados para donde hay poco sitio: «184», «1,2k», «12k». */
+export function redondearCorto(n: number): string {
+  if (n < 999.5) return redondear(n);
+  const miles = n / 1000;
+  return `${Number(miles.toFixed(miles >= 9.95 ? 0 : 1)).toLocaleString(LOCAL)}k`;
+}
+
 export interface PrecioNinja {
   nombre: string;
   tipo: string;

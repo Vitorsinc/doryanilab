@@ -84,6 +84,9 @@ describe('tabla de cambios', () => {
     expect(html.match(/>=</g)).toHaveLength(2);
     expect(html).toContain('title="Después: 9"');
     expect(tablaCambioHtml([a], a)).not.toContain('<button');
+    const igual = (propio: boolean) => ({ ...(a as object), lineas: [], propio }) as never;
+    expect(tablaCambioHtml([igual(true)], igual(true))).toContain('Es la pieza que ya llevas puesta: no cambia nada.');
+    expect(tablaCambioHtml([igual(false)], igual(false))).toContain('Sin cambios apreciables');
   });
 });
 

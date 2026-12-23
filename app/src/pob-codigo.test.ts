@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compararBasica } from './equipado';
 import { parsearItem } from './item';
-import { equipoDeBuild, MARCA_CODIGO } from './pob-codigo';
+import { equipoDeBuild, huecosCambiados, MARCA_CODIGO, pareceCodigo } from './pob-codigo';
 import { leerPropiedades } from './propiedades';
 
 const XML = `<?xml version="1.0" encoding="UTF-8"?>
@@ -136,5 +136,25 @@ Item Level: 79
 
   it('no falla con una build sin equipo', async () => {
     expect(await equipoDeBuild('<PathOfBuilding2><Build level="1"/></PathOfBuilding2>')).toEqual({ equipado: {}, omitidas: [] });
+  });
+});
+
+describe('pegar otra vez la build', () => {
+  const build = (arma: string, anillo: string, id = 'a') => `<PathOfBuilding2><Items activeItemSet="1">
+    <Item id="1">Rarity: RARE\n${arma}\nHoly Longsword\nUnique ID: ${id}\nImplicits: 0</Item>
+    <Item id="2">Rarity: RARE\n${anillo}\nPrismatic Ring\nImplicits: 0</Item>
+    <ItemSet id="1"><Slot itemId="1" name="Weapon 1"/><Slot itemId="2" name="Ring 1"/><Slot itemId="0" name="Belt"/></ItemSet>
+  </Items></PathOfBuilding2>`;
+
+  it('dice qué huecos cambian', () => {
+    expect(huecosCambiados(build('Uno', 'Aro'), build('Dos', 'Aro'))).toEqual(['Weapon 1']);
+    expect(huecosCambiados(build('Uno', 'Aro'), build('Uno', 'Aro', 'b'))).toEqual([]);
+    expect(huecosCambiados(build('Uno', 'Aro').replace('itemId="2"', 'itemId="0"'), build('Uno', 'Aro'))).toEqual(['Ring 1']);
+  });
+
+  it('distingue un código de un nombre', () => {
+    expect(pareceCodigo(`eNrt${'aB3_-'.repeat(60)}\n`)).toBe(true);
+    expect(pareceCodigo('Mi arquera')).toBe(false);
+    expect(pareceCodigo('https://poe.ninja/poe2/builds')).toBe(false);
   });
 });
