@@ -95,8 +95,8 @@ When you play _Path of Exile 2_, pricing rare items, knowing whether a piece rea
       <ul>
         <li><strong>Waystone and Tablet check:</strong> when you copy one, it warns you about the dangerous mods you choose: <strong>Avoid / Caution / OK</strong>.</li>
         <li><strong>Session:</strong> maps per hour, time per map, deaths and profit, based on <code>Client.txt</code>.</li>
-        <li><strong>Loot per map (Beta):</strong> compares your inventory before and after. Off by default.</li>
-        <li><strong>Vaal temple (Beta):</strong> <code>F8</code> reads your board in the game and the planner suggests which rooms to place.</li>
+        <li><strong>Loot per map:</strong> compares your inventory before and after. Off by default.</li>
+        <li><strong>Vaal temple:</strong> <code>F8</code> reads your board in the game and the planner suggests which rooms to place.</li>
       </ul>
     </td>
   </tr>
@@ -115,7 +115,7 @@ When you play _Path of Exile 2_, pricing rare items, knowing whether a piece rea
       <h3>On top of the game</h3>
       <ul>
         <li><strong>Expedition and Ritual prices:</strong> the value of each reward on screen.</li>
-        <li><strong>Well of Souls (Beta):</strong> the tier of each option.</li>
+        <li><strong>Well of Souls:</strong> the tier of each option.</li>
         <li><strong>Chat:</strong> <code>F5</code> takes you to your hideout; add hotkeys for other commands.</li>
         <li><strong>Trade cards (Beta):</strong> invite, trade and reply to whispers with a button.</li>
         <li><strong>Make it yours:</strong> editable hotkeys, themes, fonts and overlay opacity.</li>

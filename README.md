@@ -95,8 +95,8 @@ Al jugar a _Path of Exile 2_, valorar objetos raros, saber si una pieza mejora d
       <ul>
         <li><strong>Chequeo de Waystones y Tablets:</strong> al copiarlos, avisa de los mods peligrosos que tú elijas: <strong>Evitar / Precaución / OK</strong>.</li>
         <li><strong>Sesión:</strong> mapas por hora, tiempo por mapa, muertes y beneficio, a partir de <code>Client.txt</code>.</li>
-        <li><strong>Loot de cada mapa (Beta):</strong> compara tu inventario antes y después. Desactivado por defecto.</li>
-        <li><strong>Templo Vaal (Beta):</strong> <code>F8</code> lee tu tablero en el juego y el planificador propone qué salas colocar.</li>
+        <li><strong>Loot de cada mapa:</strong> compara tu inventario antes y después. Desactivado por defecto.</li>
+        <li><strong>Templo Vaal:</strong> <code>F8</code> lee tu tablero en el juego y el planificador propone qué salas colocar.</li>
       </ul>
     </td>
   </tr>
@@ -115,7 +115,7 @@ Al jugar a _Path of Exile 2_, valorar objetos raros, saber si una pieza mejora d
       <h3>Sobre el juego</h3>
       <ul>
         <li><strong>Precios en Expedición y Ritual:</strong> con el valor de cada recompensa en pantalla.</li>
-        <li><strong>Well of Souls (Beta):</strong> el tier de cada opción.</li>
+        <li><strong>Well of Souls:</strong> el tier de cada opción.</li>
         <li><strong>Chat:</strong> <code>F5</code> te lleva a tu escondite; añade atajos para otros comandos.</li>
         <li><strong>Tarjetas de compraventa (Beta):</strong> invita, comercia y responde a los whispers con un botón.</li>
         <li><strong>A tu gusto:</strong> atajos editables, temas, tipografías y opacidad del overlay.</li>
