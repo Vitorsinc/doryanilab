@@ -1,4 +1,4 @@
-/* Adaptado de style.css de Temple Solver (https://github.com/HonorCodes/a-temple-solver, commit 2e22ff1), de HonorCodes.
+/* Adaptado de style.css de Temple Solver (https://github.com/HonorCodes/a-temple-solver, commit 02f56f1), de HonorCodes.
    This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not
    distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
    Cambios: colores, letra, alturas y radios con las variables de la app; sin cabecera ni pie. El tablero conserva sus
@@ -357,7 +357,16 @@
   .markBar .glyph { width: 26px; height: 26px; }
   .setupTools { flex-wrap: wrap; column-gap: 10px; }
   .setupTools .glyph { width: 22px; height: 22px; }
-  #strategyLabel { margin: 0 0 5px 2px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .strategyHeading { margin: 0 0 5px 2px; }
+  #strategyLabel { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .strategyHeading .snakeStatus { margin: -5px 0 -3px; min-height: 26px; padding: 2px 6px; font-size: 12px; }
+  .snakeStatus .icon { width: 14px; height: 14px; }
+  #snakeBanner { max-width: 1500px; margin-bottom: 10px; padding: 2px 4px 2px 12px; font-size: var(--fs-sm); background: var(--bg-control); border: 1px solid var(--omp-line-mid); border-radius: var(--redondeo); }
+  #snakeBanner p { margin: 5px 0; color: var(--ink); }
+  #snakeBanner strong, #snakeBanner [data-act='bannerSettings'] { color: var(--bright); }
+  #snakeBanner [data-act='bannerSettings'] { display: inline; min-height: 0; padding: 0; border: 0; background: none; text-decoration: underline; text-underline-offset: 3px; }
+  #snakeBanner .tool { flex: none; align-self: center; }
+  #snakeDetail { margin: 8px 0 0; color: var(--muted); }
   .content .strategy { display: grid; grid-template-columns: minmax(min-content, 1.1fr) minmax(min-content, 0.9fr) minmax(min-content, 1.1fr); container-type: inline-size; margin-bottom: 12px; }
   .strategy button { min-height: var(--alto-control); white-space: nowrap; gap: 5px; }
   .strategy button span { text-decoration: underline dotted var(--gold) 1.5px; text-underline-offset: 0.25em; }
@@ -371,6 +380,7 @@
     .strategy .glyph { display: none; }
   }
   .rushSwitch { width: 100%; justify-content: flex-start; margin: 0 0 17px; min-height: var(--alto-control); padding: 6px 12px; font-size: var(--fs-sm); font-weight: 600; color: var(--text-main); background: var(--bg-control); border-color: var(--omp-line-mid); }
+  .rushSwitch.snakeSwitch { margin: 14px 0 0; }
   .rushSwitch .glyph, .rushSummary .glyph { width: 26px; height: 26px; }
   .rushSwitch span { margin-left: auto; display: flex; padding: 3px; width: 38px; border-radius: 20px; background: var(--text-muted); }
   .rushSwitch span:before { content: ''; width: 16px; height: 16px; background: var(--text-strong); border-radius: 50%; }

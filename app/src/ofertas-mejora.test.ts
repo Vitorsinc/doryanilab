@@ -1,10 +1,12 @@
+import { textoCopiado } from './bases';
+import { parsearItem } from './item';
 import { describe, expect, it, vi } from 'vitest';
 import { buscarMejoras, consultaMejora, consultaMejoraSinSesion, precioParaTrade, reiniciarLimiteMejora, type RespuestaPesosPob, sinRepetidas } from './buscar-mejora';
 import { iconoPieza } from './principal/buscar-mejora-vista';
 import { resumirMejora, type RespuestaDeltaPob } from './mejora';
 import { Divisas } from './ninja';
 import { calcularOfertas, celdaMejoraHtml, type MejoraOferta, ordenarOfertas, puntosMejora } from './ofertas-mejora';
-import { desgloseDps, detalleDps, dpsCompacto, dpsOferta, enlaceOferta, type Oferta, propiedadesOferta, type ResultadoTrade, socketsVacios, engarzadosDe, textoParaPob, textoSockets, textoVacios, Trade } from './trade';
+import { desgloseDps, detalleDps, dpsCompacto, dpsOferta, enlaceOferta, type Oferta, propiedadesOferta, type ResultadoTrade, socketsVacios, engarzadosDe, textoDeJuego, textoParaPob, textoSockets, textoVacios, Trade } from './trade';
 
 const delta = (dps: number, ehp: number): RespuestaDeltaPob => ({
   item: 'x', build: {}, base: { FullDPS: 1000, TotalEHP: 2000 },
@@ -357,5 +359,32 @@ describe('DPS de las ofertas', () => {
     expect(desgloseDps(dps)).toEqual([]);
     expect(dpsCompacto(dps)).toBe('DPS 225');
     expect(dpsOferta({ properties: [] })).toBeUndefined();
+  });
+});
+
+describe('copiar una oferta como en el juego', () => {
+  const api = {
+    name: 'Tempest Nails', typeLine: 'Elegant Wraps', baseType: 'Elegant Wraps', rarity: 'Rare', ilvl: 78, corrupted: true, sockets: [{}, {}],
+    properties: [{ name: 'Gloves', values: [] }, { name: '[Evasion|Evasion Rating]', values: [['85', 0]] }, { name: '[Quality]', values: [['+20%', 1]] }],
+    requirements: [{ name: 'Level', values: [['70', 0]] }, { name: '[Dexterity|Dex]', values: [['48', 0]] }],
+    runeMods: ['+12% to [Resistances|Fire Resistance]'], implicitMods: ['+5 to Spirit'],
+    explicitMods: [{ description: '+87 to maximum Life' }], desecratedMods: ['Uno\nDos'],
+  };
+
+  it('se lee igual que un item copiado', async () => {
+    const texto = await textoCopiado({ textoJuego: textoDeJuego(api), baseItem: 'Elegant Wraps' });
+    expect(texto).toContain('Quality: +20%\n--------\nRequires: Level 70, 48 Dex\n--------\nSockets: S S\n--------\nItem Level: 78');
+    expect(parsearItem(texto!)).toMatchObject({
+      clase: 'Gloves', rareza: 'Rare', nombre: 'Tempest Nails', base: 'Elegant Wraps', nivelItem: 78, corrupto: true,
+      mods: [
+        { texto: '+12% to Fire Resistance', tipo: 'rune' }, { texto: '+5 to Spirit', tipo: 'implicit' }, { texto: '+87 to maximum Life', tipo: 'explicit' },
+        { texto: 'Uno', tipo: 'desecrated' }, { texto: 'Dos', tipo: 'desecrated' },
+      ],
+    });
+  });
+
+  it('sin identificar o sin base conocida no se puede', async () => {
+    expect(textoDeJuego({ ...api, identified: false })).toBeUndefined();
+    expect(await textoCopiado({ textoJuego: 'x', baseItem: 'No existe' })).toBeUndefined();
   });
 });

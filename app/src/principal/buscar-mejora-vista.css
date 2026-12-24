@@ -14,8 +14,9 @@
 .bm-buscar { margin-top: 16px; height: var(--alto-control); }
 .bm-mods, .bm-mods-lista { grid-column: 1 / -1; }
 .bm-mods-lista:empty { display: none; }
-.bm-mods { display: grid; grid-template-columns: minmax(0, 1fr) 84px 84px; gap: 8px; align-items: end; }
+.bm-mods { display: grid; grid-template-columns: minmax(0, 1fr) 84px 84px var(--alto-control); gap: 8px; align-items: end; }
 #buscar-mejora .bm-mods > button { height: var(--alto-control); margin: 0; }
+#buscar-mejora .bm-mods > .btn-icon-clear { width: 100%; min-width: 0; padding: 0; }
 .bm-form .desp-etq { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #buscar-mejora .bm-form :is(select, .desp-btn, .bm-desp-btn) { width: 100%; min-width: 0; margin: 0; }
 @container (max-width: 560px) {
@@ -139,6 +140,8 @@
 #buscar-mejora .bm-mods-chev > .desp-chev { position: absolute; top: 50%; right: 9px; margin: 0; transform: translateY(-50%); }
 .bm-mods-col > [data-bm='sugerencias'] { display: contents; }
 #buscar-mejora .bm-mods-col .desp-op { content-visibility: auto; contain-intrinsic-size: auto 26px; }
+/* Un botón más que en Price Check: copiar el item. */
+#buscar-mejora .of-ancho-accion { width: 132px; }
 .bm-mods-nada { padding: 6px 9px; color: var(--d-tenue); }
 .bm-mods-aviso { margin: 0 0 6px; color: var(--warn); }
 .bm-mods-lista .tag { flex: none; min-width: 52px; box-sizing: border-box; text-align: center; }

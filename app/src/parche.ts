@@ -1,6 +1,5 @@
-// Cambios del parche 1.0.1 (notas oficiales: https://pathofexile2.com/community/post/24252) que PoB2 y poe2db aún no
-// traen. Solo tocan lo que siga con los datos anteriores, así que dejan de hacer algo al actualizarse la fuente.
-// Se puede borrar entero cuando datos-bases.json y datos-pesos.json salgan ya de la 1.0.1.
+// Rangos del parche 1.0.1 (notas oficiales: https://pathofexile2.com/community/post/24252) para quien siga con un PoB2 anterior
+// a la 0.28, que da los de antes. Los datos incluidos en la app ya son de la 1.0.1. Se puede borrar cuando nadie use la 0.27.
 import type { ModPob } from './crafteo';
 
 const ANILLO: ReadonlyArray<[antes: string, ahora: string]> = [['8-12', '12-14'], ['13-17', '15-18'], ['18-22', '19-23'], ['23-28', '24-28']];
@@ -18,18 +17,4 @@ apuntar('SpellDamage', 'Spell', AMULETO);
 export function conRango101(m: ModPob): ModPob {
   const r = RANGOS.get(m.id);
   return r && m.lineas.length === 1 && m.lineas[0] === r[0] ? { ...m, lineas: [r[1]] } : m;
-}
-
-/** Versión del juego de los pesos a los que les falta la 1.0.1. */
-const PESOS_ANTERIORES = '1.0.0.5.3';
-
-/**
- * Por cuánto se multiplica el peso conocido de un mod en su clase («Rings», «Amulets»). Cast Speed también sube un 25 %,
- * pero poe2db no publica su peso en joyería: se queda con el estimado.
- */
-export function factorPeso101(version: string, clase: string | undefined, id: string): number {
-  if (version !== PESOS_ANTERIORES) return 1;
-  if (clase === 'Rings' && /^(Fire|Cold|Lightning|Chaos)DamagePercent\d+$/.test(id)) return 1.5;
-  if ((clase === 'Rings' || clase === 'Amulets') && /^LifeRegeneration\d+_*$/.test(id)) return 0.8;
-  return 1;
 }

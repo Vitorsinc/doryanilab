@@ -15,6 +15,7 @@ mod chat;
 mod guias;
 mod idioma;
 mod inventario;
+mod limites;
 mod ocr;
 mod pob;
 mod pob_codigo;
@@ -1823,6 +1824,7 @@ fn main() {
             arranque::migrar_entrada(app.handle());
             pob_motor::preparar(app.handle());
             app.state::<red::Red>().cargar_poesessid(app.handle());
+            app.state::<red::Red>().cargar_limites(app.handle());
 
             let cargadas = cargar_posiciones(app.handle());
             app.state::<Arc<Estado>>().panel.lock().unwrap().posiciones = cargadas;

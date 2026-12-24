@@ -1,9 +1,8 @@
-import { coord, adj, linked, connects, needsConnection, pathAnchor } from './connections.mjs'
+import { coord, adj, linked, connects, needsConnection, pathAnchor, pairedRoom } from './connections.mjs'
 import { rooms, restricted } from './rooms.mjs'
 import { matches, supportsGenerator } from './layouts.mjs'
 
 const protectedLength = 32
-export const buildsChain = (farm, rules) => rules.fullAtlas && !rules.smithies && farm.target >= 40
 function depths(board) {
   if (!board[76]) return new Map()
   const depth = new Map([[76, 0]])
@@ -48,19 +47,6 @@ function connectRoad(board, active, target, { route, road, landing }) {
   return new Set()
 }
 
-function losingGround(history, target) {
-  if (history.length < 3) return false
-  let placed = 0,
-    lost = 0,
-    sent = 0
-  for (const turn of history) {
-    placed += turn.sent - turn.before
-    lost += Math.max(0, turn.sent - turn.kept)
-    sent += turn.sent
-  }
-  return lost > 0 && placed * (sent - lost) < target * lost * history.length
-}
-
 export function profileFor(board, active, farm, cards, boss, { plan, core, blocked }) {
   const { at, anchor, forges, forge, route, road, bridge, military } = plan
   const depth = depths(board)
@@ -69,8 +55,7 @@ export function profileFor(board, active, farm, cards, boss, { plan, core, block
   const anchored = active.has(boss) && depth.get(boss) >= protectedLength
   const adaptive =
     (anchored && boss !== anchor) ||
-    (core.size < 12 && losingGround(recent, farm.target)) ||
-    blocked.some((i) => i !== boss && (!restricted.includes(board[i].id) || !active.has(i))) ||
+    blocked.some((i) => i !== boss && !restricted.includes(board[i].id)) ||
     (longest >= 15 && core.size < longest / 2 && !active.has(at.B1))
   const outer = (forges ? plan.edge : military).filter((i) => core.has(i) && active.has(i)).length
   const relocating =
@@ -78,7 +63,7 @@ export function profileFor(board, active, farm, cards, boss, { plan, core, block
     !anchored &&
     boss !== anchor &&
     boss !== -1 &&
-    (outer >= 15 || route.has(boss) || road.includes(boss))
+    (outer >= 15 || road.includes(boss) || (route.has(boss) && (forges || !plan.inner.includes(boss))))
   const approach = !adaptive && !forges && !active.has(at.B1) && !active.has(at.C1) && !active.has(at.A1)
   const retire = forges
     ? plan.edge.every((i) => core.has(i)) && [at.F5, at.H6, at.C6, at.F6].every((i) => core.has(i))
@@ -269,6 +254,20 @@ function forgeFit(p, b, i, card, join) {
   return 105
 }
 
+function blocksChain({ plan, approach, need }, b, i, card, links) {
+  const temporary = links.every((j) => b[j].id === 'path' && plan.road.includes(j))
+  if (temporary && !(approach && need && [plan.at.C7, plan.at.D7, plan.at.E7].includes(i))) return true
+  let branches = 0
+  for (const j of adj[i]) {
+    const future = plan.route.get(j)
+    if (future && (pairedRoom[card.id] === future || (future === 'garrison' && card.id === 'synth')))
+      return true
+    const neighbor = future ? { id: future } : b[j]
+    if (connects(card, neighbor, i, j) && ++branches > 1) return true
+  }
+  return false
+}
+
 export function snakeFit(p, b, active, card, i, end, near, join) {
   if (!p) return 0
   if (i === 76) return 135
@@ -324,9 +323,7 @@ export function snakeFit(p, b, active, card, i, end, near, join) {
     if (toBoss.has(i)) return 75
     if (!repair && source && !p.stalled) return -Infinity
     if (!repair && id === 'path' && p.retire && road.includes(i)) return -Infinity
-    if (!forges && !repair && i === at.F9 && rooms.garrison.links.includes(id) && (!p.stalled || b[at.G9]))
-      return -Infinity
-    if (!forges && !repair && i === at.F8 && rooms.armoury.links.includes(id)) return -Infinity
+    if (!forges && !anchored && !repair && blocksChain(p, b, i, card, links)) return -Infinity
     if (!repair && links.length > 1 && links.some((j) => p.core.has(j))) return -90
     if (!repair && p.stalled && p.need && id !== 'path' && !anchored) return 12
     if (!repair && id === 'path' && ![58, 49].includes(i)) return p.need && end ? -7 : -32

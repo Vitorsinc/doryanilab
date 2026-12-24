@@ -126,16 +126,17 @@ def leer_liquidos(archivo):
     return salida
 
 
+ESCUDOS = {'Targe': 'Targe', 'Buckler': 'Buckler', 'Crest Shield': 'CrestShield', 'Tower Shield': 'TowerShield'}
+
+
 def clave_esencia(base):
     """Clase de la base tal como la nombra Data/Essence.lua."""
-    tags = base['tags']
-    if base['tipo'] == 'Shield':
-        return next((c for t, c in (('buckler', 'Buckler'), ('targe', 'Targe'), ('crest', 'CrestShield')) if t in tags), 'TowerShield')
-    if base['tipo'] == 'Trap':
-        return 'TrapTool'
-    if base['tipo'] == 'Staff' and base.get('subtipo') == 'Warstaff':
-        return 'Warstaff'
-    return base['tipo']
+    return {**ESCUDOS, 'Trap': 'TrapTool', 'Quarterstaff': 'Warstaff'}.get(base['tipo'], base['tipo'])
+
+
+def clave_aleacion(base):
+    """Clase de la base en ALEACIONES: ahí todos los escudos son uno."""
+    return 'Shield' if base['tipo'] in ESCUDOS else 'Warstaff' if base['tipo'] == 'Quarterstaff' else base['tipo']
 
 
 def ampliar(datos, carpeta):
@@ -208,7 +209,7 @@ def ampliar(datos, carpeta):
             anadir(nombre, nivel, [ident])
 
         for nombre, por_clase in ALEACIONES.items():
-            for i in por_clase.get('Warstaff' if clave == 'Warstaff' else b['tipo'], []):
+            for i in por_clase.get(clave_aleacion(b), []):
                 anadir(nombre, todos[i]['nivel'] if i in todos else 1, [i])
 
         if b['tipo'] == 'Jewel':

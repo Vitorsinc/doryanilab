@@ -1389,20 +1389,20 @@
               <div class="settings-stack-col">
                 <div class="panel">
                   <div class="panel-title"><span>Mis builds</span></div>
-                  <div class="setting-row">
-                    <label for="setting-pob-build">Build activa
-                      <span class="setting-desc aj-linea" id="setting-pob-build-desc"></span>
-                    </label>
-                    <select id="setting-pob-build" aria-label="Seleccionar build activa de Path of Building 2">
-                      <option value="Ranger Deadeye (archivo builds/Deadeye.xml)" selected>builds/Deadeye.xml (Ranger Deadeye)</option>
-                      <option value="Sorceress Stormweaver (archivo builds/Stormweaver.xml)">builds/Stormweaver.xml (Stormweaver)</option>
-                      <option value="Monk Invoker (archivo builds/Invoker.xml)">builds/Invoker.xml (Monk Invoker)</option>
-                    </select>
+                  <div id="pob-cargadas-lista" role="radiogroup" aria-label="Build activa">
+                    <div class="setting-row pob-cargada">
+                      <label class="pob-cargada-elegir"><input type="radio" name="build-activa" value="Ranger Deadeye (archivo builds/Deadeye.xml)" checked><span class="pob-cargada-nombre">builds/Deadeye.xml (Ranger Deadeye)</span></label>
+                    </div>
+                    <div class="setting-row pob-cargada">
+                      <label class="pob-cargada-elegir"><input type="radio" name="build-activa" value="Sorceress Stormweaver (archivo builds/Stormweaver.xml)"><span class="pob-cargada-nombre">builds/Stormweaver.xml (Stormweaver)</span></label>
+                    </div>
+                    <div class="setting-row pob-cargada">
+                      <label class="pob-cargada-elegir"><input type="radio" name="build-activa" value="Monk Invoker (archivo builds/Invoker.xml)"><span class="pob-cargada-nombre">builds/Invoker.xml (Monk Invoker)</span></label>
+                    </div>
                   </div>
-                  <div id="pob-cargadas-lista"></div>
                   <p class="setting-desc aj-nota" id="pob-cargadas-vacia" hidden>Aún no has cargado ninguna. Sigue los pasos de «Cargar mi personaje».</p>
                   <dl class="aj-leyenda">
-                    <div><dt>Build activa</dt><dd>La que se usa para calcular tus mejoras en «Upgrade».</dd></div>
+                    <div><dt>Activa</dt><dd>La que se usa para calcular tus mejoras en «Upgrade». Pulsa otra para cambiarla.</dd></div>
                     <div><dt>Actualizar</dt><dd>Cuando cambies de equipo: cambia esa build por el código nuevo.</dd></div>
                     <div><dt>Borrar</dt><dd>La quita de la app.</dd></div>
                     <div><dt>De PoB2</dt><dd>Guardada en Path of Building 2. Se actualiza sola al guardarla allí, y se borra allí.</dd></div>
@@ -1432,6 +1432,25 @@
                       <button type="button" id="btn-motor-borrar" hidden>Borrar</button>
                     </div>
                   </div>
+                </div>
+
+                <div class="panel">
+                  <div class="panel-title"><span>Qué significan el DPS y el EHP</span></div>
+                  <dl class="aj-leyenda aj-calculo">
+                    <div><dt><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14.5 1.5v3.2L7.4 11.8l1.3 1.3-1.2 1.2-2.1-2.1-2.5 2.5-1.6-1.6 2.5-2.5-2.1-2.1 1.2-1.2 1.3 1.3 7.1-7.1z"/></svg> DPS</dt><dd>El daño por segundo de tu habilidad principal en PoB2, con sus ailments. Si allí marcaste habilidades para el Full DPS, es la suma de esas.</dd></div>
+                    <div><dt><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l5.5 2v4.6c0 3.4-2.3 6-5.5 7.4-3.2-1.4-5.5-4-5.5-7.4V3z"/></svg> EHP</dt><dd>Tu aguante efectivo: cuánto daño de golpes puedes recibir de media antes de morir. Cuenta vida, Energy Shield, resistencias, armadura, evasión y bloqueo.</dd></div>
+                    <div><dt><span class="tag tag-good is-sym" aria-hidden="true">▲</span></dt><dd>Mejora: sube el DPS o el EHP y el otro no baja.</dd></div>
+                    <div><dt><span class="tag tag-bad is-sym" aria-hidden="true">▼</span></dt><dd>Empeora: bajan los dos, o uno baja más de un 2 % y el otro no sube.</dd></div>
+                    <div><dt><span class="tag tag-warn is-sym" aria-hidden="true">±</span></dt><dd>Mixto: ganas en una cosa y pierdes en otra, o el cambio es muy pequeño.</dd></div>
+                    <div><dt><span class="tag tag-igual is-sym" aria-hidden="true">=</span></dt><dd>Igual: no cambia nada que se note.</dd></div>
+                  </dl>
+                  <details class="aj-ayuda">
+                    <summary>Cómo se calcula</summary>
+                    <p>PoB2 calcula tu build activa dos veces: con lo que llevas y con el item nuevo en su lugar. El porcentaje es la diferencia.</p>
+                    <p>Se usa la configuración de la build en PoB2. Si no la has cambiado, el enemigo es un jefe final (Guardian/Pinnacle Boss).</p>
+                    <p>Para las armas del otro set, si tu habilidad principal no las usa, se mira la que más daño haga con ellas y se pone su nombre.</p>
+                    <p>Son cifras para comparar items: en el juego varían con el enemigo, los buffs y cómo juegues. El DPS que sale en un arma es solo el del arma, no el de tu personaje.</p>
+                  </details>
                 </div>
               </div>
 

@@ -68,9 +68,9 @@ import {
 import { iniciarEditorAtajos } from './atajos-vista';
 import { iniciarChatVista } from './chat-vista';
 import { formatearAtajo, leerAtajos, teclaAnalizar } from '../atajos';
-import { DIVISAS_TRADE, ESTADOS_TRADE, guardarAjustesTrade, leerAjustesTrade, renderCabeceraItemTrade, renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosTrade } from './trade-vista';
+import { DIVISAS_TRADE, ESTADOS_TRADE, ICO_BALANZA, guardarAjustesTrade, leerAjustesTrade, renderCabeceraItemTrade, renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosTrade } from './trade-vista';
 import { guardarPlan, leerPlan } from "../planificador";
-import { modsDeBase, textoDeBase } from '../bases';
+import { modsDeBase, textoCopiado, textoDeBase } from '../bases';
 import { crearBuscarMejora } from './buscar-mejora-vista';
 import { crearGuia, GUIA_VISIBLE } from './guia-vista';
 import { type EstadoPoesessid, reiniciarLimiteMejora } from '../buscar-mejora';
@@ -896,6 +896,7 @@ traducirPagina();
   let compararGuia = null;
   let huecoMejora = ""; // el hueco elegido en la tabla de Upgrade
   let itemEnBuscarMejora = ""; // el item cuya pieza ya se puso en «Buscar mejora»
+  let huecoPedido: { texto: string; hueco: string; oferta: import('../trade').Oferta; similares: string } | null = null; // una oferta copiada se compara con la pieza que se buscaba
   let buscarMejoraPob = ""; // build y versión de PoB2 con las que se leyeron los huecos
   let basesPedidas = false;
   let realStash = null;
@@ -2878,10 +2879,14 @@ traducirPagina();
 
     renderEquipoGuardado();
     const m = realMejora;
+    const botonTrade = (item) => {
+      const ayuda = huecoPedido?.texto === item.texto && huecoPedido.oferta.enlace ? tx`Abrir esta oferta en el trade` : tx`Buscar este item en la web del trade`;
+      return `<button type="button" class="trade-whisper-btn" data-upg-trade title="${ayuda}" aria-label="${ayuda}">${ICO_BALANZA}</button>`;
+    };
     const pintarFicha = (item, cuerpo = "") => {
       if (!ficha) return;
       ficha.hidden = !item;
-      ficha.innerHTML = item ? `<div class="upg-rotulo">${tx`Item copiado`}</div>${fichaMejoraHtml(item, "", cuerpo)}` : "";
+      ficha.innerHTML = item ? `<div class="upg-rotulo">${tx`Item copiado`}${botonTrade(item)}</div>${fichaMejoraHtml(item, "", cuerpo)}` : "";
       if (item) ficha.dataset.arte = arteDeFicha(item);
     };
     grid.classList.add("single-col");
@@ -2901,7 +2906,8 @@ traducirPagina();
     // Con un item nuevo se elige el hueco donde más conviene, también en «Buscar mejora»; luego manda lo que se pulse.
     if (m.item.texto !== itemEnBuscarMejora) {
       itemEnBuscarMejora = m.item.texto;
-      huecoMejora = mejorHueco(huecos).huecoOriginal;
+      const pedido = huecoPedido?.texto === m.item.texto ? huecoPedido.hueco : undefined;
+      huecoMejora = (huecos.find((h) => h.huecoOriginal === pedido) ?? mejorHueco(huecos)).huecoOriginal;
       buscarMejora?.elegirHueco(huecoMejora);
     }
     const activo = huecos.find((h) => h.huecoOriginal === huecoMejora) ?? mejorHueco(huecos);
@@ -3012,28 +3018,42 @@ traducirPagina();
 
   let borrarPendiente = ""; // ruta de la build cuyo botón espera la segunda pulsación
   let borrarPendienteTimer = 0;
-  /** Todas las builds, con la activa marcada. Las cargadas en la app llevan botones; las de PoB2 no, que se guardan allí.
-   *  «Actualizar» es para las de código: no sale en las de un .build ni en las que tienen un código por nombre. */
+  let htmlBuilds = "";
+  /** Todas las builds: se pulsa una para hacerla la activa. Las cargadas en la app llevan botones; las de PoB2 no, que se
+   *  guardan allí. «Actualizar» es para las de código: no sale en las de un .build ni en las que tienen un código por nombre. */
   function renderBuildsCargadas() {
     const builds = realEstadoPob?.builds ?? [];
+    const falta = Boolean(realBuildPob) && !builds.some((b) => b.ruta === realBuildPob);
     document.getElementById("pob-cargadas-vacia").hidden = builds.length > 0 || !realEstadoPob;
     renderBotonCodigo();
-    const html = builds.map((b) => {
-      const cuando = new Date(b.modificada * 1000).toLocaleString(LOCAL, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const fila = (ruta, nombre, detalle = "", botones = "") => {
+      const activa = ruta === (realBuildPob || "");
+      const datos = [activa && ruta ? `<strong class="c-rare">${tx`Activa`}</strong>` : "", detalle].filter(Boolean).join(" · ");
       return `<div class="setting-row pob-cargada">
-        <span class="pob-cargada-nombre" title="${escHtml(b.nombre)}">${escHtml(b.nombre)}</span>
-        <span class="setting-desc">${b.ruta === realBuildPob ? `<strong class="c-rare">${tx`Activa`}</strong> · ` : ""}${b.pegada ? "" : `${tx`De PoB2`} · `}${escHtml(cuando)}</span>
-        ${!b.pegada || / - planner$|^e[\w-]{39,}$/.test(b.nombre) ? "" : `<button type="button" data-actualizar-build="${escHtml(b.nombre)}" aria-label="${tx`Actualizar ${escHtml(b.nombre)}`}">${tx`Actualizar`}</button>`}
-        ${b.pegada ? `<button type="button" data-borrar-build="${escHtml(b.ruta)}" aria-label="${tx`Borrar ${escHtml(b.nombre)}`}">${b.ruta === borrarPendiente ? tx`¿Seguro?` : tx`Borrar`}</button>` : ""}
+        <label class="pob-cargada-elegir"><input type="radio" name="build-activa" value="${escHtml(ruta)}"${activa ? " checked" : ""}><span class="pob-cargada-nombre" title="${escHtml(nombre)}">${escHtml(nombre)}</span><span class="setting-desc">${datos}</span></label>${botones}
       </div>`;
-    }).join("");
+    };
+    const filas = builds.map((b) => {
+      const cuando = new Date(b.modificada * 1000).toLocaleString(LOCAL, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+      if (!b.pegada) return fila(b.ruta, b.nombre, `${tx`De PoB2`} · ${escHtml(cuando)}`);
+      const deCodigo = !/ - planner$|^e[\w-]{39,}$/.test(b.nombre);
+      return fila(b.ruta, b.nombre, escHtml(cuando), `
+        ${deCodigo ? `<button type="button" data-actualizar-build="${escHtml(b.nombre)}" aria-label="${tx`Actualizar ${escHtml(b.nombre)}`}">${tx`Actualizar`}</button>` : ""}
+        <button type="button" data-borrar-build="${escHtml(b.ruta)}" aria-label="${tx`Borrar ${escHtml(b.nombre)}`}">${b.ruta === borrarPendiente ? tx`¿Seguro?` : tx`Borrar`}</button>`);
+    });
+    if (falta) filas.unshift(fila(realBuildPob, nombreBuildDesdeRuta(realBuildPob)));
+    if (filas.length) filas.push(fila("", tx("Ninguna")));
+    const html = filas.join("");
+    if (html === htmlBuilds) return;
+    htmlBuilds = html;
     const lista = document.getElementById("pob-cargadas-lista");
-    if (lista.innerHTML !== html) lista.innerHTML = html;
+    const conFoco = lista.contains(document.activeElement) && document.activeElement.matches("input");
+    lista.innerHTML = html;
+    if (conFoco) lista.querySelector("input:checked")?.focus();
   }
 
   function renderAjustesPobReal() {
     if (!esTauri) return;
-    const select = document.getElementById("setting-pob-build");
     const statusEl = document.getElementById("setting-pob-status");
     const builds = realEstadoPob?.builds ?? [];
 
@@ -3051,26 +3071,7 @@ traducirPagina();
     }
     renderMotorPob();
 
-    if (select) {
-      const faltaActual = Boolean(realBuildPob) && !builds.some((b) => b.ruta === realBuildPob);
-      const opts = [
-        `<option value="">${tx`Ninguna`}</option>`,
-        ...(faltaActual ? [`<option value="${escHtml(realBuildPob)}">${escHtml(nombreBuildDesdeRuta(realBuildPob))}</option>`] : []),
-        ...builds.map((b) => `<option value="${escHtml(b.ruta)}">${escHtml(b.nombre)}</option>`),
-      ];
-      select.innerHTML = opts.join("");
-      select.value = realBuildPob || "";
-    }
-    const actual = builds.find((b) => b.ruta === realBuildPob);
     renderBuildsCargadas();
-    const desc = document.getElementById("setting-pob-build-desc");
-    if (desc) {
-      const cuando = actual?.modificada
-        ? new Date(actual.modificada * 1000).toLocaleString(LOCAL, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
-        : "";
-      desc.textContent = !cuando ? "" : actual.pegada ? tx`Pegada el ${cuando}` : tx`Guardada en PoB2 el ${cuando}`;
-    }
-
     const nombreVisible = realInfoBuild?.nombre || nombreBuildDesdeRuta(realBuildPob, builds) || tx("Ninguna");
     const pobNote = document.getElementById("pob-build-note");
     if (pobNote) pobNote.textContent = nombreVisible;
@@ -5283,7 +5284,7 @@ traducirPagina();
     if (!document.querySelector(".char-banner.con-arte-clase")) aplicarFondoClase("Deadeye");
   }
 
-  document.getElementById("setting-pob-build").addEventListener("change", (e) => {
+  document.getElementById("pob-cargadas-lista").addEventListener("change", (e) => {
     if (esTauri) {
       const ruta = e.target.value;
       void controladorReal?.seleccionarBuildPob(ruta);
@@ -5581,6 +5582,12 @@ traducirPagina();
       controladorReal?.limpiarPrecio();
       renderPriceReal(null);
     });
+    document.getElementById("mejora-ficha")?.addEventListener("click", (ev) => {
+      if (!(ev.target as Element).closest("[data-upg-trade]")) return;
+      const p = huecoPedido;
+      if (p?.oferta.enlace && p.texto === realMejora?.item?.texto) void abrirOfertaTrade(p.oferta, p.similares);
+      else void controladorReal?.abrirItemEnTrade().then((bien) => { if (!bien) showToast(tx("No se ha podido preparar la búsqueda en el trade.")); });
+    });
     document.getElementById("btn-limpiar-mejora")?.addEventListener("click", () => {
       controladorReal?.limpiarMejora();
     });
@@ -5639,6 +5646,7 @@ traducirPagina();
         return (await controladorReal?.huecosMejora()) ?? null;
       },
       mods: (todas) => controladorReal.modsTrade(todas),
+      pseudos: () => controladorReal.pseudosTrade(),
       modsBase: async (base) => {
         const r = await modsDeBase({ base, nivelItem: 82, rareza: "Rare" });
         return r ? [...r.pool, ...r.esencias.map((e) => e.mod), ...(r.abyss ?? []), ...(r.sangre ?? [])].flatMap((m) => m.lineas) : [];
@@ -5653,6 +5661,20 @@ traducirPagina();
       icono: (nombre, base) => controladorReal?.obtenerNinja()?.icono({ rareza: 'Unique', nombre, base }),
       abrirEnlace: (url) => void controladorReal?.abrirUrl(url),
       craftear: craftearOferta,
+      copiar: async (o, hueco, similares) => {
+        const texto = await textoCopiado(o).catch(() => undefined);
+        const item = texto ? parsearItem(texto) : null;
+        if (!texto || !item) {
+          showToast(tx("No se puede copiar este item."));
+          return false;
+        }
+        void navigator.clipboard?.writeText(texto).catch(() => {});
+        huecoPedido = { texto: item.texto, hueco, oferta: o, similares };
+        itemEnBuscarMejora = ""; // aunque sea el mismo item, se vuelve a la pieza que se buscaba
+        controladorReal.procesarItemCopiado(texto);
+        document.getElementById("main-stage").scrollTo({ top: 0, behavior: "smooth" });
+        return true;
+      },
     });
     if (GUIA_VISIBLE) compararGuia = crearGuia(document.getElementById("comparar-guia"), {
       guias: async () => (await controladorReal?.guias()) ?? null,

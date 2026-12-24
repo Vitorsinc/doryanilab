@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { BusquedasRecientes } from './trade';
+import { BusquedasRecientes, sinRepetirBusquedas } from './trade';
 
 const r = (total: number) => ({ total, ofertas: [], enlace: '' });
 
@@ -17,4 +17,21 @@ it('tira las más antiguas al llenarse', () => {
   ['a', 'b', 'c'].forEach((k, i) => b.guardar(k, r(i), false, 0));
   expect(b.leer('a', 0)).toBeUndefined();
   expect(b.leer('c', 0)?.total).toBe(2);
+});
+
+it('no repite una búsqueda igual, salvo si cambia algo o falló', async () => {
+  let n = 0;
+  const trade = {
+    liga: 'X',
+    buscar: async () => {
+      if (++n === 1) throw new Error('Límite');
+      return r(n);
+    },
+  };
+  const t = sinRepetirBusquedas(trade, new BusquedasRecientes());
+  await expect(t.buscar({ a: 1 }, 20, undefined, true)).rejects.toThrow('Límite');
+  expect((await t.buscar({ a: 1 }, 20, undefined, true)).total).toBe(2);
+  expect((await t.buscar({ a: 1 }, 20, undefined, true)).total).toBe(2);
+  expect((await t.buscar({ a: 1 }, 20, undefined, false)).total).toBe(3);
+  expect((await t.buscar({ a: 2 }, 20, undefined, true)).total).toBe(4);
 });
