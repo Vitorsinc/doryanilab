@@ -169,7 +169,7 @@ function change(patch, nextPlan = null, pendingPlan = null) {
 function historyStep(from, to) {
   if (!from.length) return
   to.push(state)
-  state = from.pop()
+  state = { ...from.pop(), snake: state.snake, bannerDismissed: state.bannerDismissed }
   brush = plan = goal = projection = runTool = null
   view = 'plan'
   save()
@@ -466,7 +466,9 @@ function modeSwitch() {
       'farm',
       'Full Temple',
       'vault',
-      'Build a long chain for monster drops, chests and Infusers. The route adapts to your rooms. Leave the Architect alive once connected.',
+      state.snake
+        ? 'Build one long chain for monster drops, chests and Infusers. Leave the Architect alive once connected.'
+        : 'Pick rooms for loot and bonuses without following a fixed route. Turn Snake on in Settings to build a long chain.',
     ],
     [
       'smithies',
@@ -483,7 +485,10 @@ function modeSwitch() {
         : 'Reach Atziri quickly for Zerphi’s Infamy and Atziri’s Communion. Pick up loot along the way.',
     ],
   ]
-  return `<div id="strategyLabel">Select Strategy:</div>
+  const setting = selected === 'farm'
+    ? button('settings', 'Snake ' + (state.snake ? 'on' : 'off') + icon('edit'), 'small snakeStatus')
+    : ''
+  return `<div class="row strategyHeading"><span id="strategyLabel">Select Strategy:</span>${setting}</div>
     <div class="switch strategy" role="group" aria-labelledby="strategyLabel">${modes
       .map(([id, label, room, detail]) =>
         button(
@@ -1932,6 +1937,27 @@ function medallionGuide() {
   </details>`
 }
 
+function showSettings() {
+  const atlas = state.atlasReady
+    ? 'All 36 Temple Atlas points are marked in Quick guide.'
+    : 'Aim for <strong>all 36 Temple Atlas points</strong> as you build. Take reduced destabilisation first to keep more rooms.'
+  const snake = button(
+    'snake',
+    glyph('armoury') + ' Snake strategy<span></span>',
+    'rushSwitch snakeSwitch',
+    `role="switch" aria-checked="${state.snake}" aria-describedby="snakeDetail"`,
+  )
+  dialog(
+    'Settings',
+    `<p>${atlas}</p>
+    ${snake}
+    <p id="snakeDetail">${state.snake
+      ? 'Full Temple builds one long chain. Turn Snake off for a flexible layout.'
+      : 'Full Temple picks rooms for loot without following a fixed route.'}</p>
+    <div class="pair">${button('guide', 'Quick guide', 'secondary')}${button('close', 'Done', 'primary')}</div>`,
+  )
+}
+
 function showGuide() {
   dialog(
     'Quick guide',
@@ -1957,10 +1983,10 @@ function showGuide() {
  <p><strong>Room loss.</strong> Each run can remove random rooms. Boss kills increase losses. An ordinary Treasure Vault has one tier. Leave its central vault closed for a chance to keep the rarity bonus.</p>
  <p><strong>Architect.</strong> Defeat him for new offers or to move his room. Once you finish the chain, leave him alive to limit losses.</p>
  </details>
- <details class="medGuide"><summary>Build a Full Temple chain</summary>
- <p>Earn all 36 Temple points and aim for 50 rooms. Follow the underlined step for your board. Either route can start on the left or right.</p>
- <p><strong>Armoury start.</strong> Use temporary Paths to reach the edge. Build out from the Armoury in both directions. Save two Alchemy Labs, two Thaumaturges, a Corruption Chamber and an Armoury on Uromoti. A Sacrificial Chamber completes the link.</p>
- <p><strong>Generator start.</strong> Keep the Path at E8. Build Smithies and Golem Works around the edge. Take Infusers from tier III and IV Smithies.</p>
+ <details class="medGuide"><summary>Build a Snake in Full Temple</summary>
+ <p>Snake is on by default. To build without a fixed route, turn it off in Settings.</p>
+ <p><strong>New temple.</strong> Use temporary Paths to reach B2. Place an Armoury at B1 and build along both edges. Save two Alchemy Labs, two Thaumaturges, a Corruption Chamber and an Armoury on Uromoti. A Sacrificial Chamber completes the link.</p>
+ <p><strong>Existing chain.</strong> Follow the coordinates on your board. If you already have a Generator chain, keep the Path at E8 and build Smithies and Golem Works around the edge.</p>
  <p><strong>Temporary Paths.</strong> Only mark losses you see in game. The solver fills gaps as they open. Keep Alchemy Labs on the chain below tier III when possible.</p>
  <p><strong>Protect the chain.</strong> Once it reaches the Architect, leave him alive and skip Atziri. Add spare branches to absorb losses. Repair gaps first.</p>
  </details>
@@ -1976,7 +2002,7 @@ function showGuide() {
  <ol><li>Mark the Architect where he appears in game. Lock the layout, enter your cards and follow the numbers.</li><li>Select <strong>Architect defeated</strong>. Enter every card the console offers. Mark each highlighted tile once. Select <strong>Solve rewards</strong>. When the temple closes, tap the Architect’s new tile.</li><li><strong>Keep Royal Access disconnected until you can also reach E1.</strong> Opening early risks losing the chamber.</li><li>Once both connect to the entrance, complete the Royal Access ritual. Defeat Atziri and use her Medallion at the vault.</li></ol>
  <p>Fight the bosses on separate runs. If your kills are fast, consider Jado’s Untold Histories for Lineage drops. Pinnacle bosses take 35% less damage. Its effect on the vault is unconfirmed.</p>
  <h3>1. Earn all 36 Temple points</h3>
- <p>Before building the full chain, clear Lira Vaal maps northeast of the Atlas start. Defeat the Architect to unlock medallions. Open Royal Access and defeat Atziri in your own temple. Finish the remaining city maps and boss kills until you have all 36 points.</p>
+ <p>Clear Lira Vaal maps northeast of the Atlas start. Use Atziri Rush for your first kills. Defeat the Architect to unlock medallions, then open Royal Access and defeat Atziri in your own temple. Switch back to Full Temple to build while you earn the remaining points.</p>
  ${button('atlas', 'Atziri’s Assets · 3 Wealth ' + icon('guide'), 'secondary atlas-link')}
  <p>Take the small reduced destabilisation nodes first. Prioritize Stolen Authority for medallions, Power Relays for room bonuses and Riches of the Empire for Temple Currency.</p>
  <p>While collecting room medallions, consider saving The Lost Architect for last. It adds Zantipi to the drop pool.</p>
@@ -2038,8 +2064,26 @@ function act(action) {
     case 'menu':
       return dialog(
         'Temple menu',
-        `<div class="menulist">${button('guide', icon('guide') + ' Quick guide')}${button('demo', icon('example') + ' Try example')}${button('reset', icon('reset') + ' Start over')}</div>`,
+        `<div class="menulist">${button('guide', icon('guide') + ' Quick guide')}${button('settings', icon('edit') + ' Settings')}${button('demo', icon('example') + ' Try example')}${button('reset', icon('reset') + ' Start over')}</div>`,
       )
+    case 'dismissBanner':
+      state.bannerDismissed = true
+      $('#snakeBanner').hidden = true
+      if (!storageError) save()
+      return
+    case 'bannerSettings':
+    case 'settings':
+      return showSettings()
+    case 'snake':
+      state = { ...state, snake: !state.snake }
+      if (strategy() === 'farm') {
+        state.skipReroll = false
+        plan = goal = projection = null
+        view = 'plan'
+      }
+      if (!storageError) save()
+      render()
+      return showSettings()
     case 'close':
       return modal.close()
     case 'atlas':
@@ -2089,6 +2133,8 @@ function act(action) {
       enlarged = false
       change({
         ...(x === 'demo' ? demo() : initial()),
+        snake: state.snake,
+        bannerDismissed: state.bannerDismissed,
         atlasReady: state.atlasReady,
         progress: state.progress,
         prerogative: state.prerogative,
@@ -2415,5 +2461,6 @@ function checkArchitect() {
         .join(''),
   )
 }
+$('#snakeBanner').hidden = state.bannerDismissed
 render()
 checkArchitect()

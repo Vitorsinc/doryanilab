@@ -102,6 +102,8 @@ export interface Oferta {
   icono?: string;
   /** El item en el formato de texto de PoB2, para calcular cuánto mejora la build. */
   textoPob?: string;
+  /** El item como lo copiaría el juego, sin la línea de su clase (`textoCopiado` en bases.ts la pone). */
+  textoJuego?: string;
   /** Nombres de los afijos de cada línea de `mods`, si el trade los da: dicen el tier exacto. */
   afijos?: Record<string, string[]>;
   /** Suma ponderada que da el trade en una búsqueda por pesos. */
@@ -155,6 +157,20 @@ export class BusquedasRecientes {
     this.lista.set(clave, { t: ahora, r });
     if (this.lista.size > this.maximo) this.lista.delete(this.lista.keys().next().value!);
   }
+}
+
+/** Un trade que no repite una búsqueda igual hecha hace poco. Los errores no se guardan. */
+export function sinRepetirBusquedas(trade: Pick<Trade, 'buscar' | 'liga'>, recientes: BusquedasRecientes): Pick<Trade, 'buscar'> {
+  return {
+    async buscar(consulta, cuantas, consultaWeb, conSesion) {
+      const clave = JSON.stringify([trade.liga, consulta, cuantas, Boolean(conSesion)]);
+      const guardado = recientes.leer(clave);
+      if (guardado) return guardado;
+      const r = await trade.buscar(consulta, cuantas, consultaWeb, conSesion);
+      recientes.guardar(clave, r);
+      return r;
+    },
+  };
 }
 
 const CATEGORIAS: Record<string, string> = {
@@ -218,6 +234,7 @@ const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
 const CATEGORIAS_MOD = ['explicit', 'implicit', 'fractured', 'desecrated'] as const;
 const CATEGORIAS_RESTO = ['rune', 'enchant', 'crafted'] as const;
+const CATEGORIAS_PSEUDO = ['pseudo'] as const;
 
 export class Trade {
   private stats = new Map<string, EntradaStat[]>(); // clave: categoría|texto normalizado sin "(Local)"
@@ -275,14 +292,19 @@ export class Trade {
     return [...textos];
   }
 
+  /** Textos de los pseudos del trade (totales y recuentos), en su orden. Sin los que se escriben igual que un mod normal. */
+  textosPseudo(): string[] {
+    return [...this.stats].filter(([c]) => c.startsWith('pseudo|') && !this.stats.has(c.replace('pseudo|', 'explicit|'))).map(([, lista]) => lista[0].text);
+  }
+
   /**
    * Todos los ids de un mod por su texto: explícito, implícito, fracturado y desecrated, local o no. Si no es de esos, los de
-   * runa, encantamiento o banco. Un «reduced» que el trade solo tiene como «increased» usa los ids de este.
+   * runa, encantamiento o banco, y al final los pseudos. Un «reduced» que el trade solo tiene como «increased» usa los ids de este.
    */
   idsDeMod(texto: string): string[] {
     const ids = (cats: readonly string[], t: string) => cats.flatMap((cat) => (this.stats.get(`${cat}|${norm(t)}`) ?? []).map((s) => s.id));
     for (const t of [texto, texto.replace(' reduced ', ' increased ')]) {
-      for (const cats of [CATEGORIAS_MOD, CATEGORIAS_RESTO]) {
+      for (const cats of [CATEGORIAS_MOD, CATEGORIAS_RESTO, CATEGORIAS_PSEUDO]) {
         const lista = ids(cats, t);
         if (lista.length) return lista;
       }
@@ -446,6 +468,7 @@ export class Trade {
         doubleCorrupted?: boolean;
         sanctified?: boolean;
         properties?: PropiedadApi[];
+        requirements?: PropiedadApi[];
         sockets?: unknown[];
         socketedItems?: unknown[];
         pseudoMods?: ModApi[];
@@ -537,9 +560,11 @@ export class Trade {
       if (typeof it?.icon === 'string' && it.icon) oferta.icono = it.icon;
       const textoPob = it && textoParaPob(it);
       if (textoPob) oferta.textoPob = textoPob;
+      const textoJuego = it && textoDeJuego({ ...it, rarity: rareza });
+      if (textoJuego) oferta.textoJuego = textoJuego;
       const afijos = nombresAfijos([...(it?.fracturedMods ?? []), ...(it?.explicitMods ?? []), ...(it?.desecratedMods ?? []), ...(it?.craftedMods ?? [])]);
       if (afijos) oferta.afijos = afijos;
-      const suma = /Sum:\s*(-?[\d.]+)/.exec(textosMods(it?.pseudoMods)[0] ?? '')?.[1];
+      const suma = /Sum:\s*(-?[\d.]+)/.exec(textosMods(it?.pseudoMods).join('\n'))?.[1];
       if (suma) oferta.suma = Number(suma);
       const enlaceDirecto = enlaceOferta(this.liga, oferta);
       if (enlaceDirecto) oferta.enlace = enlaceDirecto;
@@ -622,6 +647,7 @@ export interface ItemApiPob {
   mirrored?: boolean;
   sanctified?: boolean;
   properties?: PropiedadApi[];
+  requirements?: PropiedadApi[];
   /** `item` («rune», «soulcore»…) solo está en los sockets ocupados. */
   sockets?: unknown[];
   socketedItems?: unknown[];
@@ -831,6 +857,32 @@ export function textoParaPob(it: ItemApiPob): string | undefined {
   if (it.corrupted) lineas.push(it.doubleCorrupted ? 'Twice Corrupted' : 'Corrupted');
   if (it.sanctified) lineas.push('Sanctified');
   return lineas.join('\n');
+}
+
+/** Item del trade como lo copia el juego con Ctrl+C, desde la rareza. undefined si está sin identificar. */
+export function textoDeJuego(it: ItemApiPob): string | undefined {
+  const base = it.typeLine || it.baseType;
+  if (!base || it.identified === false) return undefined;
+  const pares = (lista: unknown, juntar: (nombre: string, valor: string) => string) => (Array.isArray(lista) ? lista as PropiedadApi[] : [])
+    .filter((p) => typeof p?.name === 'string' && valoresPropiedad(p).length)
+    .map((p) => juntar(nombrePropiedad(p), valoresPropiedad(p).join(', ')));
+  const requisitos = pares(it.requirements, (n, v) => (n === 'Level' ? `${n} ${v}` : `${v} ${n}`));
+  const mods = (lista: ModApi[] | undefined, tipo = '') => textosMods(lista).flatMap((t) => t.split('\n')).map((t) => t + (tipo && ` (${tipo})`));
+  const secciones = [
+    [`Rarity: ${it.rarity ?? 'Rare'}`, ...(it.name ? [it.name] : []), base],
+    pares(it.properties, (n, v) => `${n}: ${v}`),
+    requisitos.length ? [`Requires: ${requisitos.join(', ')}`] : [],
+    Array.isArray(it.sockets) && it.sockets.length ? [`Sockets: ${it.sockets.map(() => 'S').join(' ')}`] : [],
+    it.ilvl ? [`Item Level: ${it.ilvl}`] : [],
+    mods(it.enchantMods, 'enchant'),
+    mods(it.runeMods, 'rune'),
+    mods(it.implicitMods, 'implicit'),
+    [...mods(it.fracturedMods, 'fractured'), ...mods(it.explicitMods), ...mods(it.desecratedMods, 'desecrated'), ...mods(it.craftedMods, 'crafted')],
+    it.mirrored ? ['Mirrored'] : [],
+    it.corrupted ? [it.doubleCorrupted ? 'Twice Corrupted' : 'Corrupted'] : [],
+    it.sanctified ? ['Sanctified'] : [],
+  ];
+  return secciones.filter((s) => s.length).map((s) => s.join('\n')).join('\n--------\n');
 }
 
 export function mensajeError(paso: string, estado: number, cuerpo: unknown): string {

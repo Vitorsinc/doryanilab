@@ -2,7 +2,8 @@
 // bases, mods y esencias incluidos en la app (datos-bases.json, de herramientas/generar-bases.py).
 import type { EsenciaPob, ModPob, RespuestaModsPob } from './crafteo';
 import type { Item } from './item';
-import { conRango101, factorPeso101 } from './parche';
+import type { Oferta } from './trade';
+import { conRango101 } from './parche';
 
 /** Base tal como la da PoB2 (orden «bases» del trabajador). */
 export interface BasePob {
@@ -21,6 +22,8 @@ const CLASES: Record<string, string> = {
   Quiver: 'Quivers', Ring: 'Rings', Sceptre: 'Sceptres', Shield: 'Shields', Spear: 'Spears', Staff: 'Staves',
   Talisman: 'Talismans', Trap: 'Traps', 'Two Hand Axe': 'Two Hand Axes', 'Two Hand Mace': 'Two Hand Maces',
   'Two Hand Sword': 'Two Hand Swords', Wand: 'Wands',
+  // Desde PoB2 0.28; antes eran «Shield» y «Staff» con subtipo.
+  Targe: 'Shields', 'Crest Shield': 'Shields', 'Tower Shield': 'Shields', Buckler: 'Bucklers', Quarterstaff: 'Quarterstaves',
 };
 
 /** Clase del item en el juego, o undefined si la base no se puede craftear aquí. */
@@ -33,6 +36,13 @@ export function claseDeBase(b: Pick<BasePob, 'tipo' | 'subtipo'>): string | unde
 /** Lo que copiaría el juego de un item Normal de esa base. */
 export function textoDeBase(clase: string, base: string, nivelItem: number): string {
   return `Item Class: ${clase}\nRarity: Normal\n${base}\n--------\nItem Level: ${nivelItem}\n`;
+}
+
+/** El texto de una oferta del trade como si se hubiera copiado en el juego, o undefined si no se conoce su base. */
+export async function textoCopiado(o: Pick<Oferta, 'textoJuego' | 'baseItem'>): Promise<string | undefined> {
+  const b = o.textoJuego ? (await datos()).bases.find((x) => x.nombre === o.baseItem) : undefined;
+  const clase = b && claseDeBase(b);
+  return clase && `Item Class: ${clase}\n${o.textoJuego}`;
 }
 
 interface DatosBases {
@@ -49,10 +59,7 @@ interface DatosBases {
 
 // Aparte del resto del código: son cientos de KB que solo hacen falta al elegir una base.
 let cacheDatos: Promise<DatosBases> | undefined;
-const datos = (): Promise<DatosBases> => (cacheDatos ??= import('./datos-bases.json').then((m) => {
-  const d = m.default as unknown as DatosBases;
-  return { ...d, mods: d.mods.map(conRango101) };
-}).catch((e) => {
+const datos = (): Promise<DatosBases> => (cacheDatos ??= import('./datos-bases.json').then((m) => m.default as unknown as DatosBases).catch((e) => {
   cacheDatos = undefined;
   throw e;
 }));
@@ -102,7 +109,7 @@ interface DatosPesos {
 async function conPesos(base: string, pool: ModPob[]): Promise<Pick<RespuestaModsPob, 'pool' | 'pesos'>> {
   const d = (await import('./datos-pesos.json')).default as unknown as DatosPesos;
   const clase = d.clases[d.bases[base]];
-  const pesoDe = (m: ModPob): number => (clase?.mods[m.id] ?? d.mods[m.id] ?? 0) * factorPeso101(d.version, clase?.nombre, m.id);
+  const pesoDe = (m: ModPob): number => clase?.mods[m.id] ?? d.mods[m.id] ?? 0;
   const salen = pool.filter((m) => m.peso > 0);
   const conocidos = salen.map(pesoDe).filter((p) => p > 0).sort((a, b) => a - b);
   if (!conocidos.length) return { pool, pesos: 'ninguno' };

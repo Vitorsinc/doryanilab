@@ -342,6 +342,7 @@ describe('Trade', () => {
         rareza: 'Rare',
         mods: ['+55 to maximum Life'],
         textoPob: 'Rarity: RARE\nGale Coil\nSapphire Ring\nItem Level: 82\nImplicits: 0\n+55 to maximum Life\nCorrupted',
+        textoJuego: 'Rarity: Rare\nGale Coil\nSapphire Ring\n--------\nItem Level: 82\n--------\n+55 to maximum Life\n--------\nCorrupted',
         enlace: expect.stringContaining('/trade2/search/poe2/Mi%20Liga?q='),
       }],
       enlace: 'https://www.pathofexile.com/trade2/search/poe2/Mi%20Liga/abc',

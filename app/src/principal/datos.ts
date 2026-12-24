@@ -74,7 +74,7 @@ import {
   valorarCaptura,
 } from '../stash-capturas';
 import type { CambioFuente } from '../sesion';
-import { type BusquedaDeOverlay, type Filtro, parsearLimite, type Oferta, type ResultadoTrade, Trade } from '../trade';
+import { type BusquedaDeOverlay, BusquedasRecientes, type Filtro, parsearLimite, type Oferta, type ResultadoTrade, sinRepetirBusquedas, Trade } from '../trade';
 import {
   actualizarIconoHistorial,
   actualizarPrecioHistorial,
@@ -245,6 +245,8 @@ export interface CallbacksPrincipal {
 
 export interface ControladorPrincipal {
   obtenerHistorial: () => EntradaHistorial[];
+  /** Carga un texto como si se acabara de copiar en el juego. */
+  procesarItemCopiado: (texto: string) => void;
   seleccionarEntradaHistorial: (indice: number) => void;
   revalorarActual: () => Promise<void>;
   /** Ligas de poe.ninja y del trade; vacía si no se han podido cargar. */
@@ -252,6 +254,8 @@ export interface ControladorPrincipal {
   /** Cambia de liga aquí y en el overlay (localStorage "ajustes"). */
   elegirLiga: (liga: LigaElegible) => void;
   abrirUrl: (url: string) => void;
+  /** Abre en la web del trade la búsqueda del item actual, con los mods marcados en Price Check. No gasta peticiones de búsqueda. Devuelve false si no se puede. */
+  abrirItemEnTrade: () => Promise<boolean>;
   /** Abre una oferta en el trade, o `similares` si ya se ha vendido: entonces la marca y devuelve true. */
   abrirOferta: (oferta: Oferta, similares: string) => Promise<boolean>;
   obtenerIcono: (item: Pick<Item, 'rareza' | 'nombre' | 'base'> & { icono?: string }) => string | undefined;
@@ -318,6 +322,7 @@ export interface ControladorPrincipal {
   /** Busca en el trade lo que más mejora la build en un hueco. Solo al pulsar el botón. */
   /** Textos de los mods del trade, para elegir cuáles se piden o se evitan. */
   modsTrade: (todas?: boolean) => Promise<string[]>;
+  pseudosTrade: () => Promise<string[]>;
   buscarMejora: (o: OpcionesMejora, alAvanzar: (fase: FaseMejora) => void) => Promise<ResultadoMejora>;
   buscarHecho: (objetivo: Item) => Promise<{ precio?: number; total: number; enlace: string; sinReconocer: number }>;
 }
@@ -1226,6 +1231,15 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     return t.textosMods(todas);
   }
 
+  async function pseudosTrade(): Promise<string[]> {
+    const t = await asegurarTrade();
+    await t.cargarStats();
+    return t.textosPseudo();
+  }
+
+  // Repetir la misma búsqueda de mejora no gasta otra vez el cupo de GGG.
+  const mejorasRecientes = new BusquedasRecientes();
+
   async function buscarMejora(o: OpcionesMejora, alAvanzar: (fase: FaseMejora) => void): Promise<ResultadoMejora> {
     const build = buildPob;
     alAvanzar('pesos');
@@ -1244,7 +1258,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     const grupos = gruposDeMods(o, (texto) => t.idsDeMod(texto));
     const pesos = sinEvitados(todos, grupos);
     if (!pesos.mods.length) throw new Error(tx('PoB2 no encuentra ningún mod que suba tu build en ese hueco.'));
-    const res = await buscarMejoras(t, pesos, {
+    const res = await buscarMejoras(sinRepetirBusquedas(t, mejorasRecientes), pesos, {
       grupos,
       estado: ajustesTrade.estado,
       precio: precioParaTrade(o),
@@ -2213,6 +2227,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
 
   return {
     obtenerHistorial: () => historial,
+    procesarItemCopiado,
     seleccionarEntradaHistorial,
     revalorarActual: async () => {
       if (itemActual) {
@@ -2231,6 +2246,15 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       aplicarAjustesGuardados(); // el evento 'storage' solo llega a las otras ventanas
     },
     abrirUrl: abrirUrlExterna,
+    abrirItemEnTrade: async () => {
+      const item = itemActual;
+      await promesaStatsActual;
+      if (!item || item !== itemActual) return true; // ya se ha copiado otro
+      const sinMods = busquedaTrade !== null && typeof busquedaTrade === 'object' && 'error' in busquedaTrade && !filtrosTrade.length;
+      const url = sinMods ? undefined : calcularEnlaceWebTrade();
+      if (url) abrirUrlExterna(url);
+      return Boolean(url);
+    },
     abrirOferta: async (o, similares) => {
       if (!o.enlace || abriendoOferta) return false;
       abriendoOferta = true;
@@ -2295,6 +2319,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     guias,
     compararConGuia,
     modsTrade,
+    pseudosTrade,
     buscarMejora,
     buscarHecho,
   };

@@ -9,6 +9,7 @@ import { LOCAL, tx } from '../i18n';
 import { plantillaMod } from '../item';
 import { traducirHueco } from '../mejora';
 import type { Divisas } from '../ninja';
+import { pseudosCompatibles } from '../pseudo';
 import {
   esOrdenOfertas, type MejoraOferta, type OrdenOfertas, type Prioridad, puntosMejora, selectorOrdenHtml,
 } from '../ofertas-mejora';
@@ -39,6 +40,8 @@ export interface OpcionesBuscarMejora {
   huecos: () => Promise<HuecoMejora[] | null>;
   /** Textos de los mods del trade. */
   mods: (todas?: boolean) => Promise<string[]>;
+  /** Textos de los pseudos del trade: totales y recuentos. */
+  pseudos: () => Promise<string[]>;
   /** Líneas de los mods que pueden salir en una base, con sus rangos. */
   modsBase: (base: string) => Promise<string[]>;
   buscar: (o: OpcionesMejora, alAvanzar: (fase: FaseMejora) => void) => Promise<ResultadoMejora>;
@@ -50,6 +53,8 @@ export interface OpcionesBuscarMejora {
   abrirOferta: (oferta: Oferta, similares: string) => Promise<boolean>;
   /** Lleva la oferta al planificador de Craft. */
   craftear: (o: Oferta) => void;
+  /** Copia la oferta y la carga arriba como item copiado, frente a la pieza de ese hueco. Devuelve false si no se puede. */
+  copiar: (o: Oferta, hueco: string, similares: string) => Promise<boolean>;
 }
 
 /** URL de imagen de la pieza equipada en un hueco: arte de único si coincide, si no el de su base. */
@@ -191,7 +196,7 @@ export function piezaPuestaHtml(p: PiezaPuesta, hueco: string, elegidos?: ModsHu
 }
 
 export function resultadoMejoraHtml(
-  r: ResultadoMejora, orden: OrdenOfertas, prioridad: Prioridad, divisas: Divisas | undefined, whisperCopiado: number | null,
+  r: ResultadoMejora, orden: OrdenOfertas, prioridad: Prioridad, divisas: Divisas | undefined, whisperCopiado: number | null, itemCopiado: number | null = null,
 ): string {
   const { ofertas, total, enlace } = r.busqueda;
   const web = `<a class="ninja-link" data-bm-url="${esc(enlace)}">${tx`abrir en el trade`}</a>`;
@@ -215,7 +220,7 @@ export function resultadoMejoraHtml(
     <p class="rec-nota"><strong>${tx`${mejoran} de ${ofertas.length} ofertas mejoran tu build.`}</strong> ${tx`El trade tiene ${total.toLocaleString(LOCAL)} parecidas ·`} ${web}</p>
     ${selectorOrdenHtml(orden, 'listo', 'data-orden-ofertas')}
     ${tablaOfertasHtml({
-      ofertas, orden, prioridad, mejoras: r.mejoras, divisas, whisperCopiado, buscados: [],
+      ofertas, orden, prioridad, mejoras: r.mejoras, divisas, whisperCopiado, itemCopiado, buscados: [],
       misMods: puesta?.modsActual ?? [], nMios: puesta?.nImplicitosActual, tituloPerdidos: (n) => tx`Pierdes de lo equipado: ${n} mod${n === 1 ? '' : 's'}`,
     })}`;
 }
@@ -225,6 +230,7 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
   let orden: OrdenOfertas = 'mejora';
   let resultado: { r: ResultadoMejora; prioridad: Prioridad } | null = null;
   let whisperCopiado: number | null = null;
+  let itemCopiado: number | null = null;
   let buscando = false;
   let seqHuecos = 0;
   let huecosLista: HuecoMejora[] = [];
@@ -256,6 +262,7 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
         </div>
         <button type="button" class="btn-primary" data-bm-anadir="con">${tx`Añadir`}</button>
         <button type="button" data-bm-anadir="sin">${tx`Evitar`}</button>
+        <button type="button" class="btn-icon-clear" data-bm-limpiar title="${tx`Quitar todos los mods de esta pieza`}" aria-label="${tx`Quitar todos los mods de esta pieza`}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg></button>
       </div>
       <div class="bm-mods-lista" data-bm="elegidos"></div>
     </form><div data-bm="salida" aria-live="polite"></div></div></div>`;
@@ -300,6 +307,8 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
   const pintarMods = (aviso = '') => {
     raiz.querySelector('[data-bm="elegidos"]')!.innerHTML =
       (aviso && `<p class="bm-mods-aviso" role="status">${esc(aviso)}</p>`) + modsElegidosHtml(modsDe(huecoElegido));
+    const { con, sin } = modsDe(huecoElegido);
+    raiz.querySelector<HTMLButtonElement>('[data-bm-limpiar]')!.disabled = !con.length && !sin.length;
     pintarFicha();
   };
   const pintarFicha = () => {
@@ -318,7 +327,7 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
     cajaSugerencias.innerHTML = '';
     buscador.setAttribute('aria-expanded', 'false');
   };
-  let catalogo: Promise<string[]> | null = null;
+  let catalogo: Promise<[mods: string[], pseudos: string[]]> | null = null;
   let seqSugerencias = 0;
   async function sugerir(): Promise<void> {
     cerrarSugerencias();
@@ -333,12 +342,18 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
     aviso(tx('Cargando…'));
     try {
       const base = huecosLista.find((h) => h.hueco === huecoElegido)?.pieza?.base;
-      const [textos, lineas] = await Promise.all([catalogo ??= op.mods(), base ? op.modsBase(base).catch(() => []) : []]);
+      const [[textos, pseudos], lineas] = await Promise.all([catalogo ??= Promise.all([op.mods(), op.pseudos()]), base ? op.modsBase(base).catch(() => []) : []]);
       const m = modsDe(huecoElegido);
       const puestos = new Set([...m.con, ...m.sin].map((x) => x.texto));
       // Con un mod ya escogido se enseñan todos, para poder cambiarlo.
-      const html = sugerirMods(modsCompatibles(textos, lineas).filter((t) => !puestos.has(t)), modEscogido ? '' : buscador.value).map((t) =>
-        `<button type="button" class="desp-op" role="option" aria-selected="${t === modEscogido}" tabindex="-1" data-bm-mod="${esc(t)}"><span class="desp-op-txt"><span>${esc(t)}</span></span></button>`).join('');
+      const escrito = modEscogido ? '' : buscador.value.trim();
+      const grupo = (titulo: string, textosGrupo: string[], ordenados = false) => {
+        const quedan = textosGrupo.filter((t) => !puestos.has(t));
+        const opciones = (ordenados && !escrito ? quedan : sugerirMods(quedan, escrito)).map((t) =>
+          `<button type="button" class="desp-op" role="option" aria-selected="${t === modEscogido}" tabindex="-1" data-bm-mod="${esc(t)}"><span class="desp-op-txt"><span>${esc(t)}</span></span></button>`).join('');
+        return opciones && `<div class="emu-desp-grupo">${titulo}</div>${opciones}`;
+      };
+      const html = grupo(tx`Totales y recuentos (pseudo)`, pseudosCompatibles(pseudos, lineas), true) + grupo(tx`Mods`, modsCompatibles(textos, lineas));
       if (html) abrir(html);
       else aviso(tx('Esta pieza no puede llevar ningún mod con ese texto. Escríbelo en inglés, como en el juego.'));
     } catch (e) {
@@ -421,7 +436,7 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
     salida.innerHTML = `<p class="rec-nota">${espera ? '<span class="trade-spinner" aria-hidden="true"></span> ' : ''}${esc(texto)}</p>`;
   };
   const pintar = () => {
-    if (resultado) salida.innerHTML = resultadoMejoraHtml(resultado.r, orden, resultado.prioridad, op.divisas(), whisperCopiado);
+    if (resultado) salida.innerHTML = resultadoMejoraHtml(resultado.r, orden, resultado.prioridad, op.divisas(), whisperCopiado, itemCopiado);
   };
 
   /** Vuelve a leer los huecos: ha cambiado la build o PoB2. */
@@ -463,7 +478,7 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
     const deBuild = seqHuecos;
     buscando = boton.disabled = true;
     resultado = null;
-    whisperCopiado = null;
+    whisperCopiado = itemCopiado = null;
     try {
       const r = await op.buscar(
         { hueco: huecoElegido, prioridad, divisa, ...(cantidad > 0 ? { precioMaximo: cantidad } : {}), conMods: elegidos.con, sinMods: elegidos.sin.map((m) => m.texto) },
@@ -541,6 +556,11 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
       if (modEscogido) elegirMod(anadir, modEscogido);
       return buscador.focus();
     }
+    if (el.closest('[data-bm-limpiar]')) {
+      delete pref.mods[huecoElegido];
+      cerrarSugerencias();
+      return pintarMods();
+    }
     const quitar = el.closest('[data-bm-quitar]')?.getAttribute('data-bm-quitar')?.split(':');
     if (quitar) {
       const lista = quitar[0] as ListaMods;
@@ -597,6 +617,18 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
     }
     const craftear = el.closest('[data-trade-craftear]')?.getAttribute('data-trade-craftear');
     if (craftear) return op.craftear(resultado.r.busqueda.ofertas[Number(craftear)]);
+    const copiar = el.closest('[data-trade-copiar]')?.getAttribute('data-trade-copiar');
+    if (copiar) {
+      const deEsta = resultado;
+      const o = resultado.r.busqueda.ofertas[Number(copiar)];
+      if (o) void op.copiar(o, huecoElegido, resultado.r.busqueda.enlace).then((bien) => {
+        if (!bien || resultado !== deEsta) return;
+        itemCopiado = Number(copiar);
+        pintar();
+        setTimeout(() => { itemCopiado = null; pintar(); }, 1500);
+      });
+      return;
+    }
     const i = el.closest('[data-trade-whisper]')?.getAttribute('data-trade-whisper');
     const whisper = i ? resultado.r.busqueda.ofertas[Number(i)]?.whisper : undefined;
     if (!whisper) return;

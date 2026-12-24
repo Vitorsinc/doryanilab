@@ -7,8 +7,19 @@ Versión de prueba de DoryaniLab: overlay de precios para Path of Exile 2 (Windo
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/doryanilab/blob/main/docs/instalacion.md).
 
 Novedades de la 0.8.2:
+- Buscar mejora: pide o evita también totales (pseudo), como las resistencias, según la pieza.
+- Buscar mejora: copia una oferta y compárala arriba con lo que llevas.
+- Buscar mejora: la papelera quita de golpe todos los mods elegidos.
+- Upgrade: un botón abre el item copiado en la web del trade.
+- Trade: la app frena antes de llegar al límite de búsquedas de GGG, para evitar bloqueos.
+- Ajustes > Builds: la build activa se elige pulsándola en la lista.
+- Ajustes > Builds: qué significan el DPS, el EHP y los símbolos de mejora.
+- Craft: bases, mods y recetas del parche 1.0.1.
+- Templo: ruta Snake renovada; se puede desactivar en los ajustes del Templo.
 - Los precios que tapa el tooltip del juego se ocultan también en Expedición, Ritual y Well of Souls.
 - Los precios sobre el juego ya no llevan sombra.
+- Arreglado: Craft no daba todos los materiales de escudos y quarterstaves con Path of Building 2 0.28.
+- Arreglado: el stash no leía algunas cantidades cuando el dibujo del icono tocaba el número.
 - Arreglado: el overlay saltaba al pasar el ratón por los ojos de las ofertas.
 
 Novedades de la 0.8.1:

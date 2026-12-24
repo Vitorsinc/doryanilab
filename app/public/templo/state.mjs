@@ -50,6 +50,8 @@ export const initial = () => ({
   waystones: waystoneSettings(),
   turn: 1,
   phase: 'setup',
+  snake: true,
+  bannerDismissed: false,
   atlasReady: false,
   progress: false,
   prerogative: false,
@@ -95,6 +97,8 @@ export function restore(raw) {
     waystones,
     turn,
     phase,
+    snake,
+    bannerDismissed,
     atlasReady,
     progress,
     prerogative,
@@ -154,6 +158,8 @@ export function restore(raw) {
         : null,
     phase: migrated && phase === 'review' ? 'plan' : phase,
     farm: settings(farm),
+    snake: snake !== false,
+    bannerDismissed: bannerDismissed === true,
     atlasReady: atlasReady === true,
     progress: progress === true,
     prerogative: prerogative === true,
@@ -251,7 +257,7 @@ export function skipFight(board, state, step) {
   if (step === 'atziri' && (!state.atlasReady || key?.wanted)) return false
   const chain = chainFor(board, state)
   if (chain) {
-    if (step === 'architect' && chain.relocating) return false
+    if (step === 'architect' && !chain.adaptive) return !chain.relocating
     if (chain.anchored || chain.boss === chain.plan.anchor) return true
   }
   return valuableFarm(board, state.farm, atlasRules(state))

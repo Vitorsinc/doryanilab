@@ -47,6 +47,49 @@ const APORTES: Record<string, Clave[]> = {
   '#% increased movement speed': ['ms'],
 };
 
+/** Lo que hace falta que pueda salir en la pieza para cada total del trade: basta con uno. Se mira lo que aporta cada mod. */
+const TOTALES: Record<string, Clave[]> = {
+  '+#% total to fire resistance': ['fire'],
+  '+#% total to cold resistance': ['cold'],
+  '+#% total to lightning resistance': ['lightning'],
+  '+#% total to chaos resistance': ['chaos'],
+  '+#% total elemental resistance': ['fire', 'cold', 'lightning'],
+  '# total elemental resistances': ['fire', 'cold', 'lightning'],
+  '+#% total resistance': ['fire', 'cold', 'lightning', 'chaos'],
+  '# total resistances': ['fire', 'cold', 'lightning', 'chaos'],
+  '+# total to strength': ['str'],
+  '+# total to dexterity': ['dex'],
+  '+# total to intelligence': ['int'],
+  '+# total to attributes': ['str', 'dex', 'int'],
+  '+# total maximum life': ['life'],
+  '+# total maximum mana': ['mana'],
+};
+/** Totales que solo suma un mod concreto. El «increased» de Energy Shield es el global: el local de las armaduras no cuenta (comprobado en trade2 el 2026-12-24). */
+const TOTALES_DE_UN_MOD: Record<string, string> = {
+  '+#% total to all elemental resistances': '#% to all elemental resistances',
+  '+# total to all attributes': '# to all attributes',
+  '+# total maximum energy shield': '# to maximum energy shield',
+  '#% total increased maximum energy shield': '#% increased maximum energy shield',
+};
+
+/**
+ * Los pseudos del trade que tienen sentido en una pieza, por las líneas de los mods que puede llevar su base. Los recuentos de
+ * modificadores valen para todas. Sin líneas (base desconocida), todos.
+ */
+export function pseudosCompatibles(textos: readonly string[], lineas: readonly string[]): string[] {
+  const plantillas = new Set(lineas.flatMap((l) => l.split('\n')).map((l) =>
+    plantillaMod(l.replace(/\(-?[\d.]+-(-?[\d.]+)\)/g, '$1')).replace(/^[+-]/, '').toLowerCase()));
+  const claves = new Set([...plantillas].flatMap((p) => APORTES[p] ?? []));
+  return textos.filter((t) => {
+    const clave = t.toLowerCase();
+    if (clave.includes('(tablets)')) return false;
+    if (!lineas.length) return true;
+    const mod = TOTALES_DE_UN_MOD[clave];
+    if (mod) return plantillas.has(mod);
+    return TOTALES[clave]?.some((c) => claves.has(c)) ?? / modifiers$/.test(clave);
+  });
+}
+
 /** Pseudo-stats que se calculan, en el orden en que se muestran. Ids y textos tal cual vienen del trade. */
 const SUMAS: Array<{ id: string; stat: string; valor: (t: Record<Clave, number>) => number; mostrar: (t: Record<Clave, number>) => boolean }> = [
   { id: 'pseudo.pseudo_total_elemental_resistance', stat: '+#% total Elemental Resistance', valor: (t) => t.fire + t.cold + t.lightning, mostrar: (t) => t.fire + t.cold + t.lightning !== 0 },
