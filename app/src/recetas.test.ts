@@ -10,11 +10,11 @@ const item = (rareza: string, nombre: string, base = '') => ({ rareza, nombre, b
 
 describe('recetas de Craft', () => {
   it('trae las pasivas con tres emociones y las recetas con materiales', () => {
-    expect(r.pasivas).toHaveLength(960);
+    expect(r.pasivas).toHaveLength(963);
     expect(r.pasivas.every((p) => p.nombre && p.emociones.length === 3 && p.emociones.every(Boolean))).toBe(true);
     // Un orden, una pasiva.
-    expect(new Set(r.pasivas.map((p) => p.emociones.join('|'))).size).toBe(960);
-    expect(r.forja).toHaveLength(760);
+    expect(new Set(r.pasivas.map((p) => p.emociones.join('|'))).size).toBe(963);
+    expect(r.forja).toHaveLength(780);
     expect(r.forja.every((f) => f.base && f.resultado && f.materiales.length && f.materiales.every((m) => m.nombre && m.cantidad > 0))).toBe(true);
   });
 

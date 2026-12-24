@@ -569,6 +569,8 @@ export interface OpcionesTablaOfertas {
   prioridad?: Prioridad;
   divisas?: Divisas;
   whisperCopiado: number | null;
+  /** Con él, cada oferta se puede copiar (`data-trade-copiar`): la última copiada, o null. */
+  itemCopiado?: number | null;
   /** Mods de la búsqueda, para señalar los que coinciden. */
   buscados: string[];
   /** Mods con los que se compara cada oferta, y cuántos de los primeros no son explícitos. */
@@ -586,6 +588,9 @@ const NOMBRE_METRICA: Record<string, string | undefined> = {
   DPS: tx('Daño por segundo (DPS) a máxima calidad'), Crit: tx('Probabilidad de crítico'), APS: tx('Ataques por segundo'), Sockets: tx('Sockets de runa'),
   Armour: tx('Armadura a máxima calidad'), Evasion: tx('Evasión a máxima calidad'), ES: tx('Escudo de energía a máxima calidad'), Block: tx('Probabilidad de bloqueo'), Q: tx('Calidad'),
 };
+
+export const ICO_BALANZA = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M8 21h8M4 7h16"/><path d="M6 7l-3 7a3 3 0 0 0 6 0L6 7zM18 7l-3 7a3 3 0 0 0 6 0l-3-7z"/></svg>';
+const ICO_COPIAR = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 5.5V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h.5"/></svg>';
 
 /** Tabla de ofertas del trade. `data-trade-whisper`, `data-trade-oferta` y `data-trade-craftear` llevan la posición en `ofertas`, sea cual sea el orden. */
 export function tablaOfertasHtml(opts: OpcionesTablaOfertas): string {
@@ -626,14 +631,18 @@ export function tablaOfertasHtml(opts: OpcionesTablaOfertas): string {
       const whisper = o.whisper
         ? `<button type="button" class="trade-whisper-btn${whisperCopiado === i ? ' is-copied' : ''}" data-trade-whisper="${i}" title="${whisperCopiado === i ? tx('Whisper copiado') : tx('Copiar whisper')}" aria-label="${tx`Copiar whisper de ${esc(o.vendedor ?? tx('vendedor'))}`}">${whisperCopiado === i ? '✓' : '✉'}</button>`
         : '';
-      const icoBalanza = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M8 21h8M4 7h16"/><path d="M6 7l-3 7a3 3 0 0 0 6 0L6 7zM18 7l-3 7a3 3 0 0 0 6 0l-3-7z"/></svg>';
       const abrir = o.enlace
-        ? `<button type="button" class="trade-whisper-btn" data-trade-oferta="${i}" title="${tx`Abrir esta oferta en el trade`}" aria-label="${tx`Abrir esta oferta en el trade`}">${icoBalanza}</button>`
+        ? `<button type="button" class="trade-whisper-btn" data-trade-oferta="${i}" title="${tx`Abrir esta oferta en el trade`}" aria-label="${tx`Abrir esta oferta en el trade`}">${ICO_BALANZA}</button>`
         : '';
       const craftear = sePuedeCraftear(o)
         ? `<button type="button" class="trade-whisper-btn" data-trade-craftear="${i}" title="${tx`Craftear uno igual`}" aria-label="${tx`Craftear uno igual`}">⚒</button>`
         : '';
-      const acciones = `${whisper}${abrir}${craftear}` || '<span class="c-muted">—</span>';
+      const copiado = opts.itemCopiado === i;
+      const ayudaCopiar = copiado ? tx('Item copiado') : tx('Copiar el item y compararlo arriba');
+      const copiar = opts.itemCopiado !== undefined && o.textoJuego
+        ? `<button type="button" class="trade-whisper-btn${copiado ? ' is-copied' : ''}" data-trade-copiar="${i}" title="${ayudaCopiar}" aria-label="${ayudaCopiar}">${copiado ? '✓' : ICO_COPIAR}</button>`
+        : '';
+      const acciones = `${whisper}${abrir}${copiar}${craftear}` || '<span class="c-muted">—</span>';
 
       const metricas = columnas
         .map((c) => {
@@ -693,7 +702,7 @@ export function tablaOfertasHtml(opts: OpcionesTablaOfertas): string {
   });
   // Lo que pide la tabla en columnas: las de datos, las fijas en compacto (vendedor 88 + acciones 104, y 66 de «Build»)
   // y 70 para el nombre. Con menos sitio se apila. Va en el font-size del contenedor (20em) porque @container no lee variables.
-  const minimo = anchos.reduce((a, b) => a + b, 0) + 88 + 104 + (mejoras ? 66 : 0) + 70;
+  const minimo = anchos.reduce((a, b) => a + b, 0) + 88 + 104 + (opts.itemCopiado !== undefined ? 28 : 0) + (mejoras ? 66 : 0) + 70;
   return `
     <div class="table-wrap of-caja" style="font-size:${minimo / 20}px">
       <table class="poe-table trade-ofertas-tabla">

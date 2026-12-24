@@ -1,14 +1,15 @@
 //! Acceso a la red para la interfaz. Solo deja hablar con poe.ninja y con la API de trade2 de GGG,
 //! pone un User-Agent identificable, guarda en caché las respuestas que cambian poco y respeta los
-//! límites de peticiones que anuncia GGG (`X-Rate-Limit-*` y `Retry-After`).
+//! límites de peticiones de GGG (ver `limites.rs`).
 
+use crate::limites::Limites;
 use crate::{sistema, tr};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use serde_json::Value;
@@ -30,10 +31,10 @@ pub struct RespuestaHttp {
 pub struct Red {
     cliente: reqwest::Client,
     cache: Mutex<HashMap<String, (Instant, RespuestaHttp)>>,
-    /// Hasta cuándo no se puede volver a llamar a cada grupo de endpoints del trade.
-    bloqueos: Mutex<HashMap<&'static str, Instant>>,
-    /// Último cupo visto por grupo: (restantes, máximo, periodo s, cuándo se vio) de la ventana más ajustada.
-    cupos: Mutex<HashMap<&'static str, (u64, u64, u64, Instant)>>,
+    /// Peticiones hechas al trade y bloqueos de GGG.
+    limites: Mutex<Limites>,
+    /// Dónde se guardan, para que no se olviden al cerrar la app.
+    archivo_limites: Mutex<Option<PathBuf>>,
     /// Cookie opcional POESESSID: solo va en las búsquedas ponderadas de «Buscar mejora» (ver `lleva_sesion`).
     poesessid: Mutex<Option<String>>,
     /// true si el trade ha contestado al POESESSID guardado como si no hubiera sesión: ha caducado o no es válido.
@@ -50,8 +51,8 @@ impl Red {
         Self {
             cliente,
             cache: Mutex::default(),
-            bloqueos: Mutex::default(),
-            cupos: Mutex::default(),
+            limites: Mutex::default(),
+            archivo_limites: Mutex::default(),
             poesessid: Mutex::default(),
             poesessid_caducado: AtomicBool::new(false),
         }
@@ -62,6 +63,49 @@ impl Red {
         let Some(carpeta) = carpeta_poesessid(app) else { return };
         *self.poesessid.lock().unwrap() = leer_poesessid(&carpeta);
     }
+
+    /// Recupera las peticiones y los bloqueos del trade de la última vez que se abrió la app.
+    pub fn cargar_limites(&self, app: &tauri::AppHandle) {
+        let Ok(carpeta) = app.path().app_config_dir() else { return };
+        let ruta = carpeta.join(LIMITES_TRADE);
+        if let Ok(texto) = fs::read_to_string(&ruta) {
+            *self.limites.lock().unwrap() = Limites::leer(&texto, ahora_ms());
+        }
+        *self.archivo_limites.lock().unwrap() = Some(ruta);
+    }
+
+    /// Si no se puede escribir, se sigue contando en memoria.
+    fn guardar_limites(&self, limites: &Limites) {
+        let Some(ruta) = self.archivo_limites.lock().unwrap().clone() else { return };
+        let Ok(texto) = serde_json::to_string(limites) else { return };
+        let nuevo = ruta.with_extension("tmp");
+        if ruta.parent().is_some_and(|c| fs::create_dir_all(c).is_ok()) && fs::write(&nuevo, texto).is_ok() {
+            let _ = fs::rename(nuevo, ruta);
+        }
+    }
+
+    /// Espera el turno de una petición al trade. Si falta mucho, da error en vez de dejar la búsqueda colgada.
+    async fn esperar_turno(&self, grupo: &str, sesion: bool) -> Result<(), String> {
+        let tope = Instant::now() + ESPERA_MAXIMA;
+        loop {
+            let resultado = self.limites.lock().unwrap().pedir(grupo, sesion, ahora_ms());
+            let Err(ms) = resultado else { return Ok(()) };
+            let espera = Duration::from_millis(ms);
+            if Instant::now() + espera > tope {
+                let s = ms.div_ceil(1000);
+                return Err(tr!("Límite de peticiones del trade: espera {s} s", "Trade request limit: wait {s} s"));
+            }
+            tokio::time::sleep(espera).await;
+        }
+    }
+}
+
+const LIMITES_TRADE: &str = "limites-trade.json";
+/// Lo que se espera sin avisar: algo más que el periodo corto de las búsquedas (10 s).
+const ESPERA_MAXIMA: Duration = Duration::from_secs(12);
+
+fn ahora_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
 /// POESESSID cifrado con la cuenta de Windows del usuario.
@@ -211,96 +255,25 @@ fn pide_iniciar_sesion(estado: u16, cuerpo: &Value) -> bool {
     estado == 401 || (estado != 200 && cuerpo["error"]["message"].as_str().is_some_and(|m| m.to_ascii_lowercase().contains("logging in")))
 }
 
-/// Lee las cabeceras de límites de GGG y devuelve cuánto hay que esperar antes de la próxima petición.
-///
-/// `X-Rate-Limit-Ip: 8:10:60,15:60:120` son reglas `peticiones:periodo:penalización` y
-/// `X-Rate-Limit-Ip-State: 3:10:0,5:60:0` el estado `peticiones:periodo:penalización activa`.
-pub fn espera_por_limites(cabeceras: &reqwest::header::HeaderMap, estado: u16) -> Option<Duration> {
-    let mut espera = 0u64;
-    if estado == 429 {
-        if let Some(s) = cabeceras.get("retry-after").and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse::<u64>().ok()) {
-            espera = espera.max(s);
-        } else {
-            espera = espera.max(60);
-        }
-    }
-    let reglas = cabeceras
-        .get("x-rate-limit-rules")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("")
-        .to_string();
-    for regla in reglas.split(',').map(str::trim).filter(|r| !r.is_empty()) {
-        let limite = cabeceras.get(format!("x-rate-limit-{}", regla.to_lowercase())).and_then(|v| v.to_str().ok());
-        let estado_regla = cabeceras.get(format!("x-rate-limit-{}-state", regla.to_lowercase())).and_then(|v| v.to_str().ok());
-        let (Some(limite), Some(estado_regla)) = (limite, estado_regla) else { continue };
-        espera = espera.max(calcular_espera(limite, estado_regla));
-    }
-    (espera > 0).then(|| Duration::from_secs(espera))
-}
-
-/// Ventana con menos peticiones libres según las cabeceras: (restantes, máximo, periodo).
-pub fn cupo_mas_ajustado(cabeceras: &reqwest::header::HeaderMap) -> Option<(u64, u64, u64)> {
-    let reglas = cabeceras.get("x-rate-limit-rules")?.to_str().ok()?.to_string();
-    let mut mejor: Option<(u64, u64, u64)> = None;
-    for regla in reglas.split(',').map(str::trim).filter(|r| !r.is_empty()) {
-        let limite = cabeceras.get(format!("x-rate-limit-{}", regla.to_lowercase())).and_then(|v| v.to_str().ok());
-        let estado = cabeceras.get(format!("x-rate-limit-{}-state", regla.to_lowercase())).and_then(|v| v.to_str().ok());
-        let (Some(limite), Some(estado)) = (limite, estado) else { continue };
-        for (l, e) in limite.split(',').zip(estado.split(',')) {
-            let (Some((max, periodo, _)), Some((hechas, _, _))) = (tripleta(l), tripleta(e)) else { continue };
-            let libres = max.saturating_sub(hechas);
-            // Proporción libre más baja (libres/máx), comparada sin dividir.
-            if mejor.map_or(true, |(r, m, _)| libres * m < r * max) {
-                mejor = Some((libres, max, periodo));
-            }
-        }
-    }
-    mejor
-}
-
 #[derive(Serialize)]
 pub struct EstadoLimites {
     /// Peticiones de búsqueda libres en la ventana más ajustada (None si aún no se ha buscado).
     restantes: Option<u64>,
     maximo: Option<u64>,
     periodo: Option<u64>,
-    /// Segundos de bloqueo que quedan (penalización o cupo agotado).
+    /// Segundos hasta poder buscar otra vez (0 si se puede, o si la espera es tan corta que la hace la app).
     bloqueado: u64,
 }
 
-/// Estado del límite de búsquedas del trade, a partir de las últimas cabeceras recibidas.
+/// Cuántas búsquedas del trade quedan, contando todas las de la app.
 #[tauri::command]
 pub fn trade_limites(red: tauri::State<'_, Red>) -> EstadoLimites {
-    let ahora = Instant::now();
-    let bloqueado = red.bloqueos.lock().unwrap().get("search").filter(|h| **h > ahora).map_or(0, |h| (*h - ahora).as_secs() + 1);
-    let cupo = red.cupos.lock().unwrap().get("search").copied();
-    match cupo {
-        Some((libres, max, periodo, visto)) => {
-            // Pasada la ventana, el cupo vuelve a estar completo.
-            let libres = if visto.elapsed().as_secs() >= periodo { max } else { libres };
-            EstadoLimites { restantes: Some(libres), maximo: Some(max), periodo: Some(periodo), bloqueado }
-        }
-        None => EstadoLimites { restantes: None, maximo: None, periodo: None, bloqueado },
-    }
-}
-
-fn tripleta(s: &str) -> Option<(u64, u64, u64)> {
-    let mut p = s.trim().split(':').map(|x| x.parse::<u64>().ok());
-    Some((p.next()??, p.next()??, p.next()??))
-}
-
-fn calcular_espera(limite: &str, estado: &str) -> u64 {
-    let mut espera = 0;
-    for (l, e) in limite.split(',').zip(estado.split(',')) {
-        let (Some((max, periodo, _)), Some((hechas, _, penal))) = (tripleta(l), tripleta(e)) else { continue };
-        if penal > 0 {
-            espera = espera.max(penal);
-        } else if hechas >= max {
-            // Ya se ha gastado el cupo de esta ventana: se espera la ventana completa, por prudencia.
-            espera = espera.max(periodo);
-        }
-    }
-    espera
+    let ahora = ahora_ms();
+    let limites = red.limites.lock().unwrap();
+    let espera = limites.espera("search", false, ahora);
+    let bloqueado = if Duration::from_millis(espera) > ESPERA_MAXIMA { espera.div_ceil(1000) } else { 0 };
+    let cupo = limites.cupo("search", ahora);
+    EstadoLimites { restantes: cupo.map(|c| c.0), maximo: cupo.map(|c| c.1), periodo: cupo.map(|c| c.2), bloqueado }
 }
 
 #[tauri::command]
@@ -326,14 +299,9 @@ pub async fn http_json(
     }
 
     let grupo = grupo_trade(&url);
+    let sesion = if con_sesion == Some(true) && lleva_sesion(&url) { red.poesessid.lock().unwrap().clone() } else { None };
     if let Some(g) = grupo {
-        if let Some(hasta) = red.bloqueos.lock().unwrap().get(g) {
-            let ahora = Instant::now();
-            if *hasta > ahora {
-                let s = (*hasta - ahora).as_secs() + 1;
-                return Err(tr!("Límite de peticiones del trade: espera {s} s", "Trade request limit: wait {s} s"));
-            }
-        }
+        red.esperar_turno(g, sesion.is_some()).await?;
     }
 
     let mut peticion = if es_get {
@@ -341,7 +309,6 @@ pub async fn http_json(
     } else {
         red.cliente.post(&url).json(&cuerpo.unwrap_or(Value::Null))
     };
-    let sesion = if con_sesion == Some(true) && lleva_sesion(&url) { red.poesessid.lock().unwrap().clone() } else { None };
     if let Some(sid) = &sesion {
         peticion = peticion.header("Cookie", format!("POESESSID={sid}"));
     }
@@ -349,12 +316,9 @@ pub async fn http_json(
     let estado = resp.status().as_u16();
 
     if let Some(g) = grupo {
-        if let Some(espera) = espera_por_limites(resp.headers(), estado) {
-            red.bloqueos.lock().unwrap().insert(g, Instant::now() + espera);
-        }
-        if let Some((libres, max, periodo)) = cupo_mas_ajustado(resp.headers()) {
-            red.cupos.lock().unwrap().insert(g, (libres, max, periodo, Instant::now()));
-        }
+        let mut limites = red.limites.lock().unwrap();
+        limites.respuesta(g, sesion.is_some(), resp.headers(), estado, ahora_ms());
+        red.guardar_limites(&limites);
     }
 
     let texto = resp.text().await.map_err(|e| tr!("Error leyendo la respuesta: {e}", "Error reading the response: {e}"))?;
@@ -375,22 +339,6 @@ pub async fn http_json(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn espera_cuando_se_agota_una_ventana() {
-        assert_eq!(calcular_espera("8:10:60,15:60:120", "3:10:0,5:60:0"), 0);
-        assert_eq!(calcular_espera("8:10:60,15:60:120", "8:10:0,5:60:0"), 10);
-        assert_eq!(calcular_espera("8:10:60,15:60:120", "1:10:0,1:60:90"), 90);
-    }
-
-    #[test]
-    fn cupo_de_la_ventana_mas_ajustada() {
-        let mut h = reqwest::header::HeaderMap::new();
-        h.insert("x-rate-limit-rules", "Ip".parse().unwrap());
-        h.insert("x-rate-limit-ip", "8:10:60,15:60:120".parse().unwrap());
-        h.insert("x-rate-limit-ip-state", "2:10:0,12:60:0".parse().unwrap());
-        assert_eq!(cupo_mas_ajustado(&h), Some((3, 15, 60)));
-    }
 
     #[test]
     fn solo_hosts_permitidos() {

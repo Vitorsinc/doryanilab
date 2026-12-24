@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { conMateriales, modsDeBase } from './bases';
 import { emparejarMods, type RespuestaModsPob } from './crafteo';
 import { parsearItem } from './item';
-import { conRango101, factorPeso101 } from './parche';
+import { conRango101 } from './parche';
 
 const mods = async (base: string) => (await modsDeBase({ base, nivelItem: 82, rareza: 'Rare' }))!;
 const de = (r: RespuestaModsPob, id: string) => r.pool.find((m) => m.id === id)!;
@@ -37,12 +37,11 @@ describe('parche 1.0.1', () => {
     expect(m.tier).toBe(m.totalTiers);
   });
 
-  it('cambia los pesos solo en su clase y solo con los datos anteriores', async () => {
+  it('los pesos son los de la 1.0.1 en cada clase', async () => {
     expect(de(await mods('Sapphire Ring'), 'FireDamagePercent1').peso).toBe(750);
     expect(de(await mods('Sapphire Ring'), 'LifeRegeneration1').peso).toBe(800);
     expect(de(await mods('Crimson Amulet'), 'LifeRegeneration10__').peso).toBe(800);
     const botas = (await mods('Adherent Leggings')).pool.find((m) => m.id === 'LifeRegeneration1');
     expect(botas?.peso).toBe(1000);
-    expect(factorPeso101('1.0.1', 'Rings', 'FireDamagePercent1')).toBe(1);
   });
 });

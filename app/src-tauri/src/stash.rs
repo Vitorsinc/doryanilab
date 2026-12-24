@@ -952,20 +952,32 @@ fn leer_grande(z: &Zona, blanco_min: u8) -> Option<String> {
     let grande = z.escala * TEXTO_MAX;
     let m = buscar_manchas(z, blanco_min);
     // El número está arriba a la izquierda. La mancha con contorno más alta marca la línea, y el primer dígito es el de
-    // más a la izquierda que empieza en ella (el dibujo del icono puede asomar por debajo).
-    let cerca: Vec<&Mancha> = m.digitos.iter().filter(|b| b.x <= INICIO_MAX * grande && b.contorno >= CONTORNO_MIN).collect();
+    // más a la izquierda que empieza en ella (el dibujo del icono puede asomar por debajo). El contorno del número corta el
+    // arte claro en manchas que asoman por encima o entre los dígitos: lo que no tiene forma de dígito no cuenta.
+    let cerca: Vec<&Mancha> =
+        m.digitos.iter().filter(|b| b.x <= INICIO_MAX * grande && b.contorno >= CONTORNO_MIN && b.parece_digito(grande)).collect();
     let arriba = cerca.iter().map(|b| b.y).fold(f32::INFINITY, f32::min);
-    let Some(primero) = cerca.iter().find(|b| b.y <= arriba + 3.0 * grande).filter(|b| b.parece_digito(grande)) else {
+    let Some(primero) = cerca.iter().find(|b| b.y <= arriba + 3.0 * grande) else {
         return Some(String::new());
     };
+    // Una mancha en la línea y antes del primer dígito puede esconder otro («14» se leería «4»): mejor dejarlo sin leer.
+    let tapado = m.digitos.iter().any(|b| {
+        b.x < primero.x
+            && b.y <= primero.y + 3.0 * grande
+            && b.abajo() > primero.y
+            && b.contorno >= CONTORNO_MIN
+            && !b.parece_digito(grande)
+    });
+    if tapado {
+        return None;
+    }
     let mut fila = vec![**primero];
     let mut punto = None;
     for b in &m.digitos {
-        if b.id == primero.id || b.x < primero.x || b.y >= primero.abajo() || b.abajo() <= primero.y {
+        if b.id == primero.id || b.x < primero.x || b.y >= primero.abajo() || b.abajo() <= primero.y || !b.parece_digito(grande) {
             continue;
         }
-        let encaja = b.parece_digito(grande)
-            && b.contorno >= CONTORNO_MIN
+        let encaja = b.contorno >= CONTORNO_MIN
             && (b.y - primero.y).abs() <= 3.0 * grande
             && (b.h - primero.h).abs() <= 3.0 * grande;
         if !encaja {
@@ -1312,6 +1324,29 @@ mod tests {
         assert_eq!(l.casillas.iter().filter(|c| c.imagen.is_some()).count(), 1);
         // El hueco de crafteo sirve para reconocer la pestaña, pero no guarda nada.
         assert!(l.casillas.iter().all(|c| c.id != "419,476"));
+    }
+
+    #[test]
+    fn el_arte_claro_del_icono_no_tapa_el_numero() {
+        // Zona de 64×40 en negro con dígitos de las plantillas y una mancha blanca más ancha que un dígito, como la del
+        // Orb of Annulment, que empezaba por encima del número y hacía leer el hueco como vacío.
+        let leer_con = |mancha: (usize, usize, usize, usize), signos: &[(char, usize)]| {
+            let (w, h) = (64, 40);
+            let mut rgb = vec![0u8; w * h * 3];
+            let mut pintar = |x: usize, y: usize| rgb[(y * w + x) * 3..][..3].fill(255);
+            let (mx, my, mw, mh) = mancha;
+            (my..my + mh).flat_map(|y| (mx..mx + mw).map(move |x| (x, y))).for_each(|(x, y)| pintar(x, y));
+            for (signo, cx) in signos {
+                let g = datos().digitos.iter().find(|d| d.signo == *signo).unwrap();
+                let g = reescalar(&g.datos, DIGITO_ANCHO, DIGITO_ALTO, 9, 15, Reescalado::Area);
+                g.iter().enumerate().filter(|(_, v)| **v > 110.0).for_each(|(k, _)| pintar(cx + k % 9, 18 + k / 9));
+            }
+            let img = Imagen { rgb: &rgb, ancho: w, alto: h };
+            leer_grande(&Zona { img, x: 0, y: 0, w, h, escala: 1.0 }, BLANCO)
+        };
+        assert_eq!(leer_con((12, 2, 16, 14), &[('1', 10), ('4', 21)]).as_deref(), Some("14"));
+        // En la línea del número y delante de él puede esconder un dígito: sin leer, no «4».
+        assert_eq!(leer_con((0, 18, 16, 15), &[('4', 17)]), None);
     }
 
     #[test]

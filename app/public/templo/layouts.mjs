@@ -51,7 +51,7 @@ function layout(forges, mirrored) {
     }
   }
   const forge = segment(positions('D9 C9 B9 A9 A8 A7 A6 A5 A4 A3 A2 A1'), 'golem', 'smithy')
-  const corner = forge.slice(0, 7).filter((i) => i !== at.A9)
+  const corner = positions('D9 C9 A7 A6')
   const military = positions('B1 C1 D1 E1 F1 G1 H1 I1 I2 I3 I4 I5 I6 I7 I8 I9 H9 G9 G8')
   segment(military.slice(0, 6), 'armoury', 'garrison', 'spymaster', 'garrison', 'armoury', 'garrison')
   segment(military.slice(6, -1), 'commander', 'garrison')
@@ -94,45 +94,29 @@ export function supportsGenerator(plan, card) {
   return pathAnchor(card) && card.mask & direction(plan.at.E8, plan.at.F8)
 }
 
-export function forgeOpening(plan, board, cards) {
-  if (!plan.forges || board[plan.at.F8]) return 0
-  if (!board[67] && !cards.some((c) => supportsGenerator(plan, c) && c.mask & direction(67, 76))) return 0
-  const available = cards.map((c) => c.id)
-  let count = 0
-  for (const i of plan.entry.slice(1)) {
-    const k = available.indexOf(plan.route.get(i))
-    if (board[i] || k === -1) break
-    available.splice(k, 1)
-    count++
-  }
-  return count
+function established(plan, board, core) {
+  const { at, forges } = plan
+  if (forges) return core.has(at.F8) && (core.has(at.G8) || core.has(at.G9))
+  return core.has(at.B1) && (core.has(at.C1) || board[at.B2]?.id === 'path')
 }
 
-export function chooseLayout(board, active, boss, estimate) {
+export function chooseLayout(board, boss) {
   let best
   for (const plan of layouts) {
-    const { at, route, road, anchor, forges } = plan
-    const entry = board[at.E8]
-    if (forges && entry && !supportsGenerator(plan, entry)) continue
+    const { route, road, anchor } = plan
+    const entry = board[plan.at.E8]
+    if (plan.forges && entry && !supportsGenerator(plan, entry)) continue
     const core = new Set()
     const blocked = []
-    let built = 0
     for (const i of route.keys()) {
       if (!board[i]) continue
-      if (matches(plan, board, i)) {
-        core.add(i)
-        if (active.has(i)) built++
-      } else if (board[i].id !== 'path' || !road.includes(i)) blocked.push(i)
+      if (matches(plan, board, i)) core.add(i)
+      else if (board[i].id !== 'path' || !road.includes(i)) blocked.push(i)
     }
     if (board[anchor] && anchor !== boss) blocked.push(anchor)
-    const helpers = road.filter((i) => board[i]?.id === 'path' && active.has(i)).length
-    const blockedRoad = road.filter(
-      (i) => board[i] && board[i].id !== 'path' && !core.has(i) && i !== boss,
-    ).length
-    const conflicts = blocked.filter((i) => i !== boss).length
-    const score =
-      estimate(plan, core, built, helpers) - conflicts * 7 - blockedRoad * 2 + (boss === anchor ? 3 : 0)
-    if (!best || score > best.score) best = { plan, core, blocked, score }
+    if (best && (core.size <= best.core.size || (core.size < 12 && !established(plan, board, core))))
+      continue
+    best = { plan, core, blocked }
   }
   return best
 }

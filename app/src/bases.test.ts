@@ -10,6 +10,10 @@ describe('bases', () => {
     expect(claseDeBase({ tipo: 'Staff' })).toBe('Staves');
     expect(claseDeBase({ tipo: 'Shield', subtipo: 'Evasion' })).toBe('Bucklers');
     expect(claseDeBase({ tipo: 'Shield', subtipo: 'Armour' })).toBe('Shields');
+    // Como los nombra PoB2 desde la 0.28.
+    expect(claseDeBase({ tipo: 'Quarterstaff' })).toBe('Quarterstaves');
+    expect(claseDeBase({ tipo: 'Buckler', subtipo: 'Evasion' })).toBe('Bucklers');
+    for (const tipo of ['Targe', 'Crest Shield', 'Tower Shield']) expect(claseDeBase({ tipo, subtipo: 'Armour' })).toBe('Shields');
     expect(claseDeBase({ tipo: 'Jewel' })).toBe('Jewels');
     expect(claseDeBase({ tipo: 'Charm' })).toBeUndefined();
   });
