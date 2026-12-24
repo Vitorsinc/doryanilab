@@ -5,7 +5,7 @@ export type EstadoEtiqueta = 'cargando' | 'ok' | 'desconocido';
 export type ModoEtiqueta = 'linea' | 'celda';
 
 export interface EtiquetaRune {
-  /** Hueco del stash al que pertenece: se quita mientras un tooltip lo tape. */
+  /** Identifica el hueco, la fila o la opción a la que pertenece: se quita mientras un tooltip lo tape. */
   hueco?: string;
   x: number;
   y: number;

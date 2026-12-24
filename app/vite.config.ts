@@ -15,6 +15,7 @@ export default defineConfig({
         principal: fileURLToPath(new URL('./principal.html', import.meta.url)),
         templo: fileURLToPath(new URL('./templo.html', import.meta.url)),
         tarjetas: fileURLToPath(new URL('./tarjetas.html', import.meta.url)),
+        ficha: fileURLToPath(new URL('./ficha.html', import.meta.url)),
         etiquetas: fileURLToPath(new URL('./etiquetas.html', import.meta.url)),
       },
     },

@@ -61,7 +61,7 @@ body {
   font-weight: 500;
 }
 
-/* Precios del stash. Sin sombra: caería sobre el marco, que se vigila para saber si lo tapa un tooltip (stash.rs). */
+/* Sin sombra: caería sobre lo que se vigila alrededor para saber si lo tapa un tooltip (stash.rs y tapado.rs). */
 .etiqueta[data-hueco] {
   box-shadow: none;
 }

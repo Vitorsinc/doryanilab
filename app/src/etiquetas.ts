@@ -56,15 +56,20 @@ function pintar(payload: PayloadEtiquetas): void {
   avisarDondeEstan();
 }
 
-/** El núcleo necesita saber qué píxeles son nuestros precios del stash para no tomarlos por un tooltip. */
+/** El núcleo necesita saber qué píxeles son nuestros precios, para no tomarlos por un tooltip, y de qué objeto es cada uno. */
 function avisarDondeEstan(): void {
-  if (!esTauri || !contenedor) return;
+  if (!esTauri || !contenedor || !ultimoPayload) return;
   const dpr = window.devicePixelRatio || 1;
-  const zonas = [...contenedor.querySelectorAll('[data-hueco]')].map((div) => {
-    const c = div.getBoundingClientRect();
-    return [Math.floor(c.left * dpr), Math.floor(c.top * dpr), Math.ceil(c.width * dpr) + 1, Math.ceil(c.height * dpr) + 1];
+  const pintadas = ultimoPayload.etiquetas.flatMap((e, i) => {
+    const c = contenedor.children[i]?.getBoundingClientRect();
+    if (!e.hueco || !c) return [];
+    return [{
+      hueco: e.hueco,
+      etiqueta: [Math.floor(c.left * dpr), Math.floor(c.top * dpr), Math.ceil(c.width * dpr) + 1, Math.ceil(c.height * dpr) + 1],
+      objeto: [e.x, e.y, e.ancho, e.alto].map(Math.round),
+    }];
   });
-  void invoke('etiquetas_pintadas', { zonas }).catch(() => {});
+  void invoke('etiquetas_pintadas', { pintadas }).catch(() => {});
 }
 
 // Al llegar la fuente o el icono de una divisa cambia el ancho.

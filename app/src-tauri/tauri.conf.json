@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "DoryaniLab",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "identifier": "com.vitorsinc.onmypath",
   "build": {
     "beforeDevCommand": "npm run web:dev",
@@ -30,6 +30,21 @@
         "url": "etiquetas.html",
         "title": "DoryaniLab",
         "width": 800,
+        "height": 600,
+        "transparent": true,
+        "decorations": false,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "visible": false,
+        "focus": false
+      },
+      {
+        "label": "ficha",
+        "url": "ficha.html",
+        "title": "DoryaniLab",
+        "width": 340,
         "height": 600,
         "transparent": true,
         "decorations": false,
