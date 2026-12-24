@@ -58,7 +58,8 @@ if __mainObject__.promptMsg then
 end
 
 local build
-local buildCargada -- { ruta, mtime } de la build cargada, para no recargarla en cada item
+local buildCargada -- { ruta, mtime, ajustes } de la build cargada, para no recargarla en cada item
+local deLaBuild -- lo que traía la build antes de aplicar los ajustes de la app (ver aplicarAjustes)
 local ofertas = {} -- ofertas del trade ya calculadas con esta build: el overlay y la ventana principal piden las mismas
 local contextos = {} -- calculadora de cada set de armas de esta build (ver contextoSet)
 
@@ -83,8 +84,11 @@ local function comprobarArboles(xml)
   end
 end
 
-local function cargar(ruta, mtime)
-  if buildCargada and buildCargada.ruta == ruta and buildCargada.mtime == mtime then return end
+local aplicarAjustes -- más abajo: necesita copiarStats
+
+local function cargar(ruta, mtime, ajustes)
+  if buildCargada and buildCargada.ruta == ruta and buildCargada.mtime == mtime and buildCargada.ajustes == ajustes then return end
+  buildCargada = nil
   local xml = leerArchivo(ruta)
   comprobarArboles(xml)
   if GlobalCache and GlobalCache.cachedData and wipeGlobalCache then wipeGlobalCache() end
@@ -93,7 +97,8 @@ local function cargar(ruta, mtime)
   runCallback("OnFrame")
   build = __mainObject__.main.modes["BUILD"]
   if not (build and build.calcsTab) then error(tr("PoB2 no pudo cargar la build", "PoB2 couldn't load the build")) end
-  buildCargada = { ruta = ruta, mtime = mtime }
+  aplicarAjustes(ajustes and json.decode(ajustes) or {})
+  buildCargada = { ruta = ruta, mtime = mtime, ajustes = ajustes }
   ofertas = {}
   contextos = {}
 end
@@ -112,9 +117,165 @@ local function copiarStats(salidaCalc, sinDps)
   return t
 end
 
+-- «Cómo se calcula»: lo que en PoB2 se elige en su ventana (habilidad principal y pestaña Config). La app lo guarda por
+-- build y llega con cada petición; el archivo de la build no se toca. Solo se admiten estas opciones de Config.
+local CONFIG = {
+  "enemyIsBoss", "multiplierRage", "multiplierNearbyEnemies",
+  "usePowerCharges", "useFrenzyCharges", "useEnduranceCharges",
+  "conditionMoving", "conditionFullLife", "conditionLowLife", "conditionLowMana", "conditionFullEnergyShield",
+  "conditionHitRecently", "conditionCritRecently", "conditionKilledRecently", "conditionBeenHitRecently", "conditionBlockedRecently",
+  "conditionEnemyFullLife", "conditionEnemyLowLife", "conditionEnemyArmourBroken", "conditionEnemyCursed",
+  "conditionEnemyStunned", "conditionEnemyHeavyStunned", "conditionEnemyBleeding", "conditionEnemyPoisoned",
+  "conditionEnemyIgnited", "conditionEnemyChilled", "conditionEnemyFrozen", "conditionEnemyShocked", "conditionEnemyElectrocuted",
+  "conditionEnemyMaimed", "conditionEnemyBlinded", "conditionEnemyIntimidated",
+}
+local opcionesConfig -- var -> su definición en PoB2 (las que esta versión tenga)
+
+local function definicion(var)
+  if not opcionesConfig then
+    opcionesConfig = {}
+    for _, o in ipairs(require("Modules.ConfigOptions")) do if o.var then opcionesConfig[o.var] = o end end
+  end
+  return opcionesConfig[var]
+end
+
+local function valorConfig(var)
+  local tab, tipo = build.configTab, definicion(var).type
+  local v = tab.configSets[tab.activeConfigSetId].input[var]
+  if v == nil then
+    local defecto = tab.defaultState[var]
+    if tipo == "check" then return defecto == true elseif tipo == "list" then return defecto else return 0 end
+  end
+  return v
+end
+
+local function valorValido(def, v)
+  if def.type == "check" then return type(v) == "boolean" end
+  if def.type == "list" then
+    for _, o in ipairs(def.list) do if o.val == v then return true end end
+    return false
+  end
+  return type(v) == "number" and v >= 0 and v <= 999 and v == math.floor(v)
+end
+
+-- Habilidades activas de la build. La clave es la habilidad y qué copia es: los índices cambian al actualizar la build.
+local function habilidades()
+  local lista, veces = {}, {}
+  for i, g in ipairs(build.skillsTab.socketGroupList) do
+    if g.enabled then
+      for j, s in ipairs(g.displaySkillList or {}) do
+        local efecto = s.activeEffect and s.activeEffect.grantedEffect
+        if efecto then
+          local id = efecto.id or efecto.name
+          veces[id] = (veces[id] or 0) + 1
+          lista[#lista + 1] = { grupo = i, activa = j, clave = id .. "#" .. veces[id], nombre = efecto.name }
+        end
+      end
+    end
+  end
+  return lista
+end
+
+local function habilidadPuesta(lista)
+  local g = build.skillsTab.socketGroupList[build.mainSocketGroup]
+  for _, h in ipairs(lista) do
+    if h.grupo == build.mainSocketGroup and h.activa == (g.mainActiveSkill or 1) then return h end
+  end
+end
+
+local function recalcular()
+  build.configTab:BuildModList()
+  build.buildFlag = true
+  runCallback("OnFrame")
+end
+
+aplicarAjustes = function(ajustes)
+  local puesta = habilidadPuesta(habilidades())
+  local salidaCalc = build.calcsTab.mainOutput or {}
+  deLaBuild = { habilidad = puesta and puesta.clave, nombre = puesta and puesta.nombre, stats = copiarStats(salidaCalc), config = {} }
+  deLaBuild.fullDps = (salidaCalc.FullDPS or 0) > 0 or nil
+  local input = build.configTab.configSets[build.configTab.activeConfigSetId].input
+  local cambia = false
+  for _, var in ipairs(CONFIG) do
+    local def = definicion(var)
+    if def then
+      deLaBuild.config[var] = valorConfig(var)
+      local v = ajustes.config and ajustes.config[var]
+      if v ~= nil and valorValido(def, v) and v ~= deLaBuild.config[var] then
+        input[var] = v
+        cambia = true
+      end
+    end
+  end
+  if ajustes.habilidad then
+    local elegida
+    for _, h in ipairs(habilidades()) do if h.clave == ajustes.habilidad then elegida = h end end
+    deLaBuild.perdida = not elegida or nil
+    if elegida then
+      build.mainSocketGroup = elegida.grupo
+      build.skillsTab.socketGroupList[elegida.grupo].mainActiveSkill = elegida.activa
+      -- Con el Full DPS de PoB2 mandaría su suma y no la habilidad elegida.
+      for _, g in ipairs(build.skillsTab.socketGroupList) do g.includeInFullDPS = false end
+      cambia = true
+    end
+  end
+  if cambia then recalcular() end
+end
+
+-- Lo que enseña Ajustes › Builds › Cómo se calcula.
+local function opcionesCalculo()
+  local lista = habilidades()
+  local puesta = habilidadPuesta(lista)
+  local grupos = build.skillsTab.socketGroupList
+  local antes = build.mainSocketGroup
+  local vistas = {}
+  for _, h in ipairs(lista) do
+    local g = grupos[h.grupo]
+    local activaAntes = g.mainActiveSkill
+    build.mainSocketGroup, g.mainActiveSkill = h.grupo, h.activa
+    local ok, stats = pcall(function() return select(2, build.calcsTab.calcs.getMiscCalculator(build)) end)
+    g.mainActiveSkill = activaAntes
+    stats = ok and stats or {}
+    local dps = (stats.CombinedDPS or 0) > 0 and stats.CombinedDPS or stats.TotalDPS or 0 -- como `dpsDe` en mejora.ts
+    if dps > 0 or puesta and h.clave == puesta.clave then vistas[#vistas + 1] = { clave = h.clave, nombre = h.nombre, dps = dps } end
+  end
+  build.mainSocketGroup = antes
+  recalcular() -- las pruebas cambian el entorno del que salen las opciones que vienen al caso
+
+  local tab = build.configTab
+  local config, conocidas = {}, {}
+  for _, var in ipairs(CONFIG) do
+    conocidas[var] = true
+    if definicion(var) then
+      local control = tab.varControls[var]
+      local ok, visible = pcall(function() return control:IsShown() end)
+      config[#config + 1] = { var = var, valor = valorConfig(var), original = deLaBuild.config[var], visible = not ok or visible and true or false }
+    end
+  end
+  -- Lo demás que la build trae puesto en Config, con el texto de PoB2.
+  local otras = {}
+  local juego = tab.configSets[tab.activeConfigSetId]
+  for var, v in pairs(juego.input) do
+    local def = not conocidas[var] and definicion(var)
+    if def and def.label and v and v ~= 0 and v ~= "" and v ~= tab.defaultState[var] then
+      local texto = def.label:gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", ""):gsub("[:?]%s*$", "")
+      otras[#otras + 1] = v == true and texto or texto .. ": " .. tostring(v)
+    end
+  end
+  table.sort(otras)
+  return {
+    habilidades = vistas, habilidad = puesta and puesta.clave, config = config, otras = otras,
+    original = { habilidad = deLaBuild.habilidad, nombre = deLaBuild.nombre, fullDps = deLaBuild.fullDps, stats = deLaBuild.stats },
+    perdida = deLaBuild.perdida, stats = copiarStats(build.calcsTab.mainOutput),
+  }
+end
+
 local function infoBuild()
   local spec = build.spec
+  local puesta = habilidadPuesta(habilidades())
   return {
+    habilidad = puesta and puesta.nombre,
+    enemigo = definicion("enemyIsBoss") and valorConfig("enemyIsBoss"),
     nombre = build.buildName,
     nivel = build.characterLevel,
     clase = spec and spec.curClassName,
@@ -279,6 +440,16 @@ local function otraManoQueSale(item, hueco)
   if ok and not cabe then return pieza end
 end
 
+-- m.line puede llevar el rango del mod («+(7-10)%», con la tirada en m.range) y, con catalizadores, el valor base:
+-- se da el valor que muestra el juego.
+local function textoMod(m)
+  if m.line:find("%(%-?[%d%.]+%-%-?[%d%.]+%)") or (m.valueScalar and m.valueScalar ~= 1) then
+    local ok, subida = pcall(itemLib.applyRange, m.line, m.range or 1, m.valueScalar or 1, m.corruptedRange)
+    if ok and type(subida) == "string" then return subida end
+  end
+  return m.line
+end
+
 -- Texto de los mods del item equipado (implícitos, runas, explícitos) para compararlos con el analizado.
 local function lineasItem(item)
   local lineas = {}
@@ -287,14 +458,7 @@ local function lineasItem(item)
   for idx, campo in ipairs({ "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }) do
     for _, m in ipairs(item[campo] or {}) do
       if type(m) == "table" and type(m.line) == "string" then
-        local linea = m.line
-        -- m.line puede llevar el rango del mod («+(7-10)%», con la tirada en m.range) y, con catalizadores, el valor base:
-        -- se pone el valor que muestra el juego.
-        if linea:find("%(%-?[%d%.]+%-%-?[%d%.]+%)") or (m.valueScalar and m.valueScalar ~= 1) then
-          local ok, subida = pcall(itemLib.applyRange, linea, m.range or 1, m.valueScalar or 1, m.corruptedRange)
-          if ok and type(subida) == "string" then linea = subida end
-        end
-        lineas[#lineas + 1] = linea
+        lineas[#lineas + 1] = textoMod(m)
         if idx <= 3 then n_imp = n_imp + 1 end
       end
     end
@@ -548,11 +712,211 @@ end
 local function datosPasiva(nodo, set)
   local tipo = nodo.ascendancyName and "ascendencia" or nodo.isAttribute and "atributo"
     or ({ Keystone = "clave", Notable = "notable", Socket = "joya" })[nodo.type] or "normal"
-  return { id = nodo.stringId, nombre = nodo.dn or nodo.name, tipo = tipo, set = set or 0, stats = nodo.sd and table.concat(nodo.sd, "\n") or nil }
+  local conInicio
+  for _, id in ipairs(nodo.linkedId or {}) do
+    local otro = build.spec.tree.nodes[id]
+    if otro and (otro.type == "ClassStart" or otro.type == "AscendClassStart") then conInicio = true end
+  end
+  return {
+    id = nodo.stringId, nombre = nodo.dn or nodo.name, tipo = tipo, set = set or 0, stats = nodo.sd and table.concat(nodo.sd, "\n") or nil,
+    grande = (nodo.type == "Notable" or nodo.type == "Keystone" or nodo.type == "Socket") or nil,
+    icono = nodo.icon, conInicio = conInicio,
+  }
+end
+
+-- Las recompensas de la campaña (Uhtred's Boon, Gemrot Skull…) están en el árbol, pero no se eligen: no se comparan.
+local function esRecompensa(nodo)
+  return nodo.icon and nodo.icon:lower():find("bonusicons", 1, true) ~= nil
+end
+
+-- Para dibujar el árbol como en el juego (principal/arbol-guia.ts). Los nodos van seguidos, de 7 en 7: x, y, radio del
+-- icono, radio del marco, icono, marco y marco cogido, estos tres como posición en `nombres` (0 si no hay). Las líneas,
+-- también de 7 en 7: x1, y1, x2, y2, 1 si es un arco, y el centro del arco. La ascendencia (`ascend`) va en el centro,
+-- como en el juego, y no en el borde donde la pone PoB2; las demás no salen.
+-- Apunta en `usadas[id]` el nodo que le toca a cada pasiva de la build y de la guía.
+local function dibujoArbol(usadas, clase, ascend)
+  local tree = build.spec.tree
+  local nombres, indices = {}, {}
+  local function indice(nombre)
+    if type(nombre) ~= "string" then return 0 end
+    if not indices[nombre] then
+      nombres[#nombres + 1] = nombre
+      indices[nombre] = #nombres
+    end
+    return indices[nombre]
+  end
+  local function entero(v) return math.floor(v + 0.5) end
+  local function meter(lista, ...)
+    for _, v in ipairs({ ... }) do lista[#lista + 1] = v end
+  end
+  local fondoAscend = ascend and ascend.background
+  local function vale(n)
+    if not (n and n.x and n.group and n.stringId) or n.type == "OnlyImage" or n.type == "Mastery" or n.type == "ClassStart" or esRecompensa(n) then return false end
+    -- Hay nodos sueltos, sin conexión con nada, que el juego tampoco enseña.
+    if not n.ascendancyName then return #(n.linkedId or {}) > 0 or usadas[n.stringId] ~= nil end
+    local suya = tree.ascendNameMap[n.ascendancyName]
+    return fondoAscend ~= nil and suya ~= nil and suya.ascendClass == ascend
+  end
+  local function lugar(n)
+    if n.ascendancyName then return n.x - fondoAscend.x, n.y - fondoAscend.y end
+    return n.x, n.y
+  end
+
+  local lista, lineas, aristas, total = {}, {}, {}, 0
+  -- Nombre y efectos de cada nodo: `texto` dice cuál de `textos` le toca, que muchos se repiten.
+  local textos, texto, indiceTexto = {}, {}, {}
+  for _, n in pairs(tree.nodes) do
+    if vale(n) then
+      local x, y = lugar(n)
+      if n.type ~= "AscendClassStart" then
+        local medida = n.targetSize or {}
+        local marco = n.nodeOverlay or tree.nodeOverlay[n.type] or {}
+        local rIcono = medida.width or 37
+        meter(lista, entero(x), entero(y), rIcono, medida.overlay and medida.overlay.width or rIcono, indice(n.icon), indice(marco.unalloc), indice(marco.alloc))
+        if usadas[n.stringId] then usadas[n.stringId].nodo = total end
+        local t = (n.dn or n.name or "") .. (n.sd and #n.sd > 0 and "\n" .. table.concat(n.sd, "\n") or "")
+        if not indiceTexto[t] then
+          textos[#textos + 1] = t
+          indiceTexto[t] = #textos
+        end
+        texto[#texto + 1] = indiceTexto[t]
+        total = total + 1
+      end
+      for _, c in ipairs(n.connections or {}) do
+        local otro = tree.nodes[c.id]
+        if otro ~= n and vale(otro) and otro.ascendancyName == n.ascendancyName then
+          local x2, y2 = lugar(otro)
+          local arco, cx, cy = 0, 0, 0
+          local r = c.orbit ~= 0 and tree.orbitRadii[math.abs(c.orbit) + 1]
+          local dx, dy = x2 - x, y2 - y
+          local d = math.sqrt(dx * dx + dy * dy)
+          if r and d > 0 and d < r * 2 then
+            local perp = math.sqrt(r * r - d * d / 4) * (c.orbit > 0 and 1 or -1)
+            arco, cx, cy = 1, x + dx / 2 + perp * dy / d, y + dy / 2 - perp * dx / d
+          elseif c.orbit == 0 and n.g == otro.g and n.o == otro.o and n.o > 0 then
+            arco, cx, cy = 1, n.group.x + x - n.x, n.group.y + y - n.y
+          end
+          if usadas[n.stringId] and usadas[otro.stringId] then aristas[#aristas + 1] = { n.stringId, otro.stringId, #lineas / 7 } end
+          meter(lineas, entero(x), entero(y), entero(x2), entero(y2), arco, entero(cx), entero(cy))
+        end
+      end
+    end
+  end
+
+  local fondo
+  local inicio = clase and clase.startNodeId and tree.nodes[clase.startNodeId]
+  if clase and clase.background then
+    local b = clase.background
+    fondo = {
+      imagen = (fondoAscend or b).image, radio = b.width, anillo = b.bg and b.bg.width or nil,
+      angulo = inicio and inicio.x and math.pi / 2 + math.atan2(inicio.y - b.y, inicio.x - b.x) or nil,
+    }
+  end
+  return { nombres = nombres, nodos = lista, lineas = lineas, aristas = aristas, fondo = fondo, textos = textos, texto = texto }
+end
+
+-- Una gema que la build no tiene, al nivel más alto que puede usar el personaje y sin calidad.
+local function gemaNueva(gema)
+  local nivel = 1
+  for n, datos in pairs(gema.grantedEffect.levels) do
+    if n > nivel and n <= (gema.naturalMaxLevel or 20) and (datos.levelRequirement or 0) <= build.characterLevel then nivel = n end
+  end
+  return {
+    level = nivel, quality = 0, count = 1, enabled = true, enableGlobal1 = true, enableGlobal2 = true, corruptLevel = 0,
+    nameSpec = gema.name, gemId = gema.id, skillId = gema.grantedEffectId, gemData = gema,
+  }
+end
+
+-- Ficha de una gema, redactada por PoB2: sus líneas con los códigos de color de PoB («^7», «^x8888FF»); «» es un separador.
+-- `instancia` es la gema de la build; sin ella, al nivel más alto que puede usar el personaje. nil si PoB2 no la da.
+local function fichaGema(gema, instancia)
+  instancia = instancia or gemaNueva(gema)
+  local lineas = {}
+  local tooltip = {
+    AddLine = function(_, _, texto)
+      texto = tostring(texto)
+      local color = texto:match("^%s*(%^x%x%x%x%x%x%x)") or ""
+      for l in (texto .. "\n"):gmatch("(.-)\n") do
+        -- A los supports les pone un «Cast Time: Instant» que el juego no enseña.
+        if l ~= "" and not (gema.grantedEffect.support and l:find("Cast Time:", 1, true)) then lineas[#lineas + 1] = l:find("^%s*%^") and l or color .. l end
+      end
+    end,
+    AddSeparator = function() if #lineas > 0 and lineas[#lineas] ~= "" then lineas[#lineas + 1] = "" end end,
+  }
+  local principal = __mainObject__.main
+  local avisos = principal.notSupportedModTooltips
+  principal.notSupportedModTooltips = false
+  local ok, err = pcall(function() LoadModule("Classes/GemTooltip").AddGemTooltip(tooltip, build, instancia) end)
+  principal.notSupportedModTooltips = avisos
+  if not ok then
+    print("sin ficha de " .. tostring(gema.name) .. ": " .. tostring(err))
+    return nil
+  end
+  -- En rojo van los efectos que PoB2 no calcula: aquí son texto como los demás.
+  for i, l in ipairs(lineas) do
+    if l:sub(1, #colorCodes.UNSUPPORTED) == colorCodes.UNSUPPORTED then lineas[i] = colorCodes.MAGIC .. l:sub(#colorCodes.UNSUPPORTED + 1) end
+  end
+  return lineas
+end
+
+-- Lo que lleva la ficha de un item: propiedades, requisitos y mods, con cuántos no son explícitos.
+local function fichaItem(item, mods, nImp)
+  local req = item.requirements or {}
+  local requisitos = {}
+  if (req.level or 0) > 1 then requisitos[1] = "Level " .. req.level end
+  for _, a in ipairs({ "str", "dex", "int" }) do
+    local n = req[a .. "Mod"] or req[a] or 0
+    if n > 0 then requisitos[#requisitos + 1] = math.floor(n) .. " " .. a:sub(1, 1):upper() .. a:sub(2) end
+  end
+  return {
+    nombre = item.title or item.name, base = item.baseName, rareza = item.rarity, mods = mods, implicitos = nImp,
+    propiedades = propiedadesItem(item), requisitos = #requisitos > 0 and table.concat(requisitos, ", ") or nil, corrupto = item.corrupted or nil,
+  }
+end
+
+-- Un único por su nombre, con tiradas medias. nil si PoB2 no lo conoce.
+local function itemUnico(nombre)
+  for _, lista in pairs(data.uniques) do
+    for _, raw in pairs(lista) do
+      if type(raw) == "string" and raw:match("^%s*([^\r\n]+)") == nombre then
+        local ok, item = pcall(function() return new("Item"):Item(raw, "UNIQUE", true) end)
+        if ok and item.base then return item end
+      end
+    end
+  end
+end
+
+-- Su ficha lleva el rango de cada mod en vez de una tirada.
+local function fichaUnico(nombre)
+  local ok, ficha = pcall(function()
+    local item = itemUnico(nombre)
+    if not item then return nil end
+    local mods, nImp = {}, 0
+    for i, campo in ipairs({ "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }) do
+      for _, m in ipairs(item[campo] or {}) do
+        if m.line and m.line ~= "" and item:CheckModLineVariant(m) then
+          mods[#mods + 1] = m.line
+          if i <= 3 then nImp = nImp + 1 end
+        end
+      end
+    end
+    item.quality = 0 -- PoB2 le pone la suya por defecto
+    item:BuildModList()
+    return fichaItem(item, mods, nImp)
+  end)
+  return ok and ficha or nil
 end
 
 local function datosGema(gema)
   return { id = gema.gameId, nombre = gema.name, familia = gema.gemFamily, grado = gema.Tier }
+end
+
+-- La habilidad de la que es el DPS de la build.
+local function nombrePrincipal()
+  local g = build.skillsTab.socketGroupList[build.mainSocketGroup]
+  local activa = g and g.displaySkillList and g.displaySkillList[g.mainActiveSkill or 1]
+  local efecto = activa and activa.activeEffect and activa.activeEffect.grantedEffect
+  return efecto and efecto.name or nil
 end
 
 local function compararGuia(guia)
@@ -567,6 +931,7 @@ local function compararGuia(guia)
 
   local desconocidas = {}
   local pasivas, skills, equipo = {}, {}, {}
+  local gemas = {} -- las que salen, por nombre: { gema, instancia de la build si la lleva }
   for _, e in ipairs(entradas(guia.passives)) do
     if porId[e.id] then
       local p = datosPasiva(porId[e.id], tonumber(e.weapon_set))
@@ -581,6 +946,7 @@ local function compararGuia(guia)
     local variantes = data.gemsByGameId[e.id]
     local gema = variantes and variantes[next(variantes)]
     if not gema then desconocidas[#desconocidas + 1] = e.id; return end
+    gemas[gema.name] = gemas[gema.name] or { gema = gema }
     local g = datosGema(gema)
     g.desde, g.hasta = desdeHasta(e)
     g.nota = type(e.additional_text) == "string" and e.additional_text or nil
@@ -609,11 +975,11 @@ local function compararGuia(guia)
   for id, nodo in pairs(build.spec.allocNodes) do
     -- El nodo del árbol y no el de la build: uno de atributo ya elegido cambia de nombre.
     local original = nodos[id]
-    if original and original.stringId and original.type ~= "ClassStart" and original.type ~= "AscendClassStart" then
+    if original and original.stringId and not esRecompensa(original) and original.type ~= "ClassStart" and original.type ~= "AscendClassStart" then
       mias[#mias + 1] = datosPasiva(original, nodo.allocMode)
     end
   end
-  for _, grupo in ipairs(build.skillsTab.socketGroupList) do
+  for i, grupo in ipairs(build.skillsTab.socketGroupList) do
     -- Las habilidades que da el equipo (grupo.source) no son gemas.
     if grupo.enabled and not grupo.source then
       local activas, soportes = {}, {}
@@ -622,10 +988,12 @@ local function compararGuia(guia)
         if gema and gema.gameId then
           local destino = gema.grantedEffect and gema.grantedEffect.support and soportes or activas
           destino[#destino + 1] = datosGema(gema)
+          if not (gemas[gema.name] and gemas[gema.name].mia) then gemas[gema.name] = { gema = gema, mia = g } end
         end
       end
       for _, a in ipairs(activas) do
         a.soportes = soportes
+        a.grupo = i
         misSkills[#misSkills + 1] = a
       end
     end
@@ -633,17 +1001,179 @@ local function compararGuia(guia)
   for _, slot in ipairs(build.itemsTab.orderedSlots) do
     local _, item = piezaDe(slot.slotName)
     if item and not slot.nodeId and not slot.parentSlot then
-      miEquipo[#miEquipo + 1] = { hueco = slot.slotName, nombre = item.title or item.name, base = item.baseName, rareza = item.rarity }
+      local ficha = fichaItem(item, lineasItem(item))
+      ficha.hueco = slot.slotName
+      miEquipo[#miEquipo + 1] = ficha
     end
   end
+  local usadas = {}
+  for _, lista in ipairs({ pasivas, mias }) do
+    for _, p in ipairs(lista) do usadas[p.id] = usadas[p.id] or {} end
+  end
   local ascendencia = type(guia.ascendancy) == "string" and build.spec.tree.internalAscendNameMap and build.spec.tree.internalAscendNameMap[guia.ascendancy]
+  -- La de la guía; si no dice cuál es, la mía.
+  local clase = build.spec.tree.classes[build.spec.curClassId]
+  local ascend = ascendencia and ascendencia.ascendClass or (build.spec.curAscendClassId ~= 0 and clase and clase.classes[build.spec.curAscendClassId]) or nil
+  local arbol = dibujoArbol(usadas, ascendencia and ascendencia.class or clase, ascend)
+  for _, lista in ipairs({ pasivas, mias }) do
+    for _, p in ipairs(lista) do p.nodo = usadas[p.id].nodo end
+  end
+  local fichas = { gemas = {}, unicos = {} }
+  for nombre, g in pairs(gemas) do fichas.gemas[nombre] = fichaGema(g.gema, g.mia) end
+  for _, p in ipairs(equipo) do
+    if p.unico and not fichas.unicos[p.unico] then fichas.unicos[p.unico] = fichaUnico(p.unico) end
+  end
+  local _, base = build.calcsTab:GetMiscCalculator()
   return {
+    fichas = fichas,
+    principal = nombrePrincipal(),
+    base = copiarStats(base), ajustes = buildCargada.ajustes, -- si algo cambia, los cambios ya calculados (cambioGuia) no valen
     build = infoBuild(),
     ascendencia = ascendencia and ascendencia.ascendClass and ascendencia.ascendClass.name or nil,
     guia = { pasivas = pasivas, skills = skills, equipo = equipo },
     mia = { pasivas = mias, skills = misSkills, equipo = miEquipo },
     desconocidas = desconocidas,
+    arbol = arbol,
   }
+end
+
+-- Lo que gana o pierde la build con uno de los cambios que pide la guía, hecho él solo. No deja la build tocada.
+-- `cambio` (comparar-guia.ts, CambioGuia) es uno de estos:
+--   { poner = {ids}, quitar = {ids}, set = n }: pasivas. `set`: el de armas con el que se cogen.
+--   { mover = {ids}, set = n }: pasivas que se tienen, a otro set de armas.
+--   { grupo = i, skill = nombre, poner_gemas = {nombres}, quitar_gemas = {nombres} }: supports de una skill. Sin `grupo`, la skill es nueva.
+--   { hueco = h, unico = nombre }: un único.
+--   { hueco = h, base = nombre, mods = {líneas}, faltan = {líneas}, quitar = {líneas} }: la pieza que se lleva, con los mods que
+--     le faltan en vez de los suyos que se quedan cortos (`quitar`). `mods` son todos los de la guía, para cuando no se puede partir de ella.
+local function cambioGuia(cambio)
+  local function hacer(ctx, fn)
+    local despues = ctx.en(fn)
+    return { base = copiarStats(ctx.base, ctx.sinDps), despues = copiarStats(despues, ctx.sinDps), habilidad = ctx.habilidad }
+  end
+
+  if cambio.hueco then
+    local slot, actual = piezaDe(cambio.hueco)
+    if not slot then return {} end
+    local item
+    if cambio.unico then
+      item = itemUnico(cambio.unico)
+      if not item then return {} end
+      if item.base.weapon or item.base.armour then item.quality = 20 end
+      item = itemOferta(item:BuildRaw(), cambio.hueco)
+    else
+      -- La base de la guía solo dice el tipo de pieza: suele ser la de nivel 1.
+      local base = leerItem("Rarity: RARE\nCraft\n" .. cambio.base .. "\n").base
+      local mismoTipo = actual and actual.base and actual.base.type == base.type
+      if mismoTipo and actual.rarity ~= "UNIQUE" and actual.rarity ~= "RELIC" then
+        item = new("Item"):Item(actual:BuildRaw())
+        local sobran = {}
+        for _, l in ipairs(cambio.quitar or {}) do sobran[l] = true end
+        for _, campo in ipairs({ "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }) do
+          local lineas = item[campo] or {}
+          for i = #lineas, 1, -1 do if sobran[textoMod(lineas[i])] then table.remove(lineas, i) end end
+        end
+        -- Con sus «Rune:», PoB2 volvería a poner el mod de una runa que se haya quitado; el texto del mod basta.
+        local raw = ("\n" .. item:BuildRaw()):gsub("\nRune: [^\n]*", ""):sub(2)
+        item = leerItem(raw .. "\n" .. table.concat(cambio.faltan, "\n"))
+      elseif mismoTipo or not (base.weapon or base.armour) then
+        item = itemCraft({ base = mismoTipo and actual.baseName or cambio.base, nivel = 80, lineas = cambio.mods }, actual)
+      else
+        return {}
+      end
+    end
+    local ctx = contextoHueco(cambio.hueco)
+    return hacer(ctx, function() return ctx.calc({ repSlotName = cambio.hueco, repItem = item }) end)
+  end
+
+  if cambio.poner or cambio.quitar or cambio.mover then
+    local porId = {}
+    for _, n in pairs(build.spec.nodes) do if n.stringId then porId[n.stringId] = n end end
+    local set = cambio.set or 0
+    local poner, quitar, antes = {}, {}, {}
+    for _, lista in ipairs({ cambio.poner or {}, cambio.mover or {} }) do
+      for _, id in ipairs(lista) do
+        local n = porId[id]
+        if n then
+          antes[n] = n.allocMode or false
+          poner[n] = true
+        end
+      end
+    end
+    for _, id in ipairs(cambio.quitar or {}) do if porId[id] then quitar[porId[id]] = true end end
+    -- Al mover, cuenta el set de la habilidad principal: es donde se gana o se pierde.
+    local ctx = not cambio.mover and set > 0 and numeroSets() > 1 and contextoSet(set) or contextoHueco("")
+    for n in pairs(antes) do n.allocMode = set end
+    local ok, r = pcall(hacer, ctx, function() return ctx.calc({ addNodes = poner, removeNodes = quitar }) end)
+    for n, modo in pairs(antes) do n.allocMode = modo or nil end
+    if not ok then error(r, 0) end
+    return r
+  end
+
+  local skillsTab = build.skillsTab
+  local grupos = skillsTab.socketGroupList
+  local porNombre, mias = {}, {}
+  for _, g in pairs(data.gems) do porNombre[g.name] = porNombre[g.name] or g end
+  -- PoB2 apunta en cada gema con qué nivel la calculó, y las fichas lo enseñan: se deja como estaba.
+  local vistas = {}
+  for _, grupo in ipairs(grupos) do
+    for _, g in ipairs(grupo.gemList) do
+      vistas[g] = g.displayEffect or false
+      if g.gemData then mias[g.gemData.name] = mias[g.gemData.name] or g end
+    end
+  end
+  local function instancia(nombre)
+    if not porNombre[nombre] then return nil end
+    local nueva = gemaNueva(porNombre[nombre])
+    local mia = mias[nombre]
+    if mia then
+      for _, k in ipairs({ "level", "quality", "corrupted", "corruptLevel" }) do nueva[k] = mia[k] end
+    end
+    return nueva
+  end
+
+  local i, grupo = cambio.grupo, grupos[cambio.grupo or 0]
+  local lista = {}
+  if grupo then
+    local fuera = {}
+    for _, nombre in ipairs(cambio.quitar_gemas or {}) do fuera[nombre] = true end
+    for _, g in ipairs(grupo.gemList) do
+      if not (g.gemData and fuera[g.gemData.name]) then lista[#lista + 1] = g end
+    end
+  else
+    i = #grupos + 1
+    lista[1] = instancia(cambio.skill)
+    if not lista[1] then return {} end
+  end
+  for _, nombre in ipairs(cambio.poner_gemas or {}) do lista[#lista + 1] = instancia(nombre) end
+
+  local nuevo = {}
+  for k, v in pairs(grupo or { label = "", enabled = true, set1 = true, set2 = true, set3 = true, mainActiveSkill = 1, mainActiveSkillCalcs = 1 }) do nuevo[k] = v end
+  nuevo.gemList = lista
+  nuevo.displaySkillList, nuevo.displayGemList = nil, nil
+  local function conCambio(fn)
+    grupos[i] = nuevo
+    local ok, r = pcall(function()
+      skillsTab:ProcessSocketGroup(nuevo)
+      return fn()
+    end)
+    grupos[i] = grupo
+    for g, efecto in pairs(vistas) do g.displayEffect = efecto or nil end
+    if not ok then error(r, 0) end
+    return r
+  end
+
+  local ctx = contextoHueco("")
+  local r = hacer(ctx, function() return conCambio(function() return ctx.calc({}) end) end)
+  local function dps(t) return (t.FullDPS or 0) > 0 and t.FullDPS or dpsHabilidad(t) end
+  if i ~= build.mainSocketGroup and math.abs(dps(r.despues) - dps(r.base)) < 0.5 then
+    -- La habilidad principal no lo nota: lo que cambia es el daño de esta skill, si hace.
+    local propia = grupo and copiarStats(ctx.calc({ mainSocketGroup = i }, false)) or nil
+    local otra = conCambio(function() return copiarStats(ctx.calc({ mainSocketGroup = i }, false)) end)
+    if dpsHabilidad(otra) > 0 or propia and dpsHabilidad(propia) > 0 then
+      r.propio = { antes = propia and dpsHabilidad(propia) or nil, despues = dpsHabilidad(otra) }
+    end
+  end
+  return r
 end
 
 -- Carga un .build del planificador del juego sobre la build elegida, con el importador de PoB2. El archivo solo trae
@@ -810,12 +1340,23 @@ for linea in io.lines() do
     if type(peticion) ~= "table" then error(tr("petición no válida", "invalid request")) end
     if peticion.cmd == "mods" then return modsPosibles(peticion) end
     if peticion.cmd == "bases" then return listarBases() end
-    cargar(peticion.build, peticion.mtime)
+    cargar(peticion.build, peticion.mtime, peticion.ajustes)
     if peticion.cmd == "build" then return { build = infoBuild() } end
+    if peticion.cmd == "calculo" then return opcionesCalculo() end
     if peticion.cmd == "delta" then return delta(peticion) end
     if peticion.cmd == "huecos" then return huecosMejora() end
     if peticion.cmd == "pesos" then return pesosMejora(peticion) end
     if peticion.cmd == "guia" then return compararGuia(peticion.guia) end
+    if peticion.cmd == "guia_cambios" then
+      local lista = {}
+      for i, cambio in ipairs(peticion.cambios) do
+        -- Uno que falle no deja sin los demás.
+        local bien, r = pcall(cambioGuia, cambio)
+        if not bien then print("cambio de la guía sin calcular: " .. tostring(r)) end
+        lista[i] = bien and r or {}
+      end
+      return { cambios = lista }
+    end
     if peticion.cmd == "planificador" then
       -- La build cargada queda cambiada, también si falla a medias: la siguiente petición la vuelve a leer.
       buildCargada = nil

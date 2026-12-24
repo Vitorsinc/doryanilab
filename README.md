@@ -74,7 +74,9 @@ Al jugar a _Path of Exile 2_, valorar objetos raros, saber si una pieza mejora d
         <li><strong>Item copiado y pieza puesta, lado a lado:</strong> con la diferencia de cada mod y lo que perderías al cambiar.</li>
         <li><strong>Buscar mejora:</strong> elige pieza, precio máximo y mods que pedir o evitar, y la app busca en el trade lo que más sube tu build.</li>
         <li><strong>Carga tu personaje:</strong> con una build de PoB2, el código de poe.ninja o un archivo <code>.build</code> del planificador del juego.</li>
-        <li><strong>PoB2 opcional:</strong> si no lo tienes, descarga su motor con un botón.</li>
+        <li><strong>Guía:</strong> compara tu build con una del planificador del juego (árbol, skills y equipo) y dice cuánto DPS y EHP da cada cambio.</li>
+        <li><strong>Cómo se calcula:</strong> elige habilidad, enemigo y condiciones para cada build.</li>
+        <li><strong>PoB2 opcional:</strong> si no lo tienes, descarga su motor con un botón; si lo tienes, actualízalo desde la app.</li>
       </ul>
     </td>
   </tr>
@@ -107,7 +109,8 @@ Al jugar a _Path of Exile 2_, valorar objetos raros, saber si una pieza mejora d
         <li><strong>Lectura del stash:</strong> <code>F8</code> en una pestaña de currency o especial pone el precio sobre cada hueco y la suma a tu patrimonio.</li>
         <li><strong>Pestañas públicas:</strong> también se valoran desde el trade oficial.</li>
         <li><strong>Evolución:</strong> gráfica con el valor de cada día de la liga.</li>
-        <li><strong>Favoritos y mercado:</strong> precio objetivo con aviso, y mayores subidas y bajadas de 7 días.</li>
+        <li><strong>Mercado:</strong> precios por categorías, con buscador, tooltips y gráfica desde el inicio de la liga.</li>
+        <li><strong>Favoritos:</strong> precio objetivo con aviso, y mayores subidas y bajadas de 7 días.</li>
         <li><strong>Historial:</strong> todo lo que has analizado, agrupado por días.</li>
       </ul>
     </td>
@@ -242,9 +245,10 @@ Al abrir **DoryaniLab** se ve la ventana principal. Al cerrarla, la aplicación 
 
 | Tipo de dato | Fuente | Cuándo se consulta |
 | --- | --- | --- |
-| Divisas, fragmentos, runas, esencias, omens, gemas y únicos | **poe.ninja** (PoE2) | Al copiar (caché local de 15 min) |
+| Divisas, fragmentos, runas, esencias, omens, gemas y únicos | **poe.ninja** (PoE2) | Al copiar, en Mercado y cada hora con la ventana abierta (caché local de 15 min) |
+| Gráfica de Mercado desde el inicio de la liga | **poe2scout** | Al abrir un item en Mercado (caché local de 3 h) |
 | Raros, mágicos y bases | **Trade oficial de GGG** (`/api/trade2`) | Una búsqueda al analizar el item (los mapas, a mano) y cada vez que pulsas **Buscar** |
-| Comparación con tu build (Upgrade) | **Path of Building 2** local | En segundo plano en tu PC (red solo si descargas su motor: del repositorio oficial de PoB2 en GitHub, con aviso de versión nueva una vez al día) |
+| Comparación con tu build (Upgrade) | **Path of Building 2** local | En segundo plano en tu PC (red solo para descargar su motor o actualizar tu PoB2, del repositorio oficial en GitHub, con aviso de versión nueva una vez al día) |
 | Bases, mods y recetas de Craft | Datos incluidos en la app, de **PoB2** y **poe2db** | Sin conexión |
 | Zona actual y registro de sesión / mapas | `logs/Client.txt` local | Solo lectura local del final del archivo |
 | Pestañas del stash, templo, Ritual y Expedición | Lectura de la pantalla en tu PC | Al pulsar `F8`, o sola si activas la lectura automática |
@@ -260,7 +264,7 @@ DoryaniLab está diseñado desde la primera línea de código para cumplir estri
 - **Lectura de pantalla:** por defecto, una por cada pulsación de `F8`. Las lecturas automáticas vienen desactivadas; las normas de GGG piden una acción manual por lectura, así que activarlas queda bajo tu responsabilidad.
 - **Sin automatización en el juego:** ni macros ni clics. Por defecto se analiza con el `Ctrl+C` del propio juego; si eliges otra tecla, cada pulsación envía al juego un único `Ctrl+C`, igual que otras herramientas de precios. En el chat, cada atajo o botón que pulsas envía una sola línea. Nada se envía solo.
 - **Sin intrusión:** no lee la memoria del proceso del juego ni modifica ninguno de sus archivos.
-- **Respeto a las APIs:** cumple de forma estricta las cabeceras `X-Rate-Limit-*` y `Retry-After` del trade oficial, usa caché local de 15 minutos en poe.ninja y envía un `User-Agent` identificable.
+- **Respeto a las APIs:** cumple de forma estricta las cabeceras `X-Rate-Limit-*` y `Retry-After` del trade oficial, usa caché local de 15 minutos en poe.ninja y de 3 horas en poe2scout, y envía un `User-Agent` identificable.
 - **Privacidad total:** sin cuentas propias, sin analíticas y sin telemetría.
 
 > **Aviso legal:** _DoryaniLab es un proyecto independiente de código abierto y no está afiliado, respaldado ni patrocinado por Grinding Gear Games de ninguna manera. Path of Exile y sus activos son marcas registradas de Grinding Gear Games._
@@ -308,9 +312,9 @@ Para colaborar, lee [**CONTRIBUTING.md**](CONTRIBUTING.md): los cambios entran e
 
 ## Licencia y créditos
 
-Distribuido bajo licencia **GNU General Public License v3.0 (GPL-3.0)**. Consulta el archivo [LICENSE](LICENSE) para más detalles. Las imágenes de `app/src/arte-poe/` (marcos de rareza e ilustraciones de clase) son arte de _Path of Exile 2_, © Grinding Gear Games, y no están cubiertas por esa licencia.
+Distribuido bajo licencia **GNU General Public License v3.0 (GPL-3.0)**. Consulta el archivo [LICENSE](LICENSE) para más detalles. Las imágenes de `app/src/arte-poe/` (marcos de rareza e ilustraciones de clase) y `app/src/arte-arbol/` (árbol de pasivas) son arte de _Path of Exile 2_, © Grinding Gear Games, y no están cubiertas por esa licencia.
 
-Gracias a los proyectos de la comunidad que hacen posible el ecosistema de Path of Exile 2: **Path of Building Community (PoE2)**, **poe.ninja** y **RePoE**.
+Gracias a los proyectos de la comunidad que hacen posible el ecosistema de Path of Exile 2: **Path of Building Community (PoE2)** (MIT, [aviso](app/src-tauri/pob/LICENCIA-POB.md)), **poe.ninja**, **poe2scout** y **RePoE**.
 
 La lectura del inventario para el loot de cada mapa (`app/src-tauri/src/inventario.rs`) adapta partes de [TrueDiv](https://github.com/NatanB4/truediv), de NatanB4 (GPL-3.0-or-later).
 

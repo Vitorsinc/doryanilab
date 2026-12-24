@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { evaluarFavorito, leerFavoritos, parsearObjetivo } from './favoritos';
+import { describe, expect, it, vi } from 'vitest';
+import { evaluarFavorito, leerFavoritos, parsearObjetivo, ponerFavorito, quitarFavorito } from './favoritos';
 import { Ninja } from './ninja';
 
 describe('favoritos', () => {
@@ -31,5 +31,19 @@ describe('favoritos', () => {
   it('lee favoritos con y sin objetivo y descarta los incompletos', () => {
     const guardado = JSON.stringify([{ nombre: 'A' }, { nombre: 'B', cantidad: 1, divisa: 'divine' }, { nombre: 'C', cantidad: 1 }]);
     expect(leerFavoritos({ getItem: () => guardado }).map((f) => f.nombre)).toEqual(['A', 'B']);
+  });
+
+  it('añade al principio, cambia el objetivo sin duplicar ni mover, y quita', () => {
+    const datos = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => datos.get(k) ?? null, setItem: (k: string, v: string) => datos.set(k, v) });
+    ponerFavorito({ nombre: 'A' });
+    ponerFavorito({ nombre: 'B' });
+    ponerFavorito({ nombre: 'a', cantidad: 3, divisa: 'exalted' });
+    expect(leerFavoritos()).toEqual([{ nombre: 'B' }, { nombre: 'a', cantidad: 3, divisa: 'exalted' }]);
+    quitarFavorito('b');
+    expect(leerFavoritos().map((f) => f.nombre)).toEqual(['a']);
+    for (let i = 0; i < 49; i++) expect(ponerFavorito({ nombre: `x${i}` })).toBe(true);
+    expect(ponerFavorito({ nombre: 'no cabe' })).toBe(false);
+    vi.unstubAllGlobals();
   });
 });

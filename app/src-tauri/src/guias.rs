@@ -3,7 +3,7 @@
 //! Los guarda el juego en Documentos\My Games\Path of Exile 2\BuildPlanner. Aquí solo se leen, nunca se escriben.
 //! Formato: https://www.pathofexile.com/developer/docs/game#buildplanner
 
-use crate::pob::{en_segundo_plano, ruta_valida, segundos, Pob};
+use crate::pob::{en_segundo_plano, Pob};
 use crate::tr;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -88,9 +88,15 @@ pub async fn guias_listar() -> Vec<Guia> {
 /// La build de PoB2 y una guía, con los ids del juego ya traducidos a nombres (`compararGuia` en trabajador.lua).
 #[tauri::command]
 pub async fn guia_comparar(app: AppHandle, pob: tauri::State<'_, Pob>, build: String, archivo: String) -> Result<Value, String> {
-    let ruta = ruta_valida(&app, &build)?;
     let guia = ruta_guia(&carpetas(), &archivo).ok_or_else(|| tr!("Esa guía ya no está en el planificador del juego", "That guide is no longer in the in-game planner"))?;
-    let peticion = json!({ "cmd": "guia", "build": ruta.to_string_lossy(), "mtime": segundos(&ruta), "guia": leer(&guia)? });
+    let peticion = crate::pob_calculo::peticion(&app, "guia", &build, json!({ "guia": leer(&guia)? }))?;
+    en_segundo_plano(pob.inner().clone(), peticion).await
+}
+
+/// Stats de la build antes y después de cada cambio que pide una guía, hecho él solo (`cambioGuia` en trabajador.lua).
+#[tauri::command]
+pub async fn guia_cambios(app: AppHandle, pob: tauri::State<'_, Pob>, build: String, cambios: Vec<Value>) -> Result<Value, String> {
+    let peticion = crate::pob_calculo::peticion(&app, "guia_cambios", &build, json!({ "cambios": cambios }))?;
     en_segundo_plano(pob.inner().clone(), peticion).await
 }
 

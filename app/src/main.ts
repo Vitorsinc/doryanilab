@@ -1,5 +1,6 @@
 // Interfaz del overlay. Recibe el texto del item desde el núcleo (evento "item-copiado"),
 // lo analiza, busca el precio y lo pinta con el estilo de los tooltips de PoE2.
+import { ICO_BALANZA } from './ico-balanza';
 import { IDIOMA, LOCAL, cambiarIdioma, esIdioma, opcionesIdioma, seguirIdioma, tx } from './i18n';
 import { cambioDeLiga, conservarSoloApp } from './ajustes-compartidos';
 import './estilo.css';
@@ -41,6 +42,7 @@ import { modsCoincidentes } from './comparar';
 import {
   analizarCrafteo,
   esCrafteable,
+  sePuedeAbrirEnCraft,
   gruposDisponibles,
   resumenHuecosTexto,
   tituloTierEstimado,
@@ -116,7 +118,7 @@ import {
   calcularOfertas, celdaMejoraHtml, detalleMejoraHtml, esOrdenOfertas, etiquetaLineaHtml, guardarOrdenOfertas, leerOrdenOfertas, type MejoraOferta, ordenarOfertas,
   selectorOrdenHtml,
 } from './ofertas-mejora';
-import { resumirOfertas, textoApartados, type Valoracion, valorar } from './precio';
+import { avisoUnicoSinPrecio, buscaSola, type ResumenOfertas, resumirOfertas, textoApartados, type Valoracion, valorar } from './precio';
 import { cantidadHtml, precioHtml as precioConMoneda, restaurarSigla, urlMonedaTrade } from './precio-html';
 import { admiteSockets, formatearPropiedades, leerPropiedades } from './propiedades';
 import { claseDeRareza, partesCabecera, tituloOferta } from './cabecera-item';
@@ -502,8 +504,7 @@ async function procesar(texto: string) {
         const nuevos = await crearFiltros(actual);
         if (item !== actual) return;
         filtros = nuevos;
-        // Los mapas se copian para mirar sus mods, muchos seguidos: ahí la búsqueda sigue siendo a mano.
-        if (!esMapa(actual)) return void buscarEnTrade(true);
+        if (buscaSola(actual, esMapa(actual))) return void buscarEnTrade(true);
       } catch (e) {
         if (item !== actual) return;
         filtros = [];
@@ -997,7 +998,7 @@ function tabsActivasOverlay(): TabOverlay[] {
 }
 
 function tieneAccesoCrafteoOverlay(): boolean {
-  return Boolean(item && !esMapa(item) && esCrafteable(item) && (crafteo !== null || !esTauri));
+  return Boolean(sePuedeAbrirEnCraft(item) && (crafteo !== null || !esTauri));
 }
 
 function badgeTradeOverlay(): string {
@@ -1222,7 +1223,7 @@ function precioNinjaHtml(valorPrimaria: number): string {
   return `<span class="oferta-precio ${claseDivisa(idMoneda)}">${cantidadHtml(redondear(cantidad), abreviar(idMoneda), nombre, url)}</span>`;
 }
 
-/** Banda compacta de 1 línea con la referencia de poe.ninja para únicos (debajo de «Buscar»). */
+/** Precio de poe.ninja de un único, en el apartado Precio, con el mismo formato que la estimación del trade. */
 function bandaNinjaUnico(variantes: PrecioNinja[]): string {
   const p = variantes[0];
   if (!p) return '';
@@ -1240,17 +1241,11 @@ function bandaNinjaUnico(variantes: PrecioNinja[]): string {
   const otras = variantes.slice(1, 3)
     .map((o) => `${o.variante ?? o.base ?? tx('variante')}: ${fmt(o.valor)}`)
     .join(' · ');
-  const ofertasTxt = p.ofertas ? tx`${p.ofertas.toLocaleString(LOCAL)} of.` : '';
-  return `<div class="ov-ninja-bar"${otras ? ` title="${esc(otras)}"` : ''}>
-    <span class="ov-ninja-izq">
-      <span class="ov-ninja-etq">poe.ninja</span>
-      <span class="ov-ninja-precio">${precioNinjaHtml(p.valor)}</span>
-    </span>
+  const { texto, equivale } = precioEn(ninja!.divisas, p.valor, monedaPreferida(ajustes.divisa));
+  return `<div class="resumen-trade"${otras ? ` title="${esc(otras)}"` : ''}>
+    <span class="precio-mini"><b>${precioConMoneda(texto)}</b>${equivale ? `<span class="rango">${precioConMoneda(`≈ ${equivale}`)}</span>` : ''}</span>
     ${tend}
-    <span class="ov-ninja-der">
-      ${ofertasTxt ? `<span class="dim">${esc(ofertasTxt)}</span>` : ''}
-      <a data-url="${esc(p.enlace)}">poe.ninja ↗</a>
-    </span>
+    <span class="enlace-trade">${p.ofertas ? tx`${p.ofertas.toLocaleString(LOCAL)} ofertas ·` : ''} <a data-url="${esc(p.enlace)}">poe.ninja ↗</a></span>
   </div>`;
 }
 
@@ -1269,11 +1264,11 @@ function seccionPrecio(): string {
         ${tendenciaHtml(v.precio)}
         ${v.total ? `<div class="nota">${tx`Pila de ${item.cantidad?.toLocaleString(LOCAL)}:`} <i>${precioConMoneda(fmt(v.total))}</i></div>` : ''}
         <div class="nota">${esc(v.precio.tipo)} · <a data-url="${esc(v.precio.enlace)}">${tx`ver en poe.ninja`}</a></div>
-        <div class="acciones"><button data-accion="a-trade">${tx`Ver ofertas en el trade`}</button></div></div>`;
+        <div class="acciones"><button class="btn-trade" data-accion="a-trade" title="${tx`Ver ofertas en el trade`}">${ICO_BALANZA}${tx`Trade`}</button></div></div>`;
     case 'unico':
       return seccionTrade(bandaNinjaUnico(v.variantes));
     case 'trade':
-      return seccionTrade();
+      return seccionTrade(item.rareza === 'Unique' && !busqueda ? `<div class="nota">${esc(avisoUnicoSinPrecio())}</div>` : '');
   }
 }
 
@@ -1353,8 +1348,14 @@ function barraTrade(): string {
   </div>`;
 }
 
-/** Filtros, botón «Buscar» y ofertas. `bajoBuscar`: referencia de precio que va entre el botón y las ofertas. */
-function seccionTrade(bajoBuscar = ''): string {
+/** Etiqueta de confianza de la estimación, la misma que en Price Check. */
+function confianzaHtml(confianza: ResumenOfertas['confianza']): string {
+  const texto = { alta: tx('Confianza: Alta'), media: tx('Confianza: Media'), baja: tx('Confianza: Baja') }[confianza];
+  return `<span class="tag confianza-${confianza}">${texto}</span>`;
+}
+
+/** Mods para filtrar, precio y botón «Buscar» con sus ofertas, cada cosa en su apartado. `referencia`: precio o aviso de poe.ninja. */
+function seccionTrade(referencia = ''): string {
   if (!item) return '';
   const propias = filtros.map((f, i) => (f.derivado || f.propiedad ? '' : filaFiltro(f, i))).join('');
   const derivados = filtros.map((f, i) => (f.derivado ? filaFiltro(f, i) : '')).join('');
@@ -1368,29 +1369,33 @@ function seccionTrade(bajoBuscar = ''): string {
     : '';
   const filas = propias;
 
-  let resultado = '';
-  if (busqueda === 'buscando') resultado = `<div class="cargando">${tx`Buscando en el trade…`}</div>`;
+  let estimacion = ''; // va en el apartado Precio
+  let resultado = ''; // va debajo de «Buscar»
+  if (busqueda === 'buscando') estimacion = `<div class="cargando">${tx`Buscando en el trade…`}</div>`;
   else if (busqueda && 'error' in busqueda) resultado = `<div class="error">${esc(busqueda.error)}</div>`;
   else if (busqueda) {
     const r = resumirOfertas(busqueda.ofertas, ninja!.divisas);
     const fmt = (v: number) => precioEn(ninja!.divisas, v, r.moneda).texto;
-    const equivale = r.estimado !== undefined ? precioEn(ninja!.divisas, r.estimado, r.moneda).equivale : undefined;
-    // El orden va en la misma línea que el resumen, para dejar más sitio a las ofertas.
+    const enlace = `<span class="enlace-trade">${tx`${busqueda.total.toLocaleString(LOCAL)} ofertas ·`} <a data-url="${esc(busqueda.enlace)}">${tx`abrir trade`} ⚖</a></span>`;
+    if (r.estimado !== undefined) {
+      const { texto, equivale } = precioEn(ninja!.divisas, r.estimado, r.moneda);
+      estimacion = `<div class="resumen-trade">
+          <span class="precio-mini"><b>${precioConMoneda(texto)}</b><span class="rango">${precioConMoneda(tx`${equivale ? `≈ ${equivale} · ` : ''}desde ${fmt(r.minimo!)}`)}</span></span>
+          ${confianzaHtml(r.confianza)}
+          ${enlace}
+        </div>${r.apartados ? `<div class="nota">${textoApartados(r.apartados)}</div>` : ''}`;
+    } else if (busqueda.total) {
+      resultado = `<div class="resumen-trade">${enlace}</div>`;
+    } else {
+      resultado = `<div class="nota">${ajustes.modoPrecio === 'amplio' ? tx('No hay ofertas parecidas: prueba con menos mods o mínimos más bajos.') : tx('No hay ofertas parecidas: prueba el modo Amplio o con menos mods.')} <a data-url="${esc(busqueda.enlace)}">${tx`abrir en el trade`}</a></div>`;
+    }
     const orden = ofertasPob ? selectorOrdenHtml(leerOrdenOfertas(), ofertasPob.estado, 'data-orden-ofertas') : '';
-    const resumen = r.estimado !== undefined
-      ? `<div class="resumen-trade">
-           <span class="precio-mini"><b>${precioConMoneda(fmt(r.estimado))}</b><span class="rango">${precioConMoneda(tx`${equivale ? `≈ ${equivale} · ` : ''}desde ${fmt(r.minimo!)}`)}</span></span>
-           ${orden}
-           <span class="enlace-trade">${tx`${busqueda.total.toLocaleString(LOCAL)} ofertas ·`} <a data-url="${esc(busqueda.enlace)}">${tx`abrir trade`} ⚖</a></span>
-         </div>`
-      : busqueda.total ? `<div class="resumen-trade">
-           ${orden}
-           <span class="enlace-trade">${tx`${busqueda.total.toLocaleString(LOCAL)} ofertas ·`} <a data-url="${esc(busqueda.enlace)}">${tx`abrir trade`} ⚖</a></span>
-         </div>`
-      : `<div class="nota">${ajustes.modoPrecio === 'amplio' ? tx('No hay ofertas parecidas: prueba con menos mods o mínimos más bajos.') : tx('No hay ofertas parecidas: prueba el modo Amplio o con menos mods.')} <a data-url="${esc(busqueda.enlace)}">${tx`abrir en el trade`}</a></div>`;
-    const apartados = r.apartados ? `<div class="nota">${textoApartados(r.apartados)}</div>` : '';
-    resultado = `${resumen}${apartados}${listaOfertas(busqueda.ofertas)}`;
+    resultado += `${orden}${listaOfertas(busqueda.ofertas)}`;
   }
+  const separador = '<div class="sep" aria-hidden="true"></div>';
+  const precio = referencia || estimacion
+    ? `<div class="sec ov-precio">${referencia}${estimacion}</div>${separador}`
+    : '';
 
   return `<div class="sec">
     ${filas ? `<table>${filas}</table>` : `<div class="nota">${tx`Sin mods para filtrar: se buscará por tipo de objeto.`}</div>`}
@@ -1399,9 +1404,9 @@ function seccionTrade(bajoBuscar = ''): string {
     ${item.fracturado ? '<div class="marca-fracturado">Fractured Item</div>' : ''}
     ${plegable}
     ${plegableProp}
+  </div>${separador}${precio}<div class="sec">
     ${barraTrade()}
     <div class="acciones fila-buscar">${selectorModo()}<button data-accion="buscar" ${busqueda === 'buscando' ? 'disabled' : ''}>${tx`Buscar`}</button></div>
-    ${bajoBuscar}
     ${resultado ? `<div style="margin-top:6px">${resultado}</div>` : ''}</div>`;
 }
 
@@ -1508,9 +1513,8 @@ function listaOfertas(ofertas: Oferta[]): string {
     const whisper = o.whisper
       ? `<span class="whisper" data-whisper="${i}" title="${whisperCopiado !== i ? tx('Enviar whisper al vendedor') : whisperEnviado ? tx('Whisper enviado') : tx('Whisper copiado')}">${whisperCopiado === i ? '✓' : '✉'}</span>`
       : '';
-    const icoBalanza = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M8 21h8M4 7h16"/><path d="M6 7l-3 7a3 3 0 0 0 6 0L6 7zM18 7l-3 7a3 3 0 0 0 6 0l-3-7z"/></svg>';
     const abrir = o.enlace
-      ? `<span class="whisper" data-abrir-oferta="${i}" title="${tx`Abrir esta oferta en el trade`}">${icoBalanza}</span>`
+      ? `<span class="whisper btn-trade" data-abrir-oferta="${i}" title="${tx`Abrir esta oferta en el trade`}">${ICO_BALANZA}</span>`
       : '';
     const craftear = sePuedeCraftear(o) ? `<span class="whisper" data-craftear="${i}" title="${tx`Craftear uno igual`}">⚒</span>` : '';
 
@@ -1578,15 +1582,14 @@ function seccionAjustes(): string {
   } else if (tabAjustes === 'lectura') {
     const comboCaptura = leerAtajos(ajustes as unknown as Record<string, unknown>).atajoCaptura;
     const teclaCaptura = comboCaptura ? formatearAtajo(comboCaptura) : tx('el atajo de captura');
-    const beta = '<span class="ov-aj-beta">Beta</span>';
     const modos: Array<[ModoLoot, string]> = [['no', tx('No')], ['tecla', tx('Con el atajo de captura')], ['auto', tx('Al abrir el inventario')]];
     bloque = `<div class="ajustes-bloque">
       <div class="nota mejora-nota ov-aj-nota">${tx`Se lee sola al abrir su ventana en el juego. Sin marcar, pulsa ${esc(teclaCaptura)} con ella abierta. Solo lee la pantalla.`}</div>
       ${check('lecturaLibroAutomatica', tx('Expedición'), tx('libro de runas'))}
-      ${check('lecturaRitualAutomatica', `Ritual ${beta}`, tx('altar'))}
-      ${check('lecturaPozoAutomatica', `Well of Souls ${beta}`, tx('tier de cada opción'))}
-      ${check('lecturaStashAutomatica', `Stash ${beta}`, tx('Currency y pestañas especiales'))}
-      <label title="${tx`Compara tu inventario antes y después del mapa. Ábrelo en el escondite al volver y antes de salir.`}"><span>${tx`Loot por mapa`} ${beta}</span><select data-ajuste="lecturaInventario">
+      ${check('lecturaRitualAutomatica', 'Ritual', tx('altar'))}
+      ${check('lecturaPozoAutomatica', 'Well of Souls', tx('tier de cada opción'))}
+      ${check('lecturaStashAutomatica', 'Stash', tx('Currency y pestañas especiales'))}
+      <label title="${tx`Compara tu inventario antes y después del mapa. Ábrelo en el escondite al volver y antes de salir.`}"><span>${tx`Loot por mapa`}</span><select data-ajuste="lecturaInventario">
         ${modos.map(([v, t]) => `<option value="${v}" ${ajustes.lecturaInventario === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     </div>`;
   } else if (tabAjustes === 'trade') {

@@ -18,7 +18,9 @@ mod inventario;
 mod limites;
 mod ocr;
 mod pob;
+mod pob_calculo;
 mod pob_codigo;
+mod pob_instalado;
 mod pob_motor;
 mod registro;
 mod red;
@@ -26,6 +28,7 @@ mod ritual;
 mod sistema;
 mod stash;
 mod tapado;
+mod ventana;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -35,7 +38,6 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use tauri_plugin_window_state::AppHandleExt;
 use tauri::image::Image;
 use tauri::menu::{IconMenuItem, Menu, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -111,6 +113,8 @@ struct Estado {
     generacion_pozo: AtomicU64,
     /// Precios que hay pintados sobre el juego.
     etiquetas_pintadas: Mutex<Vec<tapado::Pintada>>,
+    /// Botón de la capa de etiquetas que enseña y oculta los precios del stash: lo único de ella que se puede pulsar.
+    ojo_etiquetas: Mutex<Option<Zona>>,
     /// true = las pestañas del stash con huecos fijos se leen solas al abrirlas (apagada por defecto).
     lectura_stash_auto: AtomicBool,
     /// Última lectura del stash enviada a la interfaz, para saber si algo ha cambiado.
@@ -173,6 +177,7 @@ const INTERVALO_TAPADOS: Duration = Duration::from_millis(50);
 /// Cada cuántas de esas vueltas se mira si el libro, el altar o el pozo siguen abiertos (dos veces seguidas distinto =
 /// cerrado). El stash, en todas: las etiquetas tienen que irse con la pestaña.
 const VUELTAS_CIERRE: u32 = 4;
+const INTERVALO_OJO: Duration = Duration::from_millis(10);
 /// Con el stash leído con el atajo, cada cuántas comprobaciones se vuelve a leer para ver si han cambiado las cantidades.
 const RELEER_STASH: u32 = 8;
 
@@ -235,8 +240,12 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
         let _ = v.show();
     }
     app.state::<Arc<Estado>>().etiquetas_pintadas.lock().unwrap().clear();
+    *app.state::<Arc<Estado>>().ojo_etiquetas.lock().unwrap() = None;
     let mia = GENERACION_ETIQUETAS.fetch_add(1, Ordering::SeqCst) + 1;
     let app = app.clone();
+    if matches!(origen, OrigenEtiquetas::Stash | OrigenEtiquetas::StashAuto) {
+        vigilar_ojo(app.clone(), (x, y), mia);
+    }
     let lectura = match origen {
         OrigenEtiquetas::Libro => Some(tapado::Lectura::Libro),
         OrigenEtiquetas::Ritual => Some(tapado::Lectura::Ritual),
@@ -323,6 +332,38 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
             }
         }
     });
+}
+
+/// Avisa de las pulsaciones en el ojo que hay junto al total del stash mientras esa capa de etiquetas está a la vista. La
+/// capa no se queda con el clic, que también le llega al juego: Windows no se lo entrega aunque deje de ser transparente
+/// al ratón, así que se mira el estado del botón. Va en su propio hilo porque volver a leer el stash tarda.
+fn vigilar_ojo(app: AppHandle, origen: (i32, i32), generacion: u64) {
+    thread::spawn(move || {
+        let (mut encima_antes, mut pulsado_antes) = (false, true);
+        loop {
+            thread::sleep(INTERVALO_OJO);
+            if GENERACION_ETIQUETAS.load(Ordering::SeqCst) != generacion {
+                return;
+            }
+            let ojo = *app.state::<Arc<Estado>>().ojo_etiquetas.lock().unwrap();
+            let encima = ojo.zip(sistema::raton()).is_some_and(|(z, (rx, ry))| {
+                // El panel del overlay puede estar encima del ojo.
+                dentro(z, (rx - origen.0, ry - origen.1)) && sistema::se_ve_la_activa((rx, ry))
+            });
+            let pulsado = sistema::boton_principal();
+            if encima && encima_antes && pulsado && !pulsado_antes {
+                let _ = app.emit("ojo-pulsado", ());
+            }
+            if encima != encima_antes {
+                let _ = app.emit("ojo-raton", encima);
+            }
+            (encima_antes, pulsado_antes) = (encima, pulsado);
+        }
+    });
+}
+
+fn dentro((x, y, ancho, alto): Zona, (px, py): (i32, i32)) -> bool {
+    (x..x + ancho).contains(&px) && (y..y + alto).contains(&py)
 }
 
 fn ocultar_etiquetas(app: &AppHandle) {
@@ -1090,9 +1131,10 @@ fn releer_stash(app: &AppHandle, rect: (i32, i32, i32, i32), anterior: &stash::L
     Some(l)
 }
 
-/// La capa de etiquetas dice dónde ha pintado los precios, para no confundirlos con un tooltip.
+/// La capa de etiquetas dice dónde ha pintado los precios, para no confundirlos con un tooltip, y dónde está el ojo.
 #[tauri::command]
-fn etiquetas_pintadas(app: AppHandle, pintadas: Vec<tapado::Pintada>) {
+fn etiquetas_pintadas(app: AppHandle, pintadas: Vec<tapado::Pintada>, ojo: Option<Zona>) {
+    *app.state::<Arc<Estado>>().ojo_etiquetas.lock().unwrap() = ojo;
     *app.state::<Arc<Estado>>().etiquetas_pintadas.lock().unwrap() = pintadas;
 }
 
@@ -1751,6 +1793,7 @@ fn main() {
         lectura_pozo_auto: AtomicBool::new(false),
         generacion_pozo: AtomicU64::new(0),
         etiquetas_pintadas: Mutex::default(),
+        ojo_etiquetas: Mutex::default(),
         lectura_stash_auto: AtomicBool::new(false),
         lectura_inventario: AtomicU8::new(INVENTARIO_NO),
         inventario: Mutex::new(Inventario::default()),
@@ -1779,6 +1822,8 @@ fn main() {
                 .with_state_flags(estado_ventana())
                 .build(),
         )
+        // La guarda al moverla y la devuelve a su monitor; va después del anterior.
+        .plugin(ventana::plugin(estado_ventana()))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -1823,6 +1868,7 @@ fn main() {
         .setup(move |app| {
             arranque::migrar_entrada(app.handle());
             pob_motor::preparar(app.handle());
+            pob_instalado::preparar(app.handle());
             app.state::<red::Red>().cargar_poesessid(app.handle());
             app.state::<red::Red>().cargar_limites(app.handle());
 
@@ -1882,7 +1928,7 @@ fn main() {
                     if let WindowEvent::CloseRequested { api, .. } = event {
                         api.prevent_close();
                         // Guarda dónde estaba antes de ocultarla (si la app se cierra de golpe, no se pierde).
-                        let _ = p_ev.app_handle().save_window_state(estado_ventana());
+                        ventana::guardar(p_ev.app_handle(), estado_ventana());
                         let _ = p_ev.hide();
                     }
                 });
@@ -1953,6 +1999,7 @@ fn main() {
             pob::pob_huecos,
             guias::guias_listar,
             guias::guia_comparar,
+            guias::guia_cambios,
             pob::pob_pesos,
             pob::pob_mods,
             pob_codigo::pob_pegar_codigo,
@@ -1961,6 +2008,10 @@ fn main() {
             pob_motor::pob_motor_descargar,
             pob_motor::pob_motor_borrar,
             pob_motor::pob_motor_novedad,
+            pob_instalado::pob_instalado_actualizar,
+            pob_instalado::pob_instalado_volver,
+            pob_calculo::pob_calculo,
+            pob_calculo::pob_calculo_guardar,
             registro::zona_actual,
             archivos::archivos_locales,
             registro::sesion_actual,

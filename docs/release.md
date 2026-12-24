@@ -6,6 +6,22 @@ Versión de prueba de DoryaniLab: overlay de precios para Path of Exile 2 (Windo
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/doryanilab/blob/main/docs/instalacion.md).
 
+Novedades de la 0.9.0:
+- Mercado, menú nuevo: precios de todo por categorías, con buscador, tooltips y gráfica desde el inicio de la liga.
+- Mercado: favoritos y alertas de precio, compartidos con Inicio.
+- Guía, menú nuevo: compara tu build con una del planificador del juego: árbol, skills y equipo.
+- Guía: el DPS y el EHP que ganas o pierdes con cada cambio, y un botón para buscar cada pieza en el trade.
+- PoB2: actualízalo desde la app, con copia para volver a la versión anterior.
+- Ajustes > Builds > Cómo se calcula: elige la habilidad, el enemigo y las condiciones de cada build.
+- Stash: un ojo junto al total oculta los precios de esa pestaña.
+- Overlay: el precio va en su propio apartado, con su confianza.
+- Overlay: los únicos ya no se buscan solos en el trade; pulsa «Buscar» si quieres ofertas.
+- Craft: el botón solo sale en los items que se pueden craftear.
+- Mapas: la sesión usa el nombre real de cada mapa y cuenta logbooks, castillos y otros que faltaban.
+- Los botones que llevan al trade son iguales en toda la app.
+- La ventana principal vuelve al monitor donde la dejaste.
+- Los escaneos de Ritual, Well of Souls, Stash y loot por mapa dejan de estar en beta.
+
 Novedades de la 0.8.2:
 - Buscar mejora: pide o evita también totales (pseudo), como las resistencias, según la pieza.
 - Buscar mejora: copia una oferta y compárala arriba con lo que llevas.

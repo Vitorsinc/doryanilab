@@ -12,7 +12,7 @@ const API = {
   fracturedMods: ['+85 to maximum Life'],
   explicitMods: ['+35% to [Resistances|Fire Resistance]', '+30% to Lightning Resistance', '7% increased Nonsense'],
 };
-const oferta = (extra: object = {}, o: Partial<Oferta> = {}): Oferta => ({ cantidad: 2, divisa: 'divine', textoPob: textoParaPob({ ...API, ...extra }), ...o });
+const oferta = (extra: object = {}, o: Partial<Oferta> = {}): Oferta => ({ cantidad: 2, divisa: 'divine', baseCrafteable: true, textoPob: textoParaPob({ ...API, ...extra }), ...o });
 const ok = async (o: Oferta) => {
   const r = await planDeVisto(peticionDeOferta(o)!);
   if ('error' in r) throw new Error(r.error);
@@ -59,6 +59,8 @@ describe('craftear uno igual', () => {
   it('no ofrece copiar únicos ni items sin identificar, y avisa de un texto que no es un item', async () => {
     expect(sePuedeCraftear(oferta({ rarity: 'Unique' }))).toBe(false);
     expect(sePuedeCraftear(oferta({ identified: false }))).toBe(false);
+    expect(sePuedeCraftear(oferta({}, { baseCrafteable: undefined }))).toBe(false);
+    expect(sePuedeCraftear(oferta({ corrupted: true }))).toBe(true);
     expect(await planDeVisto({ texto: 'hola' })).toHaveProperty('error');
   });
 

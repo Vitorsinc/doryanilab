@@ -1,4 +1,5 @@
 // Pestaña «Copiar un item» de Craft: cómo conseguir un item visto, con la ruta en fases, el siguiente orbe y lo que cuesta comprarlo.
+import { ICO_BALANZA } from '../ico-balanza';
 import { PCT, tx } from '../i18n';
 import './copia-vista.css';
 import { formatearProbabilidad, poolCompleto, type EstadoCrafteo } from '../crafteo';
@@ -100,7 +101,7 @@ function comprarHtml(d: DatosCopia, precio: number | undefined, barato: boolean)
     <span class="${c.estado === 'error' ? 'c-bad' : 'c-muted'}">${esc(nota)}</span>
     <span class="copia-comprar">${barato ? `<span class="c-good">${tx`Lo más barato`}</span>` : ''}
       ${buscado && c.enlace ? `<a href="#" class="ninja-link" data-copia="enlace" data-url="${esc(c.enlace)}">${tx`abrir en el trade`}</a>` : ''}
-      <button type="button" class="btn btn-sm" data-copia="comprar"${c.estado === 'buscando' ? ' disabled' : ''}>${tx`Buscar en el trade`}</button></span></div>`;
+      <button type="button" class="btn btn-sm btn-trade" data-copia="comprar"${c.estado === 'buscando' ? ' disabled' : ''} title="${tx`Buscar en el trade`}">${ICO_BALANZA}${tx`Trade`}</button></span></div>`;
 }
 
 function opcionesHtml(d: DatosCopia): string {

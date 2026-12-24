@@ -4,6 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DoryaniLab</title>
+  <!-- En desarrollo los estilos llegan con el JS, unos segundos después: hasta entonces, fondo liso. Lo muestra principal.css. -->
+  <style>html { background: #0e1215; } body { visibility: hidden; }</style>
 </head>
 <body>
   <div class="app-shell">
@@ -178,6 +180,15 @@
                 <path d="M10.3 8.7H13.7V18H10.3ZM1.5 19.2H22.5V22.5H1.5Z"/>
               </svg>
               <span class="nav-label">Templo</span>
+            </button>
+
+            <button type="button" class="nav-btn" data-view="mercado" title="Mercado">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M2 21H22V22.8H2ZM3.5 14.5H7V19.8H3.5ZM10.2 11H13.8V19.8H10.2ZM17 7.5H20.5V19.8H17Z"/>
+                <path opacity=".55" d="M2.2 10.8L8.6 5.6L12 8L17.2 3.2H14.6V1.2H21V7.4H19V4.8L12.3 11L8.7 8.4L3.5 12.6Z"/>
+              </svg>
+              <span class="nav-label">Mercado</span>
+              <span class="nav-badge num" id="nav-badge-mercado" hidden></span>
             </button>
 
             <button type="button" class="nav-btn" data-view="stash" title="Patrimonio">
@@ -378,6 +389,7 @@
                     <span class="panel-title-right">
                       <span class="tag tag-est" id="fav-demo-tag">Datos de ejemplo</span>
                       <button type="button" id="btn-add-fav">+ Añadir</button>
+                      <button type="button" class="btn-link" data-ver-mercado="favoritos">Ver todos ›</button>
                     </span>
                   </div>
                   <div class="home-list" id="home-fav-list">
@@ -439,6 +451,7 @@
                       <!-- Rellenado por JS -->
                     </div>
                   </div>
+                  <button type="button" class="btn-link home-ver-mercado" data-ver-mercado="cambio">Ver todo en Mercado ›</button>
                 </div>
               </article>
 
@@ -559,7 +572,7 @@
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
                     <path d="M14 4h6v6M10 14L20 4M19 13v6H5V5h6"/>
                   </svg>
-                  <span id="btn-open-trade-label">Abrir búsqueda en el trade</span>
+                  <span id="btn-open-trade-label">Trade</span>
                 </button>
                 <button type="button" id="btn-refresh-price">Volver a consultar (1 petición)</button>
               </div>
@@ -1149,7 +1162,7 @@
               </span>
             </div>
             <div class="mapas-loot-barra" id="mapas-loot-barra" hidden>
-              <label>Registrar el loot <span class="tag tag-est">Beta</span>
+              <label>Registrar el loot
                 <select id="mapas-lectura-inventario">
                   <option value="no">No</option>
                   <option value="tecla">Con el atajo de captura</option>
@@ -1194,6 +1207,11 @@
           </div>
           <iframe id="templo-marco" data-src="/templo.html" title="Planificador del templo"></iframe>
         </section>
+
+        <!-- ===============================================================
+             MERCADO (principal/mercado-vista.ts la rellena entera)
+             =============================================================== -->
+        <section class="view-section" id="view-mercado" aria-labelledby="heading-mercado"></section>
 
         <!-- ===============================================================
              VISTA 6: HISTORIAL
@@ -1352,19 +1370,19 @@
                   <input type="checkbox" id="setting-lectura-libro">
                 </label>
                 <label class="setting-row">
-                  <span>Ritual <span class="tag tag-est">Beta</span> <span class="setting-desc">altar</span></span>
+                  <span>Ritual <span class="setting-desc">altar</span></span>
                   <input type="checkbox" id="setting-lectura-ritual">
                 </label>
                 <label class="setting-row">
-                  <span>Well of Souls <span class="tag tag-est">Beta</span> <span class="setting-desc">tier de cada opción</span></span>
+                  <span>Well of Souls <span class="setting-desc">tier de cada opción</span></span>
                   <input type="checkbox" id="setting-lectura-pozo">
                 </label>
                 <label class="setting-row">
-                  <span>Stash <span class="tag tag-est">Beta</span> <span class="setting-desc">Currency y pestañas especiales</span></span>
+                  <span>Stash <span class="setting-desc">Currency y pestañas especiales</span></span>
                   <input type="checkbox" id="setting-lectura-stash">
                 </label>
                 <div class="setting-row">
-                  <label for="setting-lectura-inventario">Loot por mapa <span class="tag tag-est">Beta</span></label>
+                  <label for="setting-lectura-inventario">Loot por mapa</label>
                   <select id="setting-lectura-inventario">
                     <option value="no">No</option>
                     <option value="tecla">Con el atajo de captura</option>
@@ -1409,6 +1427,12 @@
                   </dl>
                 </div>
 
+                <!-- Lo rellena calculo-vista.ts -->
+                <div class="panel" id="calculo-panel" hidden>
+                  <div class="panel-title"><span>Cómo se calcula</span></div>
+                  <div id="calculo-cuerpo"></div>
+                </div>
+
                 <div class="panel">
                   <div class="panel-title">
                     <span>Path of Building 2</span>
@@ -1429,6 +1453,7 @@
                     </div>
                     <div class="pegar-codigo">
                       <button type="button" id="btn-motor-descargar">Descargar PoB2</button>
+                      <button type="button" id="btn-motor-volver" hidden></button>
                       <button type="button" id="btn-motor-borrar" hidden>Borrar</button>
                     </div>
                   </div>
@@ -1437,7 +1462,7 @@
                 <div class="panel">
                   <div class="panel-title"><span>Qué significan el DPS y el EHP</span></div>
                   <dl class="aj-leyenda aj-calculo">
-                    <div><dt><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14.5 1.5v3.2L7.4 11.8l1.3 1.3-1.2 1.2-2.1-2.1-2.5 2.5-1.6-1.6 2.5-2.5-2.1-2.1 1.2-1.2 1.3 1.3 7.1-7.1z"/></svg> DPS</dt><dd>El daño por segundo de tu habilidad principal en PoB2, con sus ailments. Si allí marcaste habilidades para el Full DPS, es la suma de esas.</dd></div>
+                    <div><dt><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14.5 1.5v3.2L7.4 11.8l1.3 1.3-1.2 1.2-2.1-2.1-2.5 2.5-1.6-1.6 2.5-2.5-2.1-2.1 1.2-1.2 1.3 1.3 7.1-7.1z"/></svg> DPS</dt><dd>El daño por segundo de la habilidad elegida en «Cómo se calcula», con sus ailments. Si en PoB2 marcaste habilidades para el Full DPS y no eliges otra, es la suma de esas.</dd></div>
                     <div><dt><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l5.5 2v4.6c0 3.4-2.3 6-5.5 7.4-3.2-1.4-5.5-4-5.5-7.4V3z"/></svg> EHP</dt><dd>Tu aguante efectivo: cuánto daño de golpes puedes recibir de media antes de morir. Cuenta vida, Energy Shield, resistencias, armadura, evasión y bloqueo.</dd></div>
                     <div><dt><span class="tag tag-good is-sym" aria-hidden="true">▲</span></dt><dd>Mejora: sube el DPS o el EHP y el otro no baja.</dd></div>
                     <div><dt><span class="tag tag-bad is-sym" aria-hidden="true">▼</span></dt><dd>Empeora: bajan los dos, o uno baja más de un 2 % y el otro no sube.</dd></div>
@@ -1445,9 +1470,9 @@
                     <div><dt><span class="tag tag-igual is-sym" aria-hidden="true">=</span></dt><dd>Igual: no cambia nada que se note.</dd></div>
                   </dl>
                   <details class="aj-ayuda">
-                    <summary>Cómo se calcula</summary>
+                    <summary>Cómo se compara</summary>
                     <p>PoB2 calcula tu build activa dos veces: con lo que llevas y con el item nuevo en su lugar. El porcentaje es la diferencia.</p>
-                    <p>Se usa la configuración de la build en PoB2. Si no la has cambiado, el enemigo es un jefe final (Guardian/Pinnacle Boss).</p>
+                    <p>Se usa la configuración de la build en PoB2 con los cambios que hagas en «Cómo se calcula». Si nadie la ha cambiado, el enemigo es un jefe final (Guardian/Pinnacle Boss).</p>
                     <p>Para las armas del otro set, si tu habilidad principal no las usa, se mira la que más daño haga con ellas y se pone su nombre.</p>
                     <p>Son cifras para comparar items: en el juego varían con el enemigo, los buffs y cómo juegues. El DPS que sale en un arma es solo el del arma, no el de tu personaje.</p>
                   </details>
@@ -1562,8 +1587,8 @@
                     <span>Sin cuenta, sin telemetría, todo en local.</span>
                     <details class="aj-ayuda">
                       <summary>Datos, fuentes y aviso legal</summary>
-                      <p>Tu historial, capturas de stash, rutas de PoB2 y preferencias se guardan únicamente en tu equipo (<span class="num">%APPDATA% / %LOCALAPPDATA% &gt; com.vitorsinc.onmypath</span>). La herramienta solo realiza consultas de lectura bajo demanda al mercado oficial y a poe.ninja respetando estrictamente los límites de peticiones.</p>
-                      <p>Los precios de poe.ninja se guardan 15 minutos: pide no consultarlo más a menudo. Los datos salen de Client.txt, Path of Building 2, poe.ninja y el trade oficial.</p>
+                      <p>Tu historial, capturas de stash, rutas de PoB2 y preferencias se guardan únicamente en tu equipo (<span class="num">%APPDATA% / %LOCALAPPDATA% &gt; com.vitorsinc.onmypath</span>). La herramienta solo realiza consultas de lectura bajo demanda al mercado oficial, a poe.ninja y a poe2scout respetando estrictamente los límites de peticiones.</p>
+                      <p>Los precios de poe.ninja se guardan 15 minutos: pide no consultarlo más a menudo. Los datos salen de Client.txt, Path of Building 2, poe.ninja, poe2scout (histórico de Mercado) y el trade oficial.</p>
                       <p>Este producto no está afiliado ni respaldado por Grinding Gear Games. Arte e iconos de Path of Exile 2 © Grinding Gear Games.</p>
                     </details>
                   </div>

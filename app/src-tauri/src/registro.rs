@@ -91,6 +91,12 @@ fn leer_cola_de(ruta: &PathBuf, cola: u64) -> std::io::Result<String> {
     })
 }
 
+/// Nombre de la zona de una línea «[SCENE] Set Source [Nombre]». None si es otra línea o aún no trae nombre.
+fn nombre_escena(linea: &str) -> Option<&str> {
+    let nombre = linea.split_once("[SCENE] Set Source [")?.1.trim_end().strip_suffix(']')?;
+    (!matches!(nombre, "" | "(null)" | "(unknown)")).then_some(nombre)
+}
+
 /// Última zona del texto del registro. «Generating level N area "X"» precede a «[SCENE] Set Source [Nombre]».
 pub fn ultima_zona(texto: &str) -> Option<Zona> {
     let mut nivel_area: Option<(u32, String)> = None;
@@ -103,12 +109,7 @@ pub fn ultima_zona(texto: &str) -> Option<Zona> {
             if let (Some(n), Some(a)) = (nivel, area) {
                 nivel_area = Some((n, a));
             }
-        } else if let Some(p) = linea.find("[SCENE] Set Source [") {
-            let resto = &linea[p + "[SCENE] Set Source [".len()..];
-            let Some(nombre) = resto.strip_suffix(']').or_else(|| resto.trim_end().strip_suffix(']')) else { continue };
-            if nombre.is_empty() || nombre == "(null)" || nombre == "(unknown)" {
-                continue;
-            }
+        } else if let Some(nombre) = nombre_escena(linea) {
             ultima = Some(Zona {
                 nombre: nombre.to_string(),
                 area: nivel_area.as_ref().map(|(_, a)| a.clone()),
@@ -156,6 +157,8 @@ pub struct EventoArea {
     pub area: String,
     pub nivel: u32,
     pub semilla: u64,
+    /// Nombre que escribe el cliente (en el idioma del juego); vacío si aún no ha salido en el registro.
+    pub nombre: String,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -205,7 +208,11 @@ pub fn datos_sesion(texto: &str) -> Option<DatosSesion> {
             let area = resto.split('"').nth(1);
             let semilla = resto.rsplit("with seed ").next().and_then(|n| n.trim().parse().ok());
             if let (Some(nivel), Some(area)) = (nivel, area) {
-                ses.areas.push(EventoArea { hora: hora.to_string(), area: area.to_string(), nivel, semilla: semilla.unwrap_or(0) });
+                ses.areas.push(EventoArea { hora: hora.to_string(), area: area.to_string(), nivel, semilla: semilla.unwrap_or(0), nombre: String::new() });
+            }
+        } else if let Some(nombre) = nombre_escena(linea) {
+            if let Some(a) = ses.areas.last_mut().filter(|a| a.nombre.is_empty()) {
+                a.nombre = nombre.to_string();
             }
         } else if let Some(p) = linea.find("] : ") {
             if let Some(nombre) = linea[p + 4..].trim_end().strip_suffix(" has been slain.") {
@@ -260,14 +267,16 @@ mod pruebas {
         let t = "2026/12/18 10:00:00 ***** LOG FILE OPENING *****\n\
 2026/12/18 10:01:00 1 a [DEBUG Client 1] Generating level 65 area \"HideoutShoreline\" with seed 1\n\
 2026/12/19 00:14:38 ***** LOG FILE OPENING *****\n\
-2026/12/19 00:15:00 1 a [DEBUG Client 1] Generating level 69 area \"MapMausoleum\" with seed 1961223858\n\
+2026/12/19 00:15:00 1 a [DEBUG Client 1] Generating level 69 area \"MapCavernCity\" with seed 1961223858\n\
+2026/12/19 00:15:00 1 a [INFO Client 1] [SCENE] Set Source [(null)]\n\
+2026/12/19 00:15:01 1 a [INFO Client 1] [SCENE] Set Source [Sacred Reservoir]\r\n\
 2026/12/19 00:40:05 1 a [INFO Client 1] : ErSanson has been slain.\n\
 2026/12/19 00:41:00 1 a [INFO Client 1] #Global: alguien has been slain.\n\
 2026/12/19 01:00:00 1 a [INFO Client 1] [WINDOW] Lost focus\n";
         let s = datos_sesion(t).unwrap();
         assert_eq!(s.inicio, "2026/12/19 00:14:38");
         assert_eq!(s.fin, "2026/12/19 01:00:00");
-        assert_eq!(s.areas, vec![EventoArea { hora: "2026/12/19 00:15:00".into(), area: "MapMausoleum".into(), nivel: 69, semilla: 1961223858 }]);
+        assert_eq!(s.areas, vec![EventoArea { hora: "2026/12/19 00:15:00".into(), area: "MapCavernCity".into(), nivel: 69, semilla: 1961223858, nombre: "Sacred Reservoir".into() }]);
         assert_eq!(s.muertes, vec![EventoMuerte { hora: "2026/12/19 00:40:05".into(), nombre: "ErSanson".into() }]);
     }
 
