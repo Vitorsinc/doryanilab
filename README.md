@@ -5,6 +5,10 @@
 <br />
 <br />
 
+**Español** · [English](README.en.md)
+
+<br />
+
 <a href="https://github.com/Vitorsinc/doryanilab/releases/latest">
   <img src="https://img.shields.io/github/v/release/Vitorsinc/doryanilab?include_prereleases&style=flat-square&label=Release&color=AF8A4B&labelColor=1A120B" alt="Última release" />
 </a>
@@ -132,12 +136,12 @@ Se abre junto al objeto al pulsar `Ctrl+C`, sin quitarle el foco al juego:
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/overlay-precio.png" alt="Overlay de Price Check con un anillo raro" width="100%" />
+      <img src="docs/imagenes/es/overlay-precio.png" alt="Overlay de Price Check con un anillo raro" width="100%" />
       <br />
       <sub><strong>Price Check:</strong> mods con su tier y la diferencia con lo que llevas, filtros y ofertas del trade con lo que cambian tu build.</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/overlay-mapa.png" alt="Overlay con el chequeo de un Waystone" width="100%" />
+      <img src="docs/imagenes/es/overlay-mapa.png" alt="Overlay con el chequeo de un Waystone" width="100%" />
       <br />
       <sub><strong>Mapa:</strong> veredicto, cifras del Waystone y mods según su riesgo.</sub>
     </td>
@@ -147,7 +151,7 @@ Se abre junto al objeto al pulsar `Ctrl+C`, sin quitarle el foco al juego:
 ### Ventana principal
 
 <div align="center">
-  <img src="docs/imagenes/panel-inicio.png" alt="Vista Inicio de DoryaniLab" width="100%" />
+  <img src="docs/imagenes/es/panel-inicio.png" alt="Vista Inicio de DoryaniLab" width="100%" />
   <sub><strong>Inicio:</strong> personaje, sesión, último item analizado, favoritos y mercado.</sub>
 </div>
 
@@ -156,36 +160,36 @@ Se abre junto al objeto al pulsar `Ctrl+C`, sin quitarle el foco al juego:
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/panel-precio.png" alt="Vista Price Check" width="100%" />
+      <img src="docs/imagenes/es/panel-precio.png" alt="Vista Price Check" width="100%" />
       <br />
       <sub><strong>Price Check:</strong> estimación, filtros y ofertas comparadas con tu item y tu build.</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/panel-mejora.png" alt="Vista Upgrade" width="100%" />
+      <img src="docs/imagenes/es/panel-mejora.png" alt="Vista Upgrade" width="100%" />
       <br />
       <sub><strong>Upgrade:</strong> item copiado, pieza puesta y cambios en cada hueco, con «Buscar mejora» debajo.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/panel-crafteo.png" alt="Vista Craft" width="100%" />
+      <img src="docs/imagenes/es/panel-crafteo.png" alt="Vista Craft" width="100%" />
       <br />
       <sub><strong>Craft:</strong> mods actuales con su tier y métodos para conseguir otro.</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/panel-templo.png" alt="Vista Templo" width="100%" />
+      <img src="docs/imagenes/es/panel-templo.png" alt="Vista Templo" width="100%" />
       <br />
       <sub><strong>Templo:</strong> copia tu tablero, o léelo con <code>F8</code>, y calcula qué salas colocar.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/panel-mapas.png" alt="Vista Mapas" width="100%" />
+      <img src="docs/imagenes/es/panel-mapas.png" alt="Vista Mapas" width="100%" />
       <br />
       <sub><strong>Mapas:</strong> último mapa copiado y mods a evitar.</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/panel-stash.png" alt="Vista Patrimonio" width="100%" />
+      <img src="docs/imagenes/es/panel-stash.png" alt="Vista Patrimonio" width="100%" />
       <br />
       <sub><strong>Patrimonio:</strong> valor total, evolución y desglose por pestaña.</sub>
     </td>

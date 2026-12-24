@@ -14,6 +14,7 @@ Cómo usarlo:
 | --- | --- | --- | --- |
 
 ## Hecho, pendiente de revisar
+- 2026-12-24 12:45 · Claude: README.en.md con capturas en inglés (docs/imagenes/en/) y enlace entre idiomas. Si cambia README.md, actualizar también README.en.md.
 - 2026-12-24 12:35 · Claude: README, docs/instalacion.md y docs/imagenes/ al día con la 0.8.2; capturas nuevas de la interfaz real con datos de ejemplo (sin los iconos de los objetos).
 - 2026-12-24 11:40 · Claude: Upgrade: botón de la balanza en «Item copiado» que lo abre en la web del trade; si viene de «Buscar mejora», abre esa misma oferta (`data-upg-trade` en principal.ts, `abrirItemEnTrade` en datos.ts, trade-vista.ts, principal.css, i18n/en.json). Sin commit.
 - 2026-12-24 10:47 · Claude: Ajustes › Builds: panel «Qué significan el DPS y el EHP» con los símbolos y «Cómo se calcula» plegado (`aj-calculo`). Si cambian `calcularVeredicto` o `dpsDe` en mejora.ts, actualizar esos textos. Sin commit.
