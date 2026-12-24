@@ -17,7 +17,7 @@ import {
   type VeredictoMejora,
 } from './mejora';
 import { MARCA_CODIGO } from './pob-codigo';
-import { formatearPropiedades, leerPropiedades, type Propiedades } from './propiedades';
+import { formatearPropiedades, type LineaPropiedad, leerPropiedades, type Propiedades } from './propiedades';
 
 export const CLAVE_EQUIPADO = 'onmypath.equipado';
 const EVENTO = 'onmypath:equipado';
@@ -240,11 +240,17 @@ export function modsComparadosHtml(item: Item, modsPieza: readonly string[], nPi
 
 /** Propiedades y mods del item con su diferencia y, plegado, lo que se pierde de la pieza de ese hueco (Upgrade con PoB2). */
 export function itemFrenteAEquipadoHtml(item: Item, h: ResumenHuecoMejora): string {
-  const mods = item.mods.map((m) => m.texto);
-  const n = contarImplicitos(item.mods);
-  const ref = { hueco: h.hueco, actual: h.actual, mods: h.modsActual ?? [], nImplicitos: h.nImplicitosActual, propiedades: h.propsActual ?? [] };
   const lineas = formatearPropiedades(leerPropiedades(item.texto), item.texto, { incluirRareza: false, incluirNiveles: false })
     .filter((l) => l.tipo !== 'separador');
+  return frenteAEquipadoHtml(lineas, item.mods.map((m) => m.texto), contarImplicitos(item.mods), h);
+}
+
+/** Lo mismo con las propiedades y los mods ya leídos; `n`: cuántos de los primeros no son explícitos. */
+export function frenteAEquipadoHtml(
+  lineas: readonly LineaPropiedad[], mods: readonly string[], n: number,
+  h: Pick<ResumenHuecoMejora, 'hueco' | 'actual' | 'modsActual' | 'nImplicitosActual' | 'propsActual'>,
+): string {
+  const ref = { hueco: h.hueco, actual: h.actual, mods: h.modsActual ?? [], nImplicitos: h.nImplicitosActual, propiedades: h.propsActual ?? [] };
   const propsPerdidas = h.actual ? propiedadesPerdidas(lineas, ref.propiedades).map((l) => `${l.etiqueta}: ${l.valor}`) : [];
   const perdidos = h.actual ? [...propsPerdidas, ...todosLosPerdidos(mods, ref, n)].map(lineaPerdidaHtml) : [];
   const marcas = marcasContraItem(mods, h.actual ? ref.mods : [], n, ref.nImplicitos);

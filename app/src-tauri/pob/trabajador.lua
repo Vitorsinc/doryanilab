@@ -1037,14 +1037,35 @@ local function compararGuia(guia)
   }
 end
 
+-- La base de la guía solo dice el tipo de pieza: suele ser la de nivel 1. Se usa la que se lleva, si es del mismo tipo y mejor;
+-- si es de otro, la mejor de las suyas que puede usar el personaje.
+local function baseGuia(nombre, actual)
+  local base = leerItem("Rarity: RARE\nCraft\n" .. nombre .. "\n").base
+  if not (base.weapon or base.armour) then return nombre end
+  local function nivel(b) return b.req and b.req.level or 0 end
+  local function igual(b) return b.type == base.type and b.subType == base.subType end
+  if actual and actual.base and igual(actual.base) then
+    return nivel(actual.base) > nivel(base) and actual.baseName or nombre
+  end
+  local mejor, n = nombre, nivel(base)
+  local forjada = itemLib.getRuneforgedPrefix or function() end -- esas no salen del suelo
+  for clave, b in pairs(data.itemBases) do
+    local otro, suyo = b.name or clave, nivel(b)
+    if not b.hidden and not forjada(otro) and igual(b) and suyo <= build.characterLevel and (suyo > n or suyo == n and mejor ~= nombre and otro < mejor) then
+      mejor, n = otro, suyo
+    end
+  end
+  return mejor
+end
+
 -- Lo que gana o pierde la build con uno de los cambios que pide la guía, hecho él solo. No deja la build tocada.
 -- `cambio` (comparar-guia.ts, CambioGuia) es uno de estos:
 --   { poner = {ids}, quitar = {ids}, set = n }: pasivas. `set`: el de armas con el que se cogen.
 --   { mover = {ids}, set = n }: pasivas que se tienen, a otro set de armas.
 --   { grupo = i, skill = nombre, poner_gemas = {nombres}, quitar_gemas = {nombres} }: supports de una skill. Sin `grupo`, la skill es nueva.
 --   { hueco = h, unico = nombre }: un único.
---   { hueco = h, base = nombre, mods = {líneas}, faltan = {líneas}, quitar = {líneas} }: la pieza que se lleva, con los mods que
---     le faltan en vez de los suyos que se quedan cortos (`quitar`). `mods` son todos los de la guía, para cuando no se puede partir de ella.
+--   { hueco = h, base = nombre, mods = {líneas} }: una pieza con esos mods y las runas de la que se lleva.
+-- Con las piezas devuelve además `pieza`, su ficha, para compararla con la que se lleva.
 local function cambioGuia(cambio)
   local function hacer(ctx, fn)
     local despues = ctx.en(fn)
@@ -1061,28 +1082,14 @@ local function cambioGuia(cambio)
       if item.base.weapon or item.base.armour then item.quality = 20 end
       item = itemOferta(item:BuildRaw(), cambio.hueco)
     else
-      -- La base de la guía solo dice el tipo de pieza: suele ser la de nivel 1.
-      local base = leerItem("Rarity: RARE\nCraft\n" .. cambio.base .. "\n").base
-      local mismoTipo = actual and actual.base and actual.base.type == base.type
-      if mismoTipo and actual.rarity ~= "UNIQUE" and actual.rarity ~= "RELIC" then
-        item = new("Item"):Item(actual:BuildRaw())
-        local sobran = {}
-        for _, l in ipairs(cambio.quitar or {}) do sobran[l] = true end
-        for _, campo in ipairs({ "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }) do
-          local lineas = item[campo] or {}
-          for i = #lineas, 1, -1 do if sobran[textoMod(lineas[i])] then table.remove(lineas, i) end end
-        end
-        -- Con sus «Rune:», PoB2 volvería a poner el mod de una runa que se haya quitado; el texto del mod basta.
-        local raw = ("\n" .. item:BuildRaw()):gsub("\nRune: [^\n]*", ""):sub(2)
-        item = leerItem(raw .. "\n" .. table.concat(cambio.faltan, "\n"))
-      elseif mismoTipo or not (base.weapon or base.armour) then
-        item = itemCraft({ base = mismoTipo and actual.baseName or cambio.base, nivel = 80, lineas = cambio.mods }, actual)
-      else
-        return {}
-      end
+      item = itemCraft({ base = baseGuia(cambio.base, actual), nivel = 80, lineas = cambio.mods }, actual)
     end
+    local pieza = fichaItem(item, lineasItem(item))
+    if cambio.hueco:find("^Flask") or cambio.hueco:find("^Charm") then return { pieza = pieza } end -- PoB2 no los da por usados
     local ctx = contextoHueco(cambio.hueco)
-    return hacer(ctx, function() return ctx.calc({ repSlotName = cambio.hueco, repItem = item }) end)
+    local r = hacer(ctx, function() return ctx.calc({ repSlotName = cambio.hueco, repItem = item }) end)
+    r.pieza = pieza
+    return r
   end
 
   if cambio.poner or cambio.quitar or cambio.mover then

@@ -6,6 +6,10 @@ Versión de prueba de DoryaniLab: overlay de precios para Path of Exile 2 (Windo
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/doryanilab/blob/main/docs/instalacion.md).
 
+Novedades de la 0.9.1:
+- Guía > Equipo: cada pieza se compara con la que llevas como en Upgrade: lo que sube, lo que baja y los mods que pierdes.
+- Guía > Equipo: el DPS y el EHP son los de cambiar la pieza entera, con tus runas.
+
 Novedades de la 0.9.0:
 - Mercado, menú nuevo: precios de todo por categorías, con buscador, tooltips y gráfica desde el inicio de la liga.
 - Mercado: favoritos y alertas de precio, compartidos con Inicio.

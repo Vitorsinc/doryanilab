@@ -14,6 +14,7 @@ Cómo usarlo:
 | --- | --- | --- | --- |
 
 ## Hecho, pendiente de revisar
+- 2026-12-24 · Claude: Guía › Equipo: cada pieza se compara con la puesta como en Upgrade (`frenteAEquipadoHtml` en equipado.ts, sacada de `itemFrenteAEquipadoHtml`): diferencias, propiedades y mods que se pierden. PoB2 monta la pieza (`baseGuia` y `pieza` en `cambioGuia`, trabajador.lua), y el DPS/EHP es el de cambiarla entera. 726 tests; sin commit.
 - 2026-12-24 16:04 · Claude: la ventana principal ya no enseña el HTML sin estilos mientras Vite prepara los módulos al arrancar en desarrollo: `principal.html` oculta el body con fondo liso y `principal.css` lo muestra. Sin commit.
 - 2026-12-24 · Claude: color propio (amatista) para todo botón que lleve al trade: clase `btn-trade` y balanza `ICO_BALANZA` (`app/src/ico-balanza.ts`), definida solo en `app/src/boton-trade.css` (la carga `temas.ts`, así vale para ventana y overlay). Todo botón nuevo al trade debe llevarla. 724 tests y typecheck en verde. Sin commit.
 - 2026-12-24 · Claude: los botones del trade (Mercado, `copia-vista.ts`, `plan-vista.ts`, Price Check y el overlay) ponen solo «Trade», con el texto largo en el `title`. Tests y typecheck en verde. Sin commit.

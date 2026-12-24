@@ -18,12 +18,12 @@ describe('fichas de la Guía', () => {
   it('enseña lo que pide la guía junto a lo que se lleva', () => {
     const p: ComparacionPieza = {
       hueco: 'Boots', base: 'Iron Greaves', mods: [{ texto: '+100 to maximum Life', estado: 'falta' }], notas: ['nota'],
-      puesta: { hueco: 'Boots', nombre: 'Dusk Trail', base: 'Stone Greaves', rareza: 'RARE', mods: ['implícito', 'explícito'], implicitos: 1 },
+      puesta: { hueco: 'Boots', nombre: 'Dusk Trail', base: 'Stone Greaves', rareza: 'RARE', mods: ['implícito', 'explícito', '+80 to maximum Life'], implicitos: 1 },
     };
-    const html = fichaPiezaHtml(p, undefined, () => undefined, (e) => `[${e}]`);
-    expect(html).toContain('[falta]<span>+100 to maximum Life</span>');
+    const html = fichaPiezaHtml(p, undefined, () => undefined);
+    expect(html).toMatch(/\+100 to maximum Life <span class="cmp-delta sube"[^>]*>\(\+20\)/);
     expect(html).toContain('<strong>Dusk Trail</strong><span>Stone Greaves</span>');
     expect(html).toMatch(/implícito<\/p><hr><p class="is-mod">explícito/);
-    expect(fichaPiezaHtml({ ...p, unico: 'Wake', puesta: undefined }, { nombre: 'Wake', base: 'Leggings', rareza: 'UNIQUE', mods: ['(30-60)% x'] }, () => undefined, () => '')).toContain('data-arte="unique"');
+    expect(fichaPiezaHtml({ ...p, unico: 'Wake', puesta: undefined }, { nombre: 'Wake', base: 'Leggings', rareza: 'UNIQUE', mods: ['(30-60)% x'] }, () => undefined)).toContain('data-arte="unique"');
   });
 });

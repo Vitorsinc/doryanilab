@@ -1,4 +1,5 @@
 // Fichas (tooltips) de la vista «Guía»: gemas e items, con el aspecto de las del juego.
+import { marcasPieza } from './cambios-guia';
 import type { ComparacionPieza, FichaItem } from '../comparar-guia';
 import { rarezaDeArte } from '../arte';
 import { tx } from '../i18n';
@@ -51,9 +52,10 @@ function fichaItemHtml(f: FichaItem, etiqueta: string, icono?: string, medias = 
 }
 
 /** Lo que pide la guía para un hueco y, al lado, lo que se lleva puesto. */
-export function fichaPiezaHtml(p: ComparacionPieza, unico: FichaItem | undefined, icono: (f: FichaItem) => string | undefined, marcaMod: (estado: 'igual' | 'menos' | 'falta') => string): string {
+export function fichaPiezaHtml(p: ComparacionPieza, unico: FichaItem | undefined, icono: (f: FichaItem) => string | undefined, montada?: FichaItem): string {
   const deGuia = tx`Guía · ${traducirHueco(p.hueco)}`;
-  const mods = p.mods.map((m) => `<p class="is-mod is-marcado">${marcaMod(m.estado)}<span>${esc(m.texto)}</span></p>`).join('');
+  const marcas = marcasPieza(p, montada);
+  const mods = p.mods.map((m, i) => `<p class="is-mod">${esc(m.texto)}${marcas[i]}</p>`).join('');
   const notas = p.notas.map((n) => `<p class="is-tenue">${esc(n)}</p>`).join('');
   const pedida: FichaItem = unico ?? { nombre: p.unico, base: p.base, rareza: p.unico ? 'UNIQUE' : 'RARE' };
   const guia = unico

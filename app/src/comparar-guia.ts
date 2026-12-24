@@ -110,14 +110,9 @@ export interface ComparacionSkill {
   cambian: Array<{ mio: Gema; guia: Gema }>;
 }
 
-/** Entre las líneas de `ModGuia.mio`. */
-export const SEPARADOR_MIO = ' + ';
-
 export interface ModGuia {
   texto: string;
   estado: 'igual' | 'menos' | 'falta';
-  /** Lo que da el mío, si es menos: la línea, o las líneas si lo suman varias. */
-  mio?: string;
 }
 
 export interface ComparacionPieza {
@@ -392,7 +387,7 @@ export function compararMods(pedidos: readonly string[], mios: readonly string[]
     const lineas = mios.filter((m) => !m.startsWith('Bonded:') && claveMod(m) === claveMod(texto));
     if (!lineas.length) return { texto, estado: 'falta' };
     const llega = lineas.reduce((n, l) => n + valorLinea(l), 0) >= valorLinea(texto);
-    return llega ? { texto, estado: 'igual' } : { texto, estado: 'menos', mio: lineas.join(SEPARADOR_MIO) };
+    return llega ? { texto, estado: 'igual' } : { texto, estado: 'menos' };
   });
 }
 
