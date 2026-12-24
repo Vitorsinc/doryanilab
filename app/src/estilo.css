@@ -177,10 +177,9 @@ input[type='checkbox'] { accent-color: #b8925a; }
 .detalle-acciones button { padding: 1px 9px; font-size: 12px; }
 
 /* Iconos de divisa, selección de filas y tarjeta lateral del objeto */
-/* Mismo ancho que ANCHO en main.rs; la tarjeta lateral del objeto se coloca a partir de él. */
+/* Mismo ancho que ANCHO en main.rs. */
 :root { --ancho-panel: 540px; }
 #app { width: var(--ancho-panel); padding: 6px; }
-body.lat-izq #app { margin-left: 340px; }
 .oferta-fila.seleccionada { background: rgba(201, 160, 74, 0.22); box-shadow: inset 3px 0 0 #c9a04a; }
 .oferta-fila.seleccionada:hover { background: rgba(201, 160, 74, 0.3); }
 .col-ojo { width: 28px; text-align: center; padding: 0; }
@@ -194,13 +193,11 @@ body.lat-izq #app { margin-left: 340px; }
 .barra-seleccion .acc { margin-left: auto; display: flex; gap: 4px; }
 .barra-seleccion button { padding: 0 8px; font-size: 12px; }
 
-/* Tarjeta del objeto de la oferta: al lado del panel (izquierda o derecha según el sitio), nunca encima */
-.tip-item { position: fixed; top: 6px; width: 328px; max-height: calc(100vh - 12px); overflow: hidden; pointer-events: none;
+/* Ficha del objeto de la oferta, en su propia ventana al lado del panel (ficha.ts) */
+.tip-item { position: fixed; top: 6px; left: 6px; width: 328px; max-height: calc(100vh - 12px); overflow: hidden; pointer-events: none;
   padding: 10px 12px; background: rgba(12, 10, 9, 0.97); border: 1px solid var(--bronce-claro); outline: 1px solid var(--bronce); outline-offset: -4px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7); font-size: 13px; line-height: 1.35; color: var(--texto); }
-body.lat-izq .tip-item { left: 6px; }
-body.lat-der .tip-item { left: calc(var(--ancho-panel) + 6px); }
-body:not(.lat-izq):not(.lat-der) .tip-item { visibility: hidden; }
+.tip-item.junto-al-panel { left: calc(var(--ancho-panel) + 6px); }
 /* Cabecera de la rareza a todo el ancho, como la del item consultado. */
 .tip-item .top { margin: -10px -12px 6px; cursor: default; }
 .tip-item .top h1 { font-size: 17px; }

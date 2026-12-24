@@ -14,6 +14,8 @@ Cómo usarlo:
 | --- | --- | --- | --- |
 
 ## Hecho, pendiente de revisar
+- 2026-12-24 02:20 · Claude: la ficha del ojo de las ofertas va en su propia ventana (`ficha.html`, `ficha.ts`, `ficha-pos.ts`; Rust `mostrar_ficha`, `colocar_ficha`, `ocultar_ficha`). Antes se ensanchaba y movía la del panel, que daba un salto. Fuera `ajustar_ancho`, `quitar_lateral` y `extra_px`. Sin commit.
+- 2026-12-24 01:53 · Claude: los precios que tapa un tooltip se quitan también en el libro de runas, el altar de Ritual y el Well of Souls (`tapado.rs` nuevo; `mirar_tapados` y `etiquetas_pintadas` en `main.rs`; `hueco` en las etiquetas de `main.ts`). Todas las etiquetas van sin sombra. Rust, vitest y typecheck en verde; Ritual y pozo, sin probar en el juego. Sin commit.
 - 2026-12-24 02:30 · Claude: Upgrade: rótulos «Item copiado» y «Pieza equipada» en las dos fichas, y aviso cuando son la misma pieza (mejora-vista.ts, buscar-mejora-vista.ts, principal.ts, principal.css, i18n/en.json). Typecheck y tests en verde. Sin commit.
 - 2026-12-24 02:10 · Claude: Upgrade: los mods incluidos en «Buscar mejora» llevan mínimo y máximo (buscar-mejora.ts, principal/buscar-mejora-vista.ts, buscar-mejora-mods.test.ts, i18n/en.json). Typecheck y tests en verde. Sin commit.
 - 2026-12-24 01:55 · Claude: las piezas de una build de poe.ninja salían con el rango del mod («+(7-10)%») en vez de su valor: `lineasItem` (trabajador.lua) aplica ahora la tirada, y `claveMod` ignora los rangos. Afecta también a los (+n)/(−n) de Upgrade. Comprobado con la build real; typecheck y tests en verde. Sin commit.
