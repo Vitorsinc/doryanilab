@@ -1,7 +1,7 @@
 // Lo que gana o pierde la build con cada cambio que pide la guía, calculado por PoB2 (`cambioGuia` en trabajador.lua).
-import { type ComparacionPieza, type ComparacionSkill, type Gema, type Pasiva, SEPARADOR_MIO } from '../comparar-guia';
+import { type ComparacionPieza, type ComparacionSkill, type Gema, type FichaItem, type Pasiva } from '../comparar-guia';
 import { LOCAL, tx } from '../i18n';
-import { type LineaMejora, resumirMejora, type Stats } from '../mejora';
+import { type LineaMejora, marcasContraItem, resumirMejora, type Stats } from '../mejora';
 import { simboloVeredictoOverlay } from '../overlay-ui';
 
 /** Un cambio, tal como lo entiende `cambioGuia`. */
@@ -9,7 +9,7 @@ export type CambioGuia =
   | { poner?: string[]; quitar?: string[]; mover?: string[]; set: number }
   | { grupo?: number; skill: string; poner_gemas: string[]; quitar_gemas: string[] }
   | { hueco: string; unico: string }
-  | { hueco: string; base: string; mods: string[]; faltan: string[]; quitar: string[] };
+  | { hueco: string; base: string; mods: string[] };
 
 /** Vacío si PoB2 no lo sabe calcular. */
 export interface ResultadoCambio {
@@ -17,6 +17,8 @@ export interface ResultadoCambio {
   despues?: Stats;
   /** Con la que se calcula el DPS, si con ese set de armas no es la principal. */
   habilidad?: string;
+  /** La pieza que se ha puesto, si el cambio es de equipo. */
+  pieza?: FichaItem;
   /** DPS de la propia skill que se cambia, cuando a la principal no le afecta. Sin `antes`, es una skill nueva. */
   propio?: { antes?: number; despues: number };
 }
@@ -34,15 +36,20 @@ export function cambioSkill(s: ComparacionSkill, solo?: { de?: Pick<Gema, 'nombr
   return { ...(s.grupo ? { grupo: s.grupo } : {}), skill: s.nombre, poner_gemas: nombres(poner), quitar_gemas: nombres(quitar) };
 }
 
-/** Null si no hay nada que calcular: ya se lleva, es un frasco o un talismán (PoB2 no los da por usados) o faltan datos. */
+/** Null si ya se lleva o no se sabe qué pieza es. */
 export function cambioPieza(p: ComparacionPieza): CambioGuia | null {
-  if (/^(Flask|Charm)/.test(p.hueco)) return null;
   const hueco = p.puesta?.hueco ?? p.hueco;
   if (p.unico) return p.tengo ? null : { hueco, unico: p.unico };
-  const base = p.base ?? p.puesta?.base;
-  const faltan = p.mods.filter((m) => m.estado !== 'igual');
-  if (!base || !faltan.length) return null;
-  return { hueco, base, mods: p.mods.map((m) => m.texto), faltan: faltan.map((m) => m.texto), quitar: faltan.flatMap((m) => m.mio?.split(SEPARADOR_MIO) ?? []) };
+  return p.base && p.mods.length ? { hueco, base: p.base, mods: p.mods.map((m) => m.texto) } : null;
+}
+
+/** La diferencia de cada mod de la guía con el de la pieza que se lleva, como en Upgrade. `ficha`: la montada por PoB2, para contar también runas e implícitos. */
+export function marcasPieza(p: ComparacionPieza, ficha?: FichaItem): string[] {
+  const todos = Array.isArray(p.puesta?.mods) ? p.puesta.mods : [];
+  const n = ficha?.implicitos ?? 0;
+  if (Array.isArray(ficha?.mods) && ficha.mods.length - n === p.mods.length) return marcasContraItem(ficha.mods, todos, n, p.puesta?.implicitos).slice(n);
+  const mios = todos.slice(p.puesta?.implicitos ?? 0);
+  return marcasContraItem(p.mods.map((m) => m.texto), mios, 0, 0);
 }
 
 /** Hueco donde saldrá el resultado de un cambio. `nota`: qué se está contando, al pasar el ratón. */
@@ -72,7 +79,8 @@ export function resultadoHtml(r: ResultadoCambio | undefined, cambio: CambioGuia
   const lineas = todas.filter((l) => (l.clave === 'DPS' || l.clave === 'TotalEHP') && (l.porcentaje === undefined || Math.abs(l.porcentaje) >= 0.05));
   const veredicto = !lineas.length ? 'igual' : lineas.every((l) => l.delta > 0) ? 'mejora' : lineas.every((l) => l.delta < 0) ? 'empeora' : 'mixto';
   const nueva = propio && propio.antes === undefined ? tx`${skill} hace ${entero(propio.despues)} de DPS` : '';
-  const detalle = [nota, ...lineas.map((l) => `${l.etiqueta}: ${entero(l.antes)} → ${entero(l.despues)}`), lineas.length || nueva ? '' : tx('No cambia ni el DPS ni el EHP que calcula PoB2')].filter(Boolean).join('\n');
+  const base2 = 'base' in cambio && r.pieza?.base !== cambio.base ? r.pieza?.base : '';
+  const detalle = [nota, base2 ? tx`Calculado con la base ${base2}` : '', ...lineas.map((l) => `${l.etiqueta}: ${entero(l.antes)} → ${entero(l.despues)}`), lineas.length || nueva ? '' : tx('No cambia ni el DPS ni el EHP que calcula PoB2')].filter(Boolean).join('\n');
   const simbolo = nueva && !lineas.length ? '' : `<span class="tag ${TONOS[veredicto]} is-sym">${simboloVeredictoOverlay(veredicto)}</span>`;
   return `<span title="${esc(detalle)}">${simbolo}${lineas.map(lineaHtml).join('')}${nueva ? `<span>${esc(nueva)}</span>` : ''}</span>`;
 }
@@ -81,9 +89,11 @@ const TANDA = 12;
 
 /**
  * Rellena los huecos de `raiz` con lo que calcule PoB2. Va por tandas para no tener PoB2 ocupado mientras se mira un item.
- * `vigente` deja de serlo cuando la vista se ha vuelto a pintar.
+ * `alPoner` se llama con cada hueco relleno. `vigente` deja de serlo cuando la vista se ha vuelto a pintar.
  */
-export async function rellenarCambios(raiz: HTMLElement, calcular: (c: CambioGuia[]) => Promise<ResultadoCambio[]>, vigente: () => boolean): Promise<void> {
+export async function rellenarCambios(
+  raiz: HTMLElement, calcular: (c: CambioGuia[]) => Promise<ResultadoCambio[]>, vigente: () => boolean, alPoner?: (el: HTMLElement, r: ResultadoCambio) => void,
+): Promise<void> {
   const huecos = new Map<string, HTMLElement[]>();
   for (const el of raiz.querySelectorAll<HTMLElement>('[data-guia-cambio]')) {
     const clave = el.dataset.guiaCambio!;
@@ -100,6 +110,9 @@ export async function rellenarCambios(raiz: HTMLElement, calcular: (c: CambioGui
       return; // la comparación sirve igual sin las cifras
     }
     if (!vigente()) return;
-    tanda.forEach((clave, j) => huecos.get(clave)!.forEach((el) => { el.innerHTML = resultadoHtml(resultados[j], cambios[j], el.dataset.guiaNota); }));
+    tanda.forEach((clave, j) => huecos.get(clave)!.forEach((el) => { 
+      el.innerHTML = resultadoHtml(resultados[j], cambios[j], el.dataset.guiaNota);
+      if (resultados[j]) alPoner?.(el, resultados[j]);
+    }));
   }
 }

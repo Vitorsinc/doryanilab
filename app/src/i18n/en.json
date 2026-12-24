@@ -2223,7 +2223,8 @@
   "Solo este support": "This support alone",
   "Con todos los supports de la guía": "With all the guide's supports",
   "Con tiradas medias, frente a lo que llevas": "With average rolls, compared to what you have equipped",
-  "Una pieza con solo los mods que pone la guía, frente a lo que llevas": "An item with only the mods the guide lists, compared to what you have equipped", "Tu pieza si tuviera también los mods de la guía que le faltan": "Your item if it also had the guide mods it lacks",
   "Con todas las del camino": "Including the ones on the way",
-  "Cada cambio se calcula por separado sobre tu build. El DPS es el de {0}, si no pone otra skill.": "Each change is calculated on its own against your build. DPS is for {0} unless another skill is named."
+  "Cada cambio se calcula por separado sobre tu build. El DPS es el de {0}, si no pone otra skill.": "Each change is calculated on its own against your build. DPS is for {0} unless another skill is named.",
+  "Una pieza con los mods que pone la guía y tus runas, frente a lo que llevas": "An item with the mods the guide lists and your runes, compared to what you have equipped",
+  "Calculado con la base {0}": "Calculated with the {0} base"
 }
