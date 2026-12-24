@@ -194,21 +194,21 @@ It opens next to the item when you press `Ctrl+C`, without taking focus away fro
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
+      <img src="docs/imagenes/en/panel-guia.png" alt="Guide view" width="100%" />
+      <br />
+      <sub><strong>Guide:</strong> what to change first, with the DPS and EHP of each change, and the compared tree.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
       <img src="docs/imagenes/en/panel-crafteo.png" alt="Craft view" width="100%" />
       <br />
       <sub><strong>Craft:</strong> current mods with their tier, and methods to get another one.</sub>
     </td>
-    <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/en/panel-templo.png" alt="Temple view" width="100%" />
-      <br />
-      <sub><strong>Temple:</strong> copy your board, or read it with <code>F8</code>, and work out which rooms to place.</sub>
-    </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/en/panel-mapas.png" alt="Maps view" width="100%" />
+      <img src="docs/imagenes/en/panel-mercado.png" alt="Market view" width="100%" />
       <br />
-      <sub><strong>Maps:</strong> last copied map and mods to avoid.</sub>
+      <sub><strong>Market:</strong> prices by category, a chart since the start of the league, the tooltip and a price alert.</sub>
     </td>
     <td width="50%" align="center" valign="top">
       <img src="docs/imagenes/en/panel-stash.png" alt="Wealth view" width="100%" />
@@ -216,9 +216,21 @@ It opens next to the item when you press `Ctrl+C`, without taking focus away fro
       <sub><strong>Wealth:</strong> total value, history and breakdown by tab.</sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/imagenes/en/panel-templo.png" alt="Temple view" width="100%" />
+      <br />
+      <sub><strong>Temple:</strong> copy your board, or read it with <code>F8</code>, and work out which rooms to place.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/imagenes/en/panel-mapas.png" alt="Maps view" width="100%" />
+      <br />
+      <sub><strong>Maps:</strong> last copied map and mods to avoid.</sub>
+    </td>
+  </tr>
 </table>
 
-> _Screenshots of the 0.8.2 interface with sample data. Item icons are downloaded when you use the app and are not shown here._
+> _Screenshots of the 0.9.0 interface with a sample build and listings. Currency prices are from poe.ninja on 24 December 2026._
 
 ---
 
