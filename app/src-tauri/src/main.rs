@@ -24,6 +24,7 @@ mod red;
 mod ritual;
 mod sistema;
 mod stash;
+mod tapado;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -69,10 +70,8 @@ struct EstadoPanel {
     en_posicion_manual: bool,
     /// Última posición física fijada por la propia app, para ignorar su `WindowEvent::Moved`.
     ultima_pos_app: Option<(i32, i32)>,
-    /// Ancho físico extra de la ventana mientras se muestra la tarjeta lateral del objeto (0 = sin tarjeta).
-    extra_px: i32,
-    /// true si la tarjeta lateral queda a la izquierda del panel (la ventana crece hacia la izquierda).
-    lateral_izq: bool,
+    /// true mientras se enseña la ficha de una oferta al lado del panel.
+    ficha: bool,
 }
 
 /// Atajos globales editables en Ajustes. Ctrl+C no está aquí: es la copia del propio juego.
@@ -109,8 +108,8 @@ struct Estado {
     lectura_pozo_auto: AtomicBool,
     /// Generación de la capa cuando se pusieron las etiquetas del Well of Souls: si sigue igual, están a la vista.
     generacion_pozo: AtomicU64,
-    /// Cajas (x, y, ancho, alto) de los precios del stash que hay pintados, en píxeles de la ventana del juego.
-    etiquetas_stash: Mutex<Vec<Zona>>,
+    /// Precios que hay pintados sobre el juego.
+    etiquetas_pintadas: Mutex<Vec<tapado::Pintada>>,
     /// true = las pestañas del stash con huecos fijos se leen solas al abrirlas (apagada por defecto).
     lectura_stash_auto: AtomicBool,
     /// Última lectura del stash enviada a la interfaz, para saber si algo ha cambiado.
@@ -168,10 +167,11 @@ fn ventana_etiquetas(app: &AppHandle) -> Option<WebviewWindow> {
 static GENERACION_ETIQUETAS: AtomicU64 = AtomicU64::new(0);
 /// Generación de la capa con la que se enseñan los precios del stash.
 static GENERACION_STASH: AtomicU64 = AtomicU64::new(0);
-/// Con las etiquetas puestas, cada cuánto se mira si el libro sigue abierto (dos veces seguidas distinto = cerrado).
-const INTERVALO_CIERRE: Duration = Duration::from_millis(200);
-/// Lo mismo con el stash, que se comprueba mucho más rápido: las etiquetas tienen que irse con la pestaña.
-const INTERVALO_CIERRE_STASH: Duration = Duration::from_millis(50);
+/// Con las etiquetas puestas, cada cuánto se mira si un tooltip tapa alguna.
+const INTERVALO_TAPADOS: Duration = Duration::from_millis(50);
+/// Cada cuántas de esas vueltas se mira si el libro, el altar o el pozo siguen abiertos (dos veces seguidas distinto =
+/// cerrado). El stash, en todas: las etiquetas tienen que irse con la pestaña.
+const VUELTAS_CIERRE: u32 = 4;
 /// Con el stash leído con el atajo, cada cuántas comprobaciones se vuelve a leer para ver si han cambiado las cantidades.
 const RELEER_STASH: u32 = 8;
 
@@ -233,8 +233,17 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
     } else {
         let _ = v.show();
     }
+    app.state::<Arc<Estado>>().etiquetas_pintadas.lock().unwrap().clear();
     let mia = GENERACION_ETIQUETAS.fetch_add(1, Ordering::SeqCst) + 1;
     let app = app.clone();
+    let lectura = match origen {
+        OrigenEtiquetas::Libro => Some(tapado::Lectura::Libro),
+        OrigenEtiquetas::Ritual => Some(tapado::Lectura::Ritual),
+        OrigenEtiquetas::Pozo => Some(tapado::Lectura::Pozo),
+        OrigenEtiquetas::Stash | OrigenEtiquetas::StashAuto => None,
+    };
+    // Aún no hay precios pintados: así se ve la ventana sin ellos.
+    let mut limpia = lectura.and_then(|_| mirar_zona(rect, (0, 0, ancho, alto)));
     thread::spawn(move || {
         let mut distintas = 0u8;
         let mut vueltas = 0u32;
@@ -242,8 +251,9 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
         let mut tapados: Option<Vec<String>> = None;
         let mut antes: Option<Vec<String>> = None;
         // Los precios que quedarían encima de un tooltip se quitan mientras esté abierto.
-        let mut mirar_el_stash = || {
-            let Some(ahora) = sigue_el_stash(&app, rect) else { return false };
+        let hay_tapados = std::cell::Cell::new(false);
+        let mut quitar_tapados = |ahora: Vec<String>| {
+            hay_tapados.set(!ahora.is_empty());
             // Dos veces seguidas igual: una captura a medio pintar no cuenta.
             let firme = antes.as_ref() == Some(&ahora);
             if firme && tapados.as_ref() != Some(&ahora) && GENERACION_ETIQUETAS.load(Ordering::SeqCst) == mia {
@@ -251,14 +261,23 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
                 tapados = Some(ahora.clone());
             }
             antes = Some(ahora);
-            true
         };
+        let mut lejos_antes = false;
         loop {
-            thread::sleep(if es_stash { INTERVALO_CIERRE_STASH } else { INTERVALO_CIERRE });
+            thread::sleep(INTERVALO_TAPADOS);
             vueltas = vueltas.wrapping_add(1);
             if GENERACION_ETIQUETAS.load(Ordering::SeqCst) != mia {
                 return;
             }
+            if let Some((lectura, limpia)) = lectura.zip(limpia.as_mut()) {
+                if let Some(ahora) = mirar_tapados(&app, rect, lectura, limpia, &mut lejos_antes) {
+                    quitar_tapados(ahora);
+                }
+            }
+            if !es_stash && vueltas % VUELTAS_CIERRE != 0 {
+                continue;
+            }
+            let mut mirar_el_stash = || sigue_el_stash(&app, rect).map(&mut quitar_tapados).is_some();
             let igual = sistema::rect_juego_activo() == Some(rect)
                 && match origen {
                     OrigenEtiquetas::Libro => {
@@ -269,7 +288,9 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
                         let puestas = app.state::<Arc<Estado>>().pozo.lock().unwrap().clone();
                         // Al pasar el ratón cambia el brillo de una opción y su etiqueta puede tapar otra: basta con la mitad.
                         let iguales = puestas.iter().filter(|(z, antes)| mirar_linea(rect, *z).is_some_and(|ahora| ocr::correlacion(antes, &ahora) >= MISMO_TEXTO));
-                        !puestas.is_empty() && iguales.count() * 2 >= puestas.len()
+                        let iguales = iguales.count();
+                        // Un tooltip puede tapar varias opciones: con una a la vista, las demás solo están tapadas.
+                        !puestas.is_empty() && (iguales * 2 >= puestas.len() || (iguales > 0 && hay_tapados.get()))
                     }
                     OrigenEtiquetas::Stash => {
                         let releer = distintas > 0 || vueltas % RELEER_STASH == 0;
@@ -398,13 +419,7 @@ fn colocar(app: &AppHandle, v: &WebviewWindow, cursor: (f64, f64)) {
     let (mw, mh) = (monitor.size().width as i32, monitor.size().height as i32);
     let Ok(tam) = v.outer_size() else { return };
     let estado = app.state::<Arc<Estado>>();
-    let (extra, izq) = {
-        let p = estado.panel.lock().unwrap();
-        (p.extra_px, p.lateral_izq)
-    };
-    // Todos los cálculos son del panel; si hay tarjeta lateral a la izquierda, la ventana empieza `extra` px antes.
-    let (w, h) = ((tam.width as i32 - extra).max(1), tam.height as i32);
-    let desfase = if izq { extra } else { 0 };
+    let (w, h) = (tam.width as i32, tam.height as i32);
 
     let clave = clave_monitor(&monitor);
     let manual = {
@@ -431,7 +446,7 @@ fn colocar(app: &AppHandle, v: &WebviewWindow, cursor: (f64, f64)) {
         (x as i32, y as i32)
     };
 
-    mover_ventana(estado.inner(), v, x - desfase, y);
+    mover_ventana(estado.inner(), v, x, y);
 }
 
 /// Mitad de los huecos de equipo del inventario en la que está el cursor, si está sobre ellos. El inventario de
@@ -714,11 +729,9 @@ fn cambiar_atajos(app: &AppHandle, cerrar: &str, principal: &str, ultimo: &str, 
 
 fn ocultar_panel(app: &AppHandle) {
     let estado = app.state::<Arc<Estado>>();
-    if let Some(v) = ventana(app) {
-        quitar_lateral(estado.inner(), &v);
-    }
     usar_teclado(app.clone(), false);
     estado.panel.lock().unwrap().visible = false;
+    ocultar_ficha(app);
     guardar_posiciones_si_cambiaron(app);
     registrar_escape(app, false);
     ocultar_etiquetas(app);
@@ -1048,7 +1061,7 @@ fn sigue_el_stash(app: &AppHandle, rect: (i32, i32, i32, i32)) -> Option<Vec<Str
     let w = stash::ancho_panel(rect.2.max(0) as usize, rect.3.max(0) as usize);
     let pixeles = sistema::capturar_bgra(rect.0, rect.1, w as i32, rect.3)?;
     let estado = app.state::<Arc<Estado>>();
-    let etiquetas = estado.etiquetas_stash.lock().unwrap().clone();
+    let etiquetas = cajas_pintadas(&estado);
     let mut stash = estado.stash.lock().unwrap();
     let l = stash.as_mut().filter(|l| l.sigue_en_pantalla(&pixeles, w, 4))?;
     // Entre el stash y el inventario, o en los bordes del stash, no hay objetos que abran un tooltip. Al salir de uno, el
@@ -1071,15 +1084,43 @@ fn raton_en(app: &AppHandle, rect: (i32, i32, i32, i32)) -> Option<(i32, i32)> {
 fn releer_stash(app: &AppHandle, rect: (i32, i32, i32, i32), anterior: &stash::LecturaStash) -> Option<stash::LecturaStash> {
     let raton = raton_en(app, rect);
     let mut l = mirar_stash(rect, true)?;
-    let etiquetas = app.state::<Arc<Estado>>().etiquetas_stash.lock().unwrap().clone();
+    let etiquetas = cajas_pintadas(&app.state::<Arc<Estado>>());
     l.descartar_tapadas(anterior, &etiquetas, raton);
     Some(l)
 }
 
-/// La capa de etiquetas dice dónde ha pintado los precios del stash, para no confundirlos con un tooltip.
+/// La capa de etiquetas dice dónde ha pintado los precios, para no confundirlos con un tooltip.
 #[tauri::command]
-fn etiquetas_pintadas(app: AppHandle, zonas: Vec<Zona>) {
-    *app.state::<Arc<Estado>>().etiquetas_stash.lock().unwrap() = zonas;
+fn etiquetas_pintadas(app: AppHandle, pintadas: Vec<tapado::Pintada>) {
+    *app.state::<Arc<Estado>>().etiquetas_pintadas.lock().unwrap() = pintadas;
+}
+
+fn cajas_pintadas(estado: &Estado) -> Vec<Zona> {
+    estado.etiquetas_pintadas.lock().unwrap().iter().map(|p| p.etiqueta).collect()
+}
+
+fn mirar_zona(rect: (i32, i32, i32, i32), zona: Zona) -> Option<tapado::Imagen> {
+    let pixeles = sistema::capturar_bgra(rect.0 + zona.0, rect.1 + zona.1, zona.2, zona.3)?;
+    Some(tapado::Imagen { zona, canales: 4, pixeles })
+}
+
+/// Precios del libro, del altar o del pozo que tapa un tooltip. `limpia`: la ventana sin precios ni tooltips.
+fn mirar_tapados(app: &AppHandle, rect: (i32, i32, i32, i32), lectura: tapado::Lectura, limpia: &mut tapado::Imagen, lejos_antes: &mut bool) -> Option<Vec<String>> {
+    let estado = app.state::<Arc<Estado>>();
+    let pintadas = estado.etiquetas_pintadas.lock().unwrap().clone();
+    let ahora = mirar_zona(rect, tapado::zona_vigilada(lectura, rect.2, rect.3, &pintadas)?)?;
+    let raton = raton_en(app, rect);
+    let rejilla = (lectura == tapado::Lectura::Ritual)
+        .then(|| estado.ritual.lock().unwrap().ultima_cuadricula())
+        .flatten()
+        .map(|(x, y, c, _)| (x as i32, y as i32, (ritual::COLUMNAS as f32 * c) as i32, (ritual::FILAS as f32 * c) as i32));
+    let lejos = raton.is_some_and(|r| tapado::lejos(lectura, (rect.2, rect.3), &pintadas, rejilla, r));
+    // Al salir de un objeto su tooltip aún puede verse un instante: se espera a la siguiente vuelta.
+    if std::mem::replace(lejos_antes, lejos) && lejos {
+        limpia.renovar(&ahora, &pintadas);
+        return Some(Vec::new());
+    }
+    Some(tapado::tapados(lectura, rect.3, &pintadas, limpia, &ahora, raton))
 }
 
 fn mirar_cabecera_ritual(rect: (i32, i32, i32, i32)) -> Option<(Vec<u8>, usize, usize)> {
@@ -1466,69 +1507,66 @@ fn usar_teclado(app: AppHandle, activo: bool) {
     }
 }
 
-/// Quita el ancho extra de la tarjeta lateral y devuelve la ventana a su posición y tamaño normales.
-fn quitar_lateral(estado: &Estado, v: &WebviewWindow) {
-    let (extra, izq) = {
+/// Ancho lógico de la ventana de la ficha: el de `.tip-item` más su margen.
+const ANCHO_FICHA: f64 = 340.0;
+
+/// Enseña la ficha de una oferta al lado del panel (vacío = la quita). Va en otra ventana para que el panel no se mueva:
+/// si se movía, saltaba y el ratón se salía del ojo.
+#[tauri::command]
+fn mostrar_ficha(app: AppHandle, html: String) {
+    let Some(f) = app.get_webview_window("ficha") else { return };
+    let hay = {
+        let estado = app.state::<Arc<Estado>>();
         let mut p = estado.panel.lock().unwrap();
-        let r = (p.extra_px, p.lateral_izq);
-        p.extra_px = 0;
-        r
+        p.ficha = p.visible && !html.is_empty();
+        p.ficha
     };
-    if extra == 0 {
+    let _ = app.emit_to("ficha", "ficha-html", if hay { html.as_str() } else { "" });
+    // Al quitarla solo se vacía: es transparente y no recibe el ratón. Se oculta con el panel.
+    if !hay {
         return;
     }
-    let (Ok(pos), Ok(tam)) = (v.outer_position(), v.outer_size()) else { return };
-    let alto = tam.height as f64 / v.scale_factor().unwrap_or(1.0);
-    let _ = v.set_size(Size::Logical(LogicalSize::new(ANCHO, alto)));
-    if izq {
-        mover_ventana(estado, v, pos.x + extra, pos.y);
+    let _ = f.set_ignore_cursor_events(true);
+    colocar_ficha(&app);
+    if let Some(h) = hwnd(&f) {
+        sistema::mostrar_sin_foco(h);
+    } else {
+        let _ = f.show();
     }
 }
 
-/// La interfaz pide ensanchar la ventana `extra` px lógicos para enseñar la tarjeta del objeto junto al panel
-/// (0 la quita). El panel no se mueve: la ventana crece hacia el lado con más sitio en pantalla.
-/// Devuelve true si la tarjeta queda a la izquierda del panel.
-#[tauri::command]
-fn ajustar_ancho(app: AppHandle, extra: f64) -> bool {
-    let Some(v) = ventana(&app) else { return false };
-    let estado = app.state::<Arc<Estado>>();
-    if extra <= 0.0 {
-        quitar_lateral(estado.inner(), &v);
-        return estado.panel.lock().unwrap().lateral_izq;
+/// Pone la ventana de la ficha, si se está enseñando, pegada al panel por el lado con más sitio en pantalla. Ocupa todo
+/// el alto del monitor; la propia ficha se coloca dentro a la altura del panel.
+fn colocar_ficha(app: &AppHandle) {
+    if !app.state::<Arc<Estado>>().panel.lock().unwrap().ficha {
+        return;
     }
-    let (Ok(pos), Ok(tam)) = (v.outer_position(), v.outer_size()) else { return false };
+    let (Some(v), Some(f)) = (ventana(app), app.get_webview_window("ficha")) else { return };
+    let (Ok(pos), Ok(tam), Ok(Some(m))) = (v.outer_position(), v.outer_size(), v.current_monitor()) else { return };
     let escala = v.scale_factor().unwrap_or(1.0);
-    let (extra_px_ant, izq_ant) = {
-        let p = estado.panel.lock().unwrap();
-        (p.extra_px, p.lateral_izq)
-    };
-    let extra_px = (extra.clamp(0.0, 800.0) * escala).round() as i32;
-    if extra_px == extra_px_ant {
-        return izq_ant;
+    let ancho = (ANCHO_FICHA * escala).round() as i32;
+    let panel_w = tam.width as i32;
+    let izq = pos.x + panel_w / 2 > m.position().x + m.size().width as i32 / 2;
+    let _ = f.set_position(PhysicalPosition::new(if izq { pos.x - ancho } else { pos.x + panel_w }, m.position().y));
+    let _ = f.set_size(PhysicalSize::new(ancho.max(1) as u32, m.size().height));
+    let _ = app.emit_to("ficha", "ficha-y", (pos.y - m.position().y) as f64 / escala);
+}
+
+fn ocultar_ficha(app: &AppHandle) {
+    app.state::<Arc<Estado>>().panel.lock().unwrap().ficha = false;
+    let Some(f) = app.get_webview_window("ficha") else { return };
+    let _ = app.emit_to("ficha", "ficha-html", "");
+    let _ = f.hide();
+    if let Some(h) = hwnd(&f) {
+        sistema::ocultar(h);
     }
-    let panel_x = pos.x + if izq_ant { extra_px_ant } else { 0 };
-    let panel_w = tam.width as i32 - extra_px_ant;
-    let izq = match v.current_monitor() {
-        Ok(Some(m)) => (panel_x + panel_w / 2) > m.position().x + m.size().width as i32 / 2,
-        _ => izq_ant,
-    };
-    {
-        let mut p = estado.panel.lock().unwrap();
-        p.extra_px = extra_px;
-        p.lateral_izq = izq;
-    }
-    let alto = tam.height as f64 / escala;
-    let _ = v.set_size(Size::Logical(LogicalSize::new(ANCHO + extra, alto)));
-    mover_ventana(estado.inner(), &v, if izq { panel_x - extra_px } else { panel_x }, pos.y);
-    izq
 }
 
 /// La interfaz pide el alto que necesita, para que la ventana no tape el juego con zonas transparentes.
 #[tauri::command]
 fn ajustar_alto(app: AppHandle, alto: f64) {
     let Some(v) = ventana(&app) else { return };
-    let extra_logico = app.state::<Arc<Estado>>().panel.lock().unwrap().extra_px as f64 / v.scale_factor().unwrap_or(1.0);
-    let _ = v.set_size(Size::Logical(LogicalSize::new(ANCHO + extra_logico, alto.clamp(80.0, 900.0))));
+    let _ = v.set_size(Size::Logical(LogicalSize::new(ANCHO, alto.clamp(80.0, 900.0))));
     let estado = app.state::<Arc<Estado>>();
     let (visible, ancla, manual) = {
         let p = estado.panel.lock().unwrap();
@@ -1711,7 +1749,7 @@ fn main() {
         lectura_ritual_auto: AtomicBool::new(false),
         lectura_pozo_auto: AtomicBool::new(false),
         generacion_pozo: AtomicU64::new(0),
-        etiquetas_stash: Mutex::default(),
+        etiquetas_pintadas: Mutex::default(),
         lectura_stash_auto: AtomicBool::new(false),
         lectura_inventario: AtomicU8::new(INVENTARIO_NO),
         inventario: Mutex::new(Inventario::default()),
@@ -1736,7 +1774,7 @@ fn main() {
         // El overlay tiene su propio sistema de posición por monitor (posicion-panel.json).
         .plugin(
             tauri_plugin_window_state::Builder::new()
-                .with_denylist(&["overlay", "etiquetas", "tarjetas"])
+                .with_denylist(&["overlay", "etiquetas", "tarjetas", "ficha"])
                 .with_state_flags(estado_ventana())
                 .build(),
         )
@@ -1797,6 +1835,7 @@ fn main() {
                 let v_ev = v.clone();
                 v.on_window_event(move |event| {
                     if let WindowEvent::Moved(pos) = event {
+                        colocar_ficha(&app_ev);
                         let estado = app_ev.state::<Arc<Estado>>();
                         if estado.moviendo_app.load(Ordering::SeqCst) {
                             return;
@@ -1946,7 +1985,7 @@ fn main() {
             ritual_aprender,
             arranque::arranque_activo,
             arranque::configurar_arranque,
-            ajustar_ancho,
+            mostrar_ficha,
             restablecer_posicion,
             abrir_principal,
             abrir_url,

@@ -534,6 +534,7 @@ async function procesarRuneshape(captura: CapturaTexto) {
   const cajas = cajasAlineadas(filas);
   const cargando: EtiquetaRune[] = filas.map((_, i) => ({
     ...cajas[i],
+    hueco: `fila-${i}`,
     texto: '…',
     estado: 'cargando',
     mejor: false,
@@ -559,6 +560,7 @@ async function procesarRuneshape(captura: CapturaTexto) {
       if (v === null) {
         return {
           ...cajas[i],
+          hueco: `fila-${i}`,
           // «?» = no se ha entendido la fila; si se ha leído bien pero poe.ninja no da su precio, se dice.
           texto: f.premio.tipo === 'desconocido' ? '?' : tx('sin precio'),
           estado: 'desconocido',
@@ -568,6 +570,7 @@ async function procesarRuneshape(captura: CapturaTexto) {
       const corto = precioEn(ninja!.divisas, v.valor, moneda).texto;
       return {
         ...cajas[i],
+        hueco: `fila-${i}`,
         texto: f.premio.tipo === 'unico' ? `≈ ${corto}` : corto,
         estado: 'ok',
         mejor: i === mejorIdx,
@@ -578,6 +581,7 @@ async function procesarRuneshape(captura: CapturaTexto) {
     if (mio !== seqRuneshape) return;
     const desconocidas: EtiquetaRune[] = filas.map((_, i) => ({
       ...cajas[i],
+      hueco: `fila-${i}`,
       texto: '?',
       estado: 'desconocido',
       mejor: false,
@@ -618,6 +622,7 @@ async function procesarPozo(captura: CapturaTexto) {
   }
   if (!etiquetas.length || mio !== seqRuneshape) return;
   const puesta = await invoke<boolean>('mostrar_etiquetas_pozo', { ancho: captura.ancho, alto: captura.alto, zonas });
+  etiquetas = etiquetas.map((e, i) => ({ ...e, hueco: `opcion-${i}` }));
   if (puesta && mio === seqRuneshape) emitirEtiquetas({ ancho: captura.ancho, alto: captura.alto, etiquetas });
 }
 
@@ -663,6 +668,7 @@ function emitirEtiquetasRitual(res: ResultadoRitualRust) {
   const tol = maximo * 1e-6;
   const moneda = monedaPreferida(ajustes.divisa);
   const etiquetas: EtiquetaRune[] = res.items.map((it) => ({
+    hueco: `${it.col},${it.fila}`,
     x: it.x,
     y: it.y,
     ancho: it.ancho,
@@ -1416,13 +1422,22 @@ function precioHtml(o: Oferta): string {
 }
 
 // ---------- Tarjeta lateral del objeto (ojo) ----------
-// La ventana se ensancha (Rust: ajustar_ancho) y la tarjeta se coloca junto al panel, para comparar lado a lado.
+// Va en su propia ventana (ficha.ts), así el panel no se mueve ni cambia de tamaño bajo el ratón.
 
-const ANCHO_LATERAL = 340;
-let tarjeta: HTMLElement | null = null;
+/** Lo que tarda en irse la ficha al salir del ojo: pasando de un ojo a otro no desaparece. */
+const ESPERA_FICHA_MS = 90;
+let fichaAbierta = false;
 let ojoActual: number | null = null;
 let ojoFijado: number | null = null;
-let pedido = 0; // descarta respuestas de ajustar_ancho que llegan tarde
+let quitarFichaEn: ReturnType<typeof setTimeout> | undefined;
+
+function ponerFicha(html: string) {
+  fichaAbierta = html !== '';
+  if (esTauri) { void invoke('mostrar_ficha', { html }); return; }
+  // Vista previa en el navegador: no hay más ventanas, se pinta en la misma página.
+  document.querySelector('.tip-item')?.remove();
+  if (html) document.body.insertAdjacentHTML('beforeend', `<div class="tip-item junto-al-panel">${html}</div>`);
+}
 
 function sincronizarOjoFijado() {
   for (const el of app.querySelectorAll<HTMLElement>('[data-ojo]')) {
@@ -1437,20 +1452,15 @@ function ocultarTooltip(desfijar = true) {
   ojoActual = null;
   ojoFijado = null;
   sincronizarOjoFijado();
-  const hubo = tarjeta !== null;
-  tarjeta?.remove();
-  tarjeta = null;
-  document.body.classList.remove('lat-izq', 'lat-der');
-  if (hubo && esTauri) {
-    pedido++;
-    void invoke('ajustar_ancho', { extra: 0 });
-  }
+  clearTimeout(quitarFichaEn);
+  if (fichaAbierta) ponerFicha('');
 }
 
 function mostrarTooltip(idx: number, forzar = false) {
   const o = busqueda && typeof busqueda === 'object' && 'ofertas' in busqueda ? busqueda.ofertas[idx] : undefined;
-  if (!o || (!forzar && ojoActual === idx)) return;
-  const yaAbierta = tarjeta !== null;
+  if (!o) return;
+  clearTimeout(quitarFichaEn);
+  if (!forzar && ojoActual === idx) return;
   ojoActual = idx;
   const n = o.nImplicitos ?? 0;
   const mods = o.mods ?? [];
@@ -1470,25 +1480,14 @@ function mostrarTooltip(idx: number, forzar = false) {
   const datos = [o.ilvl ? tx`iLvl ${o.ilvl}` : '', o.corrupto ? tx('Corrupto') : '', o.sinIdentificar ? tx('Sin identificar') : '']
     .filter(Boolean).join(' · ');
   const aciertos = coinc.filter(Boolean).length;
-  const el = tarjeta ?? document.createElement('div');
-  el.className = 'tip-item';
-  el.innerHTML = `<div class="top ${claseDeRareza(rareza)} arte-${rarezaDeArte(rareza)}"><div class="cab-banda"><h1>${esc(titulo.nombre)}</h1>${titulo.base ? `<div class="base">${esc(titulo.base)}</div>` : ''}</div></div>
+  ponerFicha(`<div class="top ${claseDeRareza(rareza)} arte-${rarezaDeArte(rareza)}"><div class="cab-banda"><h1>${esc(titulo.nombre)}</h1>${titulo.base ? `<div class="base">${esc(titulo.base)}</div>` : ''}</div></div>
     ${icono || datos ? `<div class="tip-cab">${icono ? `<img src="${esc(icono)}" alt="" draggable="false">` : ''}${datos ? `<div class="tip-datos">${datos}</div>` : ''}</div>` : ''}
     ${o.propiedades?.length ? `<div class="tip-datos">${o.propiedades.map((p) => esc(o.dps && p.startsWith('DPS ') ? dpsCompacto(o.dps) : /^\d+S$/.test(p) && textoSockets(o) ? `${p} (${textoSockets(o)})` : p)).join(' · ')}</div><div class="tip-sep"></div>` : ''}
     ${implicitos}${implicitos && explicitos ? '<div class="tip-sep"></div>' : ''}${explicitos}
     ${!implicitos && !explicitos ? `<div class="dim">${tx`Sin mods`}</div>` : ''}
     ${faltanEnOfertaHtml(mods, misMods, undefined, n, nMios)}
     ${detalleMejoraHtml(ofertasPob?.mejoras?.[idx])}
-    ${buscados.length ? `<div class="tip-pie">${tx`${aciertos} de ${buscados.length} mods buscados`}</div>` : ''}`;
-  if (!tarjeta) { document.body.appendChild(el); tarjeta = el; }
-  if (yaAbierta) return;
-  if (!esTauri) { document.body.classList.add('lat-der'); return; }
-  const mio = ++pedido;
-  void invoke<boolean>('ajustar_ancho', { extra: ANCHO_LATERAL }).then((izq) => {
-    if (mio !== pedido || ojoActual !== idx) return;
-    document.body.classList.remove('lat-izq', 'lat-der');
-    document.body.classList.add(izq ? 'lat-izq' : 'lat-der');
-  });
+    ${buscados.length ? `<div class="tip-pie">${tx`${aciertos} de ${buscados.length} mods buscados`}</div>` : ''}`);
 }
 
 function listaOfertas(ofertas: Oferta[]): string {
@@ -1936,7 +1935,10 @@ app.addEventListener('mouseover', (e) => {
 });
 app.addEventListener('mouseout', (e) => {
   const ojo = e.target instanceof Element ? e.target.closest('[data-ojo]') : null;
-  if (ojo && !(e.relatedTarget instanceof Node && ojo.contains(e.relatedTarget))) ocultarTooltip(false);
+  if (ojo && !(e.relatedTarget instanceof Node && ojo.contains(e.relatedTarget))) {
+    clearTimeout(quitarFichaEn);
+    quitarFichaEn = setTimeout(() => ocultarTooltip(false), ESPERA_FICHA_MS);
+  }
 });
 app.addEventListener('mouseleave', () => ocultarTooltip(false));
 // Si un icono no carga, se vuelve al texto de la divisa.

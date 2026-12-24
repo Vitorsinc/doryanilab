@@ -6,6 +6,11 @@ Versión de prueba de DoryaniLab: overlay de precios para Path of Exile 2 (Windo
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/doryanilab/blob/main/docs/instalacion.md).
 
+Novedades de la 0.8.2:
+- Los precios que tapa el tooltip del juego se ocultan también en Expedición, Ritual y Well of Souls.
+- Los precios sobre el juego ya no llevan sombra.
+- Arreglado: el overlay saltaba al pasar el ratón por los ojos de las ofertas.
+
 Novedades de la 0.8.1:
 - Stash: las pestañas de Currency y Essence se leen con el diseño del parche 1.0.1.
 - Stash: los huecos libres de Currency se reconocen por su icono; si uno no se reconoce, lo eliges en una lista con iconos.

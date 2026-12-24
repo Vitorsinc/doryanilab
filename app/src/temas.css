@@ -428,8 +428,8 @@ html[data-tema]:not([data-tema='poe2']).arte-item.con-fondo body {
 }
 
 /* El overlay debe conservar el fondo de ventana transparente para no dibujar un rectángulo sólido fuera de .ov */
-html[data-tema]:not([data-tema='poe2']):has(#app),
-html[data-tema]:not([data-tema='poe2']) body:has(#app) {
+html[data-tema]:not([data-tema='poe2']):has(:is(#app, #ficha)),
+html[data-tema]:not([data-tema='poe2']) body:has(:is(#app, #ficha)) {
   background-color: transparent;
   background-image: none;
 }
