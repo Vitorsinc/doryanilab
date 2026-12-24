@@ -10,6 +10,8 @@ describe('sesión desde Client.txt', () => {
     expect(tipoArea('IncursionTemple')).toBe('mapas');
     expect(tipoArea('G2_4_1')).toBe('campana');
     expect(tipoArea('Conquerors_Docks')).toBe('campana');
+    expect(tipoArea('Conquerors_Castle_Karui')).toBe('mapas');
+    expect(tipoArea('ChayulaLeague_Tower')).toBe('mapas');
   });
 
   it('reparte el tiempo entre áreas y cuenta mapas distintos', () => {
@@ -99,6 +101,32 @@ describe('mapas de la sesión', () => {
       ['Mausoleum', 18, 1],
       ['Savanna', 40, 0],
     ]);
+  });
+
+  it('usa el nombre del juego e incluye logbooks, Hive y jefe de Ritual, pero no las zonas dentro de un mapa', async () => {
+    const { mapasDeSesion, resumirSesion } = await import('./sesion');
+    const zona = (min: string, area: string, nombre?: string) => ({ hora: `2026/12/19 00:${min}:00`, area, nivel: 80, semilla: 1, nombre });
+    const estado = {
+      archivo: 'x',
+      modificado_hace: 99_999,
+      sesion: {
+        inicio: '2026/12/19 00:00:00',
+        fin: '2026/12/19 01:00:00',
+        areas: [
+          zona('00', 'MapCavernCity', 'Sacred Reservoir'),
+          zona('05', 'Abyss_Depths1', 'Abyssal Depths'),
+          zona('10', 'MapCavernCity', ''),
+          zona('20', 'ExpeditionLogBook_Reef', 'Bleached Shoals'),
+          zona('30', 'RitualLeagueBoss', 'Crux of Nothingness'),
+          zona('40', 'ChayulaLeague_Tower', 'Hive Fortress'),
+          zona('50', 'MapMesa', ''),
+        ],
+        muertes: [],
+      },
+    };
+    const nombres = ['Sacred Reservoir', 'Bleached Shoals', 'Crux of Nothingness', 'Hive Fortress', 'Mesa'];
+    expect(mapasDeSesion(estado).map((m) => m.nombre)).toEqual(nombres);
+    expect(resumirSesion(estado)!.mapas).toBe(nombres.length);
   });
 });
 

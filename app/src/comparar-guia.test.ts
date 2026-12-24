@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   agruparPasivas,
   compararGuia,
+  compararMods,
   huecoDeInventario,
   limpiarTexto,
+  pasosPasivas,
   type Gema,
   type Pasiva,
   type RespuestaGuia,
@@ -102,6 +104,18 @@ describe('agruparPasivas', () => {
 });
 
 describe('compararGuia', () => {
+  it('fuera de las armas, el daño añadido es «to Attacks»', () => {
+    const pieza = (inventario: string) => ({ inventario, x: 0, texto: 'Base\n1. Adds 13 to 23 Physical Damage' });
+    const { equipo } = compararGuia(respuestaBase({
+      guia: { pasivas: [], skills: [], equipo: [pieza('Weapon1'), pieza('Gloves1')] },
+      mia: { pasivas: [], skills: [], equipo: [{ hueco: 'Gloves', mods: ['Adds 14 to 24 Physical Damage to Attacks'] }] },
+    }));
+    expect(equipo.map((p) => p.mods)).toEqual([
+      [{ texto: 'Adds 13 to 23 Physical Damage', estado: 'falta' }],
+      [{ texto: 'Adds 13 to 23 Physical Damage to Attacks', estado: 'igual' }],
+    ]);
+  });
+
   it('normaliza tablas vacías {} u omitidas de Lua, usa nivel 100 por defecto y cuenta desconocidas', () => {
     const vacioLua = {} as never;
     const res = compararGuia({
@@ -122,9 +136,10 @@ describe('compararGuia', () => {
       nivel: 100,
       otraAscendencia: false,
       pasivas: { total: 0, iguales: 0, faltan: [], sobran: [], otroSet: [], masAdelante: 0 },
-      skills: [{ nombre: 'Spark', estado: 'igual', faltan: [], sobran: [], cambian: [] }],
+      skills: [{ nombre: 'Spark', orden: 0, estado: 'igual', faltan: [], sobran: [], cambian: [] }],
       equipo: [],
       desconocidas: 0,
+      siguiente: [],
     });
 
     const conDesconocidas = compararGuia(respuestaBase({ desconocidas: ['foo', 'bar'] }));
@@ -231,6 +246,7 @@ describe('compararGuia', () => {
     expect(res.skills).toEqual([
       {
         nombre: 'Spark',
+        orden: 0,
         estado: 'falta',
         nota: 'Principal',
         faltan: [gema('g1', 'Pierce', { desde: 1, hasta: 50 })],
@@ -238,7 +254,7 @@ describe('compararGuia', () => {
         cambian: [],
       },
     ]);
-    expect(res.equipo).toEqual([{ hueco: 'Helmet', notas: ['Vida'] }]);
+    expect(res.equipo).toEqual([{ hueco: 'Helmet', base: 'Vida', mods: [], notas: [] }]);
   });
 
   it('compara skills con soportes de igual familia/otro grado, dos copias de la misma skill, repetida sobrante y orden', () => {
@@ -277,19 +293,20 @@ describe('compararGuia', () => {
     );
 
     expect(res.skills).toEqual([
-      { nombre: 'Conductivity', estado: 'falta', nota: 'Maldición', faltan: [chain], sobran: [], cambian: [] },
+      { nombre: 'Conductivity', orden: 3, estado: 'falta', nota: 'Maldición', faltan: [chain], sobran: [], cambian: [] },
       {
         nombre: 'Spark',
+        orden: 1,
         estado: 'distinta',
         nota: 'DPS',
         faltan: [sinFamA],
         sobran: [sinFamB],
         cambian: [{ mio: concI, guia: concII }],
       },
-      { nombre: 'Orb of Storms', estado: 'igual', faltan: [], sobran: [], cambian: [] },
-      { nombre: 'Spark', estado: 'igual', faltan: [], sobran: [], cambian: [] },
-      { nombre: 'Spark', estado: 'sobra', faltan: [], sobran: [], cambian: [] },
-      { nombre: 'Blink', estado: 'sobra', faltan: [], sobran: [], cambian: [] },
+      { nombre: 'Orb of Storms', orden: 0, estado: 'igual', faltan: [], sobran: [], cambian: [] },
+      { nombre: 'Spark', orden: 2, estado: 'igual', faltan: [], sobran: [], cambian: [] },
+      { nombre: 'Spark', orden: 6, estado: 'sobra', faltan: [], sobran: [], cambian: [] },
+      { nombre: 'Blink', orden: 8, estado: 'sobra', faltan: [], sobran: [], cambian: [] },
     ]);
   });
 
@@ -321,10 +338,65 @@ describe('compararGuia', () => {
     );
 
     expect(res.equipo).toEqual([
-      { hueco: 'Ring 1', unico: 'Polcirkeln', notas: ['Chill'], puesta: puestaRing1, tengo: true },
-      { hueco: 'Belt', unico: 'Headhunter', notas: [], puesta: puestaRelic, tengo: true },
-      { hueco: 'Helmet', unico: 'Goldrim', notas: [], puesta: puestaCasco, tengo: false },
-      { hueco: 'SlotRaro', notas: ['Resistencia al fuego'] },
+      { hueco: 'Ring 1', unico: 'Polcirkeln', mods: [], notas: ['Chill'], puesta: puestaRing1, tengo: true },
+      { hueco: 'Belt', unico: 'Headhunter', mods: [], notas: [], puesta: puestaRelic, tengo: true },
+      { hueco: 'Helmet', unico: 'Goldrim', mods: [], notas: [], puesta: puestaCasco, tengo: false },
+      { hueco: 'SlotRaro', base: 'Resistencia al fuego', mods: [], notas: [] },
     ]);
+  });
+});
+
+describe('compararMods', () => {
+  it('marca lo que se tiene, lo que se queda corto y lo que falta', () => {
+    const mios = ['+80 to maximum Life', '+18% to Cold Resistance', '+12% to Cold Resistance', 'Adds 6 to 14 Physical Damage', 'Bonded: +5% to Fire Resistance'];
+    expect(compararMods(['+100 to maximum Life', '30% to Cold Resistance', 'Adds 5 to 10 Physical Damage', '+5% to Fire Resistance'], mios)).toEqual([
+      { texto: '+100 to maximum Life', estado: 'menos', mio: '+80 to maximum Life' },
+      { texto: '30% to Cold Resistance', estado: 'igual' }, // implícito y explícito se suman
+      { texto: 'Adds 5 to 10 Physical Damage', estado: 'igual' },
+      { texto: '+5% to Fire Resistance', estado: 'falta' }, // «Bonded» no cuenta
+    ]);
+  });
+
+  it('separa la base y las notas del autor de los mods', () => {
+    const [pieza] = compararGuia(respuestaBase({
+      guia: { pasivas: [], skills: [], equipo: [{ inventario: 'Helm1', x: 0, texto: 'Warrior Greathelm\n1. +100 to maximum Life\n2. Any resistances' }] },
+    })).equipo;
+    expect(pieza).toMatchObject({ base: 'Warrior Greathelm', mods: [{ texto: '+100 to maximum Life', estado: 'falta' }], notas: ['Any resistances'] });
+  });
+});
+
+describe('compararGuia con equipo y gemas propios', () => {
+  it('cruza los anillos si encajan mejor en el otro dedo', () => {
+    const [vida, fuego] = ['+50 to maximum Life', '+20% to Fire Resistance'];
+    const { equipo } = compararGuia(respuestaBase({
+      guia: { pasivas: [], skills: [], equipo: [{ inventario: 'Ring1', x: 0, texto: `1. ${vida}` }, { inventario: 'Ring2', x: 0, texto: `1. ${fuego}` }] },
+      mia: { pasivas: [], skills: [], equipo: [{ hueco: 'Ring 1', nombre: 'A', mods: [fuego] }, { hueco: 'Ring 2', nombre: 'B', mods: [vida] }] },
+    }));
+    expect(equipo.map((p) => [p.puesta?.nombre, p.mods[0].estado])).toEqual([['B', 'igual'], ['A', 'igual']]);
+  });
+
+  it('no manda bajar de grado un support', () => {
+    const de = (grado: number) => skill('s', 'S', [gema(`rage${grado}`, `Rage ${grado}`, { familia: 'rage', grado })]);
+    const estado = (guia: number, mio: number) => compararGuia(respuestaBase({
+      guia: { pasivas: [], skills: [de(guia)], equipo: [] }, mia: { pasivas: [], skills: [de(mio)], equipo: [] },
+    })).skills[0].estado;
+    expect([estado(1, 2), estado(3, 2)]).toEqual(['igual', 'distinta']);
+  });
+});
+
+describe('pasosPasivas', () => {
+  const p = (id: string, extra: Partial<Pasiva> = {}) => pasiva(id, id, 'normal', 0, extra);
+  const ids = (pasos: ReturnType<typeof pasosPasivas>) => pasos.map((x) => x.camino.map((n) => n.id));
+
+  it('va de la más cercana a la más lejana y reutiliza lo cogido', () => {
+    // a (mía) - b - c(grande) - d - e(grande) ; a - f - g - h(grande); suelta no conecta
+    const faltan = [p('h', { grande: true }), p('g'), p('f'), p('e', { grande: true }), p('d'), p('c', { grande: true }), p('b'), p('suelta', { grande: true })];
+    const aristas: Array<[string, string]> = [['a', 'b'], ['b', 'c'], ['c', 'd'], ['e', 'd'], ['a', 'f'], ['f', 'g'], ['g', 'h']];
+    expect(ids(pasosPasivas(['a'], faltan, aristas, 9))).toEqual([['b', 'c'], ['d', 'e'], ['f', 'g', 'h']]);
+    expect(ids(pasosPasivas(['a'], faltan, aristas, 1))).toEqual([['b', 'c']]);
+  });
+
+  it('puede empezar en el inicio de la clase', () => {
+    expect(ids(pasosPasivas([], [p('x', { conInicio: true }), p('y', { grande: true })], [['x', 'y']], 3))).toEqual([['x', 'y']]);
   });
 });

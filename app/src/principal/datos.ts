@@ -44,10 +44,14 @@ import {
   type EstadoPoesessid,
 } from '../buscar-mejora';
 import type { FaseMejora, ResultadoMejora } from './buscar-mejora-vista';
+import type { AjustesCalculo, OpcionesCalculo } from './calculo-vista';
+import type { ComparacionPieza } from '../comparar-guia';
+import { enlaceTradeGuia } from '../trade-guia';
+import type { CambioGuia, ResultadoCambio } from './cambios-guia';
 import type { Guia } from './guia-vista';
 import type { RespuestaGuia } from '../comparar-guia';
 import { calcularOfertas, type MejoraOferta, PESOS_PRIORIDAD } from '../ofertas-mejora';
-import { resumirOfertas, type Valoracion, valorar } from '../precio';
+import { avisoUnicoSinPrecio, resumirOfertas, type Valoracion, valorar } from '../precio';
 import { formatearPropiedades, leerPropiedades, type LineaPropiedad, type Propiedades } from '../propiedades';
 export { formatearPropiedades, type LineaPropiedad, type OpcionesFormatoPropiedades, type TipoLineaPropiedad } from '../propiedades';
 import { peticion } from '../red';
@@ -243,6 +247,9 @@ export interface CallbacksPrincipal {
   alCambiarTrade?: (trade: EstadoTradeReal) => void;
 }
 
+/** poe.ninja cambia los precios de PoE2 más o menos cada hora. */
+const VIDA_PRECIOS_MS = 60 * 60_000;
+
 export interface ControladorPrincipal {
   obtenerHistorial: () => EntradaHistorial[];
   /** Carga un texto como si se acabara de copiar en el juego. */
@@ -260,6 +267,8 @@ export interface ControladorPrincipal {
   abrirOferta: (oferta: Oferta, similares: string) => Promise<boolean>;
   obtenerIcono: (item: Pick<Item, 'rareza' | 'nombre' | 'base'> & { icono?: string }) => string | undefined;
   obtenerNinja: () => Ninja | undefined;
+  /** Carga todos los precios y los pide de nuevo si tienen una hora, si fallaron o si se fuerza. */
+  cargarPrecios: (forzar?: boolean) => Promise<void>;
   asegurarPreciosCrafteo: () => Promise<void>;
   /** Quita el item activo de la barra superior y de todas las vistas. */
   limpiarItemActual: () => void;
@@ -292,8 +301,13 @@ export interface ControladorPrincipal {
   borrarBuildPegada: (ruta: string) => Promise<void>;
   /** Vuelve a leer PoB2 y la build activa aunque no parezcan haber cambiado. */
   actualizarPob: () => Promise<EstadoPob>;
-  /** Descarga (o actualiza) el motor de PoB2 para quien no lo tiene instalado. Devuelve su versión. */
+  /** Actualiza el PoB2 instalado o, si no hay, descarga (o actualiza) el motor de la app. Devuelve su versión. */
   descargarMotorPob: (alAvanzar: (hechos: number, total: number) => void) => Promise<string>;
+  /** Con qué se calcula la build activa y qué se puede cambiar; null sin PoB2 o sin build. */
+  leerCalculo: () => Promise<OpcionesCalculo | null>;
+  guardarCalculo: (ajustes: AjustesCalculo) => Promise<void>;
+  /** Deja el PoB2 instalado como estaba antes de actualizarlo desde la app. Devuelve su versión. */
+  volverPob: () => Promise<string>;
   /** Borra el motor de PoB2 descargado por la app. */
   borrarMotorPob: () => Promise<void>;
   /** Versión nueva del motor descargado, si la hay (se pregunta como mucho una vez al día). */
@@ -319,6 +333,9 @@ export interface ControladorPrincipal {
   /** Builds del planificador del juego; null sin PoB2 o sin build. */
   guias: () => Promise<Guia[] | null>;
   compararConGuia: (archivo: string) => Promise<RespuestaGuia>;
+  calcularCambiosGuia: (cambios: CambioGuia[]) => Promise<ResultadoCambio[]>;
+  /** Abre en la web del trade la búsqueda de una pieza que pide la guía. */
+  buscarPiezaGuia: (p: ComparacionPieza) => Promise<void>;
   /** Busca en el trade lo que más mejora la build en un hueco. Solo al pulsar el botón. */
   /** Textos de los mods del trade, para elegir cuáles se piden o se evitan. */
   modsTrade: (todas?: boolean) => Promise<string[]>;
@@ -809,7 +826,7 @@ function resumirValoracion(item: Item, v: Valoracion, ninja: Ninja): {
       return {
         estadoPrecio: 'trade-raro',
         precioTexto: texto,
-        precioDetalle: tx('Pulsa «Buscar» para consultar ofertas comparables en el trade oficial.'),
+        precioDetalle: item.rareza === 'Unique' ? avisoUnicoSinPrecio() : tx('Pulsa «Buscar» para consultar ofertas comparables en el trade oficial.'),
         confianza: tx('Trade oficial'),
         confCls: 'tag tag-warn',
       };
@@ -1224,6 +1241,12 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
 
   const guias = async (): Promise<Guia[] | null> => (hayBuildPob() ? invoke<Guia[]>('guias_listar') : null);
   const compararConGuia = (archivo: string): Promise<RespuestaGuia> => invoke<RespuestaGuia>('guia_comparar', { build: buildPob, archivo });
+  const calcularCambiosGuia = async (cambios: CambioGuia[]): Promise<ResultadoCambio[]> =>
+    (await invoke<{ cambios: ResultadoCambio[] }>('guia_cambios', { build: buildPob, cambios })).cambios;
+  const buscarPiezaGuia = async (p: ComparacionPieza): Promise<void> => {
+    const url = await enlaceTradeGuia(await asegurarTrade(), p, leerAjustesTrade());
+    if (url) abrirUrlExterna(url);
+  };
 
   async function modsTrade(todas = false): Promise<string[]> {
     const t = await asegurarTrade();
@@ -1556,7 +1579,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     const it = crafteoActual.estado === 'listo' ? crafteoActual.item : null;
     const build = estadoPob.builds.find((b) => b.ruta === buildPob);
     const conPob = hayBuildPob();
-    const clave = it && conPob ? `${buildPob}|${build?.modificada}|${it.texto}` : '';
+    const clave = it && conPob ? `${buildPob}|${build?.modificada}|${estadoPob.calculo}|${it.texto}` : '';
     // La misma pieza de la misma build: ya está pedida o puesta.
     if (clave && clave === claveEquipadoCraft) return;
     claveEquipadoCraft = clave;
@@ -1799,12 +1822,29 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   async function descargarMotorPob(alAvanzar: (hechos: number, total: number) => void): Promise<string> {
     const dejar = await listen<{ hechos: number; total: number }>('pob-motor-progreso', (ev) => alAvanzar(ev.payload.hechos, ev.payload.total));
     try {
-      const version = await invoke<string>('pob_motor_descargar');
+      const version = await invoke<string>(estadoPob.instalado && !estadoPob.propio ? 'pob_instalado_actualizar' : 'pob_motor_descargar');
       await actualizarPob(); // si PoB2 no puede cargar la build elegida, que se vea el error
       return version;
     } finally {
       dejar();
     }
+  }
+
+  async function leerCalculo(): Promise<OpcionesCalculo | null> {
+    return hayBuildPob() ? invoke<OpcionesCalculo>('pob_calculo', { build: buildPob }) : null;
+  }
+
+  async function guardarCalculo(ajustes: AjustesCalculo): Promise<void> {
+    await invoke('pob_calculo_guardar', { build: buildPob, ajustes });
+    await recargarEstadoPob(); // recalcula Upgrade, las ofertas y Craft
+    void emit('pob-actualizado', 'principal').catch(() => {});
+    await leerInfoBuild();
+  }
+
+  async function volverPob(): Promise<string> {
+    const version = await invoke<string>('pob_instalado_volver');
+    await actualizarPob();
+    return version;
   }
 
   async function borrarMotorPob(): Promise<void> {
@@ -1889,6 +1929,22 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       ninja = new Ninja(peticion, liga);
     }
     return ninja;
+  }
+
+  let cargaPrecios: Promise<void> | undefined;
+  function cargarPrecios(forzar = false): Promise<void> {
+    cargaPrecios ??= (async () => {
+      const actual = await asegurarNinja();
+      await Promise.all([actual.cargarExchange(), actual.cargarUnicos()]);
+      if (!forzar && !actual.errores.length && Date.now() - actual.creado < VIDA_PRECIOS_MS) return;
+      const nuevo = new Ninja(peticion, actual.liga);
+      await Promise.all([nuevo.cargarExchange(), nuevo.cargarUnicos()]);
+      // Si ahora falla más que antes, valen más los precios que ya había; y si se ha cambiado de liga, estos no sirven.
+      if (nuevo.errores.length > actual.errores.length || ninja !== actual) return;
+      ninja = nuevo;
+      await refrescarDivisas();
+    })().finally(() => { cargaPrecios = undefined; });
+    return cargaPrecios;
   }
 
   async function refrescarDivisas(): Promise<void> {
@@ -2221,6 +2277,10 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   void cargarIconos(peticion).then(() => notificarTrade());
   void recargarEstadoPob();
   setInterval(() => void revisarPob().catch(() => {}), REVISAR_POB_MS);
+  // Con la ventana a la vista, precios nuevos cada hora: así las alertas de favoritos no se quedan con los del arranque.
+  const renovarPrecios = () => { if (!document.hidden) void cargarPrecios().catch(() => {}); };
+  setInterval(renovarPrecios, 5 * 60_000);
+  document.addEventListener('visibilitychange', renovarPrecios);
   await listen<string>('pob-actualizado', (ev) => {
     if (ev.payload !== 'principal') void recargarEstadoPob().then(leerInfoBuild).catch(() => {});
   });
@@ -2266,6 +2326,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     },
     obtenerIcono: (item) => resolverIconoItem(item, ninja, iconosCargados()) ?? item.icono,
     obtenerNinja: () => ninja,
+    cargarPrecios,
     limpiarItemActual,
     limpiarPrecio,
     limpiarMejora,
@@ -2292,6 +2353,9 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     borrarBuildPegada,
     actualizarPob,
     descargarMotorPob,
+    leerCalculo,
+    guardarCalculo,
+    volverPob,
     borrarMotorPob,
     guardarCuentaPoe,
     actualizarStash,
@@ -2318,6 +2382,8 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     huecosMejora,
     guias,
     compararConGuia,
+    calcularCambiosGuia,
+    buscarPiezaGuia,
     modsTrade,
     pseudosTrade,
     buscarMejora,

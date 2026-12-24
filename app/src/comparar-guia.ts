@@ -1,5 +1,6 @@
 // Lógica pura de comparación de la build del jugador con una guía de Path of Exile 2.
 // Sin dependencias de DOM, HTML ni i18n.
+import { plantillaMod } from './item';
 
 export type TipoPasiva = 'ascendencia' | 'clave' | 'notable' | 'joya' | 'atributo' | 'normal';
 
@@ -13,6 +14,13 @@ export interface Pasiva {
   desde?: number;
   hasta?: number;
   nota?: string;
+  /** Notable, clave o joya, también las de ascendencia. */
+  grande?: boolean;
+  icono?: string;
+  /** Cuál de los nodos de `Arbol.nodos` es. */
+  nodo?: number;
+  /** Se coge directamente desde el inicio de la clase o de la ascendencia. */
+  conInicio?: boolean;
 }
 
 export interface Gema {
@@ -26,6 +34,8 @@ export interface Gema {
 }
 
 export interface SkillGuia extends Gema {
+  /** En la build, el grupo de gemas de PoB2 en el que está. */
+  grupo?: number;
   soportes: Gema[];
 }
 
@@ -38,11 +48,21 @@ export interface PiezaGuia {
   hasta?: number;
 }
 
-export interface PiezaMia {
-  hueco: string;
+/** Lo que enseña la ficha de un item. */
+export interface FichaItem {
   nombre?: string;
   base?: string;
   rareza?: string;
+  mods?: string[];
+  /** Cuántos de `mods`, los primeros, no son explícitos. */
+  implicitos?: number;
+  propiedades?: Array<{ etiqueta: string; valor: string }>;
+  requisitos?: string;
+  corrupto?: boolean;
+}
+
+export interface PiezaMia extends FichaItem {
+  hueco: string;
 }
 
 export interface RespuestaGuia {
@@ -51,6 +71,24 @@ export interface RespuestaGuia {
   guia: { pasivas: Pasiva[]; skills: SkillGuia[]; equipo: PiezaGuia[] };
   mia: { pasivas: Pasiva[]; skills: SkillGuia[]; equipo: PiezaMia[] };
   desconocidas: string[];
+  /** Habilidad de la que es el DPS de la build. */
+  principal?: string;
+  arbol?: Arbol;
+  /** Por nombre: las gemas, con el texto y los colores de PoB2, y los únicos de la guía. Sin nada, Lua manda una lista vacía. */
+  fichas?: { gemas: Record<string, string[]>; unicos: Record<string, FichaItem> };
+}
+
+/** El árbol para dibujarlo; el formato de las listas, en `dibujoArbol` de trabajador.lua. */
+export interface Arbol {
+  nombres: string[];
+  nodos: number[];
+  lineas: number[];
+  /** Conexiones entre las pasivas de la build y de la guía, con el número de su línea. */
+  aristas: Array<[string, string, number]>;
+  /** Nombre y efectos: `texto` dice, para cada nodo, cuál de `textos` es (desde 1). */
+  textos?: string[];
+  texto?: number[];
+  fondo?: { imagen: string; radio: number; anillo?: number; angulo?: number };
 }
 
 /** La pasiva de la guía (con su set) y el set en que la tiene el jugador. */
@@ -61,16 +99,34 @@ export interface CambioSet {
 
 export interface ComparacionSkill {
   nombre: string;
+  /** Posición en la guía: las principales van primero. */
+  orden: number;
   estado: 'igual' | 'distinta' | 'falta' | 'sobra';
+  /** El grupo de gemas de PoB2, si la build la tiene. */
+  grupo?: number;
   nota?: string;
   faltan: Gema[];
   sobran: Gema[];
   cambian: Array<{ mio: Gema; guia: Gema }>;
 }
 
+/** Entre las líneas de `ModGuia.mio`. */
+export const SEPARADOR_MIO = ' + ';
+
+export interface ModGuia {
+  texto: string;
+  estado: 'igual' | 'menos' | 'falta';
+  /** Lo que da el mío, si es menos: la línea, o las líneas si lo suman varias. */
+  mio?: string;
+}
+
 export interface ComparacionPieza {
   hueco: string;
   unico?: string;
+  /** Base que pide la guía. */
+  base?: string;
+  mods: ModGuia[];
+  /** Lo demás que diga el autor. */
   notas: string[];
   puesta?: PiezaMia;
   /** Solo con único: si el jugador lo lleva equipado en algún hueco. */
@@ -91,7 +147,21 @@ export interface ComparacionGuia {
   skills: ComparacionSkill[];
   equipo: ComparacionPieza[];
   desconocidas: number;
+  siguiente: Siguiente[];
 }
+
+/** Una pasiva grande que falta, con lo que cuesta llegar desde lo que ya se tiene. */
+export interface PasoPasiva {
+  pasiva: Pasiva;
+  /** Las que hay que coger, de la primera a ella misma. */
+  camino: Pasiva[];
+}
+
+/** «Qué hacer ahora»: lo que más acerca a la guía. */
+export type Siguiente =
+  | { tipo: 'skill'; skill: ComparacionSkill }
+  | { tipo: 'pasiva'; paso: PasoPasiva }
+  | { tipo: 'equipo'; pieza: ComparacionPieza };
 
 const ORDEN_PASIVA: Readonly<Record<TipoPasiva, number>> = {
   ascendencia: 0,
@@ -202,7 +272,8 @@ function compararSoportes(
     if (mi >= 0) {
       guiaUsado[gi] = true;
       miaUsado[mi] = true;
-      cambian.push({ mio: soportesMia[mi], guia: soportesGuia[gi] });
+      // Uno de más grado que el que pide la guía ya vale.
+      if ((soportesMia[mi].grado ?? 0) <= (soportesGuia[gi].grado ?? 0)) cambian.push({ mio: soportesMia[mi], guia: soportesGuia[gi] });
     }
   }
 
@@ -222,7 +293,7 @@ function compararSkills(
   const usadas = skillsMia.map(() => false);
   const resultado: ComparacionSkill[] = [];
 
-  for (const sg of activasGuia) {
+  for (const [orden, sg] of activasGuia.entries()) {
     const soportesGuia = lista<Gema>(sg.soportes).filter((g) => toca(g, nivel));
     let mejorIdx = -1;
     let mejorComunes = -1;
@@ -237,19 +308,20 @@ function compararSkills(
 
     const nota = sg.nota ? { nota: sg.nota } : {};
     if (mejorIdx < 0) {
-      resultado.push({ nombre: sg.nombre, estado: 'falta', ...nota, faltan: soportesGuia, sobran: [], cambian: [] });
+      resultado.push({ nombre: sg.nombre, orden, estado: 'falta', ...nota, faltan: soportesGuia, sobran: [], cambian: [] });
       continue;
     }
 
     usadas[mejorIdx] = true;
     const { faltan, sobran, cambian } = compararSoportes(soportesGuia, lista<Gema>(skillsMia[mejorIdx].soportes));
     const estado = faltan.length === 0 && sobran.length === 0 && cambian.length === 0 ? 'igual' : 'distinta';
-    resultado.push({ nombre: sg.nombre, estado, ...nota, faltan, sobran, cambian });
+    const { grupo } = skillsMia[mejorIdx];
+    resultado.push({ nombre: sg.nombre, orden, estado, ...(grupo ? { grupo } : {}), ...nota, faltan, sobran, cambian });
   }
 
   for (let j = 0; j < skillsMia.length; j++) {
     if (!usadas[j]) {
-      resultado.push({ nombre: skillsMia[j].nombre, estado: 'sobra', faltan: [], sobran: [], cambian: [] });
+      resultado.push({ nombre: skillsMia[j].nombre, orden: activasGuia.length + j, estado: 'sobra', faltan: [], sobran: [], cambian: [] });
     }
   }
 
@@ -271,24 +343,115 @@ function compararEquipo(
     }
   }
 
+  // Da igual en qué dedo va cada anillo: se comparan como mejor encajen.
+  const [a1, a2] = [puestaPorHueco.get('Ring 1'), puestaPorHueco.get('Ring 2')];
+  const anillos = equipoGuia.filter((p) => toca(p, nivel) && !p.unico).map((p) => ({ hueco: huecoDeInventario(p.inventario, p.x), pide: lineasPieza(p) }));
+  const encajan = (uno?: PiezaMia, dos?: PiezaMia): number => anillos.reduce((n, { hueco, pide }) => {
+    const puesta = hueco === 'Ring 1' ? uno : hueco === 'Ring 2' ? dos : undefined;
+    return n + (puesta ? compararMods(pide, lista<string>(puesta.mods)).filter((m) => m.estado === 'igual').length : 0);
+  }, 0);
+  if (a1 && a2 && encajan(a2, a1) > encajan(a1, a2)) puestaPorHueco.set('Ring 1', a2).set('Ring 2', a1);
+
   const resultado: ComparacionPieza[] = [];
   for (const p of equipoGuia) {
     if (!toca(p, nivel)) continue;
     const unico = p.unico || undefined;
-    const notas = limpiarTexto(p.texto ?? '');
+    const notas = lineasPieza(p);
     if (!unico && notas.length === 0) continue;
 
     const hueco = huecoDeInventario(p.inventario, p.x) ?? p.inventario;
     const puesta = puestaPorHueco.get(hueco);
+    // La primera línea sin cifras es la base; las que llevan cifras, mods. De un único basta con llevarlo.
+    const base = !unico && notas.length && !/\d/.test(notas[0]) ? notas.shift() : undefined;
+    const mods = unico ? [] : compararMods(notas.filter((l) => /\d/.test(l)), lista<string>(puesta?.mods));
     resultado.push({
       hueco,
       ...(unico ? { unico } : {}),
-      notas,
+      ...(base ? { base } : {}),
+      mods,
+      notas: unico ? notas : notas.filter((l) => !/\d/.test(l)),
       ...(puesta ? { puesta } : {}),
       ...(unico ? { tengo: unicosMios.has(unico.toLowerCase()) } : {}),
     });
   }
   return resultado;
+}
+
+const claveMod = (linea: string): string => plantillaMod(linea).replace(/^\+/, '').toLowerCase();
+
+/** Valor de una línea: la media de sus cifras, que en «Adds X to Y» es lo que importa. */
+function valorLinea(linea: string): number {
+  const n = (linea.match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
+  return n.reduce((a, b) => a + b, 0) / (n.length || 1);
+}
+
+/** Cada mod que pide la guía frente a los de mi pieza; si lo dan varias líneas (implícito, runa…), se suman. */
+export function compararMods(pedidos: readonly string[], mios: readonly string[]): ModGuia[] {
+  return pedidos.map((texto) => {
+    // Las «Bonded» solo cuentan para quien puede usarlas.
+    const lineas = mios.filter((m) => !m.startsWith('Bonded:') && claveMod(m) === claveMod(texto));
+    if (!lineas.length) return { texto, estado: 'falta' };
+    const llega = lineas.reduce((n, l) => n + valorLinea(l), 0) >= valorLinea(texto);
+    return llega ? { texto, estado: 'igual' } : { texto, estado: 'menos', mio: lineas.join(SEPARADOR_MIO) };
+  });
+}
+
+/**
+ * Las pasivas grandes que faltan, de la más barata a la más cara. Cada una cuenta con lo cogido para las anteriores, así
+ * que se pueden seguir en orden. Las que no conectan con lo que se tiene no salen.
+ */
+export function pasosPasivas(tengo: Iterable<string>, faltan: readonly Pasiva[], aristas: ReadonlyArray<readonly [string, string, number?]>, tope: number): PasoPasiva[] {
+  const mias = new Set(tengo);
+  const pendientes = new Map(faltan.map((p) => [p.id, p]));
+  const vecinas = new Map<string, string[]>();
+  for (const [a, b] of aristas) {
+    vecinas.set(a, [...(vecinas.get(a) ?? []), b]);
+    vecinas.set(b, [...(vecinas.get(b) ?? []), a]);
+  }
+  const pasos: PasoPasiva[] = [];
+  while (pasos.length < tope) {
+    // A lo ancho desde lo que ya se tiene: la primera grande que aparece es la más cercana.
+    const previa = new Map<string, string | null>();
+    let frente = [...pendientes.values()].filter((p) => p.conInicio || vecinas.get(p.id)?.some((v) => mias.has(v))).map((p) => p.id);
+    for (const id of frente) previa.set(id, null);
+    let hallada: Pasiva | undefined;
+    while (frente.length && !hallada) {
+      hallada = frente.map((id) => pendientes.get(id)!).find((p) => p.grande);
+      if (hallada) break;
+      const siguiente: string[] = [];
+      for (const id of frente) {
+        for (const v of vecinas.get(id) ?? []) {
+          if (previa.has(v) || !pendientes.has(v)) continue;
+          previa.set(v, id);
+          siguiente.push(v);
+        }
+      }
+      frente = siguiente;
+    }
+    if (!hallada) break;
+    const camino: Pasiva[] = [];
+    for (let id: string | null = hallada.id; id; id = previa.get(id) ?? null) camino.unshift(pendientes.get(id)!);
+    pasos.push({ pasiva: hallada, camino });
+    for (const p of camino) {
+      mias.add(p.id);
+      pendientes.delete(p.id);
+    }
+  }
+  return pasos;
+}
+
+const modsPendientes = (p: ComparacionPieza): number => p.mods.filter((m) => m.estado !== 'igual').length;
+
+/** Las skills principales, las pasivas más a mano y las piezas a las que más les falta. */
+function queHacer(skills: readonly ComparacionSkill[], ascendencia: PasoPasiva[], arbol: PasoPasiva[], equipo: readonly ComparacionPieza[]): Siguiente[] {
+  const distintas = skills.filter((s) => s.estado === 'falta' || s.estado === 'distinta').sort((a, b) => a.orden - b.orden);
+  const piezas = equipo.filter((p) => (p.unico ? !p.tengo : modsPendientes(p) > 0));
+  piezas.sort((a, b) => Number(Boolean(b.unico)) - Number(Boolean(a.unico)) || modsPendientes(b) - modsPendientes(a));
+  return [
+    ...distintas.slice(0, 3).map((skill) => ({ tipo: 'skill' as const, skill })),
+    ...[...ascendencia, ...arbol].map((paso) => ({ tipo: 'pasiva' as const, paso })),
+    ...piezas.slice(0, 2).map((pieza) => ({ tipo: 'equipo' as const, pieza })),
+  ];
 }
 
 /** Traduce inventario y posición (`x`) al nombre de hueco de Path of Building, o `null` si se desconoce. */
@@ -305,6 +468,10 @@ export function huecoDeInventario(inventario: string, x: number): string | null 
   }
   return null;
 }
+
+/** Las líneas de una pieza de la guía. Fuera de las armas, el daño añadido es «to Attacks», aunque algunas guías no lo pongan. */
+const lineasPieza = (p: { inventario: string; texto?: string }): string[] =>
+  limpiarTexto(p.texto ?? '').map((l) => (!p.inventario.startsWith('Weapon') && /^Adds \S+ to \S+ \w+ Damage$/.test(l) ? `${l} to Attacks` : l));
 
 /** Quita marcado del juego (`<etiqueta>{...}` anidado y llaves), separa líneas y elimina numeración inicial. */
 export function limpiarTexto(texto: string): string[] {
@@ -374,6 +541,13 @@ export function compararGuia(r: RespuestaGuia): ComparacionGuia {
     }
   }
 
+  const skills = compararSkills(lista<SkillGuia>(r.guia?.skills), lista<SkillGuia>(r.mia?.skills), nivel);
+  const equipo = compararEquipo(lista<PiezaGuia>(r.guia?.equipo), lista<PiezaMia>(r.mia?.equipo), nivel);
+  const aristas = lista<[string, string, number]>(r.arbol?.aristas);
+  // Los puntos de ascendencia y los del árbol son distintos: cada uno con su camino.
+  const pasos = (deAscendencia: boolean, tope: number) =>
+    pasosPasivas(miasPorId.keys(), faltan.filter((p) => (p.tipo === 'ascendencia') === deAscendencia), aristas, tope);
+
   return {
     nivel,
     otraAscendencia,
@@ -385,8 +559,9 @@ export function compararGuia(r: RespuestaGuia): ComparacionGuia {
       otroSet,
       masAdelante: futuras.size,
     },
-    skills: compararSkills(lista<SkillGuia>(r.guia?.skills), lista<SkillGuia>(r.mia?.skills), nivel),
-    equipo: compararEquipo(lista<PiezaGuia>(r.guia?.equipo), lista<PiezaMia>(r.mia?.equipo), nivel),
+    skills,
+    equipo,
+    siguiente: queHacer(skills, pasos(true, 1), pasos(false, 3), equipo),
     desconocidas: lista<string>(r.desconocidas).length,
   };
 }

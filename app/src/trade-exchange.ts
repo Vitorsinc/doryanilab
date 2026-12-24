@@ -72,6 +72,10 @@ export function ofertasExchange(cuerpo: unknown, divisas: Pick<Divisas, 'aPrimar
   return ofertas.sort((a, b) => coste(a) - coste(b));
 }
 
+export function enlaceExchange(liga: string, consulta: ReturnType<typeof consultaExchange>): string {
+  return `${WEB_EXCHANGE}/${encodeURIComponent(liga)}?q=${encodeURIComponent(JSON.stringify({ exchange: consulta.query }))}`;
+}
+
 export async function buscarExchange(http: Peticion, liga: string, b: BusquedaExchange, divisas: Pick<Divisas, 'aPrimaria'>): Promise<ResultadoExchange> {
   const consulta = consultaExchange(b);
   const r = await http('POST', `${API}/exchange/poe2/${encodeURIComponent(liga)}`, consulta);
@@ -80,6 +84,6 @@ export async function buscarExchange(http: Peticion, liga: string, b: BusquedaEx
   return {
     total: (r.cuerpo as { total?: number }).total ?? ofertas.length,
     ofertas,
-    enlace: `${WEB_EXCHANGE}/${encodeURIComponent(liga)}?q=${encodeURIComponent(JSON.stringify({ exchange: consulta.query }))}`,
+    enlace: enlaceExchange(liga, consulta),
   };
 }

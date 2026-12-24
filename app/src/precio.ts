@@ -34,6 +34,18 @@ export async function valorar(item: Item, ninja: Ninja): Promise<Valoracion> {
   return { tipo: 'trade' };
 }
 
+/**
+ * Si al copiar el item se busca solo en el trade. Los únicos no: su precio lo da poe.ninja, y cada búsqueda gasta del
+ * límite del trade. Los mapas tampoco: se copian muchos seguidos para mirar sus mods. En los dos se busca con el botón.
+ */
+export function buscaSola(item: Pick<Item, 'rareza'>, mapa: boolean): boolean {
+  return item.rareza !== 'Unique' && !mapa;
+}
+
+/** Aviso de un único del que poe.ninja no da precio. */
+export const avisoUnicoSinPrecio = (): string =>
+  tx('poe.ninja no tiene precio para este único. Pulsa «Buscar» para ver ofertas en el trade.');
+
 export interface ResumenOfertas {
   /** Precio más bajo de cada vendedor en la divisa primaria, de menor a mayor, sin los apartados (solo los convertibles). */
   valores: number[];

@@ -624,13 +624,6 @@
 }
 
 .ov-aj-det { color: var(--tenue); font-size: 12px; }
-.ov-aj-beta {
-  padding: 0 4px;
-  border: 1px dashed var(--tenue);
-  border-radius: var(--t-radius, 3px);
-  color: var(--tenue);
-  font-size: 11px;
-}
 .ajustes .ov-aj-nota { margin: 0 0 2px; text-align: left; }
 
 /* Build de PoB2 con su botón de actualizar al lado */
@@ -669,48 +662,22 @@ html[data-modo-tema='claro'] .ov-aj-atajo .kbd { color: var(--text-strong); }
 .ov .resumen-trade { align-items: center; gap: 2px 8px; padding-bottom: 4px; }
 .ov .resumen-trade .precio-mini b { font-size: 17px; }
 .ov .enlace-trade { font-size: 12px; white-space: nowrap; }
-.ov .resumen-trade .of-orden { flex-wrap: nowrap; margin: 0; white-space: nowrap; }
-.ov .resumen-trade .of-orden-etq { font-size: 0; }
-.ov .resumen-trade .of-orden-etq::before { content: '⇅'; font-size: 12px; }
-/* Mientras PoB2 calcula, su aviso ocupa el sitio de los botones y la línea no salta. */
-.ov .resumen-trade .of-orden:has(.of-orden-aviso) > :not(.of-orden-aviso) { display: none; }
+/* Apartado Precio: una línea por fuente (poe.ninja, trade), igual para raros y únicos. */
+.ov .ov-precio { padding: 0 10px; }
+.ov .sec:has(+ .sep + .ov-precio) { padding-bottom: 2px; }
+.ov .ov-precio + .sep + .sec { padding-top: 0; }
+.ov .ov-precio .resumen-trade { padding-bottom: 0; border-bottom: 0; }
+.ov .ov-precio .resumen-trade + .resumen-trade { margin-top: 2px; padding-top: 2px; border-top: 1px solid #3a2f1d; }
+.ov .tag.confianza-alta { color: #6FBF73; border: 1px solid currentColor; }
+.ov .tag.confianza-media { color: #d4a65a; border: 1px solid currentColor; }
+.ov .tag.confianza-baja { color: #e2645a; border: 1px solid currentColor; }
 
-/* Banda compacta de referencia poe.ninja para únicos (debajo de «Buscar») */
-.ov-ninja-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 6px;
-  padding: 1px 8px;
-  background: #0E0B08;
-  border: 1px solid rgba(122, 95, 56, 0.34);
-  border-radius: 3px;
-  font-size: 12px;
-}
-
-.ov-ninja-izq,
-.ov-ninja-der,
 .ov-ninja-tend {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   white-space: nowrap;
-}
-
-.ov-ninja-etq {
-  font-family: var(--titulo);
-  font-size: 11px;
-  letter-spacing: 0.05em;
-  color: var(--tenue);
-}
-
-.ov-ninja-precio {
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-}
-
-.ov-ninja-tend {
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   color: var(--tenue);
@@ -724,10 +691,6 @@ html[data-modo-tema='claro'] .ov-aj-atajo .kbd { color: var(--text-strong); }
   width: 44px;
   height: 14px;
   overflow: visible;
-}
-
-.ov-ninja-der {
-  font-size: 11px;
 }
 
 .tabla-ofertas .col-ojo {

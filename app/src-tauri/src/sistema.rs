@@ -17,7 +17,7 @@ mod imp {
     };
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetClassNameW, GetClientRect, GetForegroundWindow, GetWindowLongPtrW, GetWindowTextW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+        GetAncestor, GetClassNameW, GetClientRect, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowLongPtrW, WindowFromPoint, GA_ROOT, SM_SWAPBUTTON, GetWindowTextW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
         GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE,
         SW_SHOWNORMAL, WS_EX_NOACTIVATE,
     };
@@ -205,6 +205,28 @@ mod imp {
         }
     }
 
+    /// Posición del ratón en la pantalla, en píxeles físicos.
+    pub fn raton() -> Option<(i32, i32)> {
+        let mut p = POINT { x: 0, y: 0 };
+        // SAFETY: solo escribe en `p`.
+        (unsafe { GetCursorPos(&mut p) } != 0).then_some((p.x, p.y))
+    }
+
+    /// true si en ese punto se ve la ventana activa: no la tapa otra que reciba clics.
+    pub fn se_ve_la_activa((x, y): (i32, i32)) -> bool {
+        // SAFETY: solo consulta qué ventana hay en ese punto.
+        unsafe { GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT) == GetForegroundWindow() }
+    }
+
+    /// true mientras se mantiene pulsado el botón principal del ratón (el derecho, si el usuario los tiene cambiados).
+    pub fn boton_principal() -> bool {
+        // SAFETY: solo lee el estado del ratón.
+        unsafe {
+            let vk = if GetSystemMetrics(SM_SWAPBUTTON) != 0 { 0x02 } else { 0x01 };
+            (GetAsyncKeyState(vk) as u16) & 0x8000 != 0
+        }
+    }
+
     /// Muestra la ventana encima de todo sin quitarle el foco al juego.
     pub fn mostrar_sin_foco(hwnd: isize) {
         unsafe {
@@ -284,6 +306,15 @@ mod imp {
         0
     }
     pub fn activar(_hwnd: isize) {}
+    pub fn raton() -> Option<(i32, i32)> {
+        None
+    }
+    pub fn se_ve_la_activa(_punto: (i32, i32)) -> bool {
+        false
+    }
+    pub fn boton_principal() -> bool {
+        false
+    }
     pub fn mostrar_sin_foco(_hwnd: isize) {}
     pub fn ocultar(_hwnd: isize) {}
     pub fn abrir_en_navegador(url: &str) {

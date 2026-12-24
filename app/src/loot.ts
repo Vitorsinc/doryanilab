@@ -1,6 +1,6 @@
 // Loot de cada mapa: lo que hay de más en el inventario al volver respecto a como estaba al salir. El núcleo lee el
 // inventario en el escondite o la ciudad (inventario.rs) y aquí se guardan la primera y la última lectura de cada visita.
-import { claveMapa, tipoArea, type DatosSesion, type EventoArea } from './sesion';
+import { claveMapa, esMapaPropio, tipoArea, type DatosSesion, type EventoArea } from './sesion';
 
 export const CLAVE_LOOT = 'onmypath.loot';
 /** Visitas al escondite que se conservan. */
@@ -174,7 +174,7 @@ export function lootDeSesion(sesion: DatosSesion, registro: RegistroLoot): LootS
       antes = visita.ultima;
       pendientes = [];
       ultimaLectura = visita.ultima.fecha;
-    } else if (tipo === 'mapas' && /^Map/i.test(ev.area)) {
+    } else if (esMapaPropio(ev.area)) {
       const clave = claveMapa(ev);
       pendientes = [...pendientes.filter((p) => p !== clave), clave];
     } else if (!pendientes.length) {

@@ -10,7 +10,7 @@
 //!
 //! No se toca nada del juego. De PoB2 solo se leen sus scripts y las builds `.xml` que elija el usuario.
 
-use crate::tr;
+use crate::{pob_calculo, tr};
 use std::ffi::{c_char, c_int, c_void, CStr};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -36,7 +36,7 @@ pub fn carpeta_pob2() -> Option<PathBuf> {
 }
 
 /// Devuelve la carpeta de Path of Building 2 si existe y contiene el ejecutable o `manifest.xml`.
-fn carpeta_instalada() -> Option<PathBuf> {
+pub(crate) fn carpeta_instalada() -> Option<PathBuf> {
     let appdata = std::env::var("APPDATA").ok()?;
     let dir = PathBuf::from(appdata).join("Path of Building Community (PoE2)");
     let valida = dir.join("Path of Building-PoE2.exe").is_file() || dir.join("manifest.xml").is_file();
@@ -262,6 +262,10 @@ pub struct EstadoPob {
     propio: bool,
     /// Versión de PoB2 según su manifest.xml («0.26.0»).
     version: Option<String>,
+    /// Versión anterior del PoB2 instalado a la que se puede volver tras actualizarlo desde la app.
+    volver: Option<String>,
+    /// Cambia al guardar cómo se calcula una build (pob_calculo.rs).
+    calculo: u64,
     builds: Vec<BuildPob>,
 }
 
@@ -284,14 +288,13 @@ pub fn pob_estado(app: AppHandle) -> EstadoPob {
         listar(&d, "", 0, true, &mut builds);
     }
     builds.sort_by(|a, b| b.modificada.cmp(&a.modificada));
-    EstadoPob { instalado: carpeta_pob2().is_some(), propio: carpeta_instalada().is_none() && crate::pob_motor::carpeta().is_some(), version: version_pob2(), builds }
+    EstadoPob { instalado: carpeta_pob2().is_some(), propio: carpeta_instalada().is_none() && crate::pob_motor::carpeta().is_some(), version: version_pob2(), volver: crate::pob_instalado::version_anterior(), calculo: pob_calculo::revision(&app), builds }
 }
 
 /// Carga la build (si no lo estaba) y devuelve su nombre, clase y nivel. Sirve también para precalentar PoB2.
 #[tauri::command]
 pub async fn pob_build(app: AppHandle, pob: tauri::State<'_, Pob>, build: String) -> Result<Value, String> {
-    let ruta = ruta_valida(&app, &build)?;
-    let peticion = json!({ "cmd": "build", "build": ruta.to_string_lossy(), "mtime": segundos(&ruta) });
+    let peticion = pob_calculo::peticion(&app, "build", &build, Value::Null)?;
     en_segundo_plano(pob.inner().clone(), peticion).await
 }
 
@@ -311,32 +314,28 @@ pub async fn pob_reiniciar(pob: tauri::State<'_, Pob>) -> Result<(), String> {
 /// Stats de la build antes y después de equipar el item en cada hueco donde cabe.
 #[tauri::command]
 pub async fn pob_delta(app: AppHandle, pob: tauri::State<'_, Pob>, build: String, texto: String) -> Result<Value, String> {
-    let ruta = ruta_valida(&app, &build)?;
-    let peticion = json!({ "cmd": "delta", "build": ruta.to_string_lossy(), "mtime": segundos(&ruta), "texto": texto });
+    let peticion = pob_calculo::peticion(&app, "delta", &build, json!({ "texto": texto }))?;
     en_segundo_plano(pob.inner().clone(), peticion).await
 }
 
 /// Como `pob_delta`, con una oferta del trade (texto en el formato de PoB2). `huecos`: solo esos; sin ellos, donde quepa.
 #[tauri::command]
 pub async fn pob_delta_trade(app: AppHandle, pob: tauri::State<'_, Pob>, build: String, texto: String, huecos: Option<Vec<String>>) -> Result<Value, String> {
-    let ruta = ruta_valida(&app, &build)?;
-    let peticion = json!({ "cmd": "delta", "oferta": true, "build": ruta.to_string_lossy(), "mtime": segundos(&ruta), "texto": texto, "huecos": huecos });
+    let peticion = pob_calculo::peticion(&app, "delta", &build, json!({ "oferta": true, "texto": texto, "huecos": huecos }))?;
     en_segundo_plano(pob.inner().clone(), peticion).await
 }
 
 /// Huecos de la build para los que se puede buscar una mejora, con la pieza puesta en cada uno.
 #[tauri::command]
 pub async fn pob_huecos(app: AppHandle, pob: tauri::State<'_, Pob>, build: String) -> Result<Value, String> {
-    let ruta = ruta_valida(&app, &build)?;
-    let peticion = json!({ "cmd": "huecos", "build": ruta.to_string_lossy(), "mtime": segundos(&ruta) });
+    let peticion = pob_calculo::peticion(&app, "huecos", &build, Value::Null)?;
     en_segundo_plano(pob.inner().clone(), peticion).await
 }
 
 /// Cuánto vale cada mod del trade para la build en un hueco. `pesos`: lo que importa cada estadística de PoB2.
 #[tauri::command]
 pub async fn pob_pesos(app: AppHandle, pob: tauri::State<'_, Pob>, build: String, hueco: String, pesos: std::collections::BTreeMap<String, f64>) -> Result<Value, String> {
-    let ruta = ruta_valida(&app, &build)?;
-    let peticion = json!({ "cmd": "pesos", "build": ruta.to_string_lossy(), "mtime": segundos(&ruta), "hueco": hueco, "pesos": pesos });
+    let peticion = pob_calculo::peticion(&app, "pesos", &build, json!({ "hueco": hueco, "pesos": pesos }))?;
     en_segundo_plano(pob.inner().clone(), peticion).await
 }
 
@@ -351,8 +350,7 @@ pub struct CraftPob {
 /// Como `pob_delta`, con el item del emulador en vez de uno copiado del juego.
 #[tauri::command]
 pub async fn pob_craft(app: AppHandle, pob: tauri::State<'_, Pob>, build: String, craft: CraftPob) -> Result<Value, String> {
-    let ruta = ruta_valida(&app, &build)?;
-    let peticion = json!({ "cmd": "delta", "build": ruta.to_string_lossy(), "mtime": segundos(&ruta), "craft": craft });
+    let peticion = pob_calculo::peticion(&app, "delta", &build, json!({ "craft": craft }))?;
     en_segundo_plano(pob.inner().clone(), peticion).await
 }
 

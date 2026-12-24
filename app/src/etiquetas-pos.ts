@@ -14,6 +14,8 @@ export interface EtiquetaRune {
   texto: string;
   estado: EstadoEtiqueta;
   mejor: boolean;
+  /** Pestaña del stash cuyos precios enseña y oculta el ojo de esta etiqueta. */
+  ojo?: string;
   /** 'linea' (por defecto, Expedición: a la derecha del texto) o 'celda' (Ritual: centrada abajo del objeto). */
   modo?: ModoEtiqueta;
 }

@@ -8,6 +8,8 @@ export interface EventoArea {
   area: string;
   nivel: number;
   semilla: number;
+  /** Nombre que escribe el juego, en su idioma; vacío si el registro aún no lo trae. */
+  nombre?: string;
 }
 
 export interface DatosSesion {
@@ -45,9 +47,16 @@ export function horaRegistroMs(hora: string): number {
   return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
 }
 
+/** Mapas del Atlas y destinos que se abren como un mapa: logbooks, jefe de Ritual, Hive de Breach y castillos. */
+const MAPA_CON_FICHA = /^(Map|ExpeditionLogBook_|RitualLeagueBoss|ChayulaLeague_Tower|Conquerors_Castle_)/i;
+
+/** Área que cuenta como un mapa propio en la sesión; el resto son zonas a las que se entra desde un mapa. */
+export const esMapaPropio = (area: string): boolean => MAPA_CON_FICHA.test(area) && tipoArea(area) === 'mapas';
+
 export function tipoArea(area: string): TipoArea {
   if (/^Hideout/i.test(area)) return 'escondite';
   if (/town|caravan/i.test(area) || /Hub/.test(area)) return 'ciudad';
+  if (MAPA_CON_FICHA.test(area)) return 'mapas';
   if (/^(Map|Incursion|Abyss|Sanctum|Breach|Ritual|Delirium|Expedition)/i.test(area) || /Endgame/i.test(area)) return 'mapas';
   if (/^(G\d+_|Conquerors_|C_G\d)/.test(area)) return 'campana';
   return 'otros';
@@ -71,7 +80,7 @@ export function resumirSesion(estado: EstadoSesionRust, ahoraMs: number = Date.n
     const seg = Math.max(0, Math.min(siguiente, finMs) - desde) / 1000;
     const tipo = tipoArea(ev.area);
     porTipo[tipo] += seg;
-    if (tipo === 'mapas' && /^Map/i.test(ev.area)) vistos.add(claveMapa(ev));
+    if (esMapaPropio(ev.area)) vistos.add(claveMapa(ev));
   });
 
   return {
@@ -217,7 +226,7 @@ export function claveMapa(ev: Pick<EventoArea, 'area' | 'semilla'>): string {
   return `${ev.area}#${ev.semilla}`;
 }
 
-/** «MapWaywardIsle» → «Wayward Isle». */
+/** «MapWaywardIsle» → «Wayward Isle». Solo de respaldo: el código no siempre coincide con el nombre del juego. */
 export function nombreArea(area: string): string {
   return area.replace(/^Map_?/, '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim() || area;
 }
@@ -235,12 +244,13 @@ export function mapasDeSesion(estado: EstadoSesionRust, ahoraMs: number = Date.n
 
   const mapas = new Map<string, MapaSesion>();
   s.areas.forEach((ev, i) => {
-    if (tipoArea(ev.area) !== 'mapas' || !/^Map/i.test(ev.area)) return;
+    if (!esMapaPropio(ev.area)) return;
     const desde = horaRegistroMs(ev.hora);
     const hasta = Math.min(i + 1 < s.areas.length ? horaRegistroMs(s.areas[i + 1].hora) : r.finMs, r.finMs);
     if (!Number.isFinite(desde) || !Number.isFinite(hasta)) return;
     const clave = claveMapa(ev);
     const m = mapas.get(clave) ?? { clave, area: ev.area, nombre: nombreArea(ev.area), nivel: ev.nivel, inicioMs: desde, segundos: 0, muertes: 0 };
+    if (ev.nombre) m.nombre = ev.nombre;
     m.segundos += Math.max(0, hasta - desde) / 1000;
     m.muertes += muertes.filter((t) => t >= desde && t < hasta).length;
     mapas.set(clave, m);

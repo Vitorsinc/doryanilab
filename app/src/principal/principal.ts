@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { ICO_BALANZA } from '../ico-balanza';
 import { COMA, LOCAL, MILES, PCT, cambiarIdioma, esIdioma, fechaCorta, fechaLarga, opcionesIdioma, seguirIdioma, traducirPagina, tx } from '../i18n';
 import './principal.css';
 import './ui-moderna.css';
@@ -48,7 +49,7 @@ import { botonesEquipar, etiquetaBasica, guardarEquipado, guardarPieza, itemFren
 import { traducirHueco, etiquetaHueco, etiquetaVeredicto, nombreHuecoComparado, selectorHuecoHtml, formatearValorLinea, marcaPropiedad, marcasEquipado, mejorHueco, perdidosHtml, referenciaEquipado } from '../mejora';
 import { abreviar, precioEn, redondear, redondearCorto } from '../ninja';
 import { cantidadHtml, precioHtml, restaurarSigla, urlMonedaTrade } from '../precio-html';
-import { evaluarFavorito, guardarFavoritos, leerFavoritos, parsearObjetivo } from '../favoritos';
+import { evaluarFavorito, leerFavoritos, parsearObjetivo, ponerFavorito, quitarFavorito } from '../favoritos';
 import { conservarCampo, iniciarLimites, opcionesMargen } from '../limites';
 import { esOrdenOfertas, guardarOrdenOfertas } from '../ofertas-mejora';
 import { arteDeFicha, avisoMejoraHtml, fichaMejoraHtml, tablaCambioHtml } from './mejora-vista';
@@ -68,11 +69,13 @@ import {
 import { iniciarEditorAtajos } from './atajos-vista';
 import { iniciarChatVista } from './chat-vista';
 import { formatearAtajo, leerAtajos, teclaAnalizar } from '../atajos';
-import { DIVISAS_TRADE, ESTADOS_TRADE, ICO_BALANZA, guardarAjustesTrade, leerAjustesTrade, renderCabeceraItemTrade, renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosTrade } from './trade-vista';
+import { DIVISAS_TRADE, ESTADOS_TRADE, guardarAjustesTrade, leerAjustesTrade, renderCabeceraItemTrade, renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosTrade } from './trade-vista';
 import { guardarPlan, leerPlan } from "../planificador";
 import { modsDeBase, textoCopiado, textoDeBase } from '../bases';
 import { crearBuscarMejora } from './buscar-mejora-vista';
-import { crearGuia, GUIA_VISIBLE } from './guia-vista';
+import { crearCalculo, nombreEnemigo } from './calculo-vista';
+import { crearGuia } from './guia-vista';
+import { crearMercado } from './mercado-vista';
 import { type EstadoPoesessid, reiniciarLimiteMejora } from '../buscar-mejora';
 import { crearExchange } from './exchange-vista';
 import { crearGuardados } from './guardados-vista';
@@ -84,7 +87,7 @@ import { crearRecetas } from './recetas-vista';
 import { crearSelectorBase } from './base-vista';
 import { crearEmulador } from './emulador-vista';
 import { coincidePlan, iconoDeNinja } from '../plan-calculo';
-import { precioMoneda, textoFuente } from '../crafteo';
+import { precioMoneda, sePuedeAbrirEnCraft, textoFuente } from '../crafteo';
 import { metodosParaObjetivo } from '../planificador';
 import { filasMetodosHtml } from './metodos-vista';
 import { ladoHtml } from './plan-vista';
@@ -897,6 +900,7 @@ traducirPagina();
   let huecoMejora = ""; // el hueco elegido en la tabla de Upgrade
   let itemEnBuscarMejora = ""; // el item cuya pieza ya se puso en «Buscar mejora»
   let huecoPedido: { texto: string; hueco: string; oferta: import('../trade').Oferta; similares: string } | null = null; // una oferta copiada se compara con la pieza que se buscaba
+  let calculoBuild: ReturnType<typeof crearCalculo> | null = null;
   let buscarMejoraPob = ""; // build y versión de PoB2 con las que se leyeron los huecos
   let basesPedidas = false;
   let realStash = null;
@@ -979,11 +983,11 @@ traducirPagina();
   /* =======================================================================
      NAVEGACIÓN ENTRE VISTAS
      ======================================================================= */
-  if (!GUIA_VISIBLE) document.querySelectorAll('.nav-btn[data-view="guia"], #view-guia').forEach((el) => el.remove());
   const navButtons = document.querySelectorAll(".nav-btn[data-view]");
   const viewSections = document.querySelectorAll(".view-section");
   const workspaceEl = document.getElementById("workspace");
   let uiModerna = null;
+  let mercado = null;
 
   /** Lleva un item visto a «Copiar un item». */
   async function craftearVisto(peticion: PeticionVisto): Promise<void> {
@@ -1056,6 +1060,7 @@ traducirPagina();
       void cargarLigas();
     }
     if (viewName === "guia") void compararGuia?.actualizar();
+    if (viewName === "mercado") void mercado?.mostrar();
   }
 
   navButtons.forEach((btn) => {
@@ -1225,7 +1230,7 @@ traducirPagina();
         return {
           tagTexto: tx("No aplicable"),
           tagCls: "tag",
-          detalleHtml: `<div class="c-muted">${tx`Solo aplicable a items normales, mágicos o raros equipables.`}</div>`,
+          detalleHtml: `<div class="c-muted">${tx`Craft solo admite armas, armaduras, joyería y jewels de rareza Normal, Mágico o Raro.`}</div>`,
         };
       case "cargando":
         return {
@@ -1557,7 +1562,7 @@ traducirPagina();
           <button type="button" id="home-btn-search-trade" ${buscando ? "disabled" : ""}>${buscando ? tx("Buscando…") : tx("Buscar")}</button>
           ${mapaActual
             ? `<button type="button" id="home-btn-view-mapas" data-mapas-ir="chequeo">${tx`Ver en Mapas`}</button>`
-            : '<button type="button" id="home-btn-view-mejora">Upgrade</button><button type="button" id="home-btn-view-crafteo">Craft</button>'}
+            : `<button type="button" id="home-btn-view-mejora">Upgrade</button>${sePuedeAbrirEnCraft(parsearItem(item.texto)) ? '<button type="button" id="home-btn-view-crafteo">Craft</button>' : ""}`}
         </div>
       </div>
     `;
@@ -1717,6 +1722,7 @@ traducirPagina();
     const variantsWrap = document.getElementById("price-variants-wrap");
     const btnOpen = document.getElementById("btn-open-trade");
     const btnOpenLabel = document.getElementById("btn-open-trade-label");
+    btnOpen?.classList.remove("btn-trade"); // solo cuando abre el trade: también busca o lleva a poe.ninja
     const btnRefresh = document.getElementById("btn-refresh-price");
 
     if (stratWrap) stratWrap.style.display = "none";
@@ -1854,7 +1860,8 @@ traducirPagina();
         explainEl.innerHTML = `<span><strong>${tx`Fuente:`}</strong> ${tx`Trade oficial`}</span><span class="c-muted num">${tx`Copiado a las ${escHtml(item.hora)}`}</span>`;
         btnOpen.disabled = false;
         btnOpen.title = tx("Abrir resultados en pathofexile.com/trade2");
-        btnOpenLabel.textContent = tx("Abrir en el trade");
+        btnOpenLabel.innerHTML = ICO_BALANZA + tx("Trade");
+        btnOpen.classList.add("btn-trade");
       } else if (tradeError) {
         confBadge.textContent = "Error";
         confBadge.className = "tag tag-bad";
@@ -2045,7 +2052,7 @@ traducirPagina();
               ${icono(r.to, 32)}
             </span>
             <div style="min-width: 0;">
-              <div class="home-list-name num">${precioConIcono(r.label)}</div>
+              <a class="home-list-name num" data-mercado="${escHtml(r.to === "Divine Orb" ? r.from : r.to)}" title="${tx`Ver en Mercado`}" style="cursor:pointer">${precioConIcono(r.label)}</a>
               <div class="c-muted">${escHtml(r.sub)}</div>
             </div>
           </div>
@@ -2057,6 +2064,10 @@ traducirPagina();
       `;
     }).join("");
   }
+
+  /** Nombre de un item en Inicio: al pulsarlo se abre en Mercado. */
+  const enlaceMercado = (nombre, tipo) =>
+    `<a class="home-list-name ${claseColorNinja(tipo)}" data-mercado="${escHtml(nombre)}" title="${tx`Ver en Mercado`}" style="cursor:pointer">${escHtml(nombre)}</a>`;
 
   // Mayores subidas/bajadas reales: cambio de 7 días de poe.ninja (exchange y únicos ya descargados).
   let moversCargando = false;
@@ -2076,9 +2087,7 @@ traducirPagina();
       const ico = url
         ? `<span class="item-slot" style="width:32px;height:32px"><img src="${escHtml(url)}" alt="" loading="lazy" width="26" height="26"></span>`
         : `<span class="item-slot is-empty" style="width:32px;height:32px"></span>`;
-      const nombre = p.enlace
-        ? `<a class="home-list-name ${claseColorNinja(p.tipo)}" data-url="${escHtml(p.enlace)}" title="${tx`Ver en poe.ninja`}" style="cursor:pointer">${escHtml(p.nombre)}</a>`
-        : `<div class="home-list-name ${claseColorNinja(p.tipo)}">${escHtml(p.nombre)}</div>`;
+      const nombre = enlaceMercado(p.nombre, p.tipo);
       return `<div class="home-list-row">
           <div class="home-list-main">${ico}
             <div style="min-width: 0;">${nombre}
@@ -2097,25 +2106,28 @@ traducirPagina();
     document.getElementById("movers-down-demo-tag")?.remove();
   }
 
-  for (const id of ["home-movers-up", "home-movers-down"]) {
-    document.getElementById(id)?.addEventListener("click", (e) => {
-      const a = e.target instanceof Element ? e.target.closest("[data-url]") : null;
-      if (a) controladorReal?.abrirUrl(a.getAttribute("data-url"));
-    });
-  }
+  document.getElementById("view-inicio")?.addEventListener("click", (e) => {
+    if (!mercado || !(e.target instanceof Element)) return;
+    const item = e.target.closest("[data-mercado]");
+    const ver = e.target.closest("[data-ver-mercado]");
+    if (!item && !ver) return;
+    switchView("mercado");
+    if (item) mercado.abrirItem(item.getAttribute("data-mercado"));
+    else if (ver.getAttribute("data-ver-mercado") === "favoritos") mercado.abrirCategoria("favoritos");
+    else {
+      const pestana = document.querySelector("#home-market-tabs .is-active")?.getAttribute("data-home-market");
+      if (pestana === "rates") mercado.abrirCategoria("Currency");
+      else mercado.abrirOrden("cambio", pestana !== "down");
+    }
+  });
 
   document.getElementById("home-fav-list")?.addEventListener("click", (e) => {
     if (!(e.target instanceof Element)) return;
     const quitar = e.target.closest("[data-fav-quitar]");
     if (quitar) {
-      const lista = leerFavoritos();
-      lista.splice(Number(quitar.getAttribute("data-fav-quitar")), 1);
-      guardarFavoritos(lista);
+      quitarFavorito(quitar.getAttribute("data-fav-quitar"));
       renderHomeFavoritesReal();
-      return;
     }
-    const a = e.target.closest("[data-url]");
-    if (a) controladorReal?.abrirUrl(a.getAttribute("data-url"));
   });
 
   /** En la app, mientras no hay precios reales (cargando o sin conexión), un aviso en lugar de los de ejemplo. */
@@ -2172,6 +2184,14 @@ traducirPagina();
     document.getElementById("fav-demo-tag")?.remove();
     const n = controladorReal?.obtenerNinja();
     const lista = leerFavoritos();
+    const alcanzados = n ? lista.filter((f) => evaluarFavorito(f, n).alcanzado) : [];
+    const badge = document.getElementById("nav-badge-mercado");
+    if (badge) {
+      badge.hidden = !alcanzados.length;
+      badge.classList.add("is-good");
+      badge.textContent = String(alcanzados.length);
+      badge.title = tx("Favoritos en tu precio objetivo");
+    }
     // Sugerencias del formulario: todo lo que poe.ninja conoce en la liga.
     const sug = document.getElementById("fav-sugerencias");
     if (n && sug && sug.dataset.cargado !== "1") {
@@ -2185,15 +2205,16 @@ traducirPagina();
       container.innerHTML = `<div class="c-muted" style="padding: 8px 0;">${tx`Sin favoritos. Pulsa «+ Añadir favorito» para vigilar el precio de una currency o un único.`}</div>`;
       return;
     }
-    container.innerHTML = lista.map((f, i) => {
+    // En Inicio, los primeros, con los que ya están en su objetivo delante; el resto se ve en Mercado.
+    const MAX_INICIO = 8;
+    const visibles = [...alcanzados, ...lista.filter((f) => !alcanzados.includes(f))].slice(0, MAX_INICIO);
+    container.innerHTML = visibles.map((f) => {
       const est = n ? evaluarFavorito(f, n) : { favorito: f, alcanzado: false };
       const url = urlIconoPermitida(est.precio?.icono);
       const ico = url
         ? `<span class="item-slot" style="width:32px;height:32px"><img src="${escHtml(url)}" alt="" loading="lazy" width="26" height="26"></span>`
         : icono(f.nombre, 32);
-      const nombre = est.precio?.enlace
-        ? `<a class="home-list-name ${claseColorNinja(est.precio.tipo)}" data-url="${escHtml(est.precio.enlace)}" title="${tx`Ver en poe.ninja`}" style="cursor:pointer">${escHtml(f.nombre)}</a>`
-        : `<div class="home-list-name ${claseColorNinja(est.precio?.tipo)}">${escHtml(f.nombre)}</div>`;
+      const nombre = est.precio ? enlaceMercado(f.nombre, est.precio.tipo) : `<div class="home-list-name">${escHtml(f.nombre)}</div>`;
       return filaFavorito({
         ico,
         nombre,
@@ -2201,9 +2222,9 @@ traducirPagina();
         sinValor: n ? tx("Sin precio") : tx("Cargando precios…"),
         objetivo: f.cantidad !== undefined && f.divisa ? `≤ ${redondear(f.cantidad)} ${abreviar(f.divisa)}` : "",
         alcanzado: est.alcanzado,
-        quitar: `<button type="button" class="btn-link fav-quitar" data-fav-quitar="${i}" title="${tx`Quitar favorito`}" aria-label="${tx`Quitar ${escHtml(f.nombre)}`}">✕</button>`,
+        quitar: `<button type="button" class="btn-link fav-quitar" data-fav-quitar="${escHtml(f.nombre)}" title="${tx`Quitar favorito`}" aria-label="${tx`Quitar ${escHtml(f.nombre)}`}">✕</button>`,
       });
-    }).join("");
+    }).join("") + (lista.length > visibles.length ? `<button type="button" class="btn-link home-ver-mercado" data-ver-mercado="favoritos">${tx`Y ${lista.length - visibles.length} más en Mercado ›`}</button>` : "");
     // Aviso discreto (toast) la primera vez que un favorito llega al objetivo.
     if (n) {
       for (const f of lista) {
@@ -2230,6 +2251,31 @@ traducirPagina();
     })).join("");
   }
 
+  const raizMercado = document.getElementById("view-mercado");
+  if (raizMercado) {
+    mercado = crearMercado({
+      raiz: raizMercado,
+      ninja: () => controladorReal?.obtenerNinja(),
+      cargar: async (forzar) => { await controladorReal?.cargarPrecios(forzar); },
+      actualizado: () => {
+        const n = controladorReal?.obtenerNinja();
+        return n ? new Date(n.creado).toLocaleTimeString(LOCAL, { hour: "2-digit", minute: "2-digit" }) : "";
+      },
+      icono: (p, px = 32) => {
+        const url = urlIconoPermitida(p.icono);
+        return url
+          ? `<span class="item-slot" style="width:${px}px;height:${px}px"><img src="${escHtml(url)}" alt="" loading="lazy" width="${px - 6}" height="${px - 6}"></span>`
+          : icono(p.nombre, px);
+      },
+      colorNombre: claseColorNinja,
+      precioHtml: precioConIcono,
+      grafico: (puntos, dir, moneda) => graficoDiasHtml(puntos.map((p) => ({ fecha: p.dia, total: p.total })), dir, (v) => `${redondear(v)} ${abreviar(moneda)}`),
+      abrirUrl: (url) => controladorReal?.abrirUrl(url),
+      alCambiarFavoritos: renderHomeFavorites,
+      avisar: showToast,
+    });
+  }
+
   // Divisa del objetivo: se elige con su icono; en el campo solo se escribe la cantidad.
   document.querySelectorAll("[data-fav-ico]").forEach((el) => {
     el.innerHTML = iconoDivisa(el.getAttribute("data-fav-ico"), 20);
@@ -2253,9 +2299,7 @@ traducirPagina();
     const objetivo = obj ? `≤ ${redondear(obj.cantidad)} ${abreviar(obj.divisa)}` : "";
     const aviso = tx("Favorito añadido: ") + itemName + (objetivo ? ` (${objetivo})` : "");
     if (esTauri) {
-      const lista = leerFavoritos().filter((f) => f.nombre.toLowerCase() !== itemName.toLowerCase());
-      lista.unshift({ nombre: itemName, ...(obj || {}) });
-      guardarFavoritos(lista.slice(0, 12));
+      if (!ponerFavorito({ nombre: itemName, ...(obj || {}) })) { showToast(tx("No caben más favoritos: quita alguno.")); return; }
       renderHomeFavoritesReal();
       document.getElementById("fav-add-form").classList.remove("is-open");
       document.getElementById("fav-item-select").value = "";
@@ -2304,9 +2348,11 @@ traducirPagina();
     if (!esTauri) return;
     const est = realEstadoPob;
     if (!est) return pill("footer-pob", "warn", tx("PoB2: comprobando…"));
-    if (!est.instalado) return pill("footer-pob", "warn", tx("Sin PoB2 · comparación básica con lo equipado"));
+    if (motorPob.ocupado && motorPob.texto) return pill("footer-pob", "warn", escHtml(motorPob.texto));
+    const accion = (texto: string) => `<button type="button" class="btn-link" id="footer-pob-novedad">${texto}</button>`;
+    if (!est.instalado) return pill("footer-pob", "warn", `${tx("Sin PoB2 · comparación básica con lo equipado")} · ${accion(tx("Descargar"))}`);
     if (motorPob.novedad) {
-      return pill("footer-pob", "warn", `<strong>PoB2 ${escHtml(est.version ?? "?")}</strong> · <button type="button" class="btn-link" id="footer-pob-novedad">${tx`${escHtml(motorPob.novedad)} disponible`}</button>`);
+      return pill("footer-pob", "warn", `<strong>PoB2 ${escHtml(est.version ?? "?")}</strong> · ${accion(tx`Actualizar a ${escHtml(motorPob.novedad)}`)}`);
     }
     const ver = est.version ? ` ${escHtml(est.version)}` : "";
     // La build ya sale en la barra superior: aquí, la versión y si está al día (solo si se ha podido comprobar).
@@ -2562,11 +2608,13 @@ traducirPagina();
     avisoPospuesto = "";
     renderAvisoActualizacion();
   });
-  // «X disponible» de PoB2: lleva a Ajustes › Builds, donde se explica cómo actualizarlo.
+  // «Actualizar a X» o «Descargar» PoB2: lo hace ya; el detalle queda en Ajustes › Builds, donde se enseña si falla.
   document.getElementById("footer-pob").addEventListener("click", (e) => {
     if (!e.target.closest("#footer-pob-novedad")) return;
-    switchView("ajustes");
-    document.querySelector<HTMLElement>('[data-ajustes-tab="pob"]')?.click();
+    descargarMotor(() => {
+      switchView("ajustes");
+      document.querySelector<HTMLElement>('[data-ajustes-tab="pob"]')?.click();
+    });
   });
   document.getElementById("btn-aviso-instalar").addEventListener("click", () => void instalarActualizacionPrincipal());
   document.getElementById("btn-aviso-luego").addEventListener("click", () => {
@@ -2873,15 +2921,22 @@ traducirPagina();
       const partesMeta = [
         realInfoBuild?.ascendencia || realInfoBuild?.clase || "",
         realInfoBuild?.nivel ? tx`Nivel ${realInfoBuild.nivel}` : "",
+        realInfoBuild?.habilidad ?? "",
+        nombreEnemigo(realInfoBuild?.enemigo),
       ].filter(Boolean);
-      buildMeta.textContent = partesMeta.join(" · ");
+      buildMeta.innerHTML = `${escHtml(partesMeta.join(" · "))}${realInfoBuild ? ` <button type="button" class="btn-link" id="mejora-ir-calculo">${tx`Cambiar cálculo`}</button>` : ""}`;
+      document.getElementById("mejora-ir-calculo")?.addEventListener("click", () => {
+        switchView("ajustes");
+        uiModerna?.activarSubtabAjustes("pob");
+        document.getElementById("calculo-panel")?.scrollIntoView({ block: "nearest" });
+      });
     }
 
     renderEquipoGuardado();
     const m = realMejora;
     const botonTrade = (item) => {
       const ayuda = huecoPedido?.texto === item.texto && huecoPedido.oferta.enlace ? tx`Abrir esta oferta en el trade` : tx`Buscar este item en la web del trade`;
-      return `<button type="button" class="trade-whisper-btn" data-upg-trade title="${ayuda}" aria-label="${ayuda}">${ICO_BALANZA}</button>`;
+      return `<button type="button" class="trade-whisper-btn btn-trade" data-upg-trade title="${ayuda}" aria-label="${ayuda}">${ICO_BALANZA}</button>`;
     };
     const pintarFicha = (item, cuerpo = "") => {
       if (!ficha) return;
@@ -2932,15 +2987,19 @@ traducirPagina();
     const texto = document.getElementById("pob-motor-texto");
     const descargar = document.getElementById("btn-motor-descargar") as HTMLButtonElement | null;
     const borrar = document.getElementById("btn-motor-borrar") as HTMLButtonElement | null;
+    const volver = document.getElementById("btn-motor-volver") as HTMLButtonElement | null;
     const enCodigo = document.getElementById("btn-codigo-motor") as HTMLButtonElement | null;
-    if (!fila || !texto || !descargar || !borrar || !enCodigo) return;
+    if (!fila || !texto || !descargar || !volver || !borrar || !enCodigo) return;
     const propio = Boolean(realEstadoPob?.propio);
     const falta = Boolean(realEstadoPob) && !realEstadoPob.instalado;
     const instaladoViejo = Boolean(realEstadoPob?.instalado) && !propio && Boolean(motorPob.novedad);
-    fila.hidden = !falta && !propio && !instaladoViejo && !motorPob.ocupado;
-    descargar.disabled = borrar.disabled = enCodigo.disabled = motorPob.ocupado;
-    descargar.textContent = propio ? tx("Descargar versión nueva") : tx("Descargar PoB2");
-    descargar.hidden = instaladoViejo || (propio && !motorPob.novedad);
+    const anterior = propio ? null : realEstadoPob?.volver;
+    fila.hidden = !falta && !propio && !instaladoViejo && !anterior && !motorPob.ocupado && !motorPob.texto;
+    descargar.disabled = volver.disabled = borrar.disabled = enCodigo.disabled = motorPob.ocupado;
+    descargar.textContent = falta ? tx("Descargar PoB2") : tx("Actualizar PoB2");
+    descargar.hidden = !falta && !motorPob.novedad;
+    volver.hidden = !anterior;
+    volver.textContent = tx`Volver a la ${anterior ?? ""}`;
     borrar.hidden = !propio;
     if (!falta) enCodigo.hidden = true;
     if (motorPob.texto) texto.textContent = motorPob.texto;
@@ -2949,7 +3008,9 @@ traducirPagina();
         ? tx`Versión ${realEstadoPob.version ?? "?"}. Hay una nueva: ${motorPob.novedad}.`
         : tx`Versión ${realEstadoPob.version ?? "?"}. Si instalas Path of Building PoE2, se usará el tuyo.`;
     } else if (instaladoViejo) {
-      texto.textContent = tx`Tienes la ${realEstadoPob.version ?? "?"} y ya está la ${motorPob.novedad}. Abre Path of Building PoE2 y pulsa «Update Ready» cuando aparezca.`;
+      texto.textContent = tx`Tienes la ${realEstadoPob.version ?? "?"} y ya está la ${motorPob.novedad}. Cierra Path of Building antes de actualizar; tus builds y ajustes no se tocan.`;
+    } else if (anterior) {
+      texto.textContent = tx`Versión ${realEstadoPob.version ?? "?"}. Si te da problemas, puedes volver a la ${anterior}.`;
     } else {
       texto.textContent = tx("Permite calcular el DPS y las defensas sin instalar Path of Building PoE2. Se bajan unos 40 MB de su repositorio oficial, sin su ventana ni sus imágenes.");
     }
@@ -2959,6 +3020,7 @@ traducirPagina();
       motorPob.preguntado = cual;
       motorPob.novedad = null;
       motorPob.alDia = false;
+      if (!motorPob.ocupado) motorPob.texto = ""; // el error de antes ya no vale
       renderAvisosPob();
       renderMotorPob();
       buscarNovedadMotor();
@@ -2979,7 +3041,8 @@ traducirPagina();
   // La app puede pasar días abierta; el núcleo pregunta a la red como mucho una vez al día.
   if (esTauri) setInterval(buscarNovedadMotor, 60 * 60_000);
 
-  function descargarMotor() {
+  /** Descarga el motor de la app o, si PoB2 está instalado, actualiza ese. `alFallar`: para enseñar dónde sale el error. */
+  function descargarMotor(alFallar?: () => void) {
     if (!esTauri || !controladorReal) {
       showToast(tx("Solo funciona en la app instalada."));
       return;
@@ -2992,21 +3055,42 @@ traducirPagina();
       motorPob.texto = t;
       if (desdeCodigo && !filaCodigo.hidden) textoCodigo.textContent = t;
       renderMotorPob();
+      renderAvisosPob();
     };
+    const instalado = Boolean(realEstadoPob?.instalado) && !realEstadoPob.propio;
     motorPob.ocupado = true;
-    avisar(tx("Descargando PoB2…"));
+    avisar(instalado ? tx("Comprobando tu PoB2…") : tx("Descargando PoB2…"));
     controladorReal.descargarMotorPob((hechos, total) => avisar(tx`Descargando PoB2… ${Math.floor((hechos / total) * 100)} %`)).then((version) => {
       motorPob.ocupado = false;
       buscarNovedadMotor();
-      avisar(tx`PoB2 ${version} listo para usar en «Upgrade».`);
+      const listo = instalado ? tx`PoB2 actualizado a la ${version}.` : tx`PoB2 ${version} listo para usar en «Upgrade».`;
+      avisar(listo);
       if (desdeCodigo) document.getElementById("btn-codigo-equipo").hidden = true;
       motorPob.texto = "";
       renderMotorPob();
-      showToast(tx`PoB2 ${version} listo para usar en «Upgrade».`);
+      showToast(listo);
     }).catch((err) => {
       motorPob.ocupado = false;
       avisar(String(err));
+      alFallar?.();
     });
+  }
+
+  function volverPobAnterior() {
+    if (!controladorReal || motorPob.ocupado) return;
+    motorPob.ocupado = true;
+    motorPob.texto = tx("Volviendo a la versión anterior…");
+    renderMotorPob();
+    controladorReal.volverPob().then((version) => {
+      motorPob.texto = "";
+      showToast(tx`PoB2 vuelve a estar en la ${version}.`);
+    })
+      .catch((err) => { motorPob.texto = String(err); })
+      .finally(() => {
+        motorPob.ocupado = false;
+        renderMotorPob();
+        renderAvisosPob();
+      });
   }
 
   /** Con el nombre de una build cargada, el botón dice que la actualiza en vez de guardar otra. */
@@ -3016,6 +3100,8 @@ traducirPagina();
     document.getElementById("btn-pegar-codigo").textContent = existe ? tx("Actualizar build") : tx("Guardar build");
   }
 
+  /** Las de un .build y las que tienen un código por nombre no se cambian por otro código. */
+  const esBuildDeCodigo = (b) => Boolean(b?.pegada) && !/ - planner$|^e[\w-]{39,}$/.test(b.nombre);
   let borrarPendiente = ""; // ruta de la build cuyo botón espera la segunda pulsación
   let borrarPendienteTimer = 0;
   let htmlBuilds = "";
@@ -3036,7 +3122,7 @@ traducirPagina();
     const filas = builds.map((b) => {
       const cuando = new Date(b.modificada * 1000).toLocaleString(LOCAL, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
       if (!b.pegada) return fila(b.ruta, b.nombre, `${tx`De PoB2`} · ${escHtml(cuando)}`);
-      const deCodigo = !/ - planner$|^e[\w-]{39,}$/.test(b.nombre);
+      const deCodigo = esBuildDeCodigo(b);
       return fila(b.ruta, b.nombre, escHtml(cuando), `
         ${deCodigo ? `<button type="button" data-actualizar-build="${escHtml(b.nombre)}" aria-label="${tx`Actualizar ${escHtml(b.nombre)}`}">${tx`Actualizar`}</button>` : ""}
         <button type="button" data-borrar-build="${escHtml(b.ruta)}" aria-label="${tx`Borrar ${escHtml(b.nombre)}`}">${b.ruta === borrarPendiente ? tx`¿Seguro?` : tx`Borrar`}</button>`);
@@ -3644,7 +3730,7 @@ traducirPagina();
     const itemVisual = realCurrentItem?.texto === it.texto ? realCurrentItem : it;
 
     if (est.estado === "no-crafteable") {
-      ponerEstadoSimple(tituloItem, tx("Solo se craftean items equipables de rareza Normal, Mágico o Raro."), itemVisual);
+      ponerEstadoSimple(tituloItem, tx("Craft solo admite armas, armaduras, joyería y jewels de rareza Normal, Mágico o Raro."), itemVisual);
       return;
     }
 
@@ -4027,11 +4113,11 @@ traducirPagina();
   }
 
   /** Gráfica del patrimonio: día y valor de cada punto; al pasar por encima, el cambio desde el día anterior. */
-  function graficoDiasHtml(historico, dir) {
+  function graficoDiasHtml(historico, dir, formatear = formatearEnPrimaria) {
     const { puntos, marcas } = graficoDias(historico.map((e) => ({ dia: diaLocal(e.fecha) || e.fecha, total: e.total })));
     const pc = (n) => `${(n * 100).toFixed(2)}%`;
     const linea = puntos.map((p) => `${(p.x * 100).toFixed(2)},${(p.y * 100).toFixed(2)}`).join(" ");
-    const resumen = puntos.map((p) => `${fechaCorta(p.dia)}: ${formatearEnPrimaria(p.total)}`).join("; ");
+    const resumen = puntos.map((p) => `${fechaCorta(p.dia)}: ${formatear(p.total)}`).join("; ");
     return `
       <div class="graf-plano ${dir}" role="img" aria-label="${escHtml(resumen)}">
         ${marcas.map((m) => `<div class="graf-marca" style="top:${pc(m.y)}"><span>${escHtml(redondear(m.valor))}</span></div>`).join("")}
@@ -4045,9 +4131,9 @@ traducirPagina();
           const ancho = p.hasta - p.desde;
           return `<div class="graf-dia" style="left:${pc(p.desde)};width:${pc(ancho)};--x:${pc((p.x - p.desde) / ancho)};--yn:${p.y.toFixed(4)}">
             <i></i>
-            ${p.conValor ? `<span class="graf-valor${p.abajo ? " is-abajo" : ""}">${precioConIcono(formatearEnPrimaria(p.total))}</span>` : ""}
+            ${p.conValor ? `<span class="graf-valor${p.abajo ? " is-abajo" : ""}">${precioConIcono(formatear(p.total))}</span>` : ""}
             ${p.conDia ? `<span class="graf-fecha">${escHtml(fechaCorta(p.dia))}</span>` : ""}
-            <span class="graf-detalle">${escHtml(fechaCorta(p.dia))} · ${precioConIcono(formatearEnPrimaria(p.total))}${cambio}</span>
+            <span class="graf-detalle">${escHtml(fechaCorta(p.dia))} · ${precioConIcono(formatear(p.total))}${cambio}</span>
           </div>`;
         }).join("")}
       </div>`;
@@ -4864,12 +4950,7 @@ traducirPagina();
   }
 
   function botonTradeHistorialHtml(atributos, nombre) {
-    return `<button type="button" class="btn-trade-row" ${atributos} title="${tx`Buscar en el trade`}" aria-label="${tx`Buscar ${escHtml(nombre)} en el trade`}">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-        <circle cx="10.5" cy="10.5" r="6.5"/>
-        <path d="M15.5 15.5L20 20"/>
-      </svg>
-    </button>`;
+    return `<button type="button" class="btn-trade-row btn-trade" ${atributos} title="${tx`Buscar en el trade`}" aria-label="${tx`Buscar ${escHtml(nombre)} en el trade`}">${ICO_BALANZA}</button>`;
   }
 
   /** Cuántas entradas hay de cada veredicto en los filtros; sin historial, ni filtros ni cabecera. */
@@ -5392,8 +5473,9 @@ traducirPagina();
     }
   });
 
-  document.getElementById("btn-motor-descargar")?.addEventListener("click", descargarMotor);
-  document.getElementById("btn-codigo-motor")?.addEventListener("click", descargarMotor);
+  document.getElementById("btn-motor-descargar")?.addEventListener("click", () => descargarMotor());
+  document.getElementById("btn-motor-volver")?.addEventListener("click", volverPobAnterior);
+  document.getElementById("btn-codigo-motor")?.addEventListener("click", () => descargarMotor());
   document.getElementById("btn-motor-borrar")?.addEventListener("click", () => {
     if (!controladorReal || motorPob.ocupado) return;
     motorPob.ocupado = true;
@@ -5676,9 +5758,34 @@ traducirPagina();
         return true;
       },
     });
-    if (GUIA_VISIBLE) compararGuia = crearGuia(document.getElementById("comparar-guia"), {
-      guias: async () => (await controladorReal?.guias()) ?? null,
+    calculoBuild = crearCalculo(document.getElementById("calculo-panel"), document.getElementById("calculo-cuerpo"), {
+      leer: async () => (await controladorReal?.leerCalculo()) ?? null,
+      guardar: (ajustes) => controladorReal.guardarCalculo(ajustes),
+    });
+    compararGuia = crearGuia(document.getElementById("comparar-guia"), {
+      guias: async () => {
+        void controladorReal?.obtenerNinja()?.cargarUnicos().catch(() => {}); // para los iconos de los únicos
+        return (await controladorReal?.guias()) ?? null;
+      },
       comparar: (archivo) => controladorReal.compararConGuia(archivo),
+      calcular: (cambios) => controladorReal.calcularCambiosGuia(cambios),
+      buscarEnTrade: (pieza) => controladorReal.buscarPiezaGuia(pieza).catch((e) => showToast(e instanceof Error ? e.message : String(e))),
+      build: () => {
+        const b = realEstadoPob?.builds.find((x) => x.ruta === realBuildPob);
+        return realBuildPob ? { nombre: b?.nombre ?? nombreBuildDesdeRuta(realBuildPob), deCodigo: esBuildDeCodigo(b) } : null;
+      },
+      releer: async () => {
+        const fecha = () => realEstadoPob?.builds.find((b) => b.ruta === realBuildPob)?.modificada;
+        const antes = fecha();
+        await controladorReal.actualizarPob();
+        return fecha() === antes ? tx`Leída de nuevo, sin cambios. Si la acabas de cambiar en PoB2, guárdala allí primero.` : tx`Build actualizada.`;
+      },
+      pegarCodigo: async (codigo) => {
+        const actual = realEstadoPob?.builds.find((b) => b.ruta === realBuildPob);
+        const build = await controladorReal.pegarCodigoPob(actual?.nombre ?? "", codigo);
+        return `${tx`Build actualizada.`} ${textoPiezasCambiadas(build)}`.trim();
+      },
+      icono: (nombre, rareza) => controladorReal?.obtenerNinja()?.icono({ rareza, nombre, base: '' }),
     });
     const depCraft = {
       ninja: async () => {
@@ -5923,9 +6030,10 @@ traducirPagina();
         renderAvisosPob();
         renderAjustesPobReal();
         renderMejoraReal();
-        const clave = JSON.stringify([buildPob, estado.instalado, estado.version, estado.builds.find((b) => b.ruta === buildPob)?.modificada]);
+        const clave = JSON.stringify([buildPob, estado.instalado, estado.version, estado.builds.find((b) => b.ruta === buildPob)?.modificada, estado.calculo]);
         if (clave !== buscarMejoraPob) {
           buscarMejoraPob = clave;
+          void calculoBuild?.actualizar();
           void buscarMejora?.actualizar();
           void compararGuia?.actualizar();
         }
@@ -6021,7 +6129,7 @@ traducirPagina();
         if (realCrafteo?.estado === "listo") renderCrafteoReal();
         renderHomeWealthReal();
         renderStashReal();
-        void renderHomeMoversReal().then(() => renderHomeFavoritesReal());
+        void renderHomeMoversReal().then(() => { renderHomeFavoritesReal(); mercado?.pintar(); });
       },
       alFallarDivisas() {
         mostrarMercadoSinDatos(tx("No se pudieron cargar los precios."));
@@ -6033,7 +6141,9 @@ traducirPagina();
       void cargarLigas();
       // Si los precios llegaron antes que el controlador, el mercado aún no se ha pintado.
       void renderHomeMoversReal().then(() => renderHomeFavoritesReal());
+      if (activeView === "mercado") void mercado?.mostrar();
       if (vistoPendiente) void craftearVisto(vistoPendiente);
+      void calculoBuild?.actualizar();
       void buscarMejora?.actualizar(); // el estado de PoB2 pudo llegar antes que el controlador
       void compararGuia?.actualizar();
     }).catch((err) => {

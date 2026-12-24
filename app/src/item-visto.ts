@@ -30,8 +30,8 @@ const NIVEL = 82;
 const EXPLICITOS: ReadonlySet<Mod['tipo']> = new Set(['explicit', 'fractured', 'desecrated', 'crafted']);
 const MARCAS_FINALES = /^(Corrupted|Twice Corrupted|Mirrored|Sanctified|Split|Unidentified)$/;
 
-/** Una oferta se puede copiar si es un mágico o un raro identificado. */
-export const sePuedeCraftear = (o: Pick<Oferta, 'textoPob'>): boolean => /^Rarity: (RARE|MAGIC)\n/.test(o.textoPob ?? '');
+/** Una oferta se puede copiar si es un mágico o un raro identificado de una base que Craft conoce. Da igual que esté corrupta: se parte de una limpia. */
+export const sePuedeCraftear = (o: Pick<Oferta, 'textoPob' | 'baseCrafteable'>): boolean => Boolean(o.baseCrafteable) && /^Rarity: (RARE|MAGIC)\n/.test(o.textoPob ?? '');
 
 export function peticionDeOferta(o: Oferta): PeticionVisto | undefined {
   if (!sePuedeCraftear(o)) return undefined;

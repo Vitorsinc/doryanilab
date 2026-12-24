@@ -204,7 +204,12 @@ pub async fn pob_cargar_planificador(app: AppHandle, pob: tauri::State<'_, Pob>,
 #[tauri::command]
 pub async fn pob_borrar_pegada(app: AppHandle, ruta: String) -> Result<(), String> {
     let dir = carpeta(&app).and_then(|d| std::fs::canonicalize(d).ok());
-    borrar(dir.as_deref(), &ruta)
+    let canonica = std::fs::canonicalize(&ruta);
+    borrar(dir.as_deref(), &ruta)?;
+    if let Ok(r) = canonica {
+        crate::pob_calculo::olvidar(&app, &r);
+    }
+    Ok(())
 }
 
 fn borrar(dir: Option<&Path>, ruta: &str) -> Result<(), String> {

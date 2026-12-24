@@ -4,6 +4,7 @@ import { LOCAL, tx } from './i18n';
 import type { Item } from './item';
 import type { Peticion } from './red';
 import { extraerSerie, type Serie } from './grafico';
+import { limpiarMarcado } from './trade';
 
 const API = 'https://poe.ninja/poe2/api/economy';
 
@@ -117,6 +118,17 @@ export interface PrecioNinja {
   icono?: string;
   /** Texto de ambientación (flavourText) en únicos, si viene en la respuesta. */
   ambientacion?: string;
+  /** Lo que pone en el tooltip de un único, con los rangos de cada mod. */
+  mods?: ModsUnico;
+}
+
+export interface ModsUnico {
+  propiedades: string[];
+  requisitos: string;
+  implicitos: string[];
+  efectos: string[];
+  /** Mods de los que el item solo trae algunos. */
+  posibles: string[];
 }
 
 interface Entrada { id?: string; name?: string; detailsId?: string; image?: string; icon?: string }
@@ -131,6 +143,28 @@ interface LineaItem {
   corrupted?: boolean;
   icon?: string;
   flavourText?: string | string[];
+  implicitModifiers?: ModNinja[] | null;
+  explicitModifiers?: ModNinja[] | null;
+  utilityModifiers?: ModNinja[] | null;
+  grantedSkillModifiers?: ModNinja[] | null;
+  propertyModifiers?: ModNinja[] | null;
+  requirementModifiers?: ModNinja[] | null;
+}
+
+interface ModNinja { text?: string; optional?: boolean }
+
+function modsDeUnico(l: LineaItem): ModsUnico | undefined {
+  const textos = (lista: ModNinja[] | null | undefined, opcionales?: boolean): string[] => (Array.isArray(lista) ? lista : [])
+    .filter((m) => typeof m?.text === 'string' && (opcionales === undefined || Boolean(m.optional) === opcionales))
+    .map((m) => limpiarMarcado(m.text!).trim());
+  const mods: ModsUnico = {
+    propiedades: textos(l.propertyModifiers),
+    requisitos: textos(l.requirementModifiers).join(', '),
+    implicitos: [...textos(l.grantedSkillModifiers), ...textos(l.utilityModifiers), ...textos(l.implicitModifiers, false)],
+    efectos: textos(l.explicitModifiers, false),
+    posibles: [...textos(l.implicitModifiers, true), ...textos(l.explicitModifiers, true)],
+  };
+  return mods.implicitos.length || mods.efectos.length || mods.posibles.length ? mods : undefined;
 }
 
 /** Páginas de poe.ninja cuyo nombre en la web no es el tipo de la API; el resto es el tipo en minúsculas con guiones. */
@@ -151,6 +185,12 @@ export function slugLiga(liga: string): string {
   const hc = /^hc\s+/i.test(liga);
   const base = liga.replace(/^hc\s+/i, '').toLowerCase().replace(/[^a-z0-9]/g, '');
   return hc ? `${base}hc` : base;
+}
+
+/** El cambio de 7 días es de fiar: hay ofertas o volumen y no es un salto por falta de mercado (+1796 %). */
+export function conMercado(p: PrecioNinja, minOfertas = 20, minVolumen = 1, maxCambio = 500): boolean {
+  return p.serie !== undefined && Number.isFinite(p.serie.cambio) && Math.abs(p.serie.cambio) <= maxCambio
+    && (p.ofertas === undefined ? (p.volumen ?? 0) >= minVolumen : p.ofertas >= minOfertas);
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
@@ -196,6 +236,8 @@ export class Ninja {
   private cargadoDivisas?: Promise<void>;
   private cargadoUnicos?: Promise<void>;
   errores: string[] = [];
+  /** Cuándo se pidieron estos precios: pasada una hora, poe.ninja ya tiene otros. */
+  readonly creado = Date.now();
 
   constructor(private http: Peticion, public liga: string) {}
 
@@ -306,6 +348,7 @@ export class Ninja {
       if (typeof l.primaryValue !== 'number') continue;
       const icono = img ?? this.iconosUnicos.get(clave);
       const ambientacion = amb ?? this.ambientaciones.get(clave);
+      const mods = modsDeUnico(l);
       const lista = this.unicos.get(clave) ?? [];
       lista.push({
         nombre: l.name,
@@ -318,6 +361,7 @@ export class Ninja {
         serie: extraerSerie(l),
         ...(icono ? { icono } : {}),
         ...(ambientacion ? { ambientacion } : {}),
+        ...(mods ? { mods } : {}),
       });
       this.unicos.set(clave, lista);
     }
@@ -337,9 +381,7 @@ export class Ninja {
     }
     const primaria = this.divisas.nombres.get(this.divisas.primaria);
     const validos = todos.filter((p) =>
-      p.serie && Number.isFinite(p.serie.cambio) && Math.abs(p.serie.cambio) <= maxCambio && p.valor >= minValor &&
-      (p.ofertas === undefined ? (p.volumen ?? 0) >= minVolumen : p.ofertas >= minOfertas) &&
-      p.nombre !== primaria);
+      p.valor >= minValor && p.nombre !== primaria && conMercado(p, minOfertas, minVolumen, maxCambio));
     const orden = validos.slice().sort((a, b) => b.serie!.cambio - a.serie!.cambio);
     return {
       subidas: orden.filter((p) => p.serie!.cambio > 0).slice(0, n),

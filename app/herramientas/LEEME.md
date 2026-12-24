@@ -26,4 +26,9 @@ alguna rareza de poe2db (resultados iguales a la base): se dejan como vienen.
 
 `src/parche.ts` pone los rangos de la 1.0.1 a los mods que da un PoB2 anterior a la 0.28. Los datos incluidos ya los traen.
 
+Los tooltips y el buscador de Mercado usan `src/datos-textos-mercado.json` para lo que se cambia en el Currency Exchange
+(los únicos traen su texto con el precio). Hay que regenerarlo en cada liga, cuando poe.ninja ya tenga precios:
+`python herramientas/generar-textos-mercado.py "<liga>"`. Un objeto que no esté ahí sale sin tooltip y se busca solo por
+el nombre.
+
 Otros datos incluidos que también cambian con los parches: `src/datos-iconos-bases.json` (iconos).

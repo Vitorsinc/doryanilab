@@ -1054,6 +1054,17 @@ button.aj-ico.is-girando > span {
   vertical-align: -1px;
 }
 
+/* Ajustes › Builds › Cómo se calcula */
+#calculo-cuerpo select { max-width: 270px; }
+#calculo-cuerpo input[type="number"] { width: 72px; }
+.calculo-grupo { padding: 8px 0; border-bottom: 1px solid rgba(110, 85, 50, 0.2); }
+.calculo-grupo .chip-row { margin-top: 4px; gap: 5px; }
+.calculo-grupo .chip[aria-pressed="true"] { border-color: var(--good); background: color-mix(in srgb, var(--good) 16%, transparent); }
+#mejora-ir-calculo { margin-left: 4px; }
+.calculo-pie { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; font-size: var(--fs-sm); }
+.calculo-pie button { flex-shrink: 0; white-space: nowrap; }
+.calculo-cifras { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+
 #pob-codigo-resultado + .aj-nota,
 #pob-cargadas-vacia {
   margin-top: 8px;

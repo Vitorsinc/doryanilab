@@ -1,0 +1,29 @@
+/* Color de los botones que llevan al trade, en la ventana y en el overlay: clase `btn-trade`. Se cambia solo aquí.
+   Amatista: no es ni una rareza ni el verde y rojo de mejora y empeora, y se distingue del acento de todos los temas. */
+:root { --trade: #CDA4EC; --trade-fuerte: #E6CCFA; }
+html[data-modo-tema='claro'] { --trade: #7B3FA6; --trade-fuerte: #5C2A80; }
+
+/* :not(#_) da prioridad sobre los estilos de botón de cada tema. */
+.btn-trade:not(#_) {
+  background: color-mix(in srgb, var(--trade) 14%, transparent);
+  border-color: color-mix(in srgb, var(--trade) 50%, transparent);
+  color: var(--trade);
+}
+.btn-trade:not(#_):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--trade) 26%, transparent);
+  border-color: var(--trade);
+  color: var(--trade-fuerte);
+}
+/* Balanza y texto en línea. */
+.btn-trade:not(#_),
+#btn-open-trade.btn-trade > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+/* En Price Check la balanza va con el texto y sustituye a la flecha. */
+#btn-open-trade.btn-trade > svg { display: none; }
+/* Sin caja: las balanzas de las ofertas del overlay. */
+.whisper.btn-trade:not(#_),
+.whisper.btn-trade:not(#_):hover { background: none; }

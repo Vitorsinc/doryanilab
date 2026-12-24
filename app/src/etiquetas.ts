@@ -1,17 +1,39 @@
 // Ventana de etiquetas flotantes: dibuja el valor de cada fila del libro de Runeshape encima del juego.
-// No recibe clics ni consulta precios: recibe los textos ya calculados desde el overlay. De la red solo carga los iconos de divisa.
+// No recibe clics (el núcleo avisa cuando se pulsa el ojo del stash) ni consulta precios: recibe los textos ya calculados desde el overlay. De la red solo carga los iconos de divisa.
 import './etiquetas.css';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { posicionarEtiqueta, type EtiquetaRune, type PayloadEtiquetas } from './etiquetas-pos';
 import { iniciarFuente } from './fuentes';
 import { precioHtml, restaurarSigla } from './precio-html';
+import { alternarPreciosOcultos, leerPreciosOcultos } from './precios-ocultos';
 
 iniciarFuente();
 const esTauri = '__TAURI_INTERNALS__' in window;
 const contenedor = document.getElementById('etiquetas');
 let ultimoPayload: PayloadEtiquetas | null = null;
 let tapados = new Set<string>();
+let ocultos = leerPreciosOcultos();
+
+const FORMA_OJO = '<path d="M1 7C4 2.5 8 1 12 1s8 1.5 11 6c-3 4.5-7 6-11 6S4 11.5 1 7Z"/><circle cx="12" cy="7" r="2.6"/>';
+/** Párpado bajado, con pestañas. */
+const FORMA_OJO_CERRADO = '<path d="M1 4c3 4.5 7 6 11 6s8-1.5 11-6M4.5 7.5 2.5 10.2M9 9.7 8 13M15 9.7 16 13M19.5 7.5l2 2.7"/>';
+
+const ojoSvg = (cerrado: boolean): string =>
+  `<svg viewBox="0 0 24 14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">${cerrado ? FORMA_OJO_CERRADO : FORMA_OJO}</svg>`;
+
+const pestanaConOjo = (): string | undefined => ultimoPayload?.etiquetas.find((e) => e.ojo)?.ojo;
+
+/** Enseña u oculta los precios de la pestaña y deja su ojo abierto o cerrado. El total se ve siempre. */
+function aplicarOjo(): void {
+  const pestana = pestanaConOjo();
+  const cerrado = pestana !== undefined && ocultos.has(pestana);
+  contenedor?.classList.toggle('sin-precios', cerrado);
+  const boton = contenedor?.querySelector<HTMLElement>('.ojo');
+  if (!boton) return;
+  boton.innerHTML = ojoSvg(cerrado);
+  boton.classList.toggle('cerrado', cerrado);
+}
 
 function textoVisible(e: EtiquetaRune): string {
   if (e.estado === 'cargando') return '…';
@@ -22,6 +44,7 @@ function limpiar(): void {
   ultimoPayload = null;
   tapados = new Set();
   contenedor?.replaceChildren();
+  contenedor?.classList.remove('sin-precios', 'raton-en-ojo');
 }
 
 function pintar(payload: PayloadEtiquetas): void {
@@ -41,6 +64,12 @@ function pintar(payload: PayloadEtiquetas): void {
     if (pos.centrado) clases.push('celda');
     div.className = clases.join(' ');
     div.innerHTML = precioHtml(texto, (nombre) => payload.monedas?.[nombre]);
+    if (e.ojo) {
+      div.classList.add('con-ojo');
+      const boton = document.createElement('span');
+      boton.className = 'ojo';
+      div.append(boton);
+    }
     if (e.hueco) {
       div.dataset.hueco = e.hueco;
       div.classList.toggle('tapada', tapados.has(e.hueco));
@@ -53,6 +82,7 @@ function pintar(payload: PayloadEtiquetas): void {
   }
 
   contenedor.replaceChildren(fragmento);
+  aplicarOjo();
   avisarDondeEstan();
 }
 
@@ -60,16 +90,18 @@ function pintar(payload: PayloadEtiquetas): void {
 function avisarDondeEstan(): void {
   if (!esTauri || !contenedor || !ultimoPayload) return;
   const dpr = window.devicePixelRatio || 1;
+  const caja = (c: DOMRect) => [Math.floor(c.left * dpr), Math.floor(c.top * dpr), Math.ceil(c.width * dpr) + 1, Math.ceil(c.height * dpr) + 1];
   const pintadas = ultimoPayload.etiquetas.flatMap((e, i) => {
     const c = contenedor.children[i]?.getBoundingClientRect();
     if (!e.hueco || !c) return [];
     return [{
       hueco: e.hueco,
-      etiqueta: [Math.floor(c.left * dpr), Math.floor(c.top * dpr), Math.ceil(c.width * dpr) + 1, Math.ceil(c.height * dpr) + 1],
+      etiqueta: caja(c),
       objeto: [e.x, e.y, e.ancho, e.alto].map(Math.round),
     }];
   });
-  void invoke('etiquetas_pintadas', { pintadas }).catch(() => {});
+  const boton = contenedor.querySelector('.ojo')?.getBoundingClientRect();
+  void invoke('etiquetas_pintadas', { pintadas, ojo: boton ? caja(boton) : null }).catch(() => {});
 }
 
 // Al llegar la fuente o el icono de una divisa cambia el ancho.
@@ -97,6 +129,13 @@ async function arrancar(): Promise<void> {
     tapados = new Set(ev.payload);
     for (const div of contenedor?.querySelectorAll<HTMLElement>('[data-hueco]') ?? []) div.classList.toggle('tapada', tapados.has(div.dataset.hueco!));
   });
+  await listen('ojo-pulsado', () => {
+    const pestana = pestanaConOjo();
+    if (!pestana) return;
+    ocultos = alternarPreciosOcultos(pestana);
+    aplicarOjo();
+  });
+  await listen<boolean>('ojo-raton', (ev) => contenedor?.classList.toggle('raton-en-ojo', ev.payload));
   await listen('etiquetas-ocultas', () => {
     limpiar();
   });

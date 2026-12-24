@@ -5,6 +5,11 @@
 @import '@fontsource/alegreya-sans/500.css';
 @import '@fontsource/alegreya-sans/700.css';
 
+/* principal.html la oculta hasta que llegan los estilos. */
+html body {
+  visibility: visible;
+}
+
 /* «hidden» siempre oculta, aunque la clase del elemento fije su display (p. ej. .tag). */
 [hidden] {
   display: none !important;
@@ -3649,8 +3654,8 @@ tr.trade-mod-fila .campo-lim .pasos button {
 }
 .mejora-resultado { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 10px 8px; }
 /* Qué es cada ficha: con la misma pieza en las dos no se distinguen. */
-.upg-rotulo { position: relative; padding: 7px 10px; color: var(--text-strong); font-weight: 700; font-size: var(--fs-sm); line-height: 1.25; text-align: center; }
-.upg-rotulo > .trade-whisper-btn { position: absolute; top: 2px; right: 4px; height: 26px; }
+.upg-rotulo { position: relative; padding: 11px 44px; color: var(--text-strong); font-weight: 700; font-size: var(--fs-sm); line-height: 1.25; text-align: center; }
+.upg-rotulo > .trade-whisper-btn { position: absolute; inset: 0 8px 0 auto; margin: auto 0; height: 26px; min-height: 0; min-width: 0; }
 table.upg-tabla td.upg-nota { padding: 9px 14px; white-space: normal; }
 .ficha-cuerpo { padding: 0 10px 10px; font-size: var(--fs-sm); text-align: center; }
 .ficha-cuerpo > .frente { margin-top: 0; }

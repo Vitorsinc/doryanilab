@@ -26,11 +26,29 @@ const CLASES: Record<string, string> = {
   Targe: 'Shields', 'Crest Shield': 'Shields', 'Tower Shield': 'Shields', Buckler: 'Bucklers', Quarterstaff: 'Quarterstaves',
 };
 
+/** Clases que Craft sabe craftear: las de las bases incluidas. Frascos, amuletos de Charm, waystones o reliquias no están. */
+export const CLASES_CRAFTEABLES: ReadonlySet<string> = new Set(Object.values(CLASES));
+
 /** Clase del item en el juego, o undefined si la base no se puede craftear aquí. */
 export function claseDeBase(b: Pick<BasePob, 'tipo' | 'subtipo'>): string | undefined {
   if (b.tipo === 'Staff' && b.subtipo === 'Warstaff') return 'Quarterstaves';
   if (b.tipo === 'Shield' && b.subtipo === 'Evasion') return 'Bucklers';
   return CLASES[b.tipo];
+}
+
+let cacheNombres: Promise<ReadonlySet<string>> | undefined;
+/** Nombres de las bases que se pueden craftear aquí, para mirar muchas ofertas seguidas. */
+export const nombresCrafteables = (): Promise<ReadonlySet<string>> => (cacheNombres ??= datos()
+  .then((d) => new Set(d.bases.filter(claseDeBase).map((b) => b.nombre)))
+  .catch((e) => {
+    cacheNombres = undefined;
+    throw e;
+  }));
+
+/** Clase del item en el juego a partir del nombre de su base. */
+export async function claseDeNombre(base: string): Promise<string | undefined> {
+  const b = (await datos()).bases.find((x) => x.nombre === base);
+  return b && claseDeBase(b);
 }
 
 /** Lo que copiaría el juego de un item Normal de esa base. */

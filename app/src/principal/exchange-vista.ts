@@ -1,4 +1,5 @@
 // «Compra al por mayor» en Price Check: ofertas del bulk item exchange ordenadas por lo que cuesta cada unidad.
+import { ICO_BALANZA } from '../ico-balanza';
 import { tx } from '../i18n';
 import { abreviar, redondear } from '../ninja';
 import { precioHtml } from '../precio-html';
@@ -19,7 +20,7 @@ const esc = (s: unknown): string => String(s ?? '').replace(/[&<>"']/g, (c) => `
 const norm = (s: string): string => s.toLowerCase().replace(/’/g, "'").trim();
 
 export function resultadoExchangeHtml(r: ResultadoExchange, formatear: (v: number) => string): string {
-  const web = `<button type="button" class="btn btn-sm" data-ex="web">${tx`Abrir en la web del trade`}</button>`;
+  const web = `<button type="button" class="btn btn-sm btn-trade" data-ex="web">${ICO_BALANZA}${tx`Abrir en la web del trade`}</button>`;
   if (!r.ofertas.length) return `<p class="rec-nota">${tx`Nadie lo vende así ahora mismo.`}</p>${web}`;
   const filas = r.ofertas.slice(0, MAXIMO_OFERTAS).map((o) => `<tr>
     <td class="num"><strong>${o.unidad === undefined ? '—' : precioHtml(formatear(o.unidad))}</strong></td>
