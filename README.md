@@ -194,21 +194,21 @@ Se abre junto al objeto al pulsar `Ctrl+C`, sin quitarle el foco al juego:
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
+      <img src="docs/imagenes/es/panel-guia.png" alt="Vista Guía" width="100%" />
+      <br />
+      <sub><strong>Guía:</strong> qué cambiar primero, con el DPS y el EHP de cada cambio, y el árbol comparado.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
       <img src="docs/imagenes/es/panel-crafteo.png" alt="Vista Craft" width="100%" />
       <br />
       <sub><strong>Craft:</strong> mods actuales con su tier y métodos para conseguir otro.</sub>
     </td>
-    <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/es/panel-templo.png" alt="Vista Templo" width="100%" />
-      <br />
-      <sub><strong>Templo:</strong> copia tu tablero, o léelo con <code>F8</code>, y calcula qué salas colocar.</sub>
-    </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/es/panel-mapas.png" alt="Vista Mapas" width="100%" />
+      <img src="docs/imagenes/es/panel-mercado.png" alt="Vista Mercado" width="100%" />
       <br />
-      <sub><strong>Mapas:</strong> último mapa copiado y mods a evitar.</sub>
+      <sub><strong>Mercado:</strong> precios por categorías, gráfica desde el inicio de la liga, tooltip y alerta de precio.</sub>
     </td>
     <td width="50%" align="center" valign="top">
       <img src="docs/imagenes/es/panel-stash.png" alt="Vista Patrimonio" width="100%" />
@@ -216,9 +216,21 @@ Se abre junto al objeto al pulsar `Ctrl+C`, sin quitarle el foco al juego:
       <sub><strong>Patrimonio:</strong> valor total, evolución y desglose por pestaña.</sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/imagenes/es/panel-templo.png" alt="Vista Templo" width="100%" />
+      <br />
+      <sub><strong>Templo:</strong> copia tu tablero, o léelo con <code>F8</code>, y calcula qué salas colocar.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/imagenes/es/panel-mapas.png" alt="Vista Mapas" width="100%" />
+      <br />
+      <sub><strong>Mapas:</strong> último mapa copiado y mods a evitar.</sub>
+    </td>
+  </tr>
 </table>
 
-> _Capturas de la interfaz de la 0.8.2 con datos de ejemplo. Los iconos de los objetos se descargan al usar la app y aquí no aparecen._
+> _Capturas de la interfaz de la 0.9.0 con una build y ofertas de ejemplo. Los precios de currency son los de poe.ninja del 24 de diciembre de 2026._
 
 ---
 
