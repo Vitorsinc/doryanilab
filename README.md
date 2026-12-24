@@ -22,7 +22,7 @@
 
 **Herramienta de escritorio todo-en-uno para _Path of Exile 2_ (Windows 10/11).**
 <br />
-Combina un **overlay rápido sobre el juego** con un **panel completo para segundo monitor**: tasación al instante, análisis real de mejoras con _Path of Building 2_, laboratorio de crafteo, chequeo de Waystones, seguimiento de sesión y valoración del stash.
+Combina un **overlay rápido sobre el juego** con un **panel completo para segundo monitor**: tasación al instante, análisis real de mejoras con _Path of Building 2_, planificador de crafteo, chequeo de Waystones, planificador del templo Vaal, seguimiento de sesión y valor del stash. En español e inglés.
 
 <br />
 
@@ -54,58 +54,68 @@ Al jugar a _Path of Exile 2_, valorar objetos raros, saber si una pieza mejora d
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>Tasación y búsqueda en el trade oficial</h3>
+      <h3>Price Check</h3>
       <ul>
-        <li><strong>Precios instantáneos (poe.ninja):</strong> currency, fragmentos, runas, esencias, omens, núcleos de alma, gemas y únicos (todas sus variantes) con caché local de 15 min y gráfico de tendencia de 7 días.</li>
-        <li><strong>Raros, mágicos y bases:</strong> filtros editables con rangos <code>mín – máx</code>, marca <strong>P/S</strong> y <strong>tier</strong> (exacto con <code>Ctrl+Alt+C</code> o estimado desde PoB2), propiedades y mods derivados (<em>pseudo</em>).</li>
-        <li><strong>Cálculo de armas y defensas:</strong> DPS físico, elemental, caos y proyección de <strong>DPS a Q20</strong>, además de armadura, evasión, escudo de energía, bloqueo y espíritu.</li>
-        <li><strong>Control fino del mercado:</strong> modos <strong>Rápido / Amplio (−10 %)</strong>, selector de divisa, estado del vendedor y antigüedad, comparación mod a mod contra tu item, copia de whisper (<code>✉</code>) y enlace directo al trade.</li>
+        <li><strong>Precios al instante (poe.ninja):</strong> currency, fragmentos, runas, esencias, omens, núcleos de alma, gemas y únicos con todas sus variantes, y la tendencia de 7 días.</li>
+        <li><strong>Raros, mágicos y bases (trade oficial):</strong> filtros con <code>mín – máx</code>, tier de cada mod, mods derivados (<em>pseudo</em>), DPS y defensas a calidad 20 y Rune Sockets.</li>
+        <li><strong>Precio estimado fiable:</strong> cuenta una sola oferta por vendedor y aparta las sospechosamente baratas.</li>
+        <li><strong>Ofertas comparadas:</strong> cada una mod a mod con tu item y, con una build elegida, cuánto cambia tu DPS y tu EHP. Se ordenan por precio, mejora o mejora por precio.</li>
+        <li><strong>Compra al por mayor:</strong> busca currency y materiales en el trade desde la app.</li>
       </ul>
     </td>
     <td width="50%" valign="top">
-      <h3>«¿Me mejora?» con Path of Building 2</h3>
+      <h3>Upgrade, con Path of Building 2</h3>
       <ul>
-        <li><strong>Simulación real sin abrir PoB2:</strong> ejecuta tu build local de <em>Path of Building Community (PoE2)</em> en segundo plano (dependencia opcional) sin modificar tu configuración de PoB.</li>
-        <li><strong>Delta por cada hueco compatible:</strong> evalúa el cambio exacto en <strong>DPS efectivo</strong>, <strong>EHP</strong>, vida, escudo de energía, armadura, evasión, resistencias y velocidad de movimiento.</li>
-        <li><strong>Comparativa estilo Diablo IV:</strong> diferencias por mod junto a cada línea (<code>+8</code> en verde / <code>−4%</code> en rojo) tanto en el overlay como en la ventana principal.</li>
-        <li><strong>«Pierdes de lo equipado»:</strong> aviso destacado en rojo con los mods que tiene tu pieza actual y desaparecerían al cambiarla.</li>
-      </ul>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>Tiers y laboratorio de crafteo</h3>
-      <ul>
-        <li><strong>Desglose de afijos:</strong> identifica prefijos/sufijos, huecos libres (<code>3/3</code> en raros, <code>1/1</code> en mágicos) y tiers alcanzables para el <code>iLvl</code> de la base.</li>
-        <li><strong>Probabilidad y coste esperado:</strong> estima probabilidades por intento, intentos medios y coste con Exalted, Chaos (respetando mods fracturados), Regal, Augmentation, Transmutation, Alchemy y Esencias usando precios de poe.ninja.</li>
-        <li><strong>Acceso directo desde el overlay:</strong> salta en un clic al laboratorio de crafteo de la ventana principal para analizar la pieza en detalle.</li>
-      </ul>
-    </td>
-    <td width="50%" valign="top">
-      <h3>Chequeo de Waystones, sesión y mapas</h3>
-      <ul>
-        <li><strong>Alerta inmediata en mapas y Tablets:</strong> al copiar un Waystone o Precursor Tablet, evalúa peligros configurables (menos resistencias máximas, penetración, menos recuperación, maldiciones, daño extra, críticos…) con veredicto <strong>Evitar / Precaución / OK</strong>.</li>
-        <li><strong>Registro real de sesión:</strong> lee el final de <code>Client.txt</code> para mostrar tu zona actual, reparto de tiempo (mapas, escondite, ciudad), mapas por hora, tiempo medio y muertes.</li>
-        <li><strong>Beneficio estimado:</strong> cruza tu sesión con el histórico de Patrimonio para estimar beneficio neto y ritmo por hora.</li>
+        <li><strong>Tu build real, sin abrir PoB2:</strong> la calcula en segundo plano y dice cuánto cambian DPS, EHP, vida, defensas y resistencias en cada hueco compatible, también con varios weapon sets.</li>
+        <li><strong>Item copiado y pieza puesta, lado a lado:</strong> con la diferencia de cada mod y lo que perderías al cambiar.</li>
+        <li><strong>Buscar mejora:</strong> elige pieza, precio máximo y mods que pedir o evitar, y la app busca en el trade lo que más sube tu build.</li>
+        <li><strong>Carga tu personaje:</strong> con una build de PoB2, el código de poe.ninja o un archivo <code>.build</code> del planificador del juego.</li>
+        <li><strong>PoB2 opcional:</strong> si no lo tienes, descarga su motor con un botón.</li>
       </ul>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>Stash, mercado y alertas</h3>
+      <h3>Craft</h3>
       <ul>
-        <li><strong>Valoración de patrimonio:</strong> calcula el valor de tus pestañas públicas del trade oficial respetando los límites de peticiones (en serie, lotes de 10) y guarda la evolución diaria por liga. <em>(Lectura por capturas: próximamente.)</em></li>
-        <li><strong>Favoritos con precio objetivo:</strong> sigue divisas o únicos de poe.ninja y recibe un aviso cuando alcancen tu precio meta.</li>
-        <li><strong>Pulso del mercado:</strong> mayores subidas y bajadas reales de los últimos 7 días y tipos de cambio actualizados.</li>
+        <li><strong>Afijos:</strong> prefijos, sufijos, huecos libres, tiers alcanzables y qué métodos dan el mod que buscas, con probabilidad y coste.</li>
+        <li><strong>Planificador:</strong> elige los mods que quieres y calcula la ruta más barata, el siguiente paso y si sale mejor comprarlo hecho.</li>
+        <li><strong>Copiar un item:</strong> enseña por fases cómo craftear uno igual que el de una oferta.</li>
+        <li><strong>Emulador:</strong> prueba orbes, esencias, omens y huesos de Abyss sin gastar nada.</li>
+        <li><strong>Instilling y Runeforging:</strong> recetas con su coste.</li>
+        <li><strong>Tus materiales:</strong> indica cuáles del plan tienes en el stash y cuáles te faltan.</li>
       </ul>
     </td>
     <td width="50%" valign="top">
-      <h3>Comodidad y personalización</h3>
+      <h3>Mapas y Templo</h3>
       <ul>
-        <li><strong>Atajos globales editables:</strong> configura tus teclas para analizar un item, cerrar el overlay, abrir el panel principal o reabrir el último item.</li>
-        <li><strong>Tipografía y aspecto:</strong> elige entre <strong>Exo 2</strong> (por defecto), Alegreya, Inter, Source Sans 3 o Segoe UI; opacidad ajustable con <code>Ctrl+rueda</code> y marcos de rareza y retratos de clase incluidos.</li>
-        <li><strong>Convive con otras herramientas:</strong> ignora las copias generadas por otros overlays.</li>
-        <li><strong>Actualizaciones firmadas:</strong> aviso automático y actualización en un clic desde la v0.2.</li>
+        <li><strong>Chequeo de Waystones y Tablets:</strong> al copiarlos, avisa de los mods peligrosos que tú elijas: <strong>Evitar / Precaución / OK</strong>.</li>
+        <li><strong>Sesión:</strong> mapas por hora, tiempo por mapa, muertes y beneficio, a partir de <code>Client.txt</code>.</li>
+        <li><strong>Loot de cada mapa (Beta):</strong> compara tu inventario antes y después. Desactivado por defecto.</li>
+        <li><strong>Templo Vaal (Beta):</strong> <code>F8</code> lee tu tablero en el juego y el planificador propone qué salas colocar.</li>
+      </ul>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Patrimonio y mercado</h3>
+      <ul>
+        <li><strong>Lectura del stash:</strong> <code>F8</code> en una pestaña de currency o especial pone el precio sobre cada hueco y la suma a tu patrimonio.</li>
+        <li><strong>Pestañas públicas:</strong> también se valoran desde el trade oficial.</li>
+        <li><strong>Evolución:</strong> gráfica con el valor de cada día de la liga.</li>
+        <li><strong>Favoritos y mercado:</strong> precio objetivo con aviso, y mayores subidas y bajadas de 7 días.</li>
+        <li><strong>Historial:</strong> todo lo que has analizado, agrupado por días.</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>Sobre el juego</h3>
+      <ul>
+        <li><strong>Precios en Expedición y Ritual:</strong> con el valor de cada recompensa en pantalla.</li>
+        <li><strong>Well of Souls (Beta):</strong> el tier de cada opción.</li>
+        <li><strong>Chat:</strong> <code>F5</code> te lleva a tu escondite; añade atajos para otros comandos.</li>
+        <li><strong>Tarjetas de compraventa (Beta):</strong> invita, comercia y responde a los whispers con un botón.</li>
+        <li><strong>A tu gusto:</strong> atajos editables, temas, tipografías y opacidad del overlay.</li>
+        <li><strong>Actualizaciones firmadas:</strong> la app avisa y se actualiza con un clic.</li>
       </ul>
     </td>
   </tr>
@@ -117,28 +127,28 @@ Al jugar a _Path of Exile 2_, valorar objetos raros, saber si una pieza mejora d
 
 ### Overlay sobre el juego
 
-Se abre junto al objeto al pulsar `Ctrl+C`, sin interrumpir el movimiento ni el combate:
+Se abre junto al objeto al pulsar `Ctrl+C`, sin quitarle el foco al juego:
 
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/overlay-precio.png" alt="Overlay de tasación de objeto raro en DoryaniLab" width="100%" />
+      <img src="docs/imagenes/overlay-precio.png" alt="Overlay de Price Check con un anillo raro" width="100%" />
       <br />
-      <sub><strong>Tasación de raros:</strong> filtros P/S con tiers, mods derivados, desplegables de divisa/ofertas/listado, modos Rápido/Amplio y ofertas del trade con whisper (<code>✉</code>) e inspector (<code>👁</code>).</sub>
+      <sub><strong>Price Check:</strong> mods con su tier y la diferencia con lo que llevas, filtros y ofertas del trade con lo que cambian tu build.</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/overlay-mapa.png" alt="Overlay de chequeo de seguridad de Waystone en DoryaniLab" width="100%" />
+      <img src="docs/imagenes/overlay-mapa.png" alt="Overlay con el chequeo de un Waystone" width="100%" />
       <br />
-      <sub><strong>Chequeo de Waystones y Tablets:</strong> veredicto inmediato (<em>Evitar / Precaución / OK</em>), cifras de pack size, rareza y revives, y mods resaltados por nivel de riesgo.</sub>
+      <sub><strong>Mapa:</strong> veredicto, cifras del Waystone y mods según su riesgo.</sub>
     </td>
   </tr>
 </table>
 
-### Panel de escritorio (segundo monitor)
+### Ventana principal
 
 <div align="center">
-  <img src="docs/imagenes/panel-inicio.png" alt="Vista Inicio de la ventana principal de DoryaniLab" width="100%" />
-  <sub><strong>Inicio:</strong> identidad y zona actual del personaje, último item analizado con veredicto PoB2 y crafteo, resumen de sesión, patrimonio, mapas y divisas.</sub>
+  <img src="docs/imagenes/panel-inicio.png" alt="Vista Inicio de DoryaniLab" width="100%" />
+  <sub><strong>Inicio:</strong> personaje, sesión, último item analizado, favoritos y mercado.</sub>
 </div>
 
 <br />
@@ -146,40 +156,43 @@ Se abre junto al objeto al pulsar `Ctrl+C`, sin interrumpir el movimiento ni el 
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/panel-precio.png" alt="Vista Precio en la ventana principal" width="100%" />
+      <img src="docs/imagenes/panel-precio.png" alt="Vista Price Check" width="100%" />
       <br />
-      <sub><strong>Precio:</strong> vista ampliada de tasación, filtros editables y comparativa de ofertas del trade oficial.</sub>
+      <sub><strong>Price Check:</strong> estimación, filtros y ofertas comparadas con tu item y tu build.</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/panel-mejora.png" alt="Vista ¿Me mejora? con Path of Building 2" width="100%" />
+      <img src="docs/imagenes/panel-mejora.png" alt="Vista Upgrade" width="100%" />
       <br />
-      <sub><strong>¿Me mejora? (PoB2):</strong> simulación local frente a cada hueco equipado con deltas de DPS, vida, defensas y resistencias.</sub>
+      <sub><strong>Upgrade:</strong> item copiado, pieza puesta y cambios en cada hueco, con «Buscar mejora» debajo.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/panel-crafteo.png" alt="Vista Laboratorio de Crafteo" width="100%" />
+      <img src="docs/imagenes/panel-crafteo.png" alt="Vista Craft" width="100%" />
       <br />
-      <sub><strong>Crafteo:</strong> desglose de prefijos y sufijos, tiers alcanzables a ese <code>iLvl</code> y coste esperado por método.</sub>
+      <sub><strong>Craft:</strong> mods actuales con su tier y métodos para conseguir otro.</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/panel-mapas.png" alt="Vista Mapas y chequeo de mods a evitar" width="100%" />
+      <img src="docs/imagenes/panel-templo.png" alt="Vista Templo" width="100%" />
       <br />
-      <sub><strong>Mapas:</strong> selector sincronizado de mods a evitar, último Waystone revisado y rendimiento de la sesión.</sub>
+      <sub><strong>Templo:</strong> copia tu tablero, o léelo con <code>F8</code>, y calcula qué salas colocar.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/imagenes/panel-mapas.png" alt="Vista Mapas" width="100%" />
+      <br />
+      <sub><strong>Mapas:</strong> último mapa copiado y mods a evitar.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/imagenes/panel-stash.png" alt="Vista Patrimonio" width="100%" />
+      <br />
+      <sub><strong>Patrimonio:</strong> valor total, evolución y desglose por pestaña.</sub>
     </td>
   </tr>
 </table>
 
-<details>
-<summary><strong>Ver captura de Patrimonio y Stash</strong></summary>
-<br />
-<div align="center">
-  <img src="docs/imagenes/panel-stash.png" alt="Vista de Patrimonio y Stash en DoryaniLab" width="100%" />
-  <sub><strong>Stash:</strong> evolución diaria del patrimonio y desglose por pestañas. Actualmente disponible mediante pestañas públicas del trade oficial; lectura directa por capturas próximamente.</sub>
-</div>
-</details>
-
-> _Nota: las capturas se han tomado sobre la interfaz real de la aplicación en modo vista previa con datos de ejemplo para mostrar todas las secciones pobladas._
+> _Capturas de la interfaz de la 0.8.2 con datos de ejemplo. Los iconos de los objetos se descargan al usar la app y aquí no aparecen._
 
 ---
 
@@ -191,7 +204,7 @@ Se abre junto al objeto al pulsar `Ctrl+C`, sin interrumpir el movimiento ni el 
 - **Configuración de Path of Exile 2:**
   - **Modo de pantalla:** _Ventana sin bordes_ (_Windowed Fullscreen_). En pantalla completa exclusiva Windows no permite dibujar overlays encima.
   - **Idioma del cliente:** **Inglés** _(necesario para interpretar el texto copiado y consultar poe.ninja y el trade oficial)_.
-- **Opcional:** [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) para activar **«¿Me mejora?»** y la estimación de tiers/crafteo: el que tengas instalado o, si no, su motor descargado con un botón (unos 40 MB) en **Ajustes > Builds**. Sin él, la app compara los mods con lo que marques como equipado.
+- **Opcional:** [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) para activar **Upgrade** y «Buscar mejora»: el que tengas instalado o, si no, su motor descargado con un botón (unos 40 MB) en **Ajustes > Builds**. Sin él, la app compara los mods con lo que marques como equipado.
 
 ### Descargar e instalar (recomendado)
 
@@ -206,7 +219,7 @@ Para compilaciones de prueba desde Actions o instrucciones detalladas de soluci�
 
 ## Cómo se usa
 
-Al abrir **DoryaniLab** se ve la ventana principal. Al cerrarla, la aplicación sigue en segundo plano con un icono de la máscara de Doryani en la **bandeja del sistema** (junto al reloj), que vuelve a abrirla al pulsarlo; con el botón derecho puedes reabrir el último item, ir directo a Precio, Crafteo, Stash, Mapas o Ajustes, o salir. Si quieres que arranque sola al encender el PC, activa **Ajustes > Arrancar con Windows**: así arranca sin ventana, solo con el icono de la bandeja.
+Al abrir **DoryaniLab** se ve la ventana principal. Al cerrarla, la aplicación sigue en segundo plano con un icono de la máscara de Doryani en la **bandeja del sistema** (junto al reloj), que vuelve a abrirla al pulsarlo; con el botón derecho puedes reabrir el último item, ir directo a Precio, Crafteo, Stash, Mapas o Ajustes, o salir. Si quieres que arranque sola al encender el PC, activa **Ajustes > Sistema > Arrancar con Windows**: así arranca sin ventana, solo con el icono de la bandeja.
 
 ### Controles y atajos por defecto
 
@@ -214,6 +227,8 @@ Al abrir **DoryaniLab** se ve la ventana principal. Al cerrarla, la aplicación 
 | --- | --- | --- |
 | Analizar item / Waystone | `Ctrl + C` | Con el ratón sobre el objeto en PoE2 |
 | Analizar con tiers y prefijos/sufijos exactos | `Ctrl + Alt + C` | Copia avanzada del juego |
+| Leer la pantalla: stash, templo, Ritual, Expedición… | `F8` | Una lectura por pulsación |
+| Ir a tu escondite | `F5` | Envía `/hideout`; se cambia en Ajustes > Chat |
 | Cerrar el overlay | `Esc` o botón `✕` | Personalizable en Ajustes |
 | Fijar / soltar el overlay | Botón `⚲` | Fijado por defecto; suelto, se oculta al apartar el ratón |
 | Ajustar opacidad del fondo | `Ctrl + rueda` | Sobre el overlay o desde Ajustes |
@@ -225,8 +240,10 @@ Al abrir **DoryaniLab** se ve la ventana principal. Al cerrarla, la aplicación 
 | --- | --- | --- |
 | Divisas, fragmentos, runas, esencias, omens, gemas y únicos | **poe.ninja** (PoE2) | Al copiar (caché local de 15 min) |
 | Raros, mágicos y bases | **Trade oficial de GGG** (`/api/trade2`) | Una búsqueda al analizar el item (los mapas, a mano) y cada vez que pulsas **Buscar** |
-| Comparación «¿Me mejora?» y pool de crafteo | **Path of Building 2** local | En segundo plano en tu PC (red solo si descargas su motor: del repositorio oficial de PoB2 en GitHub, con aviso de versión nueva una vez al día) |
+| Comparación con tu build (Upgrade) | **Path of Building 2** local | En segundo plano en tu PC (red solo si descargas su motor: del repositorio oficial de PoB2 en GitHub, con aviso de versión nueva una vez al día) |
+| Bases, mods y recetas de Craft | Datos incluidos en la app, de **PoB2** y **poe2db** | Sin conexión |
 | Zona actual y registro de sesión / mapas | `logs/Client.txt` local | Solo lectura local del final del archivo |
+| Pestañas del stash, templo, Ritual y Expedición | Lectura de la pantalla en tu PC | Al pulsar `F8`, o sola si activas la lectura automática |
 | Valor del stash (pestañas públicas) | **Trade oficial de GGG** | Solo al pulsar **Actualizar** manualmente |
 
 ---
@@ -236,7 +253,8 @@ Al abrir **DoryaniLab** se ve la ventana principal. Al cerrarla, la aplicación 
 DoryaniLab está diseñado desde la primera línea de código para cumplir estrictamente las normas de Grinding Gear Games:
 
 - **Una acción manual = una lectura:** solo lee el portapapeles cuando tú pulsas `Ctrl+C` o tu atajo de analizar (con el juego activo). Nunca hace polling continuo del contenido del portapapeles.
-- **Sin automatización en el juego:** ni macros ni clics. Por defecto se analiza con el `Ctrl+C` del propio juego; si eliges otra tecla, cada pulsación envía al juego un único `Ctrl+C`, igual que otras herramientas de precios; si no, no le envía nada.
+- **Lectura de pantalla:** por defecto, una por cada pulsación de `F8`. Las lecturas automáticas vienen desactivadas; las normas de GGG piden una acción manual por lectura, así que activarlas queda bajo tu responsabilidad.
+- **Sin automatización en el juego:** ni macros ni clics. Por defecto se analiza con el `Ctrl+C` del propio juego; si eliges otra tecla, cada pulsación envía al juego un único `Ctrl+C`, igual que otras herramientas de precios. En el chat, cada atajo o botón que pulsas envía una sola línea. Nada se envía solo.
 - **Sin intrusión:** no lee la memoria del proceso del juego ni modifica ninguno de sus archivos.
 - **Respeto a las APIs:** cumple de forma estricta las cabeceras `X-Rate-Limit-*` y `Retry-After` del trade oficial, usa caché local de 15 minutos en poe.ninja y envía un `User-Agent` identificable.
 - **Privacidad total:** sin cuentas propias, sin analíticas y sin telemetría.
@@ -255,8 +273,9 @@ La aplicación está construida con **Tauri 2** combinando un núcleo nativo lig
 doryanilab/
 ├── app/
 │   ├── src-tauri/src/        # Núcleo Rust: overlay, portapapeles, atajos, red con caché/límites, PoB2, Client.txt, updater
-│   ├── src/                  # Lógica de PoE2 (parser, trade, PoB2 delta, crafteo, mapas, stash) e interfaz overlay
+│   ├── src/                  # Lógica de PoE2 (parser, trade, PoB2, crafteo, mapas, stash) e interfaz del overlay
 │   ├── src/principal/        # Vistas y estado de la ventana principal (segundo monitor)
+│   ├── public/templo/        # Planificador del templo (Temple Solver)
 │   ├── icono/                # Icono vectorial original de la aplicación (SVG)
 │   ├── index.html            # Entrada del overlay
 │   └── principal.html        # Entrada de la ventana principal
@@ -279,7 +298,7 @@ npm run web:dev     # Vista previa web en navegador (overlay en / y panel en /pr
 npm run build       # Genera el instalador NSIS en app/src-tauri/target/release/bundle/nsis/
 ```
 
-Más detalles de planificación y arquitectura en [**docs/plan.md**](docs/plan.md) y notas de publicación en [**docs/release.md**](docs/release.md).
+Para colaborar, lee [**CONTRIBUTING.md**](CONTRIBUTING.md): los cambios entran en la rama `develop`. Más detalles de planificación y arquitectura en [**docs/plan.md**](docs/plan.md) y notas de publicación en [**docs/release.md**](docs/release.md).
 
 ---
 
