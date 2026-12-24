@@ -1,6 +1,6 @@
 # DoryaniLab: instalar y probar en Windows
 
-Versión de prueba: overlay con el precio de un item al copiarlo con **Ctrl+C** en Path of Exile 2.
+Overlay y ventana principal para Path of Exile 2: copia un item con **Ctrl+C** y verás su precio.
 
 ## Antes de empezar, en el juego
 
@@ -106,6 +106,4 @@ Para los raros, el panel puntúa cada mod de 0 a 5 (lo buscado que suele ser y l
 ## Limitaciones conocidas
 
 - Solo cliente en inglés; las tarjetas de compraventa también necesitan que la oferta esté en inglés.
-- Aún no hay comparación con lo equipado (PoB2), tiers de crafteo ni vista para el segundo monitor.
 - Los mods que no se encuentran en el trade aparecen tachados y no se usan en la búsqueda.
-- No se ha podido probar contra poe.ninja ni el trade reales desde el entorno de desarrollo: es lo primero que hay que confirmar en tu PC.
