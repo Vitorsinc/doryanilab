@@ -1,0 +1,355 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="DoryaniLab">
+  <defs>
+    <!-- Recorte del campo interior del medallón -->
+    <clipPath id="campoInterior">
+      <circle cx="512" cy="512" r="366"/>
+    </clipPath>
+
+    <!-- Relieve suave compatible con SVG 1.1 -->
+    <filter id="sombraRelieve" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="11" result="blur"/>
+      <feOffset in="blur" dx="0" dy="9" result="offset"/>
+      <feFlood flood-color="#040202" flood-opacity="0.84" result="color"/>
+      <feComposite in="color" in2="offset" operator="in" result="shadow"/>
+      <feMerge>
+        <feMergeNode in="shadow"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <filter id="haloCarmesi" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="20"/>
+    </filter>
+
+    <filter id="brilloOjo" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+
+    <!-- Fondo interior obsidiana -->
+    <radialGradient id="fondoObsidiana" cx="512" cy="440" r="440" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#281513"/>
+      <stop offset="40%" stop-color="#19100D"/>
+      <stop offset="76%" stop-color="#0F0907"/>
+      <stop offset="100%" stop-color="#070504"/>
+    </radialGradient>
+
+    <!-- Resplandor taumatúrgico tras la máscara -->
+    <radialGradient id="haloFondo" cx="512" cy="400" r="285" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C82D34" stop-opacity="0.30"/>
+      <stop offset="44%" stop-color="#7D181D" stop-opacity="0.14"/>
+      <stop offset="78%" stop-color="#4A2E1A" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#090605" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Metales de bronce y oro envejecido -->
+    <linearGradient id="bronceBiselExt" x1="148" y1="118" x2="876" y2="906" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E8C984"/>
+      <stop offset="24%" stop-color="#C69F58"/>
+      <stop offset="54%" stop-color="#8F6E3B"/>
+      <stop offset="78%" stop-color="#6E5532"/>
+      <stop offset="100%" stop-color="#382814"/>
+    </linearGradient>
+
+    <linearGradient id="bronceCanal" x1="180" y1="180" x2="844" y2="844" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#291D10"/>
+      <stop offset="30%" stop-color="#533F22"/>
+      <stop offset="58%" stop-color="#765B35"/>
+      <stop offset="82%" stop-color="#44321B"/>
+      <stop offset="100%" stop-color="#22180C"/>
+    </linearGradient>
+
+    <linearGradient id="bronceBiselInt" x1="820" y1="820" x2="204" y2="204" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E2C07A"/>
+      <stop offset="35%" stop-color="#AF8A4B"/>
+      <stop offset="70%" stop-color="#6E5532"/>
+      <stop offset="100%" stop-color="#362714"/>
+    </linearGradient>
+
+    <!-- Metales esculpidos de Doryani -->
+    <linearGradient id="oroLuz" x1="340" y1="220" x2="520" y2="840" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F6E3AE"/>
+      <stop offset="28%" stop-color="#D9B26A"/>
+      <stop offset="64%" stop-color="#AE8747"/>
+      <stop offset="100%" stop-color="#6E5126"/>
+    </linearGradient>
+
+    <linearGradient id="oroSombra" x1="512" y1="220" x2="690" y2="840" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C7A058"/>
+      <stop offset="34%" stop-color="#96723A"/>
+      <stop offset="70%" stop-color="#684D25"/>
+      <stop offset="100%" stop-color="#3D2B13"/>
+    </linearGradient>
+
+    <linearGradient id="coronaLuz" x1="250" y1="180" x2="512" y2="520" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F2DC9F"/>
+      <stop offset="48%" stop-color="#C79E56"/>
+      <stop offset="100%" stop-color="#7D5E2F"/>
+    </linearGradient>
+
+    <linearGradient id="coronaSombra" x1="512" y1="180" x2="774" y2="520" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B68E49"/>
+      <stop offset="52%" stop-color="#7A5B2C"/>
+      <stop offset="100%" stop-color="#422E15"/>
+    </linearGradient>
+
+    <linearGradient id="bronceOscuro" x1="380" y1="320" x2="640" y2="860" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#47341C"/>
+      <stop offset="55%" stop-color="#291D10"/>
+      <stop offset="100%" stop-color="#140D07"/>
+    </linearGradient>
+
+    <!-- Gema de virtud Vaal (rubí carmesí facetado) -->
+    <linearGradient id="gemaLuz" x1="476" y1="304" x2="520" y2="444" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFB4A6"/>
+      <stop offset="28%" stop-color="#E6363C"/>
+      <stop offset="78%" stop-color="#98161C"/>
+      <stop offset="100%" stop-color="#5C0B10"/>
+    </linearGradient>
+
+    <linearGradient id="gemaSombra" x1="512" y1="304" x2="552" y2="444" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C4252B"/>
+      <stop offset="50%" stop-color="#841218"/>
+      <stop offset="100%" stop-color="#42080C"/>
+    </linearGradient>
+
+    <radialGradient id="gemaNucleo" cx="504" cy="364" r="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFE0D8"/>
+      <stop offset="36%" stop-color="#F0464B"/>
+      <stop offset="82%" stop-color="#9A151B"/>
+      <stop offset="100%" stop-color="#540A0E"/>
+    </radialGradient>
+  </defs>
+
+  <!-- 1. Medallón Vaal de bronce biselado (esquinas transparentes) -->
+  <g id="medallon">
+    <circle cx="512" cy="512" r="452" fill="#120C07"/>
+    <circle cx="512" cy="512" r="444" fill="url(#bronceBiselExt)"/>
+    <circle cx="512" cy="512" r="426" fill="url(#bronceCanal)"/>
+    <circle cx="512" cy="512" r="408" fill="none" stroke="#24190D" stroke-width="4" opacity="0.72"/>
+    <circle cx="512" cy="512" r="405" fill="none" stroke="#AF8A4B" stroke-width="1.5" opacity="0.35"/>
+
+    <!-- Marcas rituales en el anillo -->
+    <g stroke="#21170C" stroke-width="5" stroke-linecap="round" opacity="0.85">
+      <line x1="512" y1="90" x2="512" y2="116" transform="rotate(22.5 512 512)"/>
+      <line x1="512" y1="90" x2="512" y2="116" transform="rotate(67.5 512 512)"/>
+      <line x1="512" y1="90" x2="512" y2="116" transform="rotate(112.5 512 512)"/>
+      <line x1="512" y1="90" x2="512" y2="116" transform="rotate(157.5 512 512)"/>
+      <line x1="512" y1="90" x2="512" y2="116" transform="rotate(202.5 512 512)"/>
+      <line x1="512" y1="90" x2="512" y2="116" transform="rotate(247.5 512 512)"/>
+      <line x1="512" y1="90" x2="512" y2="116" transform="rotate(292.5 512 512)"/>
+      <line x1="512" y1="90" x2="512" y2="116" transform="rotate(337.5 512 512)"/>
+    </g>
+
+    <!-- Remaches intercardinales -->
+    <g id="remaches">
+      <g transform="translate(800.5, 223.5)">
+        <circle r="15" fill="#181009"/>
+        <circle r="11" fill="#AF8A4B"/>
+        <circle cx="-2.5" cy="-2.5" r="4" fill="#E6C682"/>
+      </g>
+      <g transform="translate(800.5, 800.5)">
+        <circle r="15" fill="#181009"/>
+        <circle r="11" fill="#8C6B39"/>
+        <circle cx="-2.5" cy="-2.5" r="4" fill="#D9B26A"/>
+      </g>
+      <g transform="translate(223.5, 800.5)">
+        <circle r="15" fill="#181009"/>
+        <circle r="11" fill="#9A7640"/>
+        <circle cx="-2.5" cy="-2.5" r="4" fill="#D9B26A"/>
+      </g>
+      <g transform="translate(223.5, 223.5)">
+        <circle r="15" fill="#181009"/>
+        <circle r="11" fill="#B8925A"/>
+        <circle cx="-2.5" cy="-2.5" r="4" fill="#EFE0B8"/>
+      </g>
+    </g>
+
+    <circle cx="512" cy="512" r="388" fill="url(#bronceBiselInt)"/>
+    <circle cx="512" cy="512" r="374" fill="#090604"/>
+  </g>
+
+  <!-- 2. Campo interior: geometría Vaal y máscara ritual de Doryani -->
+  <g clip-path="url(#campoInterior)">
+    <circle cx="512" cy="512" r="366" fill="url(#fondoObsidiana)"/>
+
+    <!-- Grabados geométricos Vaal de bajo contraste -->
+    <g fill="none" stroke="#7A5A32" opacity="0.26">
+      <circle cx="512" cy="512" r="310" stroke-width="3"/>
+      <circle cx="512" cy="512" r="244" stroke-width="2" stroke-dasharray="14 12"/>
+      <polygon points="512,180 844,512 512,844 180,512" stroke-width="2.5"/>
+    </g>
+
+    <!-- Halo carmesí taumatúrgico tras la corona -->
+    <circle cx="512" cy="400" r="285" fill="url(#haloFondo)"/>
+
+    <!-- Sello / Máscara ritual de Doryani, Taumaturgo Real Vaal -->
+    <g id="doryani" filter="url(#sombraRelieve)">
+
+      <!-- Abanico solar / tocado ritual Vaal de 5 puntas escalonadas -->
+      <!-- Arco oscuro trasero que une el tocado -->
+      <path d="M 244,478 Q 272,262 512,242 Q 752,262 780,478 L 690,518 L 334,518 Z"
+            fill="url(#bronceOscuro)" stroke="#181008" stroke-width="6" stroke-linejoin="round"/>
+
+      <!-- Rayos exteriores del tocado (inclinados hacia fuera como plumas metálicas Vaal) -->
+      <polygon points="212,418 320,336 364,432 288,488"
+               fill="url(#coronaLuz)" stroke="#1C1209" stroke-width="5" stroke-linejoin="round"/>
+      <polygon points="812,418 704,336 660,432 736,488"
+               fill="url(#coronaSombra)" stroke="#1C1209" stroke-width="5" stroke-linejoin="round"/>
+
+      <!-- Rayos intermedios del tocado -->
+      <polygon points="304,244 410,294 402,392 316,374"
+               fill="url(#coronaLuz)" stroke="#1C1209" stroke-width="5" stroke-linejoin="round"/>
+      <polygon points="720,244 614,294 622,392 708,374"
+               fill="url(#coronaSombra)" stroke="#1C1209" stroke-width="5" stroke-linejoin="round"/>
+
+      <!-- Aguja central piramidal (cúspide del Ziggurat) -->
+      <polygon points="512,164 434,306 512,354"
+               fill="url(#coronaLuz)" stroke="#1C1209" stroke-width="5" stroke-linejoin="round"/>
+      <polygon points="512,164 590,306 512,354"
+               fill="url(#coronaSombra)" stroke="#1C1209" stroke-width="5" stroke-linejoin="round"/>
+
+      <!-- Colgantes rituales laterales a la altura de las sienes (estética mesoamericana Vaal) -->
+      <polygon points="316,464 358,454 350,618 308,582"
+               fill="url(#coronaLuz)" stroke="#1C1209" stroke-width="5" stroke-linejoin="round"/>
+      <polygon points="708,464 666,454 674,618 716,582"
+               fill="url(#coronaSombra)" stroke="#1C1209" stroke-width="5" stroke-linejoin="round"/>
+      <line x1="334" y1="484" x2="330" y2="574" stroke="#24170B" stroke-width="4" opacity="0.65"/>
+      <line x1="690" y1="484" x2="694" y2="574" stroke="#180F07" stroke-width="4" opacity="0.72"/>
+
+      <!-- Pectoral / cuello escalonado Vaal en la parte inferior -->
+      <polygon points="274,878 352,744 426,754 512,836 512,892 274,892"
+               fill="url(#coronaLuz)" stroke="#1C1209" stroke-width="5" stroke-linejoin="round"/>
+      <polygon points="750,878 672,744 598,754 512,836 512,892 750,892"
+               fill="url(#coronaSombra)" stroke="#1C1209" stroke-width="5" stroke-linejoin="round"/>
+      <polygon points="410,750 512,824 614,750 578,888 446,888"
+               fill="url(#bronceOscuro)" stroke="#181008" stroke-width="5" stroke-linejoin="round"/>
+
+      <!-- Rostro / Máscara funeraria-taumatúrgica de Doryani (curvas suaves + aristas nobles) -->
+      <!-- Mitad izquierda iluminada -->
+      <path d="M 352,412
+               Q 424,334 512,334
+               L 512,782
+               L 442,746
+               Q 392,692 368,610
+               Q 346,530 352,412 Z"
+            fill="url(#oroLuz)" stroke="#1C1209" stroke-width="6" stroke-linejoin="round"/>
+      <!-- Mitad derecha sombreada -->
+      <path d="M 672,412
+               Q 600,334 512,334
+               L 512,782
+               L 582,746
+               Q 632,692 656,610
+               Q 678,530 672,412 Z"
+            fill="url(#oroSombra)" stroke="#1C1209" stroke-width="6" stroke-linejoin="round"/>
+
+      <!-- Arco supraorbital / cejas esculpidas de bronce -->
+      <path d="M 362,482 L 480,506 L 512,488 L 486,466 L 372,456 Z"
+            fill="#F4E0A6" stroke="#24180C" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M 662,482 L 544,506 L 512,488 L 538,466 L 652,456 Z"
+            fill="#8D6A35" stroke="#1E1309" stroke-width="4" stroke-linejoin="round"/>
+
+      <!-- Puente nasal largo y afilado (estética de máscara antigua) -->
+      <polygon points="512,486 488,616 512,638" fill="#F6E5B6" opacity="0.92"/>
+      <polygon points="512,486 536,616 512,638" fill="#6A4D24" opacity="0.88"/>
+      <line x1="512" y1="486" x2="512" y2="778" stroke="#24180C" stroke-width="3.5" opacity="0.5"/>
+
+      <!-- Grabados rituales Vaal en los pómulos (líneas escalonadas finas) -->
+      <path d="M 382,568 L 418,590 L 418,622 L 450,656"
+            fill="none" stroke="#362411" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.72"/>
+      <path d="M 642,568 L 606,590 L 606,622 L 574,656"
+            fill="none" stroke="#1E1308" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.78"/>
+      <path d="M 388,572 L 422,592 L 422,620 L 452,652"
+            fill="none" stroke="#F4DE9E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.45"/>
+
+      <!-- Labios / boca hierática tallada en bronce -->
+      <path d="M 464,678 Q 512,664 560,678 Q 512,692 464,678 Z"
+            fill="#2B1D0F" stroke="#1A1108" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M 474,678 Q 512,672 550,678"
+            fill="none" stroke="#C69F58" stroke-width="2.5" opacity="0.7"/>
+
+      <!-- Barba / ornamento ritual escalonado Vaal bajo el mentón -->
+      <polygon points="468,754 512,776 512,844 484,824"
+               fill="url(#oroLuz)" stroke="#1C1209" stroke-width="5" stroke-linejoin="round"/>
+      <polygon points="556,754 512,776 512,844 540,824"
+               fill="url(#oroSombra)" stroke="#1C1209" stroke-width="5" stroke-linejoin="round"/>
+
+      <!-- Cuencas almendradas de los ojos -->
+      <path d="M 382,510 Q 434,498 480,526 Q 442,552 396,538 Z"
+            fill="#120908" stroke="#26180C" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M 642,510 Q 590,498 544,526 Q 582,552 628,538 Z"
+            fill="#120908" stroke="#26180C" stroke-width="4" stroke-linejoin="round"/>
+
+      <!-- Resplandor carmesí interior de los ojos -->
+      <g filter="url(#brilloOjo)" opacity="0.88">
+        <path d="M 398,516 Q 436,510 470,527 Q 438,542 406,532 Z" fill="#E6363C"/>
+        <path d="M 626,516 Q 588,510 554,527 Q 586,542 618,532 Z" fill="#E6363C"/>
+      </g>
+      <path d="M 404,519 Q 436,514 466,527 Q 438,538 410,530 Z" fill="#FF8E75"/>
+      <path d="M 620,519 Q 588,514 558,527 Q 586,538 614,530 Z" fill="#FF8E75"/>
+      <ellipse cx="436" cy="526" rx="14" ry="4.5" transform="rotate(10 436 526)" fill="#FFF2DC"/>
+      <ellipse cx="588" cy="526" rx="14" ry="4.5" transform="rotate(-10 588 526)" fill="#FFF2DC"/>
+
+      <!-- Gema de Virtud Vaal engastada en la frente -->
+      <g id="gemaVaal">
+        <circle cx="512" cy="376" r="64" fill="#E03238" opacity="0.46" filter="url(#haloCarmesi)"/>
+        <!-- Engaste escalonado Vaal -->
+        <polygon points="512,288 574,376 512,464 450,376"
+                 fill="#160B09" stroke="#362413" stroke-width="4" stroke-linejoin="round"/>
+        <polygon points="512,298 564,376 512,454 460,376"
+                 fill="url(#bronceBiselExt)" stroke="#1E130A" stroke-width="4" stroke-linejoin="round"/>
+        <!-- Rubí facetado -->
+        <polygon points="512,312 472,376 512,440" fill="url(#gemaLuz)"/>
+        <polygon points="512,312 552,376 512,440" fill="url(#gemaSombra)"/>
+        <polygon points="512,334 488,376 512,418 536,376" fill="url(#gemaNucleo)"/>
+        <!-- Destello especular -->
+        <polygon points="512,334 492,372 508,368" fill="#FFF0E8" opacity="0.86"/>
+      </g>
+    </g>
+
+    <!-- Sombra interior sutil bajo el borde del medallón -->
+    <circle cx="512" cy="512" r="366" fill="none" stroke="#050302" stroke-width="18" opacity="0.65"/>
+  </g>
+
+  <!-- 3. Cuatro broches cardinales Vaal con núcleo carmesí -->
+  <g id="brochesCardinales">
+    <!-- Norte -->
+    <g>
+      <polygon points="512,26 564,86 512,146 460,86" fill="#120C07"/>
+      <polygon points="512,34 468,86 512,86" fill="#E8C984"/>
+      <polygon points="512,34 556,86 512,86" fill="#B8925A"/>
+      <polygon points="468,86 512,138 512,86" fill="#8F6E3B"/>
+      <polygon points="556,86 512,138 512,86" fill="#4B381E"/>
+      <polygon points="512,62 532,86 512,110 492,86" fill="#9E1A20" stroke="#D9B26A" stroke-width="3"/>
+    </g>
+
+    <!-- Sur -->
+    <g>
+      <polygon points="512,878 564,938 512,998 460,938" fill="#120C07"/>
+      <polygon points="512,886 468,938 512,938" fill="#D9B26A"/>
+      <polygon points="512,886 556,938 512,938" fill="#9E7B42"/>
+      <polygon points="468,938 512,990 512,938" fill="#7A5D30"/>
+      <polygon points="556,938 512,990 512,938" fill="#3E2D16"/>
+      <polygon points="512,914 532,938 512,962 492,938" fill="#8A161C" stroke="#AF8A4B" stroke-width="3"/>
+    </g>
+
+    <!-- Oeste -->
+    <g>
+      <polygon points="26,512 86,460 146,512 86,564" fill="#120C07"/>
+      <polygon points="34,512 86,468 86,512" fill="#E8C984"/>
+      <polygon points="86,468 138,512 86,512" fill="#B8925A"/>
+      <polygon points="34,512 86,556 86,512" fill="#8F6E3B"/>
+      <polygon points="138,512 86,556 86,512" fill="#4E3B20"/>
+      <polygon points="62,512 86,492 110,512 86,532" fill="#9E1A20" stroke="#D9B26A" stroke-width="3"/>
+    </g>
+
+    <!-- Este -->
+    <g>
+      <polygon points="878,512 938,460 998,512 938,564" fill="#120C07"/>
+      <polygon points="886,512 938,468 938,512" fill="#D9B26A"/>
+      <polygon points="938,468 990,512 938,512" fill="#9E7B42"/>
+      <polygon points="886,512 938,556 938,512" fill="#7A5D30"/>
+      <polygon points="990,512 938,556 938,512" fill="#3E2D16"/>
+      <polygon points="914,512 938,492 962,512 938,532" fill="#8A161C" stroke="#AF8A4B" stroke-width="3"/>
+    </g>
+  </g>
+</svg>
