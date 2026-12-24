@@ -1,26 +1,133 @@
 /* Vista «Guía»: la build de PoB2 frente a una del planificador del juego. */
-.guia-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; font-size: var(--fs-sm); }
-.guia-barra[hidden] { display: none; }
+#comparar-guia { font-size: var(--fs-sm); }
+#comparar-guia .panel { margin: 0 0 12px; }
+.guia-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.guia-barra[hidden], .guia-arbol[hidden] { display: none; }
 .guia-barra > select { --d-tope: 460px; }
-.guia-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px; align-items: start; font-size: var(--fs-sm); }
-.guia-cols > .guia-col { min-width: 0; margin: 0; }
-.guia-col > h3 { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--border-subtle); color: var(--text-strong); font: 600 var(--fs-sm)/1.4 var(--font-body); }
-.guia-cuenta { color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.guia-cuenta.is-todo { color: var(--good); }
-.guia-bloque { margin-bottom: 6px; }
-.guia-col summary { cursor: pointer; color: var(--text-main); }
+.guia-mia { display: flex; align-items: center; gap: 10px; margin-left: auto; color: var(--text-strong); }
+.guia-mia button.is-girando > span { animation: guia-girar 0.9s linear infinite; }
+@keyframes guia-girar { to { transform: rotate(360deg); } }
+.guia-codigo { display: flex; flex-basis: 100%; align-items: center; gap: 8px; }
+.guia-codigo[hidden] { display: none; }
+.guia-codigo > label { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; }
+.guia-codigo input { flex: 1; min-width: 0; }
+.guia-barra > .guia-nota { flex-basis: 100%; margin: 0; }
+:is(.guia-ahora, .guia-listas) > h3, .guia-seccion > summary { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 8px; color: var(--text-strong); font: 600 var(--fs-md)/1.4 var(--font-body); }
+#comparar-guia ul { margin: 0; padding: 0; list-style: none; line-height: 1.5; }
+#comparar-guia li { min-width: 0; overflow-wrap: anywhere; }
+#comparar-guia summary { cursor: pointer; }
+.guia-cuenta { color: var(--text-muted); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.guia-cuenta.is-todo, .guia-mas { color: var(--good); }
+.guia-menos { color: var(--bad); }
+.guia-marca { flex: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 18px; height: 18px; border: 1px solid; border-radius: 3px; font: 700 11px/1 var(--font-body); }
+.guia-marca.v-mejora { color: var(--good); }
+.guia-marca.v-empeora { color: var(--bad); }
+.guia-marca.v-incierto { color: var(--warn, #d9a441); }
+:is(.guia-mas, .guia-menos) { font-weight: 700; }
+.guia-unico { color: var(--rarity-unique, var(--text-strong)); }
+.guia-nota { margin: 6px 0; }
+.guia-nota, .guia-autor, .guia-set, .guia-hueco, .guia-menores, .guia-estado, .guia-flecha, .guia-llevas, .guia-texto, .guia-stats { color: var(--text-muted); }
+
+/* Iconos */
+.guia-ico { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 20px; height: 20px; vertical-align: middle; }
+.guia-ico.is-grande { width: 34px; height: 34px; }
+.guia-ico img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.guia-ico.is-redondo img { border-radius: 50%; }
+#comparar-guia .guia-supports > li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin-top: 3px; }
+
+/* Botones: `guia-ir` enseña pasivas en el árbol y `guia-ver` abre la ficha de una gema o un item */
+#comparar-guia :is(.guia-ir, .guia-ver) { display: inline-flex; align-items: center; gap: 6px; height: auto; min-height: 0; padding: 0; background: none; border: 0; box-shadow: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+#comparar-guia .guia-ir.is-texto { display: inline; }
+#comparar-guia .guia-ver { gap: 4px; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+#comparar-guia .guia-cab > .guia-ver { gap: 8px; line-height: 1.3; }
+#comparar-guia .guia-ver:has(> .is-grande) { flex: none; align-items: center; }
+#comparar-guia .guia-cab > .guia-ver:has(> .is-grande) { flex: 0 1 auto; }
+#comparar-guia .guia-ahora li > .guia-ver { align-self: flex-start; }
+#comparar-guia :is(.guia-ir, .guia-ver):hover { color: var(--text-strong); text-decoration: underline; }
+
+/* Lo que cambia el DPS y el EHP */
+.guia-listas li:has(> .guia-delta) { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+.guia-delta > span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; vertical-align: middle; font-variant-numeric: tabular-nums; }
+.guia-delta .is-sube { color: var(--good); }
+.guia-delta .is-baja { color: var(--bad); }
+.guia-tarjeta > .guia-delta, .guia-ahora > ul > li > div > .guia-delta { display: block; margin-top: 3px; }
+:is(.guia-tarjeta, .guia-ahora) > .guia-delta:empty { display: none; }
+
+/* Qué hacer ahora */
+.guia-ahora > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px 20px; }
+.guia-ahora > ul > li { display: flex; gap: 10px; color: var(--text-muted); }
+.guia-ahora > ul > li > div { min-width: 0; }
+.guia-ahora strong:not(.guia-unico) { color: var(--text-strong); }
+.guia-ahora li li { color: var(--text-main); }
+
+/* Árbol: a todo el ancho y siempre oscuro, como en el juego */
+#comparar-guia .guia-arbol { padding: 0; overflow: hidden; }
+.guia-mapa { position: relative; }
+.guia-lienzo { position: relative; height: clamp(420px, 74vh, 860px); overflow: hidden; background: #07080b; }
+.guia-lienzo > canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.guia-lienzo > canvas:focus-visible { outline: 2px solid var(--accent, #c8a870); outline-offset: -2px; }
+.arbol-botones { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; }
+.arbol-botones > button { width: var(--alto-control); padding: 0; justify-content: center; }
+.arbol-ficha { position: absolute; z-index: 2; max-width: 280px; padding: 6px 9px; background: var(--bg-panel, #14181b); border: 1px solid var(--border-subtle); border-radius: 4px; color: var(--text-main); white-space: pre-line; pointer-events: none; }
+.arbol-ficha[hidden] { display: none; }
+.guia-leyenda { position: absolute; left: 10px; bottom: 10px; display: flex; flex-wrap: wrap; gap: 4px 14px; max-width: calc(100% - 20px); padding: 5px 10px; background: rgba(7, 8, 11, 0.82); border: 1px solid #3a3630; border-radius: 4px; color: #cfc7b6; pointer-events: none; }
+.guia-leyenda > span::before { content: ''; display: inline-block; box-sizing: border-box; width: 12px; height: 12px; margin-right: 6px; border: 2px solid #d8b765; border-radius: 50%; vertical-align: -1px; }
+.guia-leyenda > .is-igual::before { background: #d8b765; }
+.guia-leyenda > .is-falta::before { border-color: var(--good); }
+.guia-leyenda > .is-sobra::before { border: 2px dashed var(--bad); }
+.guia-leyenda > .is-set::before { border: 2px dotted var(--warn, #d9a441); }
+.guia-listas { padding: 12px 16px; }
+.guia-bloque { margin-bottom: 8px; }
 .guia-bloque > summary { color: var(--text-muted); }
 .guia-bloque > summary > strong { color: var(--text-strong); }
-.guia-col ul { margin: 2px 0 4px; padding: 0 0 0 14px; list-style: none; line-height: 1.5; }
-.guia-col li { overflow-wrap: anywhere; }
-.guia-col li > ul, .guia-menores, .guia-set, .guia-nota, .guia-hueco, .guia-autor { color: var(--text-muted); }
-.guia-clave, .guia-notable, .guia-ascendencia { color: var(--text-strong); }
-.guia-set { font-size: 0.9em; }
-.guia-mas { color: var(--good); font-weight: 700; }
-.guia-menos { color: var(--bad); font-weight: 700; }
-.guia-unico { color: var(--rarity-unique, var(--text-strong)); }
-.guia-pieza { line-height: 1.6; }
-div.guia-pieza { padding-left: 14px; }
-.guia-pieza li { color: var(--mod-color, var(--text-main)); }
-.guia-pieza li.guia-puesta { color: var(--text-muted); }
-.guia-nota { margin: 6px 0; font-size: var(--fs-sm); }
+#comparar-guia .guia-bloque > ul { columns: 210px; padding: 4px 0 0 14px; }
+.guia-bloque > ul > li { break-inside: avoid; }
+.guia-bloque > ul > .guia-menores { column-span: all; }
+:is(.guia-clave, .guia-notable, .guia-ascendencia) { color: var(--text-strong); }
+
+/* Skills y equipo */
+.guia-seccion > summary { justify-content: flex-start; margin: 0; }
+.guia-seccion > summary::before { content: '▸'; color: var(--text-muted); }
+.guia-seccion[open] > summary::before { content: '▾'; }
+.guia-seccion > summary > .guia-cuenta { margin-left: auto; }
+.guia-seccion > summary::-webkit-details-marker { display: none; }
+#comparar-guia .guia-tarjetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 10px; margin-top: 10px; }
+.guia-tarjeta { padding: 8px 10px; border: 1px solid var(--border-subtle); border-radius: 4px; }
+.guia-tarjeta:is(.is-igual, .is-sobra) { opacity: 0.75; }
+.guia-cab { display: flex; align-items: center; gap: 8px; }
+.guia-cab > .guia-ver + * { margin-left: auto; }
+.guia-cab strong { color: var(--text-strong); }
+.guia-cab strong.guia-unico { color: var(--rarity-unique); }
+.guia-cab .guia-hueco { display: block; font-size: 0.9em; }
+.guia-tarjeta > ul { margin-top: 6px !important; }
+.guia-mod { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; align-items: start; margin-top: 3px; color: var(--mod-color, var(--text-main)); }
+.guia-mod small { display: block; color: var(--text-muted); }
+.guia-llevas { margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--border-subtle); }
+
+/* Ficha de una gema o un item: siempre oscura, con el marco de su rareza (src/arte-poe) */
+#comparar-guia .guia-ficha { position: fixed; inset: auto; box-sizing: border-box; width: max-content; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); margin: 0; padding: 0; overflow: auto; background: none; border: 0; color: #fff; }
+#comparar-guia .guia-ficha:popover-open { display: flex; align-items: flex-start; gap: 8px; }
+.guia-ficha > div, .guia-ficha > .guia-carta { flex: 0 1 400px; width: 400px; min-width: 0; }
+.guia-carta { box-sizing: border-box; background: #0a0a0c; border: 1px solid #3a3630; }
+.guia-carta-de { padding: 4px 10px; background: #17171a; color: #b8ae9a; text-align: center; }
+.guia-carta > header { position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: var(--hdr-h); padding: 2px var(--hdr-cap); background: var(--hdr-m) repeat-x center / auto 100% content-box; text-align: center; line-height: 1.2; text-shadow: 0 1px 3px #000; color: var(--carta-titulo, #c8c8c8); }
+.guia-carta > header { padding-block: 0; }
+.guia-carta > header::before, .guia-carta > header::after { content: ''; position: absolute; top: 0; bottom: 0; width: var(--hdr-cap); background: var(--hdr-l) no-repeat center / 100% 100%; }
+.guia-carta > header::before { left: 0; }
+.guia-carta > header::after { right: 0; background-image: var(--hdr-r); }
+.guia-carta > header > * { position: relative; z-index: 1; font-size: var(--fs-md); font-weight: 600; }
+.guia-carta[data-arte='gem'] { --carta-titulo: #1ba29b; --hdr-h: 50px !important; }
+.guia-carta[data-arte='unique'] { --carta-titulo: #d07a3a; }
+.guia-carta[data-arte='rare'] { --carta-titulo: #ffff77; }
+.guia-carta[data-arte='magic'] { --carta-titulo: #8888ff; }
+.guia-carta[data-arte='foil'] { --carta-titulo: #82ad6a; }
+.guia-carta[data-arte='gem'] > header > span { font-size: var(--fs-sm); font-weight: 400; color: #8fb3b1; }
+.guia-carta-cuerpo { padding: 8px 12px 10px; text-align: center; line-height: 1.4; }
+.guia-carta-cuerpo > img { display: block; max-width: 64px; max-height: 84px; margin: 0 auto 6px; object-fit: contain; }
+.guia-ficha p { margin: 0; }
+.guia-ficha hr { height: 10px; margin: 3px 0; border: 0; background: var(--sep-arte) center / contain no-repeat; }
+.guia-ficha .is-mod { color: #8888ff; }
+.guia-ficha .is-tenue { color: #8f8f8f; }
+.guia-ficha .is-corrupto { color: #e03030; }
+.guia-ficha .is-marcado { display: flex; justify-content: center; gap: 8px; margin-top: 3px; }
+.guia-carta-notas { padding: 8px 12px; background: #0a0a0c; border: 1px solid #3a3630; border-top: 0; text-align: center; }

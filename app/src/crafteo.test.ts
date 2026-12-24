@@ -5,6 +5,7 @@ import {
   costeEsperado,
   emparejarMods,
   esCrafteable,
+  sePuedeAbrirEnCraft,
   evaluarCostes,
   formatearIntentos,
   formatearProbabilidad,
@@ -39,6 +40,17 @@ describe('esCrafteable y compilación de líneas', () => {
     expect(esCrafteable(parsearItem(EXALTED))).toBe(false);
     expect(esCrafteable(parsearItem(ESPANOL))).toBe(false);
     expect(esCrafteable(null)).toBe(false);
+  });
+
+  it('solo se abre en Craft lo que admite cambios y es de un tipo que Craft conoce', () => {
+    const texto = (clase: string, rareza: string, extra = '') => parsearItem(`Item Class: ${clase}\nRarity: ${rareza}\nAlgo\nSapphire Ring\n--------\nItem Level: 80\n--------\n+52 to maximum Life${extra && `\n--------\n${extra}`}`);
+    for (const rareza of ['Normal', 'Magic', 'Rare']) expect(sePuedeAbrirEnCraft(texto('Rings', rareza))).toBe(true);
+    expect(sePuedeAbrirEnCraft(texto('Jewels', 'Rare'))).toBe(true);
+    expect(sePuedeAbrirEnCraft(texto('Rings', 'Rare', 'Fractured Item'))).toBe(true);
+    for (const clase of ['Life Flasks', 'Charms', 'Waystones', 'Tablet', 'Relics', 'Stackable Currency', 'Skill Gems']) expect(sePuedeAbrirEnCraft(texto(clase, 'Magic'))).toBe(false);
+    for (const marca of ['Corrupted', 'Twice Corrupted', 'Mirrored', 'Sanctified', 'Unmodifiable', 'Unidentified']) expect(sePuedeAbrirEnCraft(texto('Rings', 'Rare', marca))).toBe(false);
+    expect(sePuedeAbrirEnCraft(texto('Rings', 'Unique'))).toBe(false);
+    expect(sePuedeAbrirEnCraft(null)).toBe(false);
   });
 
   it('compila rangos simples, dobles, decimales y números fijos con signo', () => {

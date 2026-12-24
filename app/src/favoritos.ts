@@ -43,6 +43,24 @@ export function guardarFavoritos(lista: readonly Favorito[]): void {
   localStorage.setItem(CLAVE_FAVORITOS, JSON.stringify(lista));
 }
 
+const MAX_FAVORITOS = 50;
+const mismo = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** Añade un favorito al principio o, si ya estaba, le cambia el objetivo sin moverlo. Devuelve false si no caben más. */
+export function ponerFavorito(f: Favorito): boolean {
+  const lista = leerFavoritos();
+  const i = lista.findIndex((x) => mismo(x.nombre, f.nombre));
+  if (i >= 0) lista[i] = f;
+  else if (lista.length >= MAX_FAVORITOS) return false;
+  else lista.unshift(f);
+  guardarFavoritos(lista);
+  return true;
+}
+
+export function quitarFavorito(nombre: string): void {
+  guardarFavoritos(leerFavoritos().filter((f) => !mismo(f.nombre, nombre)));
+}
+
 export interface EstadoFavorito {
   favorito: Favorito;
   precio?: PrecioNinja;

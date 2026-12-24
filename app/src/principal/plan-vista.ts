@@ -1,5 +1,6 @@
 // Interfaz del planificador de crafteo para la ventana principal (interior de #craft-planner-grid).
 // Renderiza los dos paneles («Planificador» y «¿Merece la pena?») y gestiona sus eventos delegados.
+import { ICO_BALANZA } from '../ico-balanza';
 import { COMA, tx } from '../i18n';
 import './plan-vista.css';
 import {
@@ -406,7 +407,7 @@ function renderCompraHtml(d: DatosPlan, objetivos: ObjetivoPlan[]): string {
   return `
     <div class="cost-row plan-compra-cab">
       <span class="c-muted">${tx`Comprarlo hecho`}</span>
-      <button type="button" data-plan="comprar"${botonDesactivado ? ' disabled' : ''}>${tx`Buscar en el trade`}</button>
+      <button type="button" class="btn-trade" data-plan="comprar"${botonDesactivado ? ' disabled' : ''} title="${tx`Buscar en el trade`}">${ICO_BALANZA}${tx`Trade`}</button>
     </div>
     ${detalle}
   `;

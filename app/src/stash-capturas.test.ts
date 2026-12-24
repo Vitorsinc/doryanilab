@@ -217,5 +217,7 @@ describe('etiquetasDeLectura', () => {
     const e = etiquetasDeLectura(l, v, (n) => `${n} div`);
     expect(e.map((x) => x.texto).sort()).toEqual(['?', 'Currency: 190 div · 1 «?» sin contar · 1 sin precio', '—', '≈ 190 div'].sort());
     expect(e.filter((x) => x.mejor).map((x) => x.texto)).toEqual(['≈ 190 div']);
+    // El ojo va solo en el total.
+    expect(e.filter((x) => x.ojo).map((x) => [x.ojo, x.hueco])).toEqual([['currency', undefined]]);
   });
 });

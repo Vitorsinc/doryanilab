@@ -3,6 +3,7 @@
 // Sin dependencias de Tauri.
 import { COMA, LOCAL, PCT, tx } from './i18n';
 import { subirValor, type Item, type Mod } from './item';
+import { CLASES_CRAFTEABLES } from './bases';
 import { esEquipableParaPob } from './mejora';
 import type { Ninja } from './ninja';
 
@@ -332,12 +333,20 @@ function tiersDelGrupo(
   return ordenarTiersGrupo(filtrados);
 }
 
-/** True si el item es equipable y de rareza Normal, Magic o Rare (admitido por `pob_mods`). */
+/** True si Craft conoce ese tipo de item y es Normal, Magic o Rare (admitido por `pob_mods`). */
 export function esCrafteable(
   item: Pick<Item, 'idioma' | 'rareza' | 'clase'> | null | undefined,
 ): boolean {
-  if (!item || !esEquipableParaPob(item)) return false;
+  if (!item || !esEquipableParaPob(item) || !CLASES_CRAFTEABLES.has(item.clase)) return false;
   return item.rareza === 'Normal' || item.rareza === 'Magic' || item.rareza === 'Rare';
+}
+
+/** Marcas del juego con las que un item ya no admite orbes. */
+const YA_NO_CAMBIA = /^(?:Twice Corrupted|Corrupted|Mirrored|Sanctified|Unmodifiable)$/m;
+
+/** True si a ese item se le puede hacer algo en Craft: es lo que decide si se ve el botón que lo abre allí. */
+export function sePuedeAbrirEnCraft(item: Pick<Item, 'idioma' | 'rareza' | 'clase' | 'corrupto' | 'sinIdentificar' | 'texto'> | null | undefined): boolean {
+  return Boolean(item && esCrafteable(item) && !item.corrupto && !item.sinIdentificar && !YA_NO_CAMBIA.test(item.texto.replace(/\r/g, '')));
 }
 
 interface CandidatoUnico {

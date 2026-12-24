@@ -74,7 +74,9 @@ When you play _Path of Exile 2_, pricing rare items, knowing whether a piece rea
         <li><strong>Copied item and equipped piece, side by side:</strong> with the difference in each mod and what you would lose by swapping.</li>
         <li><strong>Find upgrade:</strong> choose the slot, the maximum price and the mods to require or avoid, and the app searches the trade for what improves your build the most.</li>
         <li><strong>Load your character:</strong> from a PoB2 build, a poe.ninja code or a <code>.build</code> file from the in-game planner.</li>
-        <li><strong>PoB2 is optional:</strong> if you don't have it, download its engine with one button.</li>
+        <li><strong>Guide:</strong> compares your build with one from the in-game planner (tree, skills and gear) and shows how much DPS and EHP each change gives.</li>
+        <li><strong>How it is calculated:</strong> choose the skill, enemy and conditions for each build.</li>
+        <li><strong>PoB2 is optional:</strong> if you don't have it, download its engine with one button; if you do, update it from the app.</li>
       </ul>
     </td>
   </tr>
@@ -107,7 +109,8 @@ When you play _Path of Exile 2_, pricing rare items, knowing whether a piece rea
         <li><strong>Stash reading:</strong> <code>F8</code> on a currency or special tab shows the price over each slot and adds the tab to your wealth.</li>
         <li><strong>Public tabs:</strong> also valued through the official trade.</li>
         <li><strong>History over time:</strong> a chart with the value for each day of the league.</li>
-        <li><strong>Favorites and market:</strong> target prices with alerts, and the biggest 7-day rises and falls.</li>
+        <li><strong>Market:</strong> prices by category, with search, tooltips and a chart since the start of the league.</li>
+        <li><strong>Favorites:</strong> target prices with alerts, and the biggest 7-day rises and falls.</li>
         <li><strong>History:</strong> everything you have checked, grouped by day.</li>
       </ul>
     </td>
@@ -242,9 +245,10 @@ Opening **DoryaniLab** shows the main window. When you close it, the app keeps r
 
 | Data | Source | When it is requested |
 | --- | --- | --- |
-| Currency, fragments, runes, essences, omens, gems and uniques | **poe.ninja** (PoE2) | When you copy (15-minute local cache) |
+| Currency, fragments, runes, essences, omens, gems and uniques | **poe.ninja** (PoE2) | When you copy, in Market and every hour while the window is open (15-minute local cache) |
+| Market chart since the start of the league | **poe2scout** | When you open an item in Market (3-hour local cache) |
 | Rares, magic items and bases | **GGG's official trade** (`/api/trade2`) | One search when you check the item (maps, manually) and each time you press **Search** |
-| Comparison with your build (Upgrade) | Local **Path of Building 2** | In the background on your PC (network only if you download its engine, from PoB2's official GitHub repository, with a new-version check once a day) |
+| Comparison with your build (Upgrade) | Local **Path of Building 2** | In the background on your PC (network only to download its engine or update your PoB2, from the official GitHub repository, with a new-version check once a day) |
 | Craft bases, mods and recipes | Data included in the app, from **PoB2** and **poe2db** | Offline |
 | Current zone and session / map log | Local `logs/Client.txt` | Read-only, just the end of the file |
 | Stash tabs, temple, Ritual and Expedition | Screen reading on your PC | When you press `F8`, or by itself if you enable automatic reading |
@@ -260,7 +264,7 @@ DoryaniLab is designed around Grinding Gear Games' rules:
 - **Screen reading:** by default, one per `F8` press. Automatic readings are off by default; GGG's rules ask for one manual action per reading, so enabling them is your own responsibility.
 - **No in-game automation:** no macros and no clicks. By default, checks use the game's own `Ctrl+C`; if you choose another key, each press sends a single `Ctrl+C` to the game, like other pricing tools. In chat, each hotkey or button you press sends a single line. Nothing is sent by itself.
 - **Not intrusive:** it does not read the game's process memory or modify any of its files.
-- **Respects the APIs:** it follows the official trade's `X-Rate-Limit-*` and `Retry-After` headers, caches poe.ninja for 15 minutes and sends an identifiable `User-Agent`.
+- **Respects the APIs:** it follows the official trade's `X-Rate-Limit-*` and `Retry-After` headers, caches poe.ninja for 15 minutes and poe2scout for 3 hours, and sends an identifiable `User-Agent`.
 - **Privacy:** no accounts of our own, no analytics and no telemetry.
 
 > **Legal notice:** _DoryaniLab is an independent open-source project and is not affiliated with, endorsed by or sponsored by Grinding Gear Games in any way. Path of Exile and its assets are trademarks of Grinding Gear Games._
@@ -308,9 +312,9 @@ To contribute, read [**CONTRIBUTING.md**](CONTRIBUTING.md): changes go into the 
 
 ## License and credits
 
-Released under the **GNU General Public License v3.0 (GPL-3.0)**. See [LICENSE](LICENSE) for details. The images in `app/src/arte-poe/` (rarity frames and class art) are _Path of Exile 2_ art, © Grinding Gear Games, and are not covered by that license.
+Released under the **GNU General Public License v3.0 (GPL-3.0)**. See [LICENSE](LICENSE) for details. The images in `app/src/arte-poe/` (rarity frames and class art) and `app/src/arte-arbol/` (passive tree) are _Path of Exile 2_ art, © Grinding Gear Games, and are not covered by that license.
 
-Thanks to the community projects that make the Path of Exile 2 ecosystem possible: **Path of Building Community (PoE2)**, **poe.ninja** and **RePoE**.
+Thanks to the community projects that make the Path of Exile 2 ecosystem possible: **Path of Building Community (PoE2)** (MIT, [notice](app/src-tauri/pob/LICENCIA-POB.md)), **poe.ninja**, **poe2scout** and **RePoE**.
 
 The inventory reading used for loot per map (`app/src-tauri/src/inventario.rs`) adapts parts of [TrueDiv](https://github.com/NatanB4/truediv), by NatanB4 (GPL-3.0-or-later).
 

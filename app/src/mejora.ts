@@ -40,6 +40,10 @@ export interface EstadoPob {
   /** El que se usa es el descargado por la app. */
   propio?: boolean;
   version?: string | null;
+  /** Versión anterior a la que se puede volver tras actualizar desde la app el PoB2 instalado. */
+  volver?: string | null;
+  /** Cambia al guardar cómo se calcula una build. */
+  calculo?: number;
   builds: BuildPob[];
 }
 
@@ -63,6 +67,9 @@ export interface InfoBuildPob {
   nivel?: number;
   clase?: string;
   ascendencia?: string;
+  /** Habilidad y tipo de enemigo con los que se calcula. */
+  habilidad?: string;
+  enemigo?: string;
 }
 
 export interface RespuestaBuildPob {

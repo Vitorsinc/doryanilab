@@ -1,5 +1,4 @@
 import { precioHtml, textoConSiglas } from '../precio-html';
-import { GUIA_VISIBLE } from './guia-vista';
 import { COMA, LOCAL, leerNumero, tx } from '../i18n';
 import { etiquetaVeredictoMapa, simboloVeredictoMapa, type VeredictoMapa } from '../mapas';
 /**
@@ -574,8 +573,9 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     { id: 'v-craft-emu', titulo: tx('Craft › Emulador'), categoria: 'Craft', palabrasClave: tx('simular tirar orbes'), ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('emulador'); } },
     { id: 'v-mapas-chequeo', titulo: tx('Mapas › Chequeo de Waystones y filtros'), categoria: tx('Mapas'), palabrasClave: tx('waystone tablet peligro evitar'), ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('chequeo'); } },
     { id: 'v-mapas-sesion', titulo: tx('Mapas › Sesión del Atlas'), categoria: tx('Mapas'), palabrasClave: tx('beneficio hora kpis tabla'), ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('sesion'); } },
-    ...(GUIA_VISIBLE ? [{ id: 'v-guia', titulo: tx('Ir a Guía'), categoria: 'PoB2', palabrasClave: tx('comparar build planificador guia pasivas skills supports'), ejecutar: () => opciones.irAVista('guia') }] : []),
+    { id: 'v-guia', titulo: tx('Ir a Guía'), categoria: 'PoB2', palabrasClave: tx('comparar build planificador guia pasivas skills supports'), ejecutar: () => opciones.irAVista('guia') },
     { id: 'v-templo', titulo: tx('Ir a Templo'), categoria: 'Atlas', palabrasClave: tx('templo vaal atziri salas medallones'), ejecutar: () => opciones.irAVista('templo') },
+    { id: 'v-mercado', titulo: tx('Ir a Mercado'), categoria: tx('Economía'), palabrasClave: tx('precios poe.ninja favoritos alertas divisas unicos'), ejecutar: () => opciones.irAVista('mercado') },
     { id: 'v-stash', titulo: tx('Ir a Patrimonio'), categoria: tx('Economía'), palabrasClave: tx('stash pestanas valor riqueza capturas'), ejecutar: () => opciones.irAVista('stash') },
     { id: 'v-historial', titulo: tx('Ir a Historial'), categoria: tx('Archivo'), palabrasClave: tx('recientes items copiados'), ejecutar: () => opciones.irAVista('historial') },
     { id: 'v-aj-overlay', titulo: tx('Ajustes › General'), categoria: tx('Ajustes'), palabrasClave: tx('idioma tema fuente tipografia opacidad liga divisa ofertas margen overlay'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('overlay'); } },

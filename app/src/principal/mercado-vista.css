@@ -1,0 +1,565 @@
+/* Inicio: enlace al pie de las tarjetas de favoritos y Mercado · 7 días. */
+.home-ver-mercado { display: block; margin: 8px 0 0 auto; }
+
+/* Vista «Mercado»: tabla de precios de poe.ninja por categorías y detalle con histórico. */
+/* La lista acaba donde las categorías (o donde la ventana, si no caben) y se desplaza por dentro. */
+#view-mercado.is-visible {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+#view-mercado .mer-estado {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--fs-sm);
+}
+
+#view-mercado .mer-cols {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
+}
+
+#view-mercado .mer-cats {
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+#view-mercado .mer-grupo {
+  flex-shrink: 0;
+  margin: 6px 6px 2px;
+  padding-top: 6px;
+  border-top: 1px solid var(--omp-line-soft);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+#view-mercado .mer-cat {
+  width: 100%;
+  height: 23px;
+  min-height: 0;
+  flex-shrink: 0;
+  padding: 0 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  background: transparent;
+  border: 1px solid transparent;
+  outline: none;
+  box-shadow: none;
+  border-radius: var(--radius);
+  color: var(--text-main);
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+
+#view-mercado .mer-cat:hover {
+  background: var(--t-accent-soft, var(--omp-sunken));
+  border-color: transparent;
+  color: var(--text-strong);
+}
+
+#view-mercado .mer-cat[aria-pressed='true'] {
+  background: var(--t-accent-soft, var(--omp-sunken));
+  border-color: var(--t-accent-border, var(--border-bronze));
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+#view-mercado .mer-cat.is-vacia {
+  opacity: 0.4;
+}
+
+#view-mercado .mer-cat-ico {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+/* Tan pequeño, el icono se lee mejor sin el recuadro de los items. */
+#view-mercado .mer-cat-ico .item-slot {
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+
+#view-mercado .mer-cat-ico img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+
+#view-mercado .mer-cat-nom {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#view-mercado .mer-cat .num {
+  color: var(--text-muted);
+  text-align: right;
+  flex-shrink: 0;
+}
+
+#view-mercado .mer-cat[aria-pressed='true'] .num {
+  color: var(--text-strong);
+}
+
+#view-mercado .mer-lista {
+  contain: size; /* el alto lo ponen las categorías */
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 10px 12px;
+}
+
+#view-mercado .mer-lista .table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+#view-mercado .mer-tabla thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--bg-panel-alt, var(--omp-sunken));
+  box-shadow: inset 0 -1px 0 var(--border-bronze); /* el borde de la celda no acompaña al desplazarse */
+}
+
+#view-mercado .mer-buscar {
+  width: 100%;
+  max-width: 360px;
+  flex: none;
+  margin-bottom: 10px;
+}
+
+#view-mercado .mer-tabla th,
+#view-mercado .mer-tabla td {
+  padding: 6px 8px;
+}
+
+#view-mercado .mer-col-fav {
+  width: 1%;
+  padding-inline: 4px 2px;
+  text-align: center;
+}
+
+#view-mercado .mer-col-precio,
+#view-mercado .mer-col-cambio,
+#view-mercado .mer-col-vol {
+  width: 1%;
+  white-space: nowrap;
+}
+
+#view-mercado .mer-orden {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#view-mercado .mer-orden:hover {
+  background: transparent;
+  border: 0;
+  color: var(--text-strong);
+}
+
+#view-mercado .mer-flecha {
+  font-size: 0.8em;
+}
+
+#view-mercado .mer-estrella {
+  min-height: 0;
+  padding: 2px 4px;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-md);
+  line-height: 1;
+}
+
+#view-mercado .mer-estrella:hover {
+  background: transparent;
+  border: 0;
+  color: var(--text-strong);
+}
+
+#view-mercado .mer-estrella[aria-pressed='true'] {
+  color: var(--border-bronze-hover);
+}
+
+#view-mercado .mer-fila {
+  cursor: pointer;
+}
+
+#view-mercado .mer-fila:focus-visible {
+  outline: 1px solid var(--border-bronze-hover);
+  outline-offset: -1px;
+}
+
+#view-mercado .mer-fila.is-abierta {
+  background: var(--t-accent-soft, var(--omp-sunken));
+}
+
+#view-mercado .mer-item-txt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+#view-mercado .mer-nombre {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#view-mercado .mer-sub {
+  font-size: var(--fs-sm);
+}
+
+#view-mercado .mer-precio {
+  font-weight: 600;
+  color: var(--text-strong);
+  text-align: right;
+}
+
+#view-mercado .mer-objetivo {
+  font-size: var(--fs-sm);
+  line-height: 1.25;
+  text-align: right;
+}
+
+#view-mercado .mer-fila.is-hit .mer-objetivo,
+#view-mercado .mer-fila.is-hit .mer-precio {
+  color: var(--good);
+}
+
+#view-mercado .mer-cambio-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+#view-mercado .mer-cambio {
+  min-width: 54px;
+  font-weight: 600;
+  text-align: right;
+}
+
+#view-mercado .mer-cambio.sube {
+  color: var(--good);
+}
+
+#view-mercado .mer-cambio.baja {
+  color: var(--bad);
+}
+
+#view-mercado .mer-cambio.igual {
+  color: var(--text-muted);
+}
+
+#view-mercado .mer-col-cambio.is-dudoso {
+  opacity: 0.45;
+  cursor: help;
+}
+
+#view-mercado .mer-detalle > td {
+  padding: 12px 14px;
+  background: var(--omp-sunken);
+  border-bottom: 1px solid var(--border-bronze);
+}
+
+#view-mercado .mer-detalle:hover {
+  background: var(--omp-sunken);
+}
+
+#view-mercado .mer-det-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 1fr);
+  gap: 16px;
+}
+
+#view-mercado .mer-det-izq,
+#view-mercado .mer-detalle > td {
+  min-width: 0;
+}
+
+/* La zona invisible del último día de la gráfica sobresale y sacaba un scroll horizontal. */
+#view-mercado .mer-detalle > td {
+  overflow-x: clip;
+}
+
+#view-mercado .mer-det-graf .graf-dias {
+  padding: 8px 46px 24px;
+}
+
+#view-mercado .mer-nota {
+  padding: 16px 0;
+  font-size: var(--fs-sm);
+}
+
+/* En la ventana más estrecha las fechas de la gráfica se pisarían: el tooltip pasa debajo. */
+@media (max-width: 1200px) {
+  #view-mercado .mer-det-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Tooltip arriba y el enlace en la esquina de abajo a la derecha. */
+#view-mercado .mer-det-der {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+/* Sin tooltip, la gráfica usa todo el ancho. */
+#view-mercado .mer-det-cols:not(:has(.mer-ficha)) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+
+#view-mercado .mer-det-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 28px;
+  margin-bottom: 12px;
+}
+
+#view-mercado .mer-ficha {
+  width: 100%;
+  max-width: 460px;
+}
+
+#view-mercado .mer-ficha > .guia-carta {
+  width: 100%;
+}
+
+#view-mercado .mer-ficha .guia-carta-cuerpo {
+  max-height: 440px;
+  overflow-y: auto;
+  color: #d8d8d8;
+  font-size: var(--fs-sm);
+}
+
+#view-mercado .mer-ficha .guia-carta[data-arte='white'] {
+  --carta-titulo: #aa9e82;
+}
+
+#view-mercado .mer-ficha .mer-ambientacion {
+  color: #af6025;
+  font-style: italic;
+}
+
+/* Al buscar: la línea del tooltip que coincide. */
+#view-mercado .mer-pista {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  color: var(--omp-magic, #8888ff);
+}
+
+#view-mercado .mer-precios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 0;
+}
+
+#view-mercado .mer-precio-par {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+#view-mercado .mer-precio-par dt {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+#view-mercado .mer-precio-par dd {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+#view-mercado .mer-alerta {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+#view-mercado .mer-alerta-etq {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+#view-mercado .mer-alerta-campos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+#view-mercado .mer-alerta-campos input {
+  width: 96px;
+  min-height: var(--alto-control);
+}
+
+#view-mercado .mer-alerta-campos select {
+  min-height: var(--alto-control);
+}
+
+/* Botón del trade y enlace a poe.ninja, abajo a la derecha. */
+#view-mercado .mer-det-pie {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: auto;
+}
+
+#view-mercado .mer-trade {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#view-mercado .mer-enlace {
+  min-height: 0;
+  padding: 2px 0;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  color: var(--border-bronze-hover);
+}
+
+#view-mercado .mer-enlace:hover {
+  background: transparent;
+  border: 0;
+  color: var(--text-strong);
+  text-decoration: underline;
+}
+
+#view-mercado .mer-variantes {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--omp-line-soft);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 4px 16px;
+  font-size: var(--fs-sm);
+}
+
+#view-mercado .mer-var-fila {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+#view-mercado .mer-var-etq {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#view-mercado .mer-var-precio {
+  color: var(--text-strong);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+#view-mercado .mer-var-of {
+  white-space: nowrap;
+}
+
+#view-mercado .mer-mas {
+  width: 100%;
+  margin-top: 8px;
+}
+
+#view-mercado .mer-vacio td {
+  padding: 20px 10px;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+@media (max-width: 900px) {
+  /* Sin sitio para todo, el volumen es lo que menos se mira. */
+  #view-mercado .mer-col-vol,
+  #view-mercado [data-mer-th='volumen'] {
+    display: none;
+  }
+
+  #view-mercado.is-visible {
+    height: auto;
+  }
+
+  #view-mercado .mer-lista {
+    contain: none;
+  }
+
+  #view-mercado .mer-cols {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  #view-mercado .mer-cats {
+    overflow: visible;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  #view-mercado .mer-grupo {
+    flex-basis: 100%;
+    margin: 6px 2px 0;
+  }
+
+  #view-mercado .mer-cat {
+    width: auto;
+  }
+
+  #view-mercado .mer-det-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

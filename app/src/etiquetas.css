@@ -67,11 +67,41 @@ body {
 }
 
 /* Ocupa su sitio aunque no se vea: hay que saber dónde está. */
-.etiqueta.tapada {
+.etiqueta.tapada,
+.sin-precios .etiqueta[data-hueco] {
   visibility: hidden;
 }
 
 .etiqueta.celda {
   transform: translateX(-50%);
   padding: 1px 0.35em;
+}
+
+/* Ojo junto al total de una pestaña del stash. */
+.etiqueta.con-ojo {
+  align-items: stretch;
+  gap: 0.45em;
+  padding: 0 0 0 0.45em;
+  line-height: 1.5;
+}
+
+.ojo {
+  display: grid;
+  place-items: center;
+  width: 2em;
+  border-left: 1px solid rgba(200, 169, 106, 0.5);
+}
+
+.ojo svg {
+  width: 1.15em;
+  height: auto;
+}
+
+/* El ratón no le llega a esta ventana: avisa el núcleo. */
+.raton-en-ojo .ojo {
+  background: rgba(200, 169, 106, 0.22);
+}
+
+.ojo.cerrado {
+  color: #9e988c;
 }

@@ -854,7 +854,6 @@ html[data-tema]:not([data-tema='poe2']) .ov tr.mod-fila:has(.ov-chk-oculta:check
 }
 
 html[data-tema]:not([data-tema='poe2']) .ov .campo-lim input.min,
-html[data-tema]:not([data-tema='poe2']) .ov-ninja-bar,
 html[data-tema]:not([data-tema='poe2']) .ov-mejora-vista .mejora-col,
 html[data-tema]:not([data-tema='poe2']) .mapa-cifra {
   background: var(--ov-sunken);
@@ -991,8 +990,13 @@ html[data-modo-tema='claro'] .tip-item .of-det-fila .sube,
 html[data-modo-tema='claro'] .tip-item .mod.coincide::before,
 html[data-modo-tema='claro'] .ov .mejora-linea.mejor .mejora-val,
 html[data-modo-tema='claro'] .ov .tendencia.sube,
+html[data-modo-tema='claro'] .ov .tag.confianza-alta,
 html[data-modo-tema='claro'] .ov .ov-ninja-tend.sube {
   color: var(--good);
+}
+
+html[data-modo-tema='claro'] .ov .tag.confianza-media {
+  color: var(--warn);
 }
 
 html[data-modo-tema='claro'] .ov .cmp-delta.baja,
@@ -1002,6 +1006,7 @@ html[data-modo-tema='claro'] .tip-item .faltan-tit,
 html[data-modo-tema='claro'] .tip-item .perdido-linea,
 html[data-modo-tema='claro'] .ov .mejora-linea.peor .mejora-val,
 html[data-modo-tema='claro'] .ov .tendencia.baja,
+html[data-modo-tema='claro'] .ov .tag.confianza-baja,
 html[data-modo-tema='claro'] .ov .ov-ninja-tend.baja {
   color: var(--bad);
 }

@@ -3,7 +3,8 @@
 //! Solo se baja al pulsar el botón, del repositorio oficial de PoB2 (licencia MIT) y de la misma forma que su propio
 //! actualizador: `manifest.xml` lista cada archivo con su SHA-1 y se rechaza el que no coincida. No se bajan ni su
 //! ventana ni sus imágenes: solo el código Lua, el árbol de pasivas actual, LuaJIT (`lua51.dll`) y `lua-utf8.dll`.
-//! Queda en la carpeta de datos de la app. Si el usuario tiene PoB2 instalado, se usa el suyo.
+//! Queda en la carpeta de datos de la app. Si el usuario tiene PoB2 instalado, se usa el suyo (y lo actualiza
+//! pob_instalado.rs con estas mismas piezas).
 
 use crate::pob::Pob;
 use crate::tr;
@@ -17,11 +18,12 @@ use serde::Serialize;
 use sha1::{Digest, Sha1};
 use tauri::{AppHandle, Emitter, Manager};
 
-const ORIGEN: &str = "https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/master/";
+const ORIGEN: &str = "https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/";
+const RAMA: &str = "master";
 const EN_PARALELO: usize = 12;
 const INTENTOS: u32 = 3;
-/// El mayor de los reales ronda los 4 MB.
-const MAX_ARCHIVO: usize = 32 * 1024 * 1024;
+/// Los del motor no pasan de unos 4 MB, pero una instalación completa lleva fondos del árbol de más de 32.
+const MAX_ARCHIVO: usize = 256 * 1024 * 1024;
 /// Cada cuánto se mira si hay versión nueva.
 const REVISAR: Duration = Duration::from_secs(24 * 3600);
 /// Si falló la red (p. ej., la app arranca con Windows antes que la conexión), se reintenta antes.
@@ -45,11 +47,11 @@ pub fn carpeta() -> Option<PathBuf> {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-struct Archivo {
-    nombre: String,
+pub struct Archivo {
+    pub nombre: String,
     /// Ruta dentro del repositorio (`src/…`, `runtime/…`).
     remoto: String,
-    sha1: String,
+    pub sha1: String,
 }
 
 fn atributo<'a>(etiqueta: &'a str, nombre: &str) -> Option<&'a str> {
@@ -62,7 +64,12 @@ fn etiquetas<'a>(xml: &'a str, nombre: &str) -> Vec<&'a str> {
     xml.split(&format!("<{nombre}")).skip(1).filter(|r| r.starts_with(' ')).filter_map(|r| r.find('>').map(|f| &r[..f])).collect()
 }
 
-fn version(xml: &str) -> Option<String> {
+/// Rama de una instalación: solo la apunta el manifest local.
+pub fn rama(xml: &str) -> Option<&str> {
+    atributo(etiquetas(xml, "Version").first()?, "branch")
+}
+
+pub fn version(xml: &str) -> Option<String> {
     let v = atributo(etiquetas(xml, "Version").first()?, "number")?;
     (!v.is_empty() && v.len() < 20 && v.chars().all(|c| c.is_ascii_alphanumeric() || ".-".contains(c))).then(|| v.to_string())
 }
@@ -79,9 +86,61 @@ fn version_arbol(nombre: &str) -> Option<(u32, u32)> {
     Some((a.parse().ok()?, b.parse().ok()?))
 }
 
+fn error_formato() -> String {
+    tr!("La lista de archivos de PoB2 ha cambiado de formato: hace falta actualizar la app", "PoB2's file list has changed format: the app needs an update")
+}
+
+fn sha1_valido(s: &str) -> bool {
+    s.len() == 40 && s.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// Un archivo del programa: ruta segura y que no sea de las que PoB2 usa para lo del usuario o para actualizarse.
+pub fn nombre_oficial(n: &str) -> bool {
+    let raiz = n.split('/').next().unwrap_or_default().to_lowercase();
+    nombre_seguro(n) && !["builds", "settings.xml", "manifest.xml", "update"].contains(&raiz.as_str())
+}
+
+/// Nombres de todos los archivos de un manifest.
+pub fn nombres(xml: &str) -> Vec<String> {
+    etiquetas(xml, "File").into_iter().filter_map(|e| Some(atributo(e, "name")?.replace("{space}", " "))).collect()
+}
+
+/// Todos los archivos de una instalación de Windows. Error si algo no es como se espera: aquí no vale saltárselo.
+pub fn todos(xml: &str) -> Result<Vec<Archivo>, String> {
+    let de_windows = |e: &str| atributo(e, "platform").is_none_or(|p| p == "win32");
+    let raiz = |parte: &str| match parte {
+        "program" | "tree" => Some("src/"),
+        "runtime" => Some("runtime/"),
+        "default" => Some(""),
+        _ => None,
+    };
+    for e in etiquetas(xml, "Source").into_iter().filter(|e| de_windows(e)) {
+        let esperada = atributo(e, "part").and_then(raiz).map(|r| format!("{ORIGEN}{{branch}}/{r}"));
+        if esperada.is_none() || atributo(e, "url") != esperada.as_deref() {
+            return Err(error_formato());
+        }
+    }
+    let v = etiquetas(xml, "File")
+        .into_iter()
+        .filter(|e| de_windows(e))
+        .map(|e| {
+            let nombre = atributo(e, "name")?.replace("{space}", " ");
+            let sha1 = atributo(e, "sha1").filter(|s| sha1_valido(s))?.to_ascii_lowercase();
+            let remoto = format!("{}{nombre}", raiz(atributo(e, "part")?)?);
+            nombre_oficial(&nombre).then_some(Archivo { nombre, remoto, sha1 })
+        })
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(error_formato)?;
+    // Una lista cortada borraría media instalación.
+    if ["Launch.lua", "Modules/Main.lua", "lua51.dll", "Path of Building-PoE2.exe"].iter().all(|n| v.iter().any(|a| a.nombre == *n)) {
+        Ok(v)
+    } else {
+        Err(error_formato())
+    }
+}
+
 /// Lo que hace falta para calcular, sacado del manifest.
 fn necesarios(xml: &str) -> Result<Vec<Archivo>, String> {
-    let error = || tr!("La lista de archivos de PoB2 ha cambiado de formato: hace falta actualizar la app", "PoB2's file list has changed format: the app needs an update");
     let todos: Vec<(String, &str, &str)> = etiquetas(xml, "File")
         .into_iter()
         .filter_map(|e| Some((atributo(e, "name")?.replace("{space}", " "), atributo(e, "part")?, atributo(e, "sha1")?)))
@@ -98,8 +157,8 @@ fn necesarios(xml: &str) -> Result<Vec<Archivo>, String> {
         if !hace_falta {
             continue;
         }
-        if !nombre_seguro(&nombre) || sha1.len() != 40 || !sha1.chars().all(|c| c.is_ascii_hexdigit()) {
-            return Err(error());
+        if !nombre_seguro(&nombre) || !sha1_valido(sha1) {
+            return Err(error_formato());
         }
         let raiz = match parte {
             "program" | "tree" => "src/",
@@ -110,13 +169,13 @@ fn necesarios(xml: &str) -> Result<Vec<Archivo>, String> {
     }
     let tiene = |n: &str| v.iter().any(|a| a.nombre == n);
     if arbol.is_none() || !["Launch.lua", "Modules/Main.lua", "lua51.dll", "lua-utf8.dll", "LICENSE.md"].iter().all(|n| tiene(n)) {
-        return Err(error());
+        return Err(error_formato());
     }
     Ok(v)
 }
 
 /// El SHA-1 del manifest se calculó con finales de línea de Windows; en el repositorio son `\n`. PoB2 acepta ambos.
-fn coincide(datos: &[u8], sha1: &str) -> bool {
+pub fn coincide(datos: &[u8], sha1: &str) -> bool {
     let hex = |d: &[u8]| Sha1::digest(d).iter().map(|b| format!("{b:02x}")).collect::<String>();
     if hex(datos) == sha1 {
         return true;
@@ -133,22 +192,24 @@ fn coincide(datos: &[u8], sha1: &str) -> bool {
 
 /// Marca el manifest como el de una instalación: sin rama ni plataforma, PoB2 cree que está en su repositorio y entra en
 /// modo de desarrollo.
-fn manifest_local(xml: &str) -> String {
+pub fn manifest_local(xml: &str) -> String {
     xml.replacen("<Version ", "<Version branch=\"master\" platform=\"win32\" ", 1)
 }
 
-fn cliente() -> Result<reqwest::Client, String> {
+pub fn cliente() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent(crate::red::USER_AGENT)
         .https_only(true)
         .connect_timeout(Duration::from_secs(15))
-        .timeout(Duration::from_secs(60))
+        // Sin datos durante un rato se da por perdida; un archivo grande con mala conexión puede tardar minutos.
+        .read_timeout(Duration::from_secs(30))
+        .timeout(Duration::from_secs(15 * 60))
         .build()
         .map_err(|e| e.to_string())
 }
 
-async fn bajar(cliente: &reqwest::Client, remoto: &str) -> Result<Vec<u8>, String> {
-    let url = format!("{ORIGEN}{}", remoto.replace(' ', "%20"));
+async fn bajar(cliente: &reqwest::Client, rama: &str, remoto: &str) -> Result<Vec<u8>, String> {
+    let url = format!("{ORIGEN}{rama}/{}", remoto.replace(' ', "%20"));
     let mut ultimo = String::new();
     for intento in 0..INTENTOS {
         if intento > 0 {
@@ -167,12 +228,12 @@ async fn bajar(cliente: &reqwest::Client, remoto: &str) -> Result<Vec<u8>, Strin
     Err(tr!("No se pudo descargar PoB2 ({remoto}): {ultimo}", "Couldn't download PoB2 ({remoto}): {ultimo}"))
 }
 
-async fn bajar_manifest(cliente: &reqwest::Client) -> Result<String, String> {
-    String::from_utf8(bajar(cliente, "manifest.xml").await?).map_err(|e| e.to_string())
+pub async fn bajar_manifest(cliente: &reqwest::Client, rama: &str) -> Result<String, String> {
+    String::from_utf8(bajar(cliente, rama, "manifest.xml").await?).map_err(|e| e.to_string())
 }
 
 /// Deja un archivo en `nueva`: el que ya hubiera bien bajado (de un intento a medias o de la versión anterior) o el de la red.
-async fn colocar(cliente: &reqwest::Client, a: &Archivo, nueva: &Path, anterior: &Path) -> Result<(), String> {
+async fn colocar(cliente: &reqwest::Client, rama: &str, a: &Archivo, nueva: &Path, anterior: &Path) -> Result<(), String> {
     let destino = nueva.join(&a.nombre);
     if std::fs::read(&destino).is_ok_and(|d| coincide(&d, &a.sha1)) {
         return Ok(());
@@ -180,7 +241,7 @@ async fn colocar(cliente: &reqwest::Client, a: &Archivo, nueva: &Path, anterior:
     let datos = match std::fs::read(anterior.join(&a.nombre)) {
         Ok(d) if coincide(&d, &a.sha1) => d,
         _ => {
-            let d = bajar(cliente, &a.remoto).await?;
+            let d = bajar(cliente, rama, &a.remoto).await?;
             if !coincide(&d, &a.sha1) {
                 return Err(tr!(
                     "Un archivo de PoB2 no coincide con su lista oficial ({}). No se ha instalado nada: prueba dentro de unos minutos",
@@ -201,9 +262,22 @@ async fn colocar(cliente: &reqwest::Client, a: &Archivo, nueva: &Path, anterior:
 /// Baja y comprueba todo en `nueva`. El manifest se escribe el último: sin él, la carpeta no vale.
 async fn descargar_en(nueva: &Path, anterior: &Path, progreso: impl Fn(usize, usize) + Send + Sync + 'static) -> Result<String, String> {
     let cliente = cliente()?;
-    let xml = bajar_manifest(&cliente).await?;
+    let xml = bajar_manifest(&cliente, RAMA).await?;
     let numero = version(&xml).ok_or_else(|| tr!("No se pudo leer la versión de PoB2", "Couldn't read the PoB2 version"))?;
-    let lista = necesarios(&xml)?;
+    bajar_lista(&cliente, RAMA, necesarios(&xml)?, nueva, anterior, progreso).await?;
+    std::fs::write(nueva.join("manifest.xml"), manifest_local(&xml)).map_err(|e| tr!("No se pudo guardar PoB2: {e}", "Couldn't save PoB2: {e}"))?;
+    Ok(numero)
+}
+
+/// Deja en `nueva` todos los archivos de la lista, comprobados. Al primer fallo, para.
+pub async fn bajar_lista(
+    cliente: &reqwest::Client,
+    rama: &'static str,
+    lista: Vec<Archivo>,
+    nueva: &Path,
+    anterior: &Path,
+    progreso: impl Fn(usize, usize) + Send + Sync + 'static,
+) -> Result<(), String> {
     let total = lista.len();
     let cola = Arc::new(Mutex::new(VecDeque::from(lista)));
     let hechos = Arc::new(AtomicUsize::new(0));
@@ -216,7 +290,7 @@ async fn descargar_en(nueva: &Path, anterior: &Path, progreso: impl Fn(usize, us
             tauri::async_runtime::spawn(async move {
                 loop {
                     let Some(a) = cola.lock().unwrap().pop_front() else { break };
-                    if let Err(e) = colocar(&cliente, &a, &nueva, &anterior).await {
+                    if let Err(e) = colocar(&cliente, rama, &a, &nueva, &anterior).await {
                         // Los demás paran en cuanto acaben el suyo.
                         cola.lock().unwrap().clear();
                         fallo.lock().unwrap().get_or_insert(e);
@@ -233,8 +307,7 @@ async fn descargar_en(nueva: &Path, anterior: &Path, progreso: impl Fn(usize, us
     if let Some(e) = fallo.lock().unwrap().take() {
         return Err(e);
     }
-    std::fs::write(nueva.join("manifest.xml"), manifest_local(&xml)).map_err(|e| tr!("No se pudo guardar PoB2: {e}", "Couldn't save PoB2: {e}"))?;
-    Ok(numero)
+    Ok(())
 }
 
 /// Pone la carpeta nueva en el sitio de la anterior; si no se puede, deja la que había.
@@ -257,10 +330,10 @@ fn sustituir(nueva: &Path, actual: &Path) -> std::io::Result<()> {
 }
 
 /// Una sola descarga a la vez; se libera también si falla.
-struct Turno;
+pub struct Turno;
 
 impl Turno {
-    fn tomar() -> Result<Self, String> {
+    pub fn tomar() -> Result<Self, String> {
         if DESCARGANDO.swap(true, Ordering::SeqCst) {
             return Err(tr!("PoB2 ya se está descargando", "PoB2 is already downloading"));
         }
@@ -280,7 +353,21 @@ struct Progreso {
     total: usize,
 }
 
-fn destino() -> Result<PathBuf, String> {
+/// Avisa a la ventana del avance de una descarga, sin mandar un aviso por archivo.
+pub fn avisar_progreso(app: AppHandle) -> impl Fn(usize, usize) + Send + Sync + 'static {
+    move |hechos, total| {
+        if hechos % 10 == 0 || hechos == total {
+            let _ = app.emit("pob-motor-progreso", Progreso { hechos, total });
+        }
+    }
+}
+
+/// Apunta la versión publicada que se acaba de leer, para no volver a preguntar.
+pub fn anotar_revisada(numero: &str) {
+    *REVISADA.lock().unwrap() = Some((Instant::now(), Some(numero.to_string())));
+}
+
+pub fn destino() -> Result<PathBuf, String> {
     CARPETA.get().cloned().ok_or_else(|| tr!("No se encuentra la carpeta de datos de la app", "Couldn't find the app data folder"))
 }
 
@@ -290,19 +377,13 @@ pub async fn pob_motor_descargar(app: AppHandle, pob: tauri::State<'_, Pob>) -> 
     let _turno = Turno::tomar()?;
     let actual = destino()?;
     let nueva = actual.with_extension("nuevo");
-    let avisos = app.clone();
-    let numero = descargar_en(&nueva, &actual, move |hechos, total| {
-        if hechos % 10 == 0 || hechos == total {
-            let _ = avisos.emit("pob-motor-progreso", Progreso { hechos, total });
-        }
-    })
-    .await?;
+    let numero = descargar_en(&nueva, &actual, avisar_progreso(app)).await?;
     let pob = pob.inner().clone();
     tauri::async_runtime::spawn_blocking(move || pob.parado(|| sustituir(&nueva, &actual)))
         .await
         .map_err(|e| e.to_string())??
         .map_err(|e| tr!("No se pudo guardar PoB2: {e}", "Couldn't save PoB2: {e}"))?;
-    *REVISADA.lock().unwrap() = Some((Instant::now(), Some(numero.clone())));
+    anotar_revisada(&numero);
     Ok(numero)
 }
 
@@ -328,7 +409,7 @@ pub async fn pob_motor_borrar(pob: tauri::State<'_, Pob>) -> Result<(), String> 
 }
 
 /// `a` es posterior a `b`, número a número («0.27.0» > «0.9.1»). Un PoB2 en beta, más nuevo que el publicado, no avisa.
-fn es_posterior(a: &str, b: &str) -> bool {
+pub fn es_posterior(a: &str, b: &str) -> bool {
     let numeros = |v: &str| v.split(|c: char| !c.is_ascii_digit()).map(|n| n.parse().unwrap_or(0)).collect::<Vec<u32>>();
     numeros(a) > numeros(b)
 }
@@ -345,7 +426,7 @@ pub async fn pob_motor_novedad() -> Result<Option<String>, String> {
     let ultima = match vista {
         Some(v) => v,
         None => {
-            let leida = async { version(&bajar_manifest(&cliente().ok()?).await.ok()?) }.await;
+            let leida = async { version(&bajar_manifest(&cliente().ok()?, RAMA).await.ok()?) }.await;
             *REVISADA.lock().unwrap() = Some((Instant::now(), leida.clone()));
             leida
         }
@@ -393,12 +474,26 @@ mod pruebas {
     }
 
     #[test]
+    fn todos_los_de_una_instalacion() {
+        let v = todos(&manifest("<File name=\"x.so\" part=\"runtime\" platform=\"linux\" />")).unwrap();
+        assert_eq!(v.len(), 13);
+        assert!(v.iter().any(|a| a.nombre == "Path of Building-PoE2.exe" && a.remoto == "runtime/Path of Building-PoE2.exe"));
+        assert!(todos(&manifest("").replace("Launch.lua", "Otro.lua")).is_err());
+        for (nombre, parte) in [("Builds/mia.xml", "program"), ("settings.xml", "default"), ("Update/opFile.txt", "program"), ("../x.lua", "program"), ("x.lua", "otra")] {
+            assert!(todos(&manifest(&format!("<File name=\"{nombre}\" part=\"{parte}\" sha1=\"{HASH}\" />"))).is_err(), "{nombre}");
+        }
+        assert!(todos(&manifest("<Source part=\"program\" url=\"https://example.com/{branch}/src/\" />")).is_err());
+        assert!(todos(&manifest(&format!("<Source part=\"program\" url=\"{ORIGEN}{{branch}}/src/\" />"))).is_ok());
+    }
+
+    #[test]
     fn version_y_manifest_instalado() {
         let xml = manifest("");
         assert_eq!(version(&xml).as_deref(), Some("0.27.0"));
         let local = manifest_local(&xml);
         assert!(local.contains("<Version branch=\"master\" platform=\"win32\" number=\"0.27.0\" />"));
         assert_eq!(version(&local), version(&xml));
+        assert_eq!((rama(&local), rama(&xml)), (Some("master"), None));
         assert_eq!(version("<Version number=\"<script>\" />"), None);
     }
 

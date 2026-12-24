@@ -1,4 +1,4 @@
-//! Acceso a la red para la interfaz. Solo deja hablar con poe.ninja y con la API de trade2 de GGG,
+//! Acceso a la red para la interfaz. Solo deja hablar con poe.ninja, poe2scout y la API de trade2 de GGG,
 //! pone un User-Agent identificable, guarda en caché las respuestas que cambian poco y respeta los
 //! límites de peticiones de GGG (ver `limites.rs`).
 
@@ -205,6 +205,9 @@ fn duracion_cache(url: &str) -> Option<Duration> {
     if url.starts_with("https://poe.ninja/") {
         // poe.ninja actualiza los datos de PoE2 más o menos cada hora y pide no pedirlos más a menudo.
         Some(Duration::from_secs(15 * 60))
+    } else if url.starts_with("https://api.poe2scout.com/") {
+        // El histórico cambia una vez al día y la lista de objetos, casi nunca.
+        Some(Duration::from_secs(3 * 3600))
     } else if url.contains("/api/trade2/data/") {
         Some(Duration::from_secs(6 * 3600))
     } else {
@@ -235,6 +238,7 @@ fn permitida(url: &str) -> bool {
         && u.port().is_none()
         && match u.host_str() {
             Some("poe.ninja") => ruta.starts_with("/poe2/api/"),
+            Some("api.poe2scout.com") => ruta.starts_with("/poe2/Leagues/"),
             Some("www.pathofexile.com") => ruta.starts_with("/api/trade2/"),
             _ => false,
         }
@@ -343,6 +347,9 @@ mod tests {
     #[test]
     fn solo_hosts_permitidos() {
         assert!(permitida("https://poe.ninja/poe2/api/economy/leagues"));
+        assert!(permitida("https://api.poe2scout.com/poe2/Leagues/X/Items"));
+        assert!(!permitida("https://api.poe2scout.com/health/live"));
+        assert!(!lleva_sesion("https://api.poe2scout.com/poe2/Leagues/X/Items"));
         assert!(permitida("https://www.pathofexile.com/api/trade2/search/poe2/X"));
         assert!(permitida("https://www.pathofexile.com/api/trade2/exchange/poe2/X"));
         assert_eq!(grupo_trade("https://www.pathofexile.com/api/trade2/exchange/poe2/X"), Some("exchange"));

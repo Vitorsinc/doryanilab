@@ -27,5 +27,6 @@ https://claude.ai/artifact/RCYHc1DGRZAj935QbHd9F5
 
 - poe.ninja economy API (PoE2), con caché y User-Agent identificable.
 - Currency Exchange de GGG (`/api/currency-exchange/poe2`), público, por horas.
+- Qué ofrece la API oficial de GGG para PoE2, con sus normas y lo que falta: [api-oficial.md](api-oficial.md).
 - Trade oficial (`/api/trade2`), no documentado: una búsqueda por acción del usuario (analizar un item o pulsar Buscar) y respeto estricto de límites.
 - Mods, bases y pesos: RePoE PoE2, export de PoB2, poe2-toolkit; pesos de poe2db.

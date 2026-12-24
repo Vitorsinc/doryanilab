@@ -1,5 +1,6 @@
 // Búsqueda en el trade oficial de PoE2 (trade2, no documentado). Una búsqueda por pulsación del usuario:
 // la interfaz solo llama a buscar() cuando se pulsa el botón, y el núcleo en Rust aplica los límites de GGG.
+import { nombresCrafteables } from './bases';
 import { COMA, tx } from './i18n';
 import type { Item, Mod } from './item';
 import { plantillaMod, valorMod } from './item';
@@ -85,6 +86,8 @@ export interface Oferta {
   cantidadPila?: number;
   nombreItem?: string;
   baseItem?: string;
+  /** Craft conoce su base: se puede hacer uno igual si además es mágico o raro. */
+  baseCrafteable?: boolean;
   /** «Normal», «Magic», «Rare», «Unique»…, si el trade la da. */
   rareza?: string;
   mods?: string[];
@@ -505,6 +508,7 @@ export class Trade {
       }
       detalles.push(...((f.cuerpo as { result?: Resultado[] }).result ?? []));
     }
+    const crafteables = await nombresCrafteables().catch(() => undefined);
     const ofertas: Oferta[] = [];
     for (const x of detalles) {
       const p = x?.listing?.price;
@@ -545,6 +549,7 @@ export class Trade {
       const nombreItem = [it?.name, it?.typeLine].filter(Boolean).join(' ').trim();
       if (nombreItem) oferta.nombreItem = nombreItem;
       if (it?.baseType) oferta.baseItem = it.baseType;
+      if (it?.baseType && crafteables?.has(it.baseType)) oferta.baseCrafteable = true;
       const rareza = it?.rarity ?? RAREZA_DE_MARCO[it?.frameType ?? -1];
       if (rareza) oferta.rareza = rareza;
       if (mods.length) oferta.mods = mods;

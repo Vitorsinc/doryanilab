@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parsearItem } from './item';
 import { Ninja, paginaNinja, slugLiga } from './ninja';
-import { resumirOfertas, valorar } from './precio';
+import { buscaSola, resumirOfertas, valorar } from './precio';
 import type { Peticion } from './red';
 import { haceCuanto, parsearLimite, puedeElegirBase, rangoInvalido, textosMods, Trade, valorFiltro } from './trade';
 import { ANILLO_RARO, CARCAJ_AVANZADO, EXALTED, UNICO } from './test/ejemplos';
@@ -29,6 +29,15 @@ function falsa(llamadas: string[]): Peticion {
     return { estado: 404, cuerpo: null, cache: false };
   };
 }
+
+describe('buscaSola', () => {
+  it('los únicos y los mapas se buscan a mano; lo demás, al copiarlo', () => {
+    expect(buscaSola({ rareza: 'Unique' }, false)).toBe(false);
+    expect(buscaSola({ rareza: 'Rare' }, true)).toBe(false);
+    expect(buscaSola({ rareza: 'Rare' }, false)).toBe(true);
+    expect(buscaSola({ rareza: 'Magic' }, false)).toBe(true);
+  });
+});
 
 describe('valorar', () => {
   it('pone precio a currency con poe.ninja y multiplica la pila', async () => {
@@ -339,6 +348,7 @@ describe('Trade', () => {
         corrupto: true,
         nombreItem: 'Gale Coil Sapphire Ring',
         baseItem: 'Sapphire Ring',
+        baseCrafteable: true,
         rareza: 'Rare',
         mods: ['+55 to maximum Life'],
         textoPob: 'Rarity: RARE\nGale Coil\nSapphire Ring\nItem Level: 82\nImplicits: 0\n+55 to maximum Life\nCorrupted',

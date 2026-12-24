@@ -3,6 +3,7 @@
 // El tema por defecto es «doryani»; «poe2» conserva intacta la estética original de Path of Exile 2.
 import { tx } from './i18n';
 import './temas.css';
+import './boton-trade.css';
 import './scroll.css';
 
 export type ModoTema = 'oscuro' | 'claro';

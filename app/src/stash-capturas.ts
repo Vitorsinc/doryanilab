@@ -393,7 +393,7 @@ export function etiquetasDeLectura(
       modo: 'celda',
     });
   }
-  etiquetas.push(etiquetaDePanel(lectura, textoTotal(valorada, formatear), 'ok'));
+  etiquetas.push({ ...etiquetaDePanel(lectura, textoTotal(valorada, formatear), 'ok'), ojo: lectura.pestana });
   return etiquetas;
 }
 

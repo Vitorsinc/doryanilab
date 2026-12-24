@@ -1,5 +1,6 @@
 // Vista y lógica compartida de búsqueda en el trade oficial para la ventana principal.
 // Reutiliza los mismos módulos puros y convenciones del overlay (main.ts) sin modificar main.ts.
+import { ICO_BALANZA } from '../ico-balanza';
 import { partesCabecera } from '../cabecera-item';
 import { LOCAL, tx } from '../i18n';
 import { teclaAnalizar } from '../atajos';
@@ -471,7 +472,7 @@ export function renderPanelFiltrosTrade(opts: OpcionesRenderFiltrosTrade): strin
       ? busqueda.enlace
       : enlaceWeb;
   const enlaceHtml = enlaceActual
-    ? `<button type="button" class="btn-link" data-trade-url="${esc(enlaceActual)}" title="${tx`Abrir esta búsqueda en pathofexile.com/trade2`}">${tx`Abrir en el trade`}</button>`
+    ? `<button type="button" class="btn-trade" data-trade-url="${esc(enlaceActual)}" title="${tx`Abrir esta búsqueda en pathofexile.com/trade2`}">${ICO_BALANZA}${tx`Trade`}</button>`
     : '';
 
   const cuerpoFiltros = filtrosEnItem
@@ -589,7 +590,6 @@ const NOMBRE_METRICA: Record<string, string | undefined> = {
   Armour: tx('Armadura a máxima calidad'), Evasion: tx('Evasión a máxima calidad'), ES: tx('Escudo de energía a máxima calidad'), Block: tx('Probabilidad de bloqueo'), Q: tx('Calidad'),
 };
 
-export const ICO_BALANZA = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M8 21h8M4 7h16"/><path d="M6 7l-3 7a3 3 0 0 0 6 0L6 7zM18 7l-3 7a3 3 0 0 0 6 0l-3-7z"/></svg>';
 const ICO_COPIAR = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 5.5V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h.5"/></svg>';
 
 /** Tabla de ofertas del trade. `data-trade-whisper`, `data-trade-oferta` y `data-trade-craftear` llevan la posición en `ofertas`, sea cual sea el orden. */
@@ -632,7 +632,7 @@ export function tablaOfertasHtml(opts: OpcionesTablaOfertas): string {
         ? `<button type="button" class="trade-whisper-btn${whisperCopiado === i ? ' is-copied' : ''}" data-trade-whisper="${i}" title="${whisperCopiado === i ? tx('Whisper copiado') : tx('Copiar whisper')}" aria-label="${tx`Copiar whisper de ${esc(o.vendedor ?? tx('vendedor'))}`}">${whisperCopiado === i ? '✓' : '✉'}</button>`
         : '';
       const abrir = o.enlace
-        ? `<button type="button" class="trade-whisper-btn" data-trade-oferta="${i}" title="${tx`Abrir esta oferta en el trade`}" aria-label="${tx`Abrir esta oferta en el trade`}">${ICO_BALANZA}</button>`
+        ? `<button type="button" class="trade-whisper-btn btn-trade" data-trade-oferta="${i}" title="${tx`Abrir esta oferta en el trade`}" aria-label="${tx`Abrir esta oferta en el trade`}">${ICO_BALANZA}</button>`
         : '';
       const craftear = sePuedeCraftear(o)
         ? `<button type="button" class="trade-whisper-btn" data-trade-craftear="${i}" title="${tx`Craftear uno igual`}" aria-label="${tx`Craftear uno igual`}">⚒</button>`
