@@ -26,7 +26,7 @@
 
 **All-in-one desktop tool for _Path of Exile 2_ (Windows 10/11).**
 <br />
-It combines a **quick in-game overlay** with a **full window for your second monitor**: instant price checks, real upgrade analysis with _Path of Building 2_, a crafting planner, Waystone checks, a Vaal temple planner, session tracking and the value of your stash. Available in English and Spanish.
+It combines a **quick in-game overlay** with a **full window for your second monitor**: instant price checks, real upgrade analysis with _Path of Building 2_, your build compared with a guide, market prices, a crafting planner, Waystone checks, a Vaal temple planner, session tracking and the value of your stash. Available in English and Spanish.
 
 <br />
 
@@ -62,7 +62,7 @@ When you play _Path of Exile 2_, pricing rare items, knowing whether a piece rea
       <ul>
         <li><strong>Instant prices (poe.ninja):</strong> currency, fragments, runes, essences, omens, soul cores, gems and uniques with all their variants, plus the 7-day trend.</li>
         <li><strong>Rares, magic items and bases (official trade):</strong> <code>min – max</code> filters, the tier of each mod, derived (<em>pseudo</em>) mods, DPS and defences at 20 quality, and Rune Sockets.</li>
-        <li><strong>Reliable estimate:</strong> counts a single listing per seller and sets aside suspiciously cheap ones.</li>
+        <li><strong>Reliable estimate:</strong> with its confidence level, a single listing per seller and without the suspiciously cheap ones.</li>
         <li><strong>Compared listings:</strong> each one mod by mod against your item and, with a build selected, how much your DPS and EHP change. Sort by price, upgrade or upgrade per price.</li>
         <li><strong>Bulk buying:</strong> search the trade for currency and materials from the app.</li>
       </ul>
@@ -74,13 +74,22 @@ When you play _Path of Exile 2_, pricing rare items, knowing whether a piece rea
         <li><strong>Copied item and equipped piece, side by side:</strong> with the difference in each mod and what you would lose by swapping.</li>
         <li><strong>Find upgrade:</strong> choose the slot, the maximum price and the mods to require or avoid, and the app searches the trade for what improves your build the most.</li>
         <li><strong>Load your character:</strong> from a PoB2 build, a poe.ninja code or a <code>.build</code> file from the in-game planner.</li>
-        <li><strong>Guide:</strong> compares your build with one from the in-game planner (tree, skills and gear) and shows how much DPS and EHP each change gives.</li>
         <li><strong>How it is calculated:</strong> choose the skill, enemy and conditions for each build.</li>
         <li><strong>PoB2 is optional:</strong> if you don't have it, download its engine with one button; if you do, update it from the app.</li>
       </ul>
     </td>
   </tr>
   <tr>
+    <td width="50%" valign="top">
+      <h3>Guide</h3>
+      <ul>
+        <li><strong>Your build against a guide:</strong> pick one from the in-game planner and see what you are missing and what you don't need.</li>
+        <li><strong>What to do now:</strong> the most important supports, passives and pieces, with the DPS and EHP each one changes.</li>
+        <li><strong>Passive tree:</strong> drawn with the game's art, with the differences marked.</li>
+        <li><strong>Gear:</strong> which of the guide's mods each piece has, and a button to search for it on the trade.</li>
+        <li><strong>Tooltips:</strong> for gems, supports, items and passives, without leaving the app.</li>
+      </ul>
+    </td>
     <td width="50%" valign="top">
       <h3>Craft</h3>
       <ul>
@@ -92,6 +101,29 @@ When you play _Path of Exile 2_, pricing rare items, knowing whether a piece rea
         <li><strong>Your materials:</strong> shows which ones from the plan are in your stash and which are missing.</li>
       </ul>
     </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Market</h3>
+      <ul>
+        <li><strong>Prices by category:</strong> currency, runes, essences, omens, gems and uniques, with their change and volume.</li>
+        <li><strong>Chart:</strong> since the start of the league for currency and materials; 7 days for uniques.</li>
+        <li><strong>Search by effect:</strong> type a mod to find the items that have it, with their tooltip.</li>
+        <li><strong>Favorites and alerts:</strong> target prices with alerts, also on Home, next to the biggest rises and falls.</li>
+        <li><strong>Trade button:</strong> opens the trade website with the item already filled in.</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>Wealth</h3>
+      <ul>
+        <li><strong>Stash reading:</strong> <code>F8</code> on a currency or special tab shows the price over each slot and adds the tab to your wealth. The eye next to the total hides those prices.</li>
+        <li><strong>Public tabs:</strong> also valued through the official trade.</li>
+        <li><strong>History over time:</strong> a chart with the value for each day of the league.</li>
+        <li><strong>History:</strong> everything you have checked, grouped by day.</li>
+      </ul>
+    </td>
+  </tr>
+  <tr>
     <td width="50%" valign="top">
       <h3>Maps and Temple</h3>
       <ul>
@@ -99,19 +131,6 @@ When you play _Path of Exile 2_, pricing rare items, knowing whether a piece rea
         <li><strong>Session:</strong> maps per hour, time per map, deaths and profit, based on <code>Client.txt</code>.</li>
         <li><strong>Loot per map:</strong> compares your inventory before and after. Off by default.</li>
         <li><strong>Vaal temple:</strong> <code>F8</code> reads your board in the game and the planner suggests which rooms to place.</li>
-      </ul>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>Wealth and market</h3>
-      <ul>
-        <li><strong>Stash reading:</strong> <code>F8</code> on a currency or special tab shows the price over each slot and adds the tab to your wealth.</li>
-        <li><strong>Public tabs:</strong> also valued through the official trade.</li>
-        <li><strong>History over time:</strong> a chart with the value for each day of the league.</li>
-        <li><strong>Market:</strong> prices by category, with search, tooltips and a chart since the start of the league.</li>
-        <li><strong>Favorites:</strong> target prices with alerts, and the biggest 7-day rises and falls.</li>
-        <li><strong>History:</strong> everything you have checked, grouped by day.</li>
       </ul>
     </td>
     <td width="50%" valign="top">
@@ -175,21 +194,21 @@ It opens next to the item when you press `Ctrl+C`, without taking focus away fro
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
+      <img src="docs/imagenes/en/panel-guia.png" alt="Guide view" width="100%" />
+      <br />
+      <sub><strong>Guide:</strong> what to change first, with the DPS and EHP of each change, and the compared tree.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
       <img src="docs/imagenes/en/panel-crafteo.png" alt="Craft view" width="100%" />
       <br />
       <sub><strong>Craft:</strong> current mods with their tier, and methods to get another one.</sub>
     </td>
-    <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/en/panel-templo.png" alt="Temple view" width="100%" />
-      <br />
-      <sub><strong>Temple:</strong> copy your board, or read it with <code>F8</code>, and work out which rooms to place.</sub>
-    </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/en/panel-mapas.png" alt="Maps view" width="100%" />
+      <img src="docs/imagenes/en/panel-mercado.png" alt="Market view" width="100%" />
       <br />
-      <sub><strong>Maps:</strong> last copied map and mods to avoid.</sub>
+      <sub><strong>Market:</strong> prices by category, a chart since the start of the league, the tooltip and a price alert.</sub>
     </td>
     <td width="50%" align="center" valign="top">
       <img src="docs/imagenes/en/panel-stash.png" alt="Wealth view" width="100%" />
@@ -197,9 +216,21 @@ It opens next to the item when you press `Ctrl+C`, without taking focus away fro
       <sub><strong>Wealth:</strong> total value, history and breakdown by tab.</sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/imagenes/en/panel-templo.png" alt="Temple view" width="100%" />
+      <br />
+      <sub><strong>Temple:</strong> copy your board, or read it with <code>F8</code>, and work out which rooms to place.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/imagenes/en/panel-mapas.png" alt="Maps view" width="100%" />
+      <br />
+      <sub><strong>Maps:</strong> last copied map and mods to avoid.</sub>
+    </td>
+  </tr>
 </table>
 
-> _Screenshots of the 0.8.2 interface with sample data. Item icons are downloaded when you use the app and are not shown here._
+> _Screenshots of the 0.9.0 interface with a sample build and listings. Currency prices are from poe.ninja on 24 December 2026._
 
 ---
 
@@ -211,7 +242,7 @@ It opens next to the item when you press `Ctrl+C`, without taking focus away fro
 - **Path of Exile 2 settings:**
   - **Display mode:** _Windowed Fullscreen_. In exclusive fullscreen, Windows does not allow overlays on top.
   - **Client language:** **English** _(needed to read the copied text and to query poe.ninja and the official trade)_.
-- **Optional:** [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) to enable **Upgrade** and the search for upgrades: either your installed copy or its engine, downloaded with one button (about 40 MB) in **Settings > Builds**. Without it, the app compares mods with the pieces you mark as equipped.
+- **Optional:** [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) to enable **Upgrade** and the search for upgrades: either your installed copy or its engine, downloaded with one button (about 40 MB) in **Settings > Builds**. You can update it from there too. Without PoB2, the app compares mods with the pieces you mark as equipped.
 
 ### Download and install (recommended)
 
@@ -249,6 +280,7 @@ Opening **DoryaniLab** shows the main window. When you close it, the app keeps r
 | Market chart since the start of the league | **poe2scout** | When you open an item in Market (3-hour local cache) |
 | Rares, magic items and bases | **GGG's official trade** (`/api/trade2`) | One search when you check the item (maps, manually) and each time you press **Search** |
 | Comparison with your build (Upgrade) | Local **Path of Building 2** | In the background on your PC (network only to download its engine or update your PoB2, from the official GitHub repository, with a new-version check once a day) |
+| Guides to compare your build with | The in-game build planner (`Documents\My Games\Path of Exile 2\BuildPlanner`) | When you open Guide; read only |
 | Craft bases, mods and recipes | Data included in the app, from **PoB2** and **poe2db** | Offline |
 | Current zone and session / map log | Local `logs/Client.txt` | Read-only, just the end of the file |
 | Stash tabs, temple, Ritual and Expedition | Screen reading on your PC | When you press `F8`, or by itself if you enable automatic reading |
