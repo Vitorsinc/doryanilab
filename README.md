@@ -26,7 +26,7 @@
 
 **Herramienta de escritorio todo-en-uno para _Path of Exile 2_ (Windows 10/11).**
 <br />
-Combina un **overlay rápido sobre el juego** con un **panel completo para segundo monitor**: tasación al instante, análisis real de mejoras con _Path of Building 2_, planificador de crafteo, chequeo de Waystones, planificador del templo Vaal, seguimiento de sesión y valor del stash. En español e inglés.
+Combina un **overlay rápido sobre el juego** con un **panel completo para segundo monitor**: tasación al instante, análisis real de mejoras con _Path of Building 2_, tu build comparada con una guía, precios del mercado, planificador de crafteo, chequeo de Waystones, planificador del templo Vaal, seguimiento de sesión y valor del stash. En español e inglés.
 
 <br />
 
@@ -62,7 +62,7 @@ Al jugar a _Path of Exile 2_, valorar objetos raros, saber si una pieza mejora d
       <ul>
         <li><strong>Precios al instante (poe.ninja):</strong> currency, fragmentos, runas, esencias, omens, núcleos de alma, gemas y únicos con todas sus variantes, y la tendencia de 7 días.</li>
         <li><strong>Raros, mágicos y bases (trade oficial):</strong> filtros con <code>mín – máx</code>, tier de cada mod, mods derivados (<em>pseudo</em>), DPS y defensas a calidad 20 y Rune Sockets.</li>
-        <li><strong>Precio estimado fiable:</strong> cuenta una sola oferta por vendedor y aparta las sospechosamente baratas.</li>
+        <li><strong>Precio estimado fiable:</strong> con su nivel de confianza, una sola oferta por vendedor y sin las sospechosamente baratas.</li>
         <li><strong>Ofertas comparadas:</strong> cada una mod a mod con tu item y, con una build elegida, cuánto cambia tu DPS y tu EHP. Se ordenan por precio, mejora o mejora por precio.</li>
         <li><strong>Compra al por mayor:</strong> busca currency y materiales en el trade desde la app.</li>
       </ul>
@@ -74,13 +74,22 @@ Al jugar a _Path of Exile 2_, valorar objetos raros, saber si una pieza mejora d
         <li><strong>Item copiado y pieza puesta, lado a lado:</strong> con la diferencia de cada mod y lo que perderías al cambiar.</li>
         <li><strong>Buscar mejora:</strong> elige pieza, precio máximo y mods que pedir o evitar, y la app busca en el trade lo que más sube tu build.</li>
         <li><strong>Carga tu personaje:</strong> con una build de PoB2, el código de poe.ninja o un archivo <code>.build</code> del planificador del juego.</li>
-        <li><strong>Guía:</strong> compara tu build con una del planificador del juego (árbol, skills y equipo) y dice cuánto DPS y EHP da cada cambio.</li>
         <li><strong>Cómo se calcula:</strong> elige habilidad, enemigo y condiciones para cada build.</li>
         <li><strong>PoB2 opcional:</strong> si no lo tienes, descarga su motor con un botón; si lo tienes, actualízalo desde la app.</li>
       </ul>
     </td>
   </tr>
   <tr>
+    <td width="50%" valign="top">
+      <h3>Guía</h3>
+      <ul>
+        <li><strong>Tu build frente a una guía:</strong> elige una del planificador del juego y mira qué te falta y qué te sobra.</li>
+        <li><strong>Qué hacer ahora:</strong> los supports, pasivas y piezas más importantes, con el DPS y el EHP que cambia cada uno.</li>
+        <li><strong>Árbol de pasivas:</strong> dibujado con el arte del juego, con las diferencias marcadas.</li>
+        <li><strong>Equipo:</strong> qué mods de la guía cumple cada pieza, y un botón para buscarla en el trade.</li>
+        <li><strong>Tooltips:</strong> los de gemas, supports, items y pasivas, sin salir de la app.</li>
+      </ul>
+    </td>
     <td width="50%" valign="top">
       <h3>Craft</h3>
       <ul>
@@ -92,6 +101,29 @@ Al jugar a _Path of Exile 2_, valorar objetos raros, saber si una pieza mejora d
         <li><strong>Tus materiales:</strong> indica cuáles del plan tienes en el stash y cuáles te faltan.</li>
       </ul>
     </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Mercado</h3>
+      <ul>
+        <li><strong>Precios por categorías:</strong> currency, runas, esencias, omens, gemas y únicos, con su cambio y su volumen.</li>
+        <li><strong>Gráfica:</strong> desde el inicio de la liga en currency y materiales; de 7 días en únicos.</li>
+        <li><strong>Búsqueda por efecto:</strong> escribe un mod y salen los items que lo tienen, con su tooltip.</li>
+        <li><strong>Favoritos y alertas:</strong> precio objetivo con aviso, también en Inicio, junto a las mayores subidas y bajadas.</li>
+        <li><strong>Botón Trade:</strong> abre la web del trade con el item ya puesto.</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>Patrimonio</h3>
+      <ul>
+        <li><strong>Lectura del stash:</strong> <code>F8</code> en una pestaña de currency o especial pone el precio sobre cada hueco y la suma a tu patrimonio. El ojo junto al total oculta esos precios.</li>
+        <li><strong>Pestañas públicas:</strong> también se valoran desde el trade oficial.</li>
+        <li><strong>Evolución:</strong> gráfica con el valor de cada día de la liga.</li>
+        <li><strong>Historial:</strong> todo lo que has analizado, agrupado por días.</li>
+      </ul>
+    </td>
+  </tr>
+  <tr>
     <td width="50%" valign="top">
       <h3>Mapas y Templo</h3>
       <ul>
@@ -99,19 +131,6 @@ Al jugar a _Path of Exile 2_, valorar objetos raros, saber si una pieza mejora d
         <li><strong>Sesión:</strong> mapas por hora, tiempo por mapa, muertes y beneficio, a partir de <code>Client.txt</code>.</li>
         <li><strong>Loot de cada mapa:</strong> compara tu inventario antes y después. Desactivado por defecto.</li>
         <li><strong>Templo Vaal:</strong> <code>F8</code> lee tu tablero en el juego y el planificador propone qué salas colocar.</li>
-      </ul>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>Patrimonio y mercado</h3>
-      <ul>
-        <li><strong>Lectura del stash:</strong> <code>F8</code> en una pestaña de currency o especial pone el precio sobre cada hueco y la suma a tu patrimonio.</li>
-        <li><strong>Pestañas públicas:</strong> también se valoran desde el trade oficial.</li>
-        <li><strong>Evolución:</strong> gráfica con el valor de cada día de la liga.</li>
-        <li><strong>Mercado:</strong> precios por categorías, con buscador, tooltips y gráfica desde el inicio de la liga.</li>
-        <li><strong>Favoritos:</strong> precio objetivo con aviso, y mayores subidas y bajadas de 7 días.</li>
-        <li><strong>Historial:</strong> todo lo que has analizado, agrupado por días.</li>
       </ul>
     </td>
     <td width="50%" valign="top">
@@ -211,7 +230,7 @@ Se abre junto al objeto al pulsar `Ctrl+C`, sin quitarle el foco al juego:
 - **Configuración de Path of Exile 2:**
   - **Modo de pantalla:** _Ventana sin bordes_ (_Windowed Fullscreen_). En pantalla completa exclusiva Windows no permite dibujar overlays encima.
   - **Idioma del cliente:** **Inglés** _(necesario para interpretar el texto copiado y consultar poe.ninja y el trade oficial)_.
-- **Opcional:** [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) para activar **Upgrade** y «Buscar mejora»: el que tengas instalado o, si no, su motor descargado con un botón (unos 40 MB) en **Ajustes > Builds**. Sin él, la app compara los mods con lo que marques como equipado.
+- **Opcional:** [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) para activar **Upgrade** y «Buscar mejora»: el que tengas instalado o, si no, su motor descargado con un botón (unos 40 MB) en **Ajustes > Builds**. Desde ahí también se actualiza. Sin PoB2, la app compara los mods con lo que marques como equipado.
 
 ### Descargar e instalar (recomendado)
 
@@ -249,6 +268,7 @@ Al abrir **DoryaniLab** se ve la ventana principal. Al cerrarla, la aplicación 
 | Gráfica de Mercado desde el inicio de la liga | **poe2scout** | Al abrir un item en Mercado (caché local de 3 h) |
 | Raros, mágicos y bases | **Trade oficial de GGG** (`/api/trade2`) | Una búsqueda al analizar el item (los mapas, a mano) y cada vez que pulsas **Buscar** |
 | Comparación con tu build (Upgrade) | **Path of Building 2** local | En segundo plano en tu PC (red solo para descargar su motor o actualizar tu PoB2, del repositorio oficial en GitHub, con aviso de versión nueva una vez al día) |
+| Guías con las que comparar tu build | Planificador de builds del juego (`Documentos\My Games\Path of Exile 2\BuildPlanner`) | Al abrir Guía; solo lectura |
 | Bases, mods y recetas de Craft | Datos incluidos en la app, de **PoB2** y **poe2db** | Sin conexión |
 | Zona actual y registro de sesión / mapas | `logs/Client.txt` local | Solo lectura local del final del archivo |
 | Pestañas del stash, templo, Ritual y Expedición | Lectura de la pantalla en tu PC | Al pulsar `F8`, o sola si activas la lectura automática |
