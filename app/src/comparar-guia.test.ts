@@ -350,7 +350,7 @@ describe('compararMods', () => {
   it('marca lo que se tiene, lo que se queda corto y lo que falta', () => {
     const mios = ['+80 to maximum Life', '+18% to Cold Resistance', '+12% to Cold Resistance', 'Adds 6 to 14 Physical Damage', 'Bonded: +5% to Fire Resistance'];
     expect(compararMods(['+100 to maximum Life', '30% to Cold Resistance', 'Adds 5 to 10 Physical Damage', '+5% to Fire Resistance'], mios)).toEqual([
-      { texto: '+100 to maximum Life', estado: 'menos', mio: '+80 to maximum Life' },
+      { texto: '+100 to maximum Life', estado: 'menos' },
       { texto: '30% to Cold Resistance', estado: 'igual' }, // implícito y explícito se suman
       { texto: 'Adds 5 to 10 Physical Damage', estado: 'igual' },
       { texto: '+5% to Fire Resistance', estado: 'falta' }, // «Bonded» no cuenta

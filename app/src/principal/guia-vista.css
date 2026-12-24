@@ -21,8 +21,6 @@
 .guia-menos { color: var(--bad); }
 .guia-marca { flex: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 18px; height: 18px; border: 1px solid; border-radius: 3px; font: 700 11px/1 var(--font-body); }
 .guia-marca.v-mejora { color: var(--good); }
-.guia-marca.v-empeora { color: var(--bad); }
-.guia-marca.v-incierto { color: var(--warn, #d9a441); }
 :is(.guia-mas, .guia-menos) { font-weight: 700; }
 .guia-unico { color: var(--rarity-unique, var(--text-strong)); }
 .guia-nota { margin: 6px 0; }
@@ -100,8 +98,9 @@
 .guia-cab strong.guia-unico { color: var(--rarity-unique); }
 .guia-cab .guia-hueco { display: block; font-size: 0.9em; }
 .guia-tarjeta > ul { margin-top: 6px !important; }
-.guia-mod { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; align-items: start; margin-top: 3px; color: var(--mod-color, var(--text-main)); }
-.guia-mod small { display: block; color: var(--text-muted); }
+.guia-tarjeta .frente { margin-top: 6px; }
+.guia-tarjeta .frente:empty { display: none; }
+.guia-tarjeta .perdidos { margin-inline: 0; font-size: var(--fs-sm); }
 .guia-llevas { margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--border-subtle); }
 
 /* Ficha de una gema o un item: siempre oscura, con el marco de su rareza (src/arte-poe) */
@@ -129,5 +128,4 @@
 .guia-ficha .is-mod { color: #8888ff; }
 .guia-ficha .is-tenue { color: #8f8f8f; }
 .guia-ficha .is-corrupto { color: #e03030; }
-.guia-ficha .is-marcado { display: flex; justify-content: center; gap: 8px; margin-top: 3px; }
 .guia-carta-notas { padding: 8px 12px; background: #0a0a0c; border: 1px solid #3a3630; border-top: 0; text-align: center; }
