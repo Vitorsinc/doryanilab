@@ -7,6 +7,8 @@ Versión de prueba de DoryaniLab: overlay de precios para Path of Exile 2 (Windo
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/doryanilab/blob/main/docs/instalacion.md).
 
 Novedades de la 0.11.1:
+- Mapas: busca en los mods a evitar por su nombre o por el texto del juego, también en los ajustes del overlay.
+- Mapas: «Desmarcar todos» quita de una vez todos los mods a evitar.
 - Arreglado: la app no encontraba el registro del juego (Client.txt) si el juego o Steam estaban en otra unidad o carpeta.
 - Arreglado: no salían las builds ni los filtros si la carpeta Documentos estaba en otra unidad.
 - Arreglado: no se encontraba un Path of Building 2 portable o en otra carpeta. Si es portable, ábrelo una vez con DoryaniLab en marcha.

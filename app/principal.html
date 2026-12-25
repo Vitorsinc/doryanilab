@@ -1090,7 +1090,6 @@
                 <span title="Los marcados muestran «Evitar» (rojo) en el overlay y aquí.">Mods de mapa a evitar</span>
                 <span class="panel-title-right">
                   <span class="c-muted num" id="mapas-evitar-count" style="font-size: var(--fs-sm);"></span>
-                  <button type="button" class="btn-link" id="btn-reset-mapas-vista">Por defecto</button>
                 </span>
               </div>
               <div class="mapas-buscador">
@@ -1105,6 +1104,11 @@
                 </div>
                 <div id="mapas-buscador-textos"></div>
                 <div class="c-muted">Pégalo en el buscador del stash con el juego en inglés: se iluminan los waystones que llevan mods marcados.</div>
+              </div>
+              <div class="mapas-evitar-barra">
+                <input type="search" class="mapas-evitar-buscar" id="mapas-evitar-buscar" placeholder="Buscar mod" aria-label="Buscar en los mods de mapa a evitar" autocomplete="off" spellcheck="false">
+                <button type="button" class="btn-link" id="btn-ninguno-mapas-vista" title="Desmarca todos los mods">Desmarcar todos</button>
+                <button type="button" class="btn-link" id="btn-reset-mapas-vista" title="Vuelve a marcar los que vienen de serie">Por defecto</button>
               </div>
               <div class="mapas-evitar-grid" id="mapas-evitar-list"></div>
             </article>

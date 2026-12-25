@@ -303,6 +303,53 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
   },
 ];
 
+/**
+ * Todos los mods negativos que pueden salir hoy en un Waystone (RePoE, poe2/mods.json: prefijos y sufijos con peso > 0 y
+ * los profanados de Abyss), como los escribe el juego y con «#» en vez del valor.
+ */
+export const MODS_WAYSTONE: readonly string[] = [
+  '-#% maximum Player Resistances',
+  'Monster Damage Penetrates #% Elemental Resistances',
+  'Monsters deal #% of Damage as Extra Chaos',
+  'Monsters deal #% of Damage as Extra Cold',
+  'Monsters deal #% of Damage as Extra Fire',
+  'Monsters deal #% of Damage as Extra Lightning',
+  'Monsters have #% increased Critical Hit Chance',
+  'Monsters have +#% Critical Damage Bonus',
+  'Players have #% less Recovery Rate of Life and Energy Shield',
+  'Players are periodically Cursed with Elemental Weakness',
+  'Players are periodically Cursed with Enfeeble',
+  'Players are periodically Cursed with Temporal Chains',
+  '#% increased Monster Damage',
+  'Monsters have #% increased Attack, Cast and Movement Speed',
+  'Players have #% less Cooldown Recovery Rate',
+  'Players gain #% reduced Flask Charges',
+  'Area has patches of Chilled Ground',
+  'Area has patches of Ignited Ground',
+  'Area has patches of Shocked Ground',
+  'Area has patches of Mana Siphoning Ground',
+  'Monsters take #% reduced Extra Damage from Critical Hits',
+  'Monsters are Armoured',
+  'Monsters are Evasive',
+  'Players are Marked for Death for 10 seconds',
+  'Players and their Minions deal no damage for 3 out of every 10 seconds',
+  "Players have #% less Movement and Skill Speed for each time they've used a Skill Recently",
+  'Monsters inflict 1 Grasping Vine on Hit',
+  'Natural Rare Monsters in Area Eat the Souls of slain Monsters in their Presence',
+  '#% more Monster Life',
+  'Monsters gain #% of maximum Life as Extra maximum Energy Shield',
+  '+#% Monster Elemental Resistances',
+  '#% less effect of Curses on Monsters',
+  'Monsters have #% increased Ailment Threshold',
+  'Monsters have #% increased Stun Threshold',
+  'Monster have #% increased Elemental Ailment Application',
+  'Monsters have #% chance to Poison on Hit',
+  'Monsters have #% chance to inflict Bleeding on Hit',
+  'Monsters Break Armour equal to #% of Physical Damage dealt',
+  'Monsters have #% increased Stun Buildup',
+  'Monsters have #% increased Accuracy Rating',
+];
+
 const SEPARADOR = '--------';
 
 const LINEA_NO_MOD_MAPA = /^(Corrupted|Unidentified|Mirrored|Split|Unmodifiable|Sanctified|Fractured Item$|Note:|Requires|Item Level:|Stack Size:|Sockets:|Quality|Level:|Waystone Tier:|Revives Available:|Monster Pack Size:|Item Rarity:|Item Quantity:|Magic Monsters:|Rare Monsters:|Waystone Drop Chance:|Uses Remaining:|Delirious:|Place into|Right click|Shift click|Can be|Can only be|Travel to|Waystones can only|Tablets are consumed)/i;
@@ -312,6 +359,29 @@ const SUFIJOS_MOD = /\s*\((?:implicit|rune|enchant|desecrated|fractured|crafted)
 /** Devuelve los patrones configurables como «Mods de mapa a evitar» (todos menos los buenos). */
 export function patronesEvitables(patrones: readonly PatronModMapa[] = PATRONES_MAPA_DEFECTO): PatronModMapa[] {
   return patrones.filter((p) => p.nivel !== 'bueno');
+}
+
+/** Mods del juego que entran en un patrón. */
+export function modsDePatron(p: PatronModMapa): string[] {
+  const re = new RegExp(p.texto, 'i');
+  return MODS_WAYSTONE.filter((m) => re.test(m));
+}
+
+const paraBuscar = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/**
+ * Los evitables que contienen todas las palabras, en el nombre de la app o en el texto del juego. `lineas`: los mods del
+ * juego que coinciden, para saber por qué sale cada uno.
+ */
+export function buscarModsMapa(consulta: string): { patron: PatronModMapa; lineas: string[] }[] {
+  const palabras = paraBuscar(consulta).split(/\s+/).filter(Boolean);
+  if (!palabras.length) return patronesEvitables().map((patron) => ({ patron, lineas: [] }));
+  const casa = (s: string) => palabras.every((p) => paraBuscar(s).includes(p));
+  return patronesEvitables().flatMap((patron) => {
+    const mods = modsDePatron(patron);
+    const lineas = mods.filter(casa);
+    return lineas.length || casa(`${patron.etiqueta} ${patron.categoria}`) ? [{ patron, lineas }] : [];
+  });
 }
 
 /** Ids seleccionados por defecto en `ajustes.mapasPeligro`: todos los de nivel `'peligro'`. */
