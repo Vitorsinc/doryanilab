@@ -8,6 +8,8 @@ Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.c
 
 Novedades de la 0.11.1:
 - Arreglado: la app no encontraba el registro del juego (Client.txt) si el juego o Steam estaban en otra unidad o carpeta.
+- Arreglado: no salían las builds ni los filtros si la carpeta Documentos estaba en otra unidad.
+- Arreglado: no se encontraba un Path of Building 2 portable o en otra carpeta. Si es portable, ábrelo una vez con DoryaniLab en marcha.
 
 Novedades de la 0.11.0:
 - Mapas: copia un texto para el buscador del stash que ilumina los waystones con los mods que evitas.

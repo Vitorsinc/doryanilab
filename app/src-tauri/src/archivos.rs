@@ -8,19 +8,9 @@ use std::path::{Path, PathBuf};
 /// Nombre del archivo de configuración que guarda el juego en Documentos\My Games\Path of Exile 2.
 const CONFIG: &str = "poe2_production_Config.ini";
 
-/// Carpetas «Documentos\My Games\Path of Exile 2» posibles (también si Documentos está en OneDrive).
+/// Carpetas «Documentos\My Games\Path of Exile 2» que existen, esté donde esté Documentos.
 pub(crate) fn carpetas_juego() -> Vec<PathBuf> {
-    let mut v = Vec::new();
-    for var in ["USERPROFILE", "OneDrive", "OneDriveConsumer"] {
-        if let Ok(base) = std::env::var(var) {
-            for documentos in ["Documents", "Documentos"] {
-                v.push(PathBuf::from(&base).join(documentos).join("My Games").join("Path of Exile 2"));
-            }
-        }
-    }
-    v.retain(|d| d.is_dir());
-    v.dedup();
-    v
+    crate::instalacion::documentos().into_iter().map(|d| d.join("My Games").join("Path of Exile 2")).filter(|d| d.is_dir()).collect()
 }
 
 /// Carpeta del juego en Documentos: la que tiene la configuración más reciente.
