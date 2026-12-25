@@ -103,7 +103,7 @@ Para los raros, el panel puntúa cada mod de 0 a 5 (lo buscado que suele ser y l
 ## Reglas que sigue
 
 - Lee el portapapeles una sola vez por cada Ctrl+C (o atajo de analizar) que pulsas, y solo con el juego activo. Para saber que has copiado algo mira el contador de cambios del portapapeles de Windows, que no lee su contenido.
-- Por defecto se analiza con el Ctrl+C del propio juego. Si eliges otra tecla (Ajustes > Lectura y atajos), solo funciona esa y cada pulsación envía al juego un único Ctrl+C. Nunca lee su memoria.
+- Por defecto se analiza con el Ctrl+C del propio juego. Si eliges otra tecla (Ajustes > Lectura y atajos), solo funciona esa y cada pulsación envía al juego un único Ctrl+C. Si combina Ctrl o Alt con una letra, un número, una flecha o el espacio, el juego no recibe esa tecla: así Alt+D no mueve al personaje si juegas con WASD. Nunca lee su memoria.
 - Chat: cada atajo o botón que pulsas envía una sola línea (un comando o un mensaje). Nada se envía solo. Para enviarla se pega desde el portapapeles, que después recupera el texto que tenía.
 - `Client.txt`: con las tarjetas activadas se leen las líneas nuevas del registro del juego. Solo se muestran las ofertas de compra; el resto de la conversación se descarta y no se guarda nada.
 - «Registrar el loot de cada mapa» está apagado por defecto. Con el atajo de captura lee la pantalla una vez por pulsación. «Al abrir el inventario» la mira sola cada poco mientras juegas: las [normas de GGG](https://www.pathofexile.com/developer/docs) piden una pulsación manual por lectura, así que esa opción queda bajo tu responsabilidad.
