@@ -1,9 +1,57 @@
-//! Dónde está instalado Path of Exile 2: el juego abierto, el cliente de GGG, Steam o Epic, en cualquier unidad.
-//! Solo lectura: registro de Windows, listas de Steam y Epic, y la ruta del programa de la ventana del juego
+//! Dónde están Path of Exile 2, Path of Building 2 y la carpeta Documentos, en cualquier unidad.
+//! Solo lectura: registro de Windows, listas de Steam y Epic, y la ruta de los programas del juego y de PoB2
 //! (la misma que enseña el Administrador de tareas; no se abre su memoria).
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
+use tauri::{AppHandle, Manager};
+
+pub(crate) const EXE_POB2: &str = "Path of Building-PoE2.exe";
+
+/// Archivo donde se recuerda la carpeta de un PoB2 portable: no deja rastro en Windows y solo se ve si está abierto.
+static RECUERDO_POB2: OnceLock<PathBuf> = OnceLock::new();
+
+/// Se llama una vez, al arrancar la app.
+pub fn preparar(app: &AppHandle) {
+    if let Ok(d) = app.path().app_data_dir() {
+        let _ = RECUERDO_POB2.set(d.join("carpeta-pob2.txt"));
+    }
+}
+
+/// PoB2 fuera de su carpeta habitual: la que apuntó su instalador, la recordada o la del que está abierto.
+pub(crate) fn pob2_en_otra_carpeta() -> Option<PathBuf> {
+    let instalada = imp::texto_usuario(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Path of Building Community (PoE2)", "InstallLocation");
+    let recordada = || std::fs::read_to_string(RECUERDO_POB2.get()?).ok();
+    if let Some(d) = instalada.and_then(|t| carpeta_de_pob2(&t)).or_else(|| carpeta_de_pob2(&recordada()?)) {
+        return Some(d);
+    }
+    let abierta = imp::programa_abierto(EXE_POB2)?;
+    let dir = carpeta_de_pob2(&abierta.parent()?.to_string_lossy())?;
+    if let Some(archivo) = RECUERDO_POB2.get() {
+        let _ = std::fs::create_dir_all(archivo.parent()?);
+        let _ = std::fs::write(archivo, dir.to_string_lossy().as_bytes());
+    }
+    Some(dir)
+}
+
+/// La carpeta (a veces entre comillas) si de verdad tiene un PoB2 completo.
+fn carpeta_de_pob2(texto: &str) -> Option<PathBuf> {
+    let dir = PathBuf::from(texto.trim().trim_matches('"'));
+    (dir.is_absolute() && dir.join(EXE_POB2).is_file() && dir.join("manifest.xml").is_file()).then_some(dir)
+}
+
+/// Carpetas Documentos posibles: la que dice Windows (aunque se haya movido) y las habituales.
+pub(crate) fn documentos() -> Vec<PathBuf> {
+    // Windows guarda la ruta con variables («%USERPROFILE%\Documents»), que ya llegan resueltas.
+    let mut v: Vec<PathBuf> =
+        imp::texto_usuario(r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders", "Personal").map(PathBuf::from).into_iter().collect();
+    for var in ["USERPROFILE", "OneDrive", "OneDriveConsumer"] {
+        if let Ok(base) = std::env::var(var) {
+            v.extend(["Documents", "Documentos"].map(|d| PathBuf::from(&base).join(d)));
+        }
+    }
+    sin_repetir(v)
+}
 
 /// Última carpeta vista con el juego abierto: sirve también cuando ya se ha cerrado.
 static ABIERTA: Mutex<Option<PathBuf>> = Mutex::new(None);
@@ -70,7 +118,7 @@ fn carpetas_epic(manifiestos: &Path) -> Vec<PathBuf> {
 }
 
 /// Con barras de Windows y sin repetir: Steam escribe la misma carpeta con otras barras y en minúsculas.
-fn sin_repetir(rutas: Vec<PathBuf>) -> Vec<PathBuf> {
+pub(crate) fn sin_repetir(rutas: Vec<PathBuf>) -> Vec<PathBuf> {
     let mut vistas = std::collections::HashSet::new();
     rutas
         .into_iter()
@@ -83,7 +131,8 @@ fn sin_repetir(rutas: Vec<PathBuf>) -> Vec<PathBuf> {
 #[cfg(windows)]
 mod imp {
     use std::path::PathBuf;
-    use windows_sys::Win32::Foundation::{CloseHandle, ERROR_SUCCESS};
+    use windows_sys::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
     use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
     use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
     use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, GetWindowThreadProcessId};
@@ -111,15 +160,48 @@ mod imp {
         (r == ERROR_SUCCESS && !t.is_empty()).then_some(t)
     }
 
-    /// Ruta del programa de la ventana del juego. El permiso pedido solo deja consultar datos básicos, no leer memoria.
+    /// Ruta del programa de la ventana del juego.
     pub fn programa_del_juego() -> Option<PathBuf> {
-        // SAFETY: las cadenas acaban en 0, `largo` son los caracteres de `datos` y el proceso se cierra siempre.
+        let mut pid = 0u32;
+        // SAFETY: las cadenas acaban en 0; si no hay ventana no se pregunta por ella.
         unsafe {
             let hwnd = FindWindowW(ancho("POEWindowClass").as_ptr(), ancho("Path of Exile 2").as_ptr());
-            let mut pid = 0u32;
             if hwnd.is_null() || GetWindowThreadProcessId(hwnd, &mut pid) == 0 {
                 return None;
             }
+        }
+        ruta_del_proceso(pid)
+    }
+
+    /// Ruta del programa abierto con ese nombre de archivo.
+    pub fn programa_abierto(exe: &str) -> Option<PathBuf> {
+        // SAFETY: `dwSize` dice el tamaño de la estructura, como pide Windows, y la lista se cierra siempre.
+        let pid = unsafe {
+            let lista = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            if lista == INVALID_HANDLE_VALUE {
+                return None;
+            }
+            let mut p: PROCESSENTRY32W = std::mem::zeroed();
+            p.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+            let mut hay = Process32FirstW(lista, &mut p) != 0;
+            let mut pid = None;
+            while hay && pid.is_none() {
+                let fin = p.szExeFile.iter().position(|&c| c == 0).unwrap_or(p.szExeFile.len());
+                if String::from_utf16_lossy(&p.szExeFile[..fin]).eq_ignore_ascii_case(exe) {
+                    pid = Some(p.th32ProcessID);
+                }
+                hay = Process32NextW(lista, &mut p) != 0;
+            }
+            CloseHandle(lista);
+            pid
+        };
+        ruta_del_proceso(pid?)
+    }
+
+    /// El permiso pedido solo deja consultar datos básicos del programa, no leer su memoria.
+    fn ruta_del_proceso(pid: u32) -> Option<PathBuf> {
+        // SAFETY: `largo` son los caracteres de `datos` y el proceso se cierra siempre.
+        unsafe {
             let proceso = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
             if proceso.is_null() {
                 return None;
@@ -142,6 +224,9 @@ mod imp {
         None
     }
     pub fn programa_del_juego() -> Option<std::path::PathBuf> {
+        None
+    }
+    pub fn programa_abierto(_: &str) -> Option<std::path::PathBuf> {
         None
     }
 }
@@ -179,6 +264,33 @@ mod tests {
     fn la_misma_carpeta_no_se_repite() {
         let r = sin_repetir(vec![r"C:\Program Files (x86)\Steam".into(), "c:/program files (x86)/steam".into(), r"D:\Poe\".into(), "".into()]);
         assert_eq!(r, vec![PathBuf::from(r"C:\Program Files (x86)\Steam"), PathBuf::from(r"D:\Poe")]);
+    }
+
+    #[test]
+    fn pob2_en_otra_carpeta_tiene_que_estar_completo() {
+        let d = carpeta("pob2");
+        std::fs::write(d.join(EXE_POB2), "").unwrap();
+        assert_eq!(carpeta_de_pob2(&d.to_string_lossy()), None);
+        std::fs::write(d.join("manifest.xml"), "").unwrap();
+        assert_eq!(carpeta_de_pob2(&format!("\"{}\"", d.display())), Some(d.clone()));
+        assert_eq!(carpeta_de_pob2(""), None);
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn encuentra_un_programa_abierto_por_su_nombre() {
+        let yo = std::env::current_exe().unwrap();
+        let ruta = imp::programa_abierto(&yo.file_name().unwrap().to_string_lossy()).unwrap();
+        assert_eq!(ruta.file_name(), yo.file_name());
+        assert_eq!(imp::programa_abierto("no-existe-doryanilab.exe"), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn documentos_llega_con_las_variables_resueltas() {
+        let d = documentos();
+        assert!(d[0].is_absolute() && !d[0].to_string_lossy().contains('%'), "{d:?}");
     }
 
     /// Con el juego abierto: `cargo test juego_abierto -- --ignored --nocapture`.

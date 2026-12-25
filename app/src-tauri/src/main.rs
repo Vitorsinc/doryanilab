@@ -1870,6 +1870,7 @@ fn main() {
         .setup(move |app| {
             arranque::migrar_entrada(app.handle());
             pob_motor::preparar(app.handle());
+            instalacion::preparar(app.handle());
             pob_instalado::preparar(app.handle());
             app.state::<red::Red>().cargar_poesessid(app.handle());
             app.state::<red::Red>().cargar_limites(app.handle());
