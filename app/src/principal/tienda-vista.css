@@ -1,0 +1,65 @@
+/* «Tu tienda», en Patrimonio: filtros y botones arriba, y la lista con desplazamiento propio. */
+.tie-barra {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-bottom: 8px;
+}
+.tie-filtros { display: flex; flex-wrap: wrap; gap: 2px; }
+#stash-tienda .tie-filtro {
+  height: 26px;
+  min-height: 0;
+  padding: 0 9px;
+  background: transparent;
+  border: 1px solid transparent;
+  box-shadow: none;
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+#stash-tienda .tie-filtro:hover { background: var(--omp-sunken); border-color: transparent; color: var(--text-strong); }
+#stash-tienda .tie-filtro[aria-pressed='true'] {
+  background: var(--t-accent-soft, var(--omp-sunken));
+  border-color: var(--t-accent-border, var(--border-bronze));
+  color: var(--text-strong);
+}
+#stash-tienda .tie-filtro .num { margin-left: 4px; color: var(--text-muted); }
+.tie-acciones { margin-left: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: var(--fs-sm); }
+#stash-tienda .stash-alert { margin-bottom: 8px; }
+
+.tie-lista {
+  max-height: max(260px, calc(100vh - 296px));
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  margin-right: -12px;
+  padding-right: 4px;
+}
+/* Con un aviso encima queda menos sitio. */
+#stash-tienda:has(.stash-alert) .tie-lista { max-height: max(260px, calc(100vh - 338px)); }
+.tie-tabla th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-control);
+}
+.tie-tabla :is(th, td):not(:first-child) { white-space: nowrap; width: 1%; }
+.tie-tabla td:first-child { max-width: 0; }
+.tie-tabla .item-cell { min-width: 0; }
+.tie-textos { min-width: 0; }
+.tie-textos > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#stash-tienda .tie-orden {
+  min-height: 0;
+  height: auto;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+#stash-tienda .tie-orden:hover { background: none; color: var(--text-strong); }
+.tie-tabla :is(th, td).tie-consejo { padding-left: 18px; }
+.tie-tabla td.tie-botones > div { display: flex; justify-content: flex-end; align-items: center; gap: 6px; min-height: 26px; }
+.tie-pie { margin: 8px 0 0; font-size: var(--fs-sm); color: var(--text-muted); }
