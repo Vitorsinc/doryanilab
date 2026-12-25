@@ -4,6 +4,7 @@ New in 0.11.1:
 - Fixed: the app could not find the game log (Client.txt) when the game or Steam was on another drive or folder.
 - Fixed: builds and filters were missing when the Documents folder was on another drive.
 - Fixed: a portable Path of Building 2, or one in another folder, was not found. If it is portable, open it once while DoryaniLab is running.
+- Fixed: when playing with WASD, a shortcut with a movement key (Alt+D…) moved the character and did not open Price Check.
 
 New in 0.11.0:
 - Maps: copy a text for the stash search that highlights waystones with the mods you avoid.

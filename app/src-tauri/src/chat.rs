@@ -66,6 +66,11 @@ impl Chat {
     pub fn es_mio(&self, secuencia: u32) -> bool {
         self.pegando.load(Ordering::SeqCst) || self.secuencia.load(Ordering::SeqCst) == secuencia
     }
+
+    /// Atajos de los comandos.
+    pub fn atajos(&self) -> Vec<Shortcut> {
+        self.comandos.lock().unwrap().iter().map(|(a, _)| *a).collect()
+    }
 }
 
 /// Una sola línea imprimible: un salto de línea enviaría un segundo mensaje.
@@ -217,6 +222,7 @@ pub fn configurar_comandos(app: AppHandle, comandos: Vec<Comando>) -> Result<(),
         }
     }
     sincronizar_comandos(&app);
+    crate::teclas::sincronizar(&app);
     Ok(())
 }
 

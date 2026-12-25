@@ -29,6 +29,7 @@ mod ritual;
 mod sistema;
 mod stash;
 mod tapado;
+mod teclas;
 mod ventana;
 
 use std::collections::HashMap;
@@ -592,6 +593,42 @@ fn sincronizar_captura(app: &AppHandle) {
     }
 }
 
+/// Atajos que funcionan con el juego delante. El de cerrar no está: solo vale con el panel a la vista.
+fn atajos_en_juego(app: &AppHandle) -> Vec<Shortcut> {
+    let estado = app.state::<Arc<Estado>>();
+    let propios = {
+        let a = estado.atajos.lock().unwrap();
+        [a.principal, a.ultimo, a.analizar]
+    };
+    let captura = estado.captura.lock().unwrap().0;
+    propios.into_iter().chain([captura]).flatten().chain(app.state::<chat::Chat>().atajos()).collect()
+}
+
+/// Una pulsación de cualquiera de los atajos, la avise Windows o el gancho de `teclas`.
+fn atajo_pulsado(app: &AppHandle, shortcut: &Shortcut) {
+    let (cerrar, principal, ultimo, analizar) = {
+        let a = app.state::<Arc<Estado>>();
+        let a = a.atajos.lock().unwrap();
+        (a.cerrar, a.principal, a.ultimo, a.analizar)
+    };
+    let captura = app.state::<Arc<Estado>>().captura.lock().unwrap().0;
+    if Some(*shortcut) == captura {
+        capturar(app);
+    } else if Some(*shortcut) == cerrar {
+        ocultar_panel(app);
+    } else if Some(*shortcut) == principal {
+        mostrar_principal(app);
+    } else if Some(*shortcut) == analizar {
+        pedir_copia(app);
+    } else if Some(*shortcut) == ultimo {
+        // Una lectura del portapapeles por pulsación del usuario, como «Mostrar el último item».
+        let texto = app.clipboard().read_text().unwrap_or_default();
+        mostrar_o_principal(app, texto, "atajo");
+    } else {
+        chat::pulsado(app, shortcut);
+    }
+}
+
 /// Texto leído de la última captura (zona del libro de runas), con el tamaño de la foto para situarlo.
 #[derive(serde::Serialize, Clone)]
 struct CapturaTexto {
@@ -694,6 +731,7 @@ fn configurar_captura(app: AppHandle, atajo: String) -> Result<(), String> {
         }
     }
     sincronizar_captura(&app);
+    teclas::sincronizar(&app);
     Ok(())
 }
 
@@ -722,6 +760,7 @@ fn pedir_copia(app: &AppHandle) {
 fn configurar_atajos(app: AppHandle, cerrar: String, principal: String, ultimo: String, analizar: Option<String>) -> Result<(), String> {
     let r = cambiar_atajos(&app, &cerrar, &principal, &ultimo, analizar.as_deref().unwrap_or_default());
     sincronizar_analizar(&app);
+    teclas::sincronizar(&app);
     r
 }
 
@@ -1420,6 +1459,7 @@ fn vigilar_portapapeles(app: AppHandle) {
                     sincronizar_captura(&app2);
                     chat::sincronizar_comandos(&app2);
                     chat::sincronizar_tarjetas(&app2);
+                    teclas::sincronizar(&app2);
                 });
             }
             let actual = sistema::secuencia_portapapeles();
@@ -1833,32 +1873,13 @@ fn main() {
                     if event.state() != ShortcutState::Pressed {
                         return;
                     }
-                    let (cerrar, principal, ultimo, analizar) = {
-                        let a = app.state::<Arc<Estado>>();
-                        let a = a.atajos.lock().unwrap();
-                        (a.cerrar, a.principal, a.ultimo, a.analizar)
-                    };
-                    let captura = app.state::<Arc<Estado>>().captura.lock().unwrap().0;
-                    if Some(*shortcut) == captura {
-                        capturar(app);
-                    } else if Some(*shortcut) == cerrar {
-                        ocultar_panel(app);
-                    } else if Some(*shortcut) == principal {
-                        mostrar_principal(app);
-                    } else if Some(*shortcut) == analizar {
-                        pedir_copia(app);
-                    } else if Some(*shortcut) == ultimo {
-                        // Una lectura del portapapeles por pulsación del usuario, como «Mostrar el último item».
-                        let texto = app.clipboard().read_text().unwrap_or_default();
-                        mostrar_o_principal(app, texto, "atajo");
-                    } else {
-                        chat::pulsado(app, shortcut);
-                    }
+                    atajo_pulsado(app, shortcut);
                 })
                 .build(),
         )
         .manage(estado)
         .manage(chat::Chat::default())
+        .manage(teclas::Teclas::default())
         .manage(red::Red::new())
         .manage(pob::Pob::default())
         // Se muestra cuando la página ya está cargada, para que no se vea un destello en blanco.
