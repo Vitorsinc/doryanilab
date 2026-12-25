@@ -4,8 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DoryaniLab</title>
-  <!-- En desarrollo los estilos llegan con el JS, unos segundos después: hasta entonces, fondo liso. Lo muestra principal.css. -->
-  <style>html { background: #0e1215; } body { visibility: hidden; }</style>
+  <!-- En desarrollo los estilos llegan con el JS, unos segundos después: hasta entonces, fondo liso. Lo muestra principal.css.
+       Va en un archivo: con un <style> aquí, Tauri añade un nonce al CSP y la app publicada ignora todos los style="…". -->
+  <link rel="stylesheet" href="/arranque.css" />
 </head>
 <body>
   <div class="app-shell">
