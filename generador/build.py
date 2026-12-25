@@ -39,6 +39,7 @@ T={
  opt='Path of Building 2 is optional. If you don’t have it, the app can download its engine for you. DoryaniLab itself is available in English and Spanish.',
  bug='Report a problem',
  legal='This product isn’t affiliated with or endorsed by Grinding Gear Games in any way. Path of Exile is a trademark of Grinding Gear Games.',
+ kofi='DoryaniLab is free. If you find it useful, you can <a href="https://ko-fi.com/vitorsinc">support me on Ko-fi</a>.',
  cred='GPL-3.0 licence. Built with the work of Path of Building Community, LazyPoe2 and Temple Solver.'),
 'es':dict(
  title='DoryaniLab: overlay gratis para Path of Exile 2 con precios y mejoras',
@@ -74,6 +75,7 @@ T={
  opt='Path of Building 2 es opcional. Si no lo tienes, la app puede descargar su motor. DoryaniLab está en español y en inglés.',
  bug='Avisar de un fallo',
  legal='Este producto no está afiliado a Grinding Gear Games ni respaldado por ellos de ninguna manera. Path of Exile es una marca registrada de Grinding Gear Games.',
+ kofi='DoryaniLab es gratis. Si te sirve, puedes <a href="https://ko-fi.com/vitorsinc">apoyarme en Ko-fi</a>.',
  cred='Licencia GPL-3.0. Hecha con el trabajo de Path of Building Community, LazyPoe2 y Temple Solver.')}
 CSS='''
 :root{color-scheme:dark;--slate:#0e1215;--teal:#123c3b;--bright:#5fc0b7;--ink:#f6f0dd;--soft:#c9c3b1;--gold:#d5c98d;--ruby:#d2434a;--line:#d5c98d3d}
@@ -136,7 +138,7 @@ def body(l,r,other):
 <section class="feat" id="{l}-features"><div class="w"><h2>{t["fh"]}</h2><ul class="gal">{gal}</ul><p class="cap">{t["cap"]}</p></div></section>
 <section class="priv" id="{l}-privacy"><div class="w"><h2>{t["ph"]}</h2><div class="two"><div><h3>{t["yes"]}</h3><ul>{li(t["yl"])}</ul></div><div class="no"><h3>{t["no"]}</h3><ul>{li(t["nl"])}</ul></div></div></div></section>
 <section class="inst" id="{l}-install"><div class="w"><h2>{t["ih"]}</h2><ol>{li(t["il"])}</ol><p class="opt">{t["opt"]}</p><div class="btns"><a class="btn" href="{DL}">{t["dl"]}</a><a href="{GH}/issues">{t["bug"]}</a></div></div></section></main>
-<footer><div class="w"><p>{t["legal"]}</p><p>{t["cred"]}</p></div></footer>'''
+<footer><div class="w"><p>{t["kofi"]}</p><p>{t["legal"]}</p><p>{t["cred"]}</p></div></footer>'''
 def page(l):
  t=T[l];r='' if l=='en' else '../';u=URL+('' if l=='en' else 'es/')
  ld=json.dumps({"@context":"https://schema.org","@type":"SoftwareApplication","name":"DoryaniLab","applicationCategory":"GameApplication","operatingSystem":"Windows 10, Windows 11","url":u,"downloadUrl":DL,"description":t['desc'],"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}},ensure_ascii=False)
