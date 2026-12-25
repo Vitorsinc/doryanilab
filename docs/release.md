@@ -6,6 +6,9 @@ Versión de prueba de DoryaniLab: overlay de precios para Path of Exile 2 (Windo
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/doryanilab/blob/main/docs/instalacion.md).
 
+Novedades de la 0.11.1:
+- Arreglado: la app no encontraba el registro del juego (Client.txt) si el juego o Steam estaban en otra unidad o carpeta.
+
 Novedades de la 0.11.0:
 - Mapas: copia un texto para el buscador del stash que ilumina los waystones con los mods que evitas.
 - Mapas: pon lo que te cuestan el waystone y las tablets y verás el beneficio real de cada mapa.

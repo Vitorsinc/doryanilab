@@ -1,6 +1,7 @@
 // Zona actual del personaje leyendo el registro del juego (logs/Client.txt).
 // Solo lectura del final del archivo de texto que escribe el propio cliente; no toca memoria ni otros archivos del juego.
 
+use crate::instalacion;
 use serde::Serialize;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -28,42 +29,12 @@ pub struct EstadoZona {
     pub zona: Option<Zona>,
 }
 
-/// Bibliotecas de Steam: las carpetas por defecto y las que lista `steamapps\libraryfolders.vdf`.
-pub(crate) fn bibliotecas_steam() -> Vec<PathBuf> {
-    let mut steam = vec![PathBuf::from(r"C:\Program Files (x86)\Steam"), PathBuf::from(r"C:\Program Files\Steam")];
-    for raiz in steam.clone() {
-        if let Ok(vdf) = std::fs::read_to_string(raiz.join(r"steamapps\libraryfolders.vdf")) {
-            steam.extend(rutas_vdf(&vdf));
-        }
-    }
-    steam.dedup();
-    steam
-}
-
-/// Valores «path» de un `libraryfolders.vdf`.
-pub(crate) fn rutas_vdf(vdf: &str) -> Vec<PathBuf> {
-    vdf.lines()
-        .filter_map(|linea| linea.trim().strip_prefix("\"path\""))
-        .map(|resto| resto.trim().trim_matches('"').replace("\\\\", "\\"))
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .collect()
-}
-
-/// Carpetas de instalación posibles de PoE2: cliente independiente y bibliotecas de Steam.
-pub(crate) fn candidatos() -> Vec<PathBuf> {
-    let mut rutas = Vec::new();
-    for base in [r"C:\Program Files (x86)\Grinding Gear Games", r"C:\Program Files\Grinding Gear Games"] {
-        rutas.push(PathBuf::from(base).join("Path of Exile 2"));
-    }
-    for lib in bibliotecas_steam() {
-        rutas.push(lib.join(r"steamapps\common\Path of Exile 2"));
-    }
-    rutas
-}
-
+/// Client.txt del juego: el del que está abierto o, si no, el más reciente de las instalaciones encontradas.
 pub(crate) fn buscar_registro() -> Option<PathBuf> {
-    candidatos()
+    if let Some(p) = instalacion::carpeta_abierta().map(|d| d.join("logs").join("Client.txt")).filter(|p| p.is_file()) {
+        return Some(p);
+    }
+    instalacion::candidatos()
         .into_iter()
         .map(|d| d.join("logs").join("Client.txt"))
         .filter_map(|p| std::fs::metadata(&p).ok().map(|m| (p, m.modified().ok())))

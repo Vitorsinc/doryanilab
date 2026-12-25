@@ -170,7 +170,7 @@ fn reunir() -> ArchivosLocales {
         filtros: carpeta.as_deref().map(filtros).unwrap_or_default(),
         client_txt: crate::registro::buscar_registro().map(|p| p.display().to_string()),
         builds_pob: crate::pob::carpetas_builds().iter().map(|p| p.display().to_string()).collect(),
-        bibliotecas_steam: crate::registro::bibliotecas_steam()
+        bibliotecas_steam: crate::instalacion::bibliotecas_steam()
             .into_iter()
             .filter(|p| p.join("steamapps").is_dir())
             .map(|p| p.display().to_string())
@@ -217,7 +217,7 @@ mod tests {
     #[test]
     fn rutas_de_libraryfolders_vdf() {
         let vdf = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\"\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"D:\\\\SteamLibrary\"\n\t}\n}";
-        let rutas = crate::registro::rutas_vdf(vdf);
+        let rutas = crate::instalacion::rutas_vdf(vdf);
         assert_eq!(rutas, vec![PathBuf::from(r"C:\Program Files (x86)\Steam"), PathBuf::from(r"D:\SteamLibrary")]);
     }
 

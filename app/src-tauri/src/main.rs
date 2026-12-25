@@ -14,6 +14,7 @@ mod captura;
 mod chat;
 mod guias;
 mod idioma;
+mod instalacion;
 mod inventario;
 mod limites;
 mod ocr;

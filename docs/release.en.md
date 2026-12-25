@@ -1,3 +1,6 @@
+New in 0.11.1:
+- Fixed: the app could not find the game log (Client.txt) when the game or Steam was on another drive or folder.
+
 New in 0.11.0:
 - Maps: copy a text for the stash search that highlights waystones with the mods you avoid.
 - Maps: enter what the waystone and tablets cost you and see the real profit of each map.
