@@ -4,7 +4,8 @@
 import { LOCAL, tx } from './i18n';
 import type { Serie } from './grafico';
 import type { Divisas } from './ninja';
-import type { Peticion } from './red';
+import type { Peticion, RespuestaHttp } from './red';
+import { type ItemApiPob, textoDeJuego } from './trade';
 
 const API = 'https://www.pathofexile.com/api/trade2';
 
@@ -30,6 +31,8 @@ export interface ListadoStash {
   valorPrimaria?: number;
   indexado: string;
   rareza?: RarezaListado;
+  /** El item como lo copiaría el juego, sin la línea de su clase: con él se busca lo parecido en el trade. */
+  textoJuego?: string;
   /** Solo en las pestañas leídas por captura: hueco del que sale y qué falta por saber para poder contarlo. */
   casilla?: {
     id: string;
@@ -46,10 +49,10 @@ export interface ListadoStash {
 export interface ResultadoListadosStash {
   /** Total de listados públicos que reporta el trade2 para la cuenta (puede superar 100). */
   total: number;
-  /** Cuántos IDs se han consultado mediante fetch (como máximo 100). */
+  /** Cuántos IDs se han consultado mediante fetch. */
   leidos: number;
   items: ListadoStash[];
-  /** Aviso cuando `total > 100` (el trade2 solo devuelve los 100 más baratos). */
+  /** Aviso cuando no se han podido leer todos: el trade2 solo da los primeros de cada búsqueda. */
   aviso?: string;
 }
 
@@ -89,7 +92,7 @@ export interface AlmacenamientoStash {
 }
 
 /** Construye el cuerpo POST de `/api/trade2/search/poe2/{liga}` para leer los listados públicos de una cuenta. */
-export function consultaCuenta(cuenta: string) {
+export function consultaCuenta(cuenta: string, orden: 'asc' | 'desc' = 'asc') {
   return {
     query: {
       status: { option: 'any' },
@@ -101,7 +104,7 @@ export function consultaCuenta(cuenta: string) {
         },
       },
     },
-    sort: { price: 'asc' },
+    sort: { price: orden },
   };
 }
 
@@ -139,13 +142,8 @@ interface RespuestaFetchEntrada {
     stash?: { name?: string; x?: number; y?: number };
     indexed?: string;
   };
-  item?: {
-    name?: string;
-    typeLine?: string;
-    baseType?: string;
+  item?: ItemApiPob & {
     icon?: string;
-    ilvl?: number;
-    rarity?: string;
     frameType?: number;
     stackSize?: number;
   };
@@ -154,6 +152,7 @@ interface RespuestaFetchEntrada {
 /**
  * Lee los listados públicos de `cuenta` en `liga` mediante el trade oficial de PoE2.
  * Hace los fetch de 10 en 10 en serie y se detiene inmediatamente si el servidor responde con HTTP 429 o error.
+ * Si hay más de los que da una búsqueda, hace otra por el lado de los más caros; si esa falla, vale con lo leído.
  */
 export async function leerListados(
   http: Peticion,
@@ -166,35 +165,52 @@ export async function leerListados(
   const ligaLimpia = liga.trim();
   if (!ligaLimpia) throw new Error(tx('No hay liga de trade configurada.'));
 
-  const r = await http('POST', `${API}/search/poe2/${encodeURIComponent(ligaLimpia)}`, consultaCuenta(cuentaLimpia));
-  if (r.estado !== 200) throw new Error(mensajeErrorStash(tx('búsqueda'), r.estado, r.cuerpo));
+  const buscar = async (orden: 'asc' | 'desc') => {
+    const r = await http('POST', `${API}/search/poe2/${encodeURIComponent(ligaLimpia)}`, consultaCuenta(cuentaLimpia, orden));
+    if (r.estado !== 200) throw new Error(mensajeErrorStash(tx('búsqueda'), r.estado, r.cuerpo));
+    const cuerpo = (r.cuerpo ?? {}) as { id?: unknown; result?: unknown; total?: unknown };
+    const ids = Array.isArray(cuerpo.result)
+      ? cuerpo.result.filter((x): x is string => typeof x === 'string' && x.length > 0).slice(0, LIMITE_TRADE_STASH)
+      : [];
+    return { query: typeof cuerpo.id === 'string' ? cuerpo.id : '', ids, total: cuerpo.total };
+  };
 
-  const cuerpo = (r.cuerpo ?? {}) as { id?: unknown; result?: unknown; total?: unknown };
-  const queryId = typeof cuerpo.id === 'string' ? cuerpo.id : '';
-  const ids = Array.isArray(cuerpo.result)
-    ? cuerpo.result.filter((x): x is string => typeof x === 'string' && x.length > 0).slice(0, LIMITE_TRADE_STASH)
-    : [];
-  const total = typeof cuerpo.total === 'number' && Number.isFinite(cuerpo.total) && cuerpo.total >= 0
-    ? cuerpo.total
-    : ids.length;
-  const aviso = total > LIMITE_TRADE_STASH
-    ? tx`Tienes ${total.toLocaleString(LOCAL)} listados públicos; solo se leen los ${LIMITE_TRADE_STASH} más baratos (límite del trade oficial).`
-    : undefined;
-
-  if (ids.length === 0) {
+  const baratos = await buscar('asc');
+  const total = typeof baratos.total === 'number' && Number.isFinite(baratos.total) && baratos.total >= 0
+    ? baratos.total
+    : baratos.ids.length;
+  if (baratos.ids.length === 0) {
     alProgresar?.(0, 0);
-    return { total, leidos: 0, items: [], ...(aviso ? { aviso } : {}) };
+    return { total, leidos: 0, items: [] };
   }
 
-  alProgresar?.(0, ids.length);
+  const lotes: { query: string; ids: string[]; extra: boolean }[] = [];
+  const anadirLotes = (query: string, ids: string[], extra: boolean) => {
+    for (let i = 0; i < ids.length; i += TAMANO_LOTE_FETCH) lotes.push({ query, ids: ids.slice(i, i + TAMANO_LOTE_FETCH), extra });
+  };
+  anadirLotes(baratos.query, baratos.ids, false);
+  if (total > baratos.ids.length) {
+    const caros = await buscar('desc').catch(() => undefined);
+    const vistos = new Set(baratos.ids);
+    if (caros) anadirLotes(caros.query, caros.ids.filter((id) => !vistos.has(id)), true);
+  }
+  const porLeer = lotes.reduce((n, l) => n + l.ids.length, 0);
+
+  alProgresar?.(0, porLeer);
   const items: ListadoStash[] = [];
   let leidos = 0;
+  let caros = 0;
 
-  for (let i = 0; i < ids.length; i += TAMANO_LOTE_FETCH) {
-    const lote = ids.slice(i, i + TAMANO_LOTE_FETCH);
-    const url = `${API}/fetch/${lote.join(',')}?query=${encodeURIComponent(queryId)}`;
-    const f = await http('GET', url);
-    if (f.estado !== 200) throw new Error(mensajeErrorStash('detalle', f.estado, f.cuerpo));
+  for (const { query, ids: lote, extra } of lotes) {
+    const url = `${API}/fetch/${lote.join(',')}?query=${encodeURIComponent(query)}`;
+    let f: RespuestaHttp;
+    try {
+      f = await http('GET', url);
+      if (f.estado !== 200) throw new Error(mensajeErrorStash('detalle', f.estado, f.cuerpo));
+    } catch (e) {
+      if (extra) break;
+      throw e;
+    }
 
     const entradas = ((f.cuerpo as { result?: RespuestaFetchEntrada[] } | null | undefined)?.result ?? []);
     for (const x of entradas) {
@@ -219,6 +235,11 @@ export async function leerListados(
         typeof it?.frameType === 'number' ? it.frameType : undefined,
       );
 
+      // Solo de lo que se tasa en el trade o puede estar corrupto: el resto se reconoce por el nombre.
+      const textoJuego = it && (rareza === 'rare' || rareza === 'magic' || rareza === 'unique' || rareza === 'normal')
+        ? textoDeJuego({ ...it, rarity: `${rareza[0].toUpperCase()}${rareza.slice(1)}` })
+        : undefined;
+
       items.push({
         pestaña,
         nombre,
@@ -228,12 +249,19 @@ export async function leerListados(
         precio: { cantidad: p.amount, divisa: p.currency.trim() },
         indexado,
         ...(rareza ? { rareza } : {}),
+        ...(textoJuego ? { textoJuego } : {}),
       });
     }
 
     leidos += lote.length;
-    alProgresar?.(leidos, ids.length);
+    if (extra) caros += lote.length;
+    alProgresar?.(leidos, porLeer);
   }
+
+  const aviso = total <= leidos ? undefined
+    : caros
+      ? tx`Tienes ${total.toLocaleString(LOCAL)} listados públicos; solo se leen los ${leidos - caros} más baratos y los ${caros} más caros (límite del trade oficial).`
+      : tx`Tienes ${total.toLocaleString(LOCAL)} listados públicos; solo se leen los ${leidos} más baratos (límite del trade oficial).`;
 
   return { total, leidos, items, ...(aviso ? { aviso } : {}) };
 }

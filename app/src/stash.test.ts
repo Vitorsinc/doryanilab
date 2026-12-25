@@ -175,6 +175,7 @@ describe('leerListados', () => {
         precio: { cantidad: 2, divisa: 'divine' },
         indexado: '2026-12-19T00:30:00Z',
         rareza: 'rare',
+        textoJuego: 'Rarity: Rare\nSol Band\nAmethyst Ring\n--------\nItem Level: 81',
       },
       {
         pestaña: 'Currency',
@@ -195,6 +196,7 @@ describe('leerListados', () => {
         precio: { cantidad: 5, divisa: 'chaos' },
         indexado: '2026-12-18T22:00:00Z',
         rareza: 'unique',
+        textoJuego: 'Rarity: Unique\nIngenuity\nUtility Belt\n--------\nItem Level: 82',
       },
     ]);
   });
@@ -213,6 +215,37 @@ describe('leerListados', () => {
     expect(res.total).toBe(147);
     expect(res.leidos).toBe(100);
     expect(res.aviso).toMatch(/100 más baratos/);
+  });
+
+  describe('con más de los que da una búsqueda', () => {
+    const montar = (fallaDesc = false) => {
+      const leidos: string[] = [];
+      const http: Peticion = async (metodo, url, cuerpo) => {
+        if (metodo === 'POST') {
+          const desc = (cuerpo as { sort: { price: string } }).sort.price === 'desc';
+          if (desc && fallaDesc) return { estado: 429, cuerpo: null, cache: false };
+          return { estado: 200, cuerpo: desc ? { id: 'qd', result: ['c', 'z', 'y'], total: 9 } : { id: 'qa', result: ['a', 'b', 'c'], total: 9 }, cache: false };
+        }
+        leidos.push(url.split('/fetch/')[1]);
+        return { estado: 200, cuerpo: { result: [] }, cache: false };
+      };
+      return { leidos, http };
+    };
+
+    it('lee también los más caros, sin repetir', async () => {
+      const { leidos, http } = montar();
+      const res = await leerListados(http, 'Standard', 'Jugador#0001');
+      expect(leidos).toEqual(['a,b,c?query=qa', 'z,y?query=qd']);
+      expect(res.leidos).toBe(5);
+      expect(res.aviso).toMatch(/3 más baratos y los 2 más caros/);
+    });
+
+    it('si esa segunda búsqueda falla, vale con los baratos', async () => {
+      const { leidos, http } = montar(true);
+      const res = await leerListados(http, 'Standard', 'Jugador#0001');
+      expect(leidos).toHaveLength(1);
+      expect(res.aviso).toMatch(/solo se leen los 3 más baratos/);
+    });
   });
 
   it('se detiene inmediatamente si un fetch devuelve HTTP 429 y muestra el mensaje', async () => {

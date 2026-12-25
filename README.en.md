@@ -118,6 +118,7 @@ When you play _Path of Exile 2_, pricing rare items, knowing whether a piece rea
       <ul>
         <li><strong>Stash reading:</strong> <code>F8</code> on a currency or special tab shows the price over each slot and adds the tab to your wealth. The eye next to the total hides those prices.</li>
         <li><strong>Public tabs:</strong> also valued through the official trade.</li>
+        <li><strong>Your shop:</strong> compares your listings with the market and suggests raising, lowering or keeping each price.</li>
         <li><strong>History over time:</strong> a chart with the value for each day of the league.</li>
         <li><strong>History:</strong> everything you have checked, grouped by day.</li>
       </ul>
@@ -285,6 +286,7 @@ Opening **DoryaniLab** shows the main window. When you close it, the app keeps r
 | Current zone and session / map log | Local `logs/Client.txt` | Read-only, just the end of the file |
 | Stash tabs, temple, Ritual and Expedition | Screen reading on your PC | When you press `F8`, or by itself if you enable automatic reading |
 | Stash value (public tabs) | **GGG's official trade** | Only when you press **Refresh** |
+| Price of your rares in “Your shop” | **GGG's official trade** | One search per item, only when you press **Check price** |
 
 ---
 

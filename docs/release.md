@@ -6,6 +6,11 @@ Versión de prueba de DoryaniLab: overlay de precios para Path of Exile 2 (Windo
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/doryanilab/blob/main/docs/instalacion.md).
 
+Novedades de la 0.10.0:
+- Patrimonio > Tu tienda, vista nueva: tus anuncios frente al precio del mercado, con el consejo de subir, bajar o dejar el precio.
+- Tu tienda: los raros se tasan en el trade solo cuando pulsas el botón, uno a uno o los 10 más caros.
+- Patrimonio: si tienes muchos anuncios, ahora se leen también los más caros.
+
 Novedades de la 0.9.1:
 - Guía > Equipo: cada pieza se compara con la que llevas como en Upgrade: lo que sube, lo que baja y los mods que pierdes.
 - Guía > Equipo: el DPS y el EHP son los de cambiar la pieza entera, con tus runas.
