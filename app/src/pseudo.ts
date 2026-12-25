@@ -47,6 +47,9 @@ const APORTES: Record<string, Clave[]> = {
   '#% increased movement speed': ['ms'],
 };
 
+/** A qué totales aporta un mod; vacío si a ninguno. */
+export const aporteDe = (texto: string): readonly Clave[] => APORTES[plantillaMod(texto).replace(/^[+-]/, '').toLowerCase()] ?? [];
+
 /** Lo que hace falta que pueda salir en la pieza para cada total del trade: basta con uno. Se mira lo que aporta cada mod. */
 const TOTALES: Record<string, Clave[]> = {
   '+#% total to fire resistance': ['fire'],
@@ -64,6 +67,12 @@ const TOTALES: Record<string, Clave[]> = {
   '+# total maximum life': ['life'],
   '+# total maximum mana': ['mana'],
 };
+/** Plantillas de los mods que suman a un total, por el texto de su estadística en el trade. */
+export function plantillasDeTotal(statTexto: string): string[] {
+  const claves = TOTALES[statTexto.toLowerCase()] ?? [];
+  return Object.keys(APORTES).filter((p) => APORTES[p].some((c) => claves.includes(c)));
+}
+
 /** Totales que solo suma un mod concreto. El «increased» de Energy Shield es el global: el local de las armaduras no cuenta (comprobado en trade2 el 2026-12-24). */
 const TOTALES_DE_UN_MOD: Record<string, string> = {
   '+#% total to all elemental resistances': '#% to all elemental resistances',

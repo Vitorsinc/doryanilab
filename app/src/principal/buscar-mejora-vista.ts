@@ -5,6 +5,7 @@ import { type HuecoMejora, maximoEnExalted, type ModPedido, type OpcionesMejora,
 import { iconoBase } from '../iconos-bases';
 import { rarezaDeArte } from '../arte';
 import { claseDeRareza } from '../cabecera-item';
+import { claseTipo } from '../mods-tipo';
 import { LOCAL, tx } from '../i18n';
 import { plantillaMod } from '../item';
 import { traducirHueco } from '../mejora';
@@ -182,13 +183,15 @@ export function piezaPuestaHtml(p: PiezaPuesta, hueco: string, elegidos?: ModsHu
   const conBase = Boolean(p.base && p.base !== p.nombre);
   const sub = [tx`Equipado en ${traducirHueco(hueco)}`, p.nivel ? tx`iLvl ${p.nivel}` : '', p.corrupto ? tx('corrupto') : ''].filter(Boolean).map(esc).join(' <span class="cab-sub-sep">·</span> ');
   const props = lista(p.propiedades).map((l) => `<div class="frente-prop"><span>${esc(l.etiqueta)}:</span> ${esc(l.valor)}</div>`).join('');
+  const tipos = lista(p.tipos);
   const mods = lista(p.mods).map((m, i) => {
     const corte = i === p.nImplicitos && i > 0 ? ' bm-pm-corte' : '';
-    if (!elegidos) return `<div class="bm-pm is-fijo${corte}"><span>${esc(m)}</span></div>`;
+    if (!elegidos) return `<div class="bm-pm is-fijo${corte}"><span class="bm-pm-txt${claseTipo(tipos[i])}">${esc(m)}</span></div>`;
     const esta = (id: ListaMods) => elegidos[id].some((x) => esDeMod(x.texto, m));
     const boton = (id: ListaMods, signo: string, ayuda: string) =>
       `<button type="button" class="bm-pm-btn bm-pm-${id}" data-bm-de-pieza="${id}" data-bm-linea="${esc(m)}" aria-pressed="${esta(id)}" title="${ayuda}" aria-label="${ayuda}">${signo}</button>`;
-    return `<div class="bm-pm${corte}${esta('sin') ? ' is-sin' : ''}">${boton('sin', '−', tx`Evitar este mod`)}<span>${esc(m)}</span>${boton('con', '+', tx`Tener en cuenta este mod`)}</div>`;
+    const color = esta('sin') ? '' : claseTipo(tipos[i]);
+    return `<div class="bm-pm${corte}${esta('sin') ? ' is-sin' : ''}">${boton('sin', '−', tx`Evitar este mod`)}<span class="bm-pm-txt${color}">${esc(m)}</span>${boton('con', '+', tx`Tener en cuenta este mod`)}</div>`;
   }).join('');
   return `<div class="item-header rarity-${claseDeRareza(rarezaPuesta(p)) || 'normal'}"><h2 class="item-name">${esc(p.nombre ?? p.base ?? '')}</h2>${conBase ? `<div class="item-base">${esc(p.base)}</div>` : ''}</div>
     <div class="item-sub">${sub}</div>

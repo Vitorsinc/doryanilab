@@ -21,6 +21,11 @@ export function urlIconoSegura(url?: string): string | undefined {
   return url && (url.startsWith(`${CDN}/`) || url.startsWith('data:image/')) ? url : undefined;
 }
 
+/** Iconos que se pueden pintar: los del juego y los de las webs de precios que admite la CSP. */
+export function urlIconoPermitida(url?: string): string | undefined {
+  return typeof url === 'string' && /^(https:\/\/(web\.poecdn\.com|assets\.poe\.ninja|cdn\.poe2db\.tw)\/|data:image\/)/.test(url) ? url : undefined;
+}
+
 /** Convierte la respuesta de /data/static en un mapa id -> { texto, url }. */
 export function indexarIconos(cuerpo: unknown): Map<string, IconoDivisa> {
   const mapa = new Map<string, IconoDivisa>();

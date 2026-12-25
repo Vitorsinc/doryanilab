@@ -15,7 +15,7 @@ Gracias por ayudar. Los cambios entran en `develop`, la rama de pruebas, mediant
 
 Solo cuando @Vitorsinc lo decida:
 
-1. Crea una rama `version/X.Y.Z` desde `develop`, sube ahí el número de versión y revisa `docs/release.md`.
+1. Crea una rama `version/X.Y.Z` desde `develop`, sube ahí el número de versión y revisa `docs/release.md`; sus novedades se ven dentro de la app, así que escribe además su inglés, línea a línea, en `docs/release.en.md`.
 2. Abre la pull request de esa rama contra `main` y fusiónala con **Create a merge commit** (no squash). No la abras desde `develop`: GitHub borra la rama de origen al fusionar.
 3. Publica la release desde `main` (ver «Actualizaciones» en `docs/instalacion.md`).
 4. Fusiona `main` en `develop` para que las dos queden iguales.

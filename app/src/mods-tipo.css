@@ -1,0 +1,25 @@
+/* Color de cada mod según su tipo, el mismo en toda la app: la clase la pone `claseTipo` (mods-tipo.ts). Los explícitos e
+   implícitos siguen como en cada vista. Los tonos son los de Path of Building 2, con el fracturado y el mutado (Vaal Unique)
+   más claros para que se lean; en los temas claros, todos más oscuros. */
+/* Las fichas de la Guía son oscuras en todos los temas. */
+:root, html .guia-carta {
+  --mod-fractured: #B4A26C;
+  --mod-desecrated: #60C060;
+  --mod-crafted: #B8DAF1;
+  --mod-mutated: #E5626F;
+}
+html[data-modo-tema='claro'] {
+  --mod-fractured: #7A6320;
+  --mod-desecrated: #1F7A33;
+  --mod-crafted: #17668F;
+  --mod-mutated: #AE2E3B;
+}
+.tm-fractured { --mod-tipo: var(--mod-fractured); }
+.tm-desecrated { --mod-tipo: var(--mod-desecrated); }
+.tm-crafted, .tm-enchant, .tm-rune { --mod-tipo: var(--mod-crafted); }
+.tm-mutated { --mod-tipo: var(--mod-mutated); }
+/* Cinco veces :root para ganar al color de mod de cada vista y de cada tema. */
+:root:root:root:root:root :is(.tm-fractured, .tm-desecrated, .tm-crafted, .tm-enchant, .tm-rune, .tm-mutated) {
+  color: var(--mod-tipo);
+  opacity: 1;
+}

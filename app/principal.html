@@ -520,7 +520,7 @@
             <div class="panel price-hero" id="price-hero-panel">
               <div>
                 <div class="panel-title">
-                  <span id="price-hero-title">Estimación de mercado</span>
+                  <span><span id="price-hero-title">Estimación de mercado</span> <span class="ayuda-q" id="price-ayuda" role="img" tabindex="0" hidden>?</span></span>
                   <span class="tag tag-warn" id="price-conf-badge">Confianza: Media</span>
                 </div>
 
@@ -1070,6 +1070,7 @@
           <div class="omp-subtabs" id="mapas-subtabs" role="tablist" aria-label="Secciones de mapas">
             <button type="button" class="omp-subtab is-active" role="tab" aria-selected="true" data-mapas-tab="sesion">Sesión del Atlas</button>
             <button type="button" class="omp-subtab" role="tab" aria-selected="false" data-mapas-tab="chequeo">Chequeo y filtros</button>
+            <button type="button" class="omp-subtab" role="tab" aria-selected="false" data-mapas-tab="historico">Histórico</button>
           </div>
 
           <!-- Chequeo del último Waystone / Tablet copiado + lista de mods a evitar -->
@@ -1091,6 +1092,19 @@
                   <span class="c-muted num" id="mapas-evitar-count" style="font-size: var(--fs-sm);"></span>
                   <button type="button" class="btn-link" id="btn-reset-mapas-vista">Por defecto</button>
                 </span>
+              </div>
+              <div class="mapas-buscador">
+                <div class="mapas-buscador-cab">
+                  <span class="mapas-buscador-titulo">Buscador del stash</span>
+                  <label title="El juego puede cortar el texto. Con 250, comprueba que entra entero al pegarlo.">Límite
+                    <select id="mapas-buscador-limite">
+                      <option value="50">50</option>
+                      <option value="250">250</option>
+                    </select>
+                    caracteres</label>
+                </div>
+                <div id="mapas-buscador-textos"></div>
+                <div class="c-muted">Pégalo en el buscador del stash con el juego en inglés: se iluminan los waystones que llevan mods marcados.</div>
               </div>
               <div class="mapas-evitar-grid" id="mapas-evitar-list"></div>
             </article>
@@ -1179,6 +1193,19 @@
               </label>
               <span class="c-muted" id="mapas-loot-estado"></span>
             </div>
+            <div class="mapas-loot-barra" id="mapas-coste-barra" hidden title="El juego no dice qué waystone ni qué tablets gastas: se usa lo que pongas aquí y puedes corregirlo en cada mapa.">
+              <span>Coste por mapa</span>
+              <label>Waystone <input type="number" id="mapas-coste-waystone" min="0" step="any"></label>
+              <label title="Lo que cuestan en total las tablets que pones. Una normal dura 10 mapas.">Tablets <input type="number" id="mapas-coste-tablets" min="0" step="any"></label>
+              <label>entre <input type="number" id="mapas-coste-usos" min="1" step="1"> <span id="mapas-coste-usos-texto">mapas</span></label>
+              <select id="mapas-coste-moneda" aria-label="Moneda del coste">
+                <option value="exalted">ex</option>
+                <option value="divine">div</option>
+                <option value="chaos">chaos</option>
+              </select>
+              <span class="num" id="mapas-coste-resultado"></span>
+              <button type="button" class="btn-link" id="mapas-coste-aplicar" hidden></button>
+            </div>
             <div class="table-wrap">
               <table class="poe-table">
                 <thead id="maps-table-head">
@@ -1197,6 +1224,21 @@
                 </tbody>
               </table>
             </div>
+          </div>
+
+          <!-- Histórico: beneficio medio por mapa o por nivel (historico-mapas.ts) -->
+          <div class="panel" data-mapas-panel="historico">
+            <div class="panel-title">
+              <span>Histórico de mapas</span>
+              <span class="panel-title-right">
+                <span class="c-muted" id="mapas-historico-liga"></span>
+                <div class="mapas-conmutador" id="mapas-historico-por">
+                  <button type="button" class="is-active" data-historico-por="nombre">Por mapa</button>
+                  <button type="button" data-historico-por="nivel">Por nivel</button>
+                </div>
+              </span>
+            </div>
+            <div id="mapas-historico-body"></div>
           </div>
         </section>
 
@@ -1359,11 +1401,25 @@
                   <span>Margen de los mods</span>
                   <select id="setting-tolerancia" aria-label="Margen de los mods"></select>
                 </label>
+                <label class="setting-row">
+                  <span>Buscar precios por <span class="setting-desc aj-linea">Totales: resistencias, defensa y DPS sumados. Mods sueltos: cada mod por separado.</span></span>
+                  <select id="setting-busqueda-precios" aria-label="Buscar precios por"></select>
+                </label>
+                <label class="setting-row">
+                  <span>Item level mínimo de una base <span class="setting-desc aj-linea">Desde aquí se ofrece «Base», para vender el item como base de crafteo.</span></span>
+                  <input type="number" id="setting-nivel-base" min="1" max="100" aria-label="Item level mínimo de una base">
+                </label>
+                <label class="setting-row">
+                  <span>Avisar en el juego de los favoritos <span class="setting-desc aj-linea">Tarjeta pequeña cuando uno llega a tu precio objetivo.</span></span>
+                  <input type="checkbox" id="setting-aviso-favoritos">
+                </label>
                 <details class="aj-ayuda">
                   <summary>Qué cambia cada uno</summary>
                   <p>Divisa: con la que se busca en el trade y se muestran los precios. En cada item la puedes cambiar sin tocar este ajuste.</p>
                   <p>Ofertas del trade: qué vendedores cuentan por defecto en la búsqueda.</p>
                   <p>Margen de los mods: cuánto por debajo de tus valores empieza la búsqueda. Vale desde el siguiente item.</p>
+                  <p>Buscar precios por: qué sale marcado al copiar un item, también al tasar en «Tu tienda». Vale desde el siguiente item.</p>
+                  <p>Item level mínimo de una base: en wands y staves cuenta 80 aunque pongas más, porque sus mejores mods salen desde ahí. «Base» también sale con un mod fracturado, sockets de más o calidad superior al 20 %.</p>
                 </details>
               </div>
             </div>
@@ -1374,23 +1430,23 @@
                 <div class="panel-title"><span>Lectura automática</span></div>
                 <p class="setting-desc aj-nota">Se lee sola al abrir su ventana en el juego. Sin marcar, pulsa <span class="kbd" data-tecla-captura>F8</span> con ella abierta. Solo lee la pantalla.</p>
                 <label class="setting-row">
-                  <span>Expedición <span class="setting-desc">libro de runas</span></span>
+                  <span>Expedición <span class="setting-desc aj-linea">Precio de cada recompensa del libro de runas.</span></span>
                   <input type="checkbox" id="setting-lectura-libro">
                 </label>
                 <label class="setting-row">
-                  <span>Ritual <span class="setting-desc">altar</span></span>
+                  <span>Ritual <span class="setting-desc aj-linea">Precio de cada recompensa del altar.</span></span>
                   <input type="checkbox" id="setting-lectura-ritual">
                 </label>
                 <label class="setting-row">
-                  <span>Well of Souls <span class="setting-desc">tier de cada opción</span></span>
+                  <span>Well of Souls <span class="setting-desc aj-linea">Tier de cada mod que te da a elegir.</span></span>
                   <input type="checkbox" id="setting-lectura-pozo">
                 </label>
                 <label class="setting-row">
-                  <span>Stash <span class="setting-desc">Currency y pestañas especiales</span></span>
+                  <span>Stash <span class="setting-desc aj-linea">Precio de cada hueco y total de la pestaña, en Currency y las especiales.</span></span>
                   <input type="checkbox" id="setting-lectura-stash">
                 </label>
                 <div class="setting-row">
-                  <label for="setting-lectura-inventario">Loot por mapa</label>
+                  <label for="setting-lectura-inventario">Loot por mapa <span class="setting-desc aj-linea">Lo que has ganado en cada mapa y su precio.</span></label>
                   <select id="setting-lectura-inventario">
                     <option value="no">No</option>
                     <option value="tecla">Con el atajo de captura</option>
@@ -1398,7 +1454,7 @@
                   </select>
                   <details class="aj-ayuda">
                     <summary>Cuándo abrir el inventario</summary>
-                    <p>Compara tu inventario antes y después del mapa. Ábrelo en el escondite al volver y antes de salir.</p>
+                    <p>Compara tu inventario de antes y después: ábrelo en el escondite o la ciudad al volver y antes de salir.</p>
                   </details>
                 </div>
               </div>
@@ -1545,6 +1601,7 @@
                   </label>
                   <div class="setting-row" title="Se comprueba al abrir la app y cada media hora. Solo se instala cuando tú lo pides.">
                     <div id="ajustes-update-estado" role="status">Comprobando…</div>
+                    <button type="button" id="btn-ajustes-novedades">Novedades</button>
                     <button type="button" class="aj-ico" id="btn-ajustes-update" title="Comprobar actualizaciones" aria-label="Comprobar actualizaciones">↻</button>
                   </div>
                 </div>
@@ -1648,7 +1705,11 @@
         <span class="notice-pill" id="footer-trade" hidden></span>
       </div>
       <div class="app-footer-estado">
-        <span>No afiliado con Grinding Gear Games</span>
+        <button type="button" class="btn-link" id="footer-kofi" aria-label="Apóyame en Ko-fi" title="DoryaniLab es gratis. Si te sirve, puedes invitarme a un café en Ko-fi. Se abre en tu navegador.">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13v7a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 2.5v2.5M12.5 2.5v2.5"/></svg>
+          <span>Apóyame en Ko-fi</span>
+        </button>
+        <span title="No afiliado con Grinding Gear Games">No afiliado con GGG</span>
         <span id="footer-version">DoryaniLab</span>
       </div>
     </footer>

@@ -3,7 +3,7 @@
 import { tx } from './i18n';
 import type { Item } from './item';
 import { type Divisas, monedaMasUsada, type Ninja, type PrecioNinja } from './ninja';
-import type { Oferta } from './trade';
+import type { Filtro, Oferta } from './trade';
 
 export type Valoracion =
   | { tipo: 'exchange'; precio: PrecioNinja; total?: number }
@@ -45,6 +45,19 @@ export function buscaSola(item: Pick<Item, 'rareza'>, mapa: boolean): boolean {
 /** Aviso de un único del que poe.ninja no da precio. */
 export const avisoUnicoSinPrecio = (): string =>
   tx('poe.ninja no tiene precio para este único. Pulsa «Buscar» para ver ofertas en el trade.');
+
+/** Es un único y se busca con alguna de sus tiradas: el precio es el de los que se le parecen, no el de todos. */
+export function buscaRolls(item: Pick<Item, 'rareza'>, filtros: readonly Filtro[]): boolean {
+  return item.rareza === 'Unique' && filtros.some((f) => f.activo && Boolean(f.statId || (f.propiedad && !f.propiedad.exacto)));
+}
+
+/** Lo que se dice cuando la búsqueda no encuentra nada. */
+export function textoSinOfertas(conRolls: boolean, modo: 'rapido' | 'amplio'): string {
+  if (conRolls) return tx('Nadie vende uno con rolls como los tuyos: desmarca alguno.');
+  return modo === 'amplio'
+    ? tx('No hay ofertas parecidas: prueba con menos mods o mínimos más bajos.')
+    : tx('No hay ofertas parecidas: prueba el modo Amplio o con menos mods.');
+}
 
 export interface ResumenOfertas {
   /** Precio más bajo de cada vendedor en la divisa primaria, de menor a mayor, sin los apartados (solo los convertibles). */
@@ -103,8 +116,34 @@ export function resumirOfertas(ofertas: Oferta[], divisas: Divisas): ResumenOfer
   return { valores, minimo: valores[0], estimado, confianza, apartados, moneda: monedaMasUsada(usados.map((o) => o.oferta), divisas) };
 }
 
+/** Cómo sale la «Estimación de mercado», en llano, según la fuente. Las cifras son las de `resumirOfertas`. */
+export function ayudaEstimacion(fuente: 'trade' | 'unico' | 'ninja'): string {
+  if (fuente === 'ninja') return tx('Precio de poe.ninja en tu liga. No sale de anuncios sueltos, así que no lleva rango ni confianza.');
+  if (fuente === 'unico') {
+    return [
+      tx('Precio medio de poe.ninja en tu liga para la variante más habitual. No cuenta los rolls.'),
+      tx('Para el precio con tus rolls, pulsa «Buscar»: sale en las ofertas del trade.'),
+    ].join('\n\n');
+  }
+  return [
+    tx('Precio: se miran las 10 ofertas más baratas, una por vendedor, y se toma el precio de en medio de los 5 vendedores más baratos.'),
+    tx('Rango: de la más barata a la más cara de esas ofertas, no de todos los anuncios.'),
+    tx('Confianza alta: 8 vendedores o más, y entre los 5 más baratos el mayor no pasa del doble del menor. Media: 3 o más, y no pasa de 4 veces. Baja: el resto.'),
+    tx('Si 1 o 2 ofertas piden muchísimo menos que las demás, no se cuentan.'),
+  ].join('\n\n');
+}
+
 /** Aviso de los vendedores apartados, para que se entienda por qué hay ofertas por debajo del precio; vacío si no hay. */
 export function textoApartados(n: number): string {
   if (!n) return '';
   return n === 1 ? tx('1 oferta sospechosamente barata sin contar') : tx`${n} ofertas sospechosamente baratas sin contar`;
+}
+
+/** Aviso cuando la estimación por rolls se apoya en pocos vendedores o en precios que no coinciden; vacío si es de fiar. */
+export function avisoPocosRolls({ valores: { length: n }, confianza }: Pick<ResumenOfertas, 'valores' | 'confianza'>): string {
+  if (n >= 3 && confianza !== 'baja') return '';
+  if (n >= 3) return tx`Los ${n} vendedores con rolls como los tuyos piden precios muy distintos: tómalo como orientación`;
+  return n === 1
+    ? tx('Solo 1 vendedor con rolls como los tuyos: tómalo como orientación')
+    : tx`Solo ${n} vendedores con rolls como los tuyos: tómalo como orientación`;
 }

@@ -16,6 +16,8 @@ export interface PatronModMapa {
   /** Categoría para agrupar o describir el patrón. */
   categoria: string;
   nivel: NivelModMapa;
+  /** Trozos cortos y exclusivos del mod, para el buscador del stash. */
+  busqueda?: string[];
 }
 
 export interface PropiedadesMapa {
@@ -69,6 +71,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Res. máximas / penetración'),
     categoria: tx('Resistencias'),
     nivel: 'peligro',
+    busqueda: ['mum pl', 'trates'],
   },
   {
     id: 'dano-extra',
@@ -76,6 +79,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Monstruos con daño extra'),
     categoria: tx('Daño'),
     nivel: 'peligro',
+    busqueda: ['age as'],
   },
   {
     id: 'critico-monstruos',
@@ -83,6 +87,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Crítico de monstruos'),
     categoria: tx('Daño'),
     nivel: 'peligro',
+    busqueda: ['hit ch'],
   },
   {
     id: 'menos-recuperacion',
@@ -90,6 +95,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Menos recuperación'),
     categoria: tx('Recuperación'),
     nivel: 'peligro',
+    busqueda: ['ess re'],
   },
   {
     id: 'maldicion',
@@ -97,6 +103,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Maldición en jugadores'),
     categoria: tx('Maldiciones'),
     nivel: 'peligro',
+    busqueda: ['cursed'],
   },
 
   // Avisos: ámbar aunque no estén marcados; si el jugador los marca, pasan a peligro/Evitar
@@ -106,6 +113,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Más daño de monstruos'),
     categoria: tx('Daño'),
     nivel: 'aviso',
+    busqueda: ['d monster d'],
   },
   {
     id: 'velocidad-monstruos',
@@ -113,6 +121,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Monstruos más rápidos'),
     categoria: tx('Daño'),
     nivel: 'aviso',
+    busqueda: ['d attac'],
   },
   {
     id: 'menos-enfriamiento',
@@ -120,6 +129,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Enfriamientos más lentos'),
     categoria: tx('Recuperación'),
     nivel: 'aviso',
+    busqueda: ['cooldown'],
   },
   {
     id: 'menos-frascos',
@@ -127,6 +137,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Menos cargas de frasco'),
     categoria: tx('Recuperación'),
     nivel: 'aviso',
+    busqueda: ['flask'],
   },
   {
     id: 'suelo-danino',
@@ -134,6 +145,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Suelo elemental / drena maná'),
     categoria: tx('Terreno'),
     nivel: 'aviso',
+    busqueda: ['patches'],
   },
   {
     id: 'menos-critico',
@@ -141,6 +153,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Resistencia a críticos'),
     categoria: tx('Ofensivo'),
     nivel: 'aviso',
+    busqueda: ['d extra d'],
   },
   {
     id: 'armoured-evasive',
@@ -148,6 +161,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Monstruos con armadura / evasión'),
     categoria: tx('Ofensivo'),
     nivel: 'aviso',
+    busqueda: ['are arm', 'are ev'],
   },
   {
     id: 'marcado-muerte',
@@ -155,6 +169,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Marcado para morir'),
     categoria: tx('Profanado (Abyss)'),
     nivel: 'aviso',
+    busqueda: ['marked'],
   },
   {
     id: 'sin-dano',
@@ -162,6 +177,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Sin daño 3 de cada 10 s'),
     categoria: tx('Profanado (Abyss)'),
     nivel: 'aviso',
+    busqueda: ['no dam'],
   },
   {
     id: 'lentitud-habilidades',
@@ -169,6 +185,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Más lento al usar habilidades'),
     categoria: tx('Profanado (Abyss)'),
     nivel: 'aviso',
+    busqueda: ['skill sp'],
   },
   {
     id: 'enredaderas',
@@ -176,6 +193,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Enredaderas al golpearte'),
     categoria: tx('Profanado (Abyss)'),
     nivel: 'aviso',
+    busqueda: ['ing vin'],
   },
   {
     id: 'come-almas',
@@ -183,6 +201,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Raros que comen almas'),
     categoria: tx('Profanado (Abyss)'),
     nivel: 'aviso',
+    busqueda: ['eat the'],
   },
 
   // Opcionales: solo cuentan si el jugador los marca (salen en casi todos los mapas y rara vez son graves)
@@ -192,6 +211,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Más vida de monstruos'),
     categoria: tx('Ofensivo'),
     nivel: 'opcional',
+    busqueda: ['ster life'],
   },
   {
     id: 'escudo-monstruos',
@@ -199,6 +219,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Escudo de energía extra'),
     categoria: tx('Ofensivo'),
     nivel: 'opcional',
+    busqueda: ['extra max'],
   },
   {
     id: 'res-monstruos',
@@ -206,6 +227,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Resistencias de monstruos'),
     categoria: tx('Ofensivo'),
     nivel: 'opcional',
+    busqueda: ['ster ele'],
   },
   {
     id: 'menos-maldiciones',
@@ -213,6 +235,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Tus maldiciones, menos efecto'),
     categoria: tx('Ofensivo'),
     nivel: 'opcional',
+    busqueda: ['curses'],
   },
   {
     id: 'umbral',
@@ -220,6 +243,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Umbral de estados / aturdir'),
     categoria: tx('Ofensivo'),
     nivel: 'opcional',
+    busqueda: ['thresh'],
   },
   {
     id: 'estados-monstruos',
@@ -227,6 +251,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Te aplican más estados'),
     categoria: tx('Daño'),
     nivel: 'opcional',
+    busqueda: ['ailment a'],
   },
   {
     id: 'veneno-sangrado',
@@ -234,6 +259,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Veneno / sangrado'),
     categoria: tx('Daño'),
     nivel: 'opcional',
+    busqueda: ['poison', 'bleed'],
   },
   {
     id: 'rompe-armadura',
@@ -241,6 +267,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Rompen tu armadura'),
     categoria: tx('Daño'),
     nivel: 'opcional',
+    busqueda: ['break a'],
   },
   {
     id: 'aturdimiento',
@@ -248,6 +275,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Te aturden más'),
     categoria: tx('Daño'),
     nivel: 'opcional',
+    busqueda: ['buildup'],
   },
   {
     id: 'precision',
@@ -255,6 +283,7 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     etiqueta: tx('Más precisión'),
     categoria: tx('Daño'),
     nivel: 'opcional',
+    busqueda: ['accur'],
   },
 
   // Buenos (siempre destacados en verde)
@@ -527,6 +556,35 @@ export function etiquetaVeredictoMapa(veredicto: VeredictoMapa): string {
 /** Símbolo del veredicto para badges; la palabra va en title/aria-label. */
 export function simboloVeredictoMapa(veredicto: VeredictoMapa): string {
   return { evitar: '✕', precaucion: '!', ok: '✓', 'sin-identificar': '?' }[veredicto];
+}
+
+/**
+ * Texto(s) para pegar en el buscador del stash (`"a|b|c"`): ilumina los waystones con alguno de los mods marcados.
+ * Cada texto, comillas incluidas, no pasa de `limite`; los trozos se reparten llenando huecos, de largo a corto.
+ */
+export function textosBuscadorStash(
+  elegidos: Iterable<string>,
+  limite: number,
+  patrones: readonly PatronModMapa[] = PATRONES_MAPA_DEFECTO,
+): string[] {
+  const activos = new Set(elegidos);
+  const trozos = patronesEvitables(patrones)
+    .filter((p) => activos.has(p.id))
+    .flatMap((p) => p.busqueda ?? [])
+    .sort((a, b) => b.length - a.length);
+  const grupos: string[] = [];
+  for (const trozo of new Set(trozos)) {
+    // +1 por la barra y +2 por las comillas.
+    const i = grupos.findIndex((g) => g.length + trozo.length + 3 <= limite);
+    if (i < 0) grupos.push(trozo);
+    else grupos[i] += `|${trozo}`;
+  }
+  return grupos.map((g) => `"${g}"`);
+}
+
+/** El límite real del buscador de PoE2 no está confirmado (50 o 250): de fábrica, el seguro. */
+export function leerLimiteBuscador(v: unknown): 50 | 250 {
+  return Number(v) === 250 ? 250 : 50;
 }
 
 /** «3 peligros · 1 aviso · 1 bueno»; '' si no hay nada que contar. */

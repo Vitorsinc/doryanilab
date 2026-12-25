@@ -1,6 +1,7 @@
 import { precioHtml, textoConSiglas } from '../precio-html';
 import { COMA, LOCAL, leerNumero, tx } from '../i18n';
 import { etiquetaVeredictoMapa, simboloVeredictoMapa, type VeredictoMapa } from '../mapas';
+import { tituloDe } from '../ayudas';
 /**
  * Interacciones modernas de la ventana principal:
  * - Barra lateral agrupada, colapsable y con badges en vivo
@@ -157,7 +158,7 @@ export function filasQueCoinciden(panel: PanelBuscable, consulta: string): boole
 /** Texto en el que se busca: lo escrito y también los nombres de los símbolos y los campos. */
 function textoBuscable(el: Element): string {
   const nombres = [el, ...el.querySelectorAll('[title], [aria-label], [placeholder]')]
-    .flatMap((e) => ['title', 'aria-label', 'placeholder'].map((a) => e.getAttribute(a) ?? ''));
+    .flatMap((e) => ['title', 'aria-label', 'placeholder'].map((a) => (a === 'title' ? tituloDe(e) : e.getAttribute(a) ?? '')));
   return [el.textContent ?? '', ...nombres].join(' ');
 }
 
@@ -572,6 +573,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     { id: 'v-craft-copiar', titulo: tx('Craft › Copiar un item'), categoria: 'Craft', palabrasClave: tx('craftear igual visto trade fases receta'), ejecutar: () => { opciones.irAVista('crafteo'); document.querySelector<HTMLElement>('#craft-subtabs [data-craft-tab="copiar"]')?.click(); } },
     { id: 'v-craft-emu', titulo: tx('Craft › Emulador'), categoria: 'Craft', palabrasClave: tx('simular tirar orbes'), ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('emulador'); } },
     { id: 'v-mapas-chequeo', titulo: tx('Mapas › Chequeo de Waystones y filtros'), categoria: tx('Mapas'), palabrasClave: tx('waystone tablet peligro evitar'), ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('chequeo'); } },
+    { id: 'v-mapas-historico', titulo: tx('Mapas › Histórico'), categoria: tx('Mapas'), palabrasClave: tx('neto coste beneficio nivel'), ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('historico'); } },
     { id: 'v-mapas-sesion', titulo: tx('Mapas › Sesión del Atlas'), categoria: tx('Mapas'), palabrasClave: tx('beneficio hora kpis tabla'), ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('sesion'); } },
     { id: 'v-guia', titulo: tx('Ir a Guía'), categoria: 'PoB2', palabrasClave: tx('comparar build planificador guia pasivas skills supports'), ejecutar: () => opciones.irAVista('guia') },
     { id: 'v-templo', titulo: tx('Ir a Templo'), categoria: 'Atlas', palabrasClave: tx('templo vaal atziri salas medallones'), ejecutar: () => opciones.irAVista('templo') },
@@ -584,6 +586,8 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     { id: 'v-aj-pob', titulo: tx('Ajustes › Builds'), categoria: tx('Ajustes'), palabrasClave: tx('path of building pob2 build xml ruta poe.ninja codigo'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('pob'); } },
     { id: 'v-aj-mapas', titulo: tx('Mapas › Mods de mapa a evitar'), categoria: tx('Mapas'), palabrasClave: tx('peligros waystone ajustes'), ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('chequeo'); } },
     { id: 'v-aj-sistema', titulo: tx('Ajustes › Sistema'), categoria: tx('Ajustes'), palabrasClave: tx('arranque windows actualizar version poesessid sesion archivos privacidad'), ejecutar: () => { opciones.irAVista('ajustes'); activarSubtabAjustes('sistema'); } },
+    { id: 'a-novedades', titulo: tx('Ver las novedades'), categoria: tx('Acción'), palabrasClave: tx('notas version cambios actualizacion'), ejecutar: () => document.getElementById('btn-ajustes-novedades')?.click() },
+    { id: 'a-kofi', titulo: tx('Apóyame en Ko-fi'), categoria: tx('Acción'), palabrasClave: tx('donar donacion cafe apoyar kofi'), ejecutar: () => document.getElementById('footer-kofi')?.click() },
     { id: 'a-inspector', titulo: tx('Abrir o cerrar inspector rápido del item'), categoria: tx('Acción'), palabrasClave: tx('panel derecho rail'), ejecutar: () => alternarInspector() },
     { id: 'a-sidebar', titulo: tx('Contraer o expandir menú lateral'), categoria: tx('Acción'), palabrasClave: tx('barra compacta iconos'), ejecutar: () => alternarSidebar() },
     { id: 'a-conversor', titulo: tx('Abrir conversor rápido de divisas'), categoria: tx('Acción'), palabrasClave: tx('divine exalted cambio'), ejecutar: () => alternarConversor() },

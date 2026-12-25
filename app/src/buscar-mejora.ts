@@ -31,6 +31,8 @@ export interface PiezaPuesta {
   corrupto?: boolean;
   mods?: string[];
   nImplicitos?: number;
+  /** Tipo de cada línea de `mods` («fractured»…), para su color. */
+  tipos?: string[];
   propiedades?: LineaPropiedad[];
 }
 

@@ -8,3 +8,8 @@ export function modsCoincidentes(modsOferta: string[], modsBuscados: string[]): 
   const buscados = new Set(modsBuscados.map(clave));
   return modsOferta.map((m) => buscados.has(clave(m)));
 }
+
+/** Cuántos de los filtros buscados tiene la oferta. Cada filtro es la lista de mods que cuentan para él (`modsBuscados`). */
+export function contarBuscados(modsOferta: string[], buscados: readonly string[][]): number {
+  return buscados.filter((textos) => modsCoincidentes(modsOferta, textos).some(Boolean)).length;
+}

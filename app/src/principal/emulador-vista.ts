@@ -39,6 +39,7 @@ import {
   type MaterialEmulador,
 } from '../emulador-materiales';
 import { etiquetaVeredicto, fmtDelta, formatearValorLinea, type ResumenHuecoMejora } from '../mejora';
+import { claseTipo, type TipoMod } from '../mods-tipo';
 import { simboloVeredictoOverlay } from '../overlay-ui';
 import { imagenesMonedas, type IconoMoneda } from '../plan-calculo';
 import { precioHtml } from '../precio-html';
@@ -158,8 +159,10 @@ function etiquetaTier(pool: RespuestaModsPob['pool'], m: ModEmulado, nivelItem: 
   return `<span class="emu-mod-tier${tier === 1 ? ' is-t1' : ''}" title="${esc(detalle)}">T${tier}</span>`;
 }
 
+const tipoEmulado = (m: ModEmulado): TipoMod => (m.fijo ? 'fractured' : m.profanado ? 'desecrated' : 'explicit');
+
 const lineasHtml = (m: ModEmulado, catalizador?: string): string =>
-  `<span class="emu-mod-lineas">${lineasConCalidad(m, catalizador).map((l) => `<span>${esc(l)}</span>`).join('')}</span>`;
+  `<span class="emu-mod-lineas${claseTipo(tipoEmulado(m))}">${lineasConCalidad(m, catalizador).map((l) => `<span>${esc(l)}</span>`).join('')}</span>`;
 
 function renderListaMods(datos: DatosVistaEmulador, tipo: 'Prefix' | 'Suffix', titulo: string): string {
   const modsPob = datos.mods!;
@@ -229,7 +232,7 @@ function deltaHtml(f: FilaCraft): string {
   const pct = /%/.test(f.texto);
   const { min, max } = f.delta;
   const texto = min === max ? fmtDelta(min, pct) : tx`${fmtDelta(min, pct)} a ${fmtDelta(max, pct)}`;
-  return `<span class="cmp-delta ${f.estado}" title="${min === max ? '' : tx`Según la tirada`}">${esc(texto)}</span>`;
+  return `<span class="cmp-delta ${f.estado}" title="${min === max ? '' : tx`Según el roll`}">${esc(texto)}</span>`;
 }
 
 /** Cambio en el DPS, las defensas y las resistencias del personaje, según PoB2. */
@@ -242,7 +245,7 @@ function calculoHtml(c: CalculoCraft | undefined, hueco: string): string {
   return `<div class="emu-calculo${c.calculando ? ' is-calculando' : ''}" aria-busy="${Boolean(c.calculando)}">
     <div class="emu-calculo-cab"><span>${tx`Tu personaje, según PoB2`}</span><span class="${{ mejora: 'tag tag-good', empeora: 'tag tag-bad', mixto: 'tag tag-warn', igual: 'tag tag-igual' }[h.veredicto]} is-sym" role="img" title="${esc(etiquetaVeredicto(h.veredicto))}" aria-label="${esc(etiquetaVeredicto(h.veredicto))}">${simboloVeredictoOverlay(h.veredicto)}</span></div>
     ${lineas ? `<ul>${lineas}</ul>` : `<div class="emu-gasto-nota">${tx`Sin cambios en tu build.`}</div>`}
-    <div class="emu-gasto-nota">${tx`Con tiradas medias y las runas y la calidad de tu pieza, si es del mismo tipo.`}</div>
+    <div class="emu-gasto-nota">${tx`Con rolls medios y las runas y la calidad de tu pieza, si es del mismo tipo.`}</div>
   </div>`;
 }
 
@@ -257,18 +260,20 @@ function renderEquipado(datos: DatosVistaEmulador): string {
   }
   const estado = datos.estado!;
   const filas = compararCraft(estado.mods.flatMap((m) => lineasConCalidad(m, estado.catalizador)), pieza.mods);
+  // Las líneas que suman varios mods no son de un solo tipo: se quedan sin color.
+  const tipos = new Map(estado.mods.flatMap((m) => lineasConCalidad(m, estado.catalizador).map((l) => [l, tipoEmulado(m)] as const)));
   const cuenta = (e: FilaCraft['estado']) => filas.filter((f) => f.estado === e).length;
   const [suben, bajan, dependen] = [cuenta('sube'), cuenta('baja'), cuenta('depende')];
   const resumen = [
     suben ? `<span class="cmp-delta sube">${suben} ${suben === 1 ? tx('sube') : tx('suben')}</span>` : '',
     bajan ? `<span class="cmp-delta baja">${bajan} ${bajan === 1 ? tx('baja') : tx('bajan')}</span>` : '',
-    dependen ? `<span class="cmp-delta depende">${tx`${dependen} según la tirada`}</span>` : '',
+    dependen ? `<span class="cmp-delta depende">${tx`${dependen} según el roll`}</span>` : '',
   ].filter(Boolean).join(' · ');
   const huecos = piezas.length > 1
     ? `<div class="emu-huecos">${piezas.map((p) => `<button type="button" data-emu="hueco" data-hueco="${esc(p.hueco)}" aria-pressed="${p === pieza}">${esc(p.hueco)}</button>`).join('')}</div>`
     : '';
   const lista = filas.map((f) => `<li class="emu-equipado-fila${f.enCraft ? '' : ' is-falta'}">
-      <span class="emu-mod-lineas"><span>${esc(f.texto)}</span>${f.equipado || !f.enCraft ? `<small>${f.equipado ? tx`Equipado: ${esc(f.equipado)}` : tx`Solo en lo equipado`}</small>` : ''}</span>
+      <span class="emu-mod-lineas${f.enCraft ? claseTipo(tipos.get(f.texto)) : ''}"><span>${esc(f.texto)}</span>${f.equipado || !f.enCraft ? `<small>${f.equipado ? tx`Equipado: ${esc(f.equipado)}` : tx`Solo en lo equipado`}</small>` : ''}</span>
       ${deltaHtml(f)}
     </li>`).join('');
   return `<div class="emu-equipado">

@@ -1,0 +1,231 @@
+New in 0.11.0:
+- Maps: copy a text for the stash search that highlights waystones with the mods you avoid.
+- Maps: enter what the waystone and tablets cost you and see the real profit of each map.
+- Maps > History: average profit by map or by level across the whole league.
+- Price Check: rares are searched by totals (resistances, defences and DPS); you can go back to single mods in Settings.
+- Price Check: uniques are searched by your best rolls, also when checking prices in Your shop.
+- Price Check: “Base”, next to Quick and Wide, searches the item as a crafting base; change the minimum item level in Settings.
+- Price Check: a “?” explains how the market estimate is worked out.
+- Favorites: a notice over the game when one reaches your target price; turn it off in Settings.
+- Market: the change over the last few days is measured in the currency of the price.
+- Market: the search no longer looks at the lore of uniques.
+- Each mod is shown in the color of its type (fractured, desecrated, crafted…) throughout the app.
+- Hover hints now match the look of the app.
+- Settings > Automatic reading: clearer explanation of what each option reads.
+- What's new inside the app: it shows once after updating and stays in Settings > System.
+- Link to support the project on Ko-fi, in the footer.
+- Fixed: Ritual showed prices in divines until you copied an item.
+
+New in 0.10.0:
+- Wealth > Your shop, a new view: your listings against the market price, with advice to raise, lower or keep the price.
+- Your shop: rares are priced on the trade site only when you press the button, one at a time or the 10 most expensive.
+- Wealth: if you have many listings, the most expensive ones are now read too.
+- Fixed: huge icons and misplaced gaps on Home and other views since 0.9.0.
+
+New in 0.9.1:
+- Guide > Gear: each piece is compared with the one you're wearing, as in Upgrade: what goes up, what goes down and the mods you lose.
+- Guide > Gear: DPS and EHP are those of swapping the whole piece, with your runes.
+
+New in 0.9.0:
+- Market, a new menu: prices for everything by category, with search, tooltips and a chart since the start of the league.
+- Market: favorites and price alerts, shared with Home.
+- Guide, a new menu: compare your build with one from the in-game planner: tree, skills and gear.
+- Guide: the DPS and EHP you gain or lose with each change, and a button to find each piece on the trade site.
+- PoB2: update it from the app, with a copy to go back to the previous version.
+- Settings > Builds > How it is calculated: pick the skill, the enemy and the conditions for each build.
+- Stash: an eye next to the total hides that tab's prices.
+- Overlay: the price has its own section, with its confidence.
+- Overlay: uniques are no longer searched on the trade site by themselves; press “Search” if you want listings.
+- Craft: the button only shows on items that can be crafted.
+- Maps: the session uses each map's real name and counts logbooks, castles and others that were missing.
+- Buttons that lead to the trade site look the same throughout the app.
+- The main window goes back to the monitor where you left it.
+- Ritual, Well of Souls, Stash and per-map loot scans are out of beta.
+
+New in 0.8.2:
+- Find upgrade: require or avoid totals (pseudo) too, such as resistances, depending on the piece.
+- Find upgrade: copy a listing and compare it above with what you're wearing.
+- Find upgrade: the trash can removes all chosen mods at once.
+- Upgrade: a button opens the copied item on the trade site.
+- Trade: the app slows down before reaching GGG's search limit, to avoid being blocked.
+- Settings > Builds: pick the active build by clicking it in the list.
+- Settings > Builds: what DPS, EHP and the upgrade symbols mean.
+- Craft: bases, mods and recipes from patch 1.0.1.
+- Temple: revamped Snake path; it can be turned off in the Temple settings.
+- Prices covered by the game's tooltip are now hidden in Expedition, Ritual and Well of Souls too.
+- Prices over the game no longer have a shadow.
+- Fixed: Craft didn't list all the materials for shields and quarterstaves with Path of Building 2 0.28.
+- Fixed: the stash didn't read some quantities when the icon art touched the number.
+- Fixed: the overlay jumped when hovering over the listings' eyes.
+
+New in 0.8.1:
+- Stash: Currency and Essence tabs are read with the patch 1.0.1 layout.
+- Stash: empty Currency slots are recognized by their icon; if one isn't, you pick it from a list with icons.
+- Stash: prices covered by the game's tooltip are hidden while it's open.
+- Ring and amulet mods with the ranges and odds from patch 1.0.1.
+- Find upgrade: a single selector with Add and Avoid, and a minimum and maximum for each mod.
+- Find upgrade: the + and − on your piece add the mod straight to the search.
+- Upgrade: “Copied item” and “Equipped piece” titles, and a warning if they're the same piece.
+- Settings > Builds: add your character with the poe.ninja code, and update or delete saved builds.
+- Settings > Builds: load a `.build` from the in-game planner with your build's items.
+- Settings > Builds: “My builds” also shows the PoB2 ones and marks the active one.
+- Settings > System: steps to find your POESESSID.
+- Craft: the “Avoid” button explains why it's disabled.
+- The same upgrade and downgrade symbols throughout the app, and item names in their rarity color.
+- Menu: Wealth shows its total value and History no longer has a number.
+- Fixed: prices over empty Currency slots flickered.
+- Fixed: pieces from poe.ninja builds showed the mod's range instead of its value.
+
+New in 0.8.0:
+- Temple: Vaal temple planner; F8 in game reads your board and opens it in the app (Beta).
+- New “Doryani” theme, now the default; if you had already picked another, it's kept.
+- New app icon, and the same symbols in the menu and the overlay tabs.
+- Upgrade on a single page: copied item, equipped piece and changes side by side, with every slot in one table.
+- Find upgrade: choose which mods to require and which to avoid, from a list of those the piece can have.
+- Find upgrade: uses the same currencies as Price Check.
+- Price Check: the estimated price counts one listing per seller and sets aside suspiciously cheap ones.
+- The league can also be picked in the app, in Settings > General, and applies to the overlay.
+- Craft: a single header with the item, and Affixes and Planner in columns.
+- Maps: a warning when the map is unidentified, and profit per hour as on Home.
+- Wealth: chart with each day's value, and unit and total columns.
+- Wealth: you can correct a name you typed by hand.
+- History: items grouped by day, and filters with their counts.
+- Settings: five clearer tabs, with search, and a “Reading” tab in the overlay.
+- The loaded PoB2 build shows in the top bar.
+- A notice when there's a new version of Path of Building 2.
+- Prices over the stash, Ritual and Expedition with the currency icon.
+- Fixed: the Wealth history switched days at the wrong time.
+- Fixed: a stash reading could be saved under another league or account if you switched halfway.
+- Fixed: the History number didn't show in the menu.
+- Fixed: unidentified maps showed as safe.
+
+New in 0.7.0:
+- The app is now called DoryaniLab. Updating replaces On my Path and keeps your settings, your history and start with Windows. If you had it pinned to the taskbar, pin it again.
+- Price Check: item card like the overlay's, with base, rarity, class and levels you can click to filter.
+- Trade listings: the price sits next to the item, each property in its column, and what you'd lose in a dropdown.
+- Price Check: minimum DPS and defences are calculated at quality 20.
+- Price Check: Rune Sockets filter, and each listing shows its empty sockets and socketed runes.
+- Price Check: unidentified uniques are searched by their base.
+- Upgrade: comparing an item also shows what you lose from your equipped one.
+- Home: header with your ascendancy, a clearer today's session, and favorites with an optional target price.
+- Prices with the currency icon instead of the abbreviation.
+- New menu icons, dropdowns with a common style and your font throughout the app.
+- Opening the app shows the main window; starting with Windows keeps it in the tray.
+- POESESSID is only sent with the “Find upgrade” searches that need it, and you're told if it has expired.
+- Market no longer shows sample prices while loading.
+- Chat: warns if a command wasn't sent, and keeps the images and files you had copied.
+- Fixed: “Show the last item” didn't open the overlay.
+- Fixed: Ritual could learn the wrong icon.
+
+New in 0.6.0:
+- The app is also in English: pick it in Settings > Language.
+- Stash: F8 on a currency or special tab shows the price over each slot and adds the total to Wealth.
+- “Read stash automatically” in Settings (off by default).
+- Maps (Beta): loot from each map by comparing your inventory before and after; turn it on in Maps or in Settings.
+- Craft: all essences, alloys, liquids, Abyss bones, Fracturing Orb, forge, catalysts and flux.
+- Ritual: fewer “?”; doubtful objects show a price range.
+- Craft: odds using the weights published by poe2db.
+- Craft: amulet instilling and Runeforging recipes, with their cost.
+- Craft: save several named crafts.
+- Craft: compare the emulator item, and the one you copy, with what you have equipped; with PoB2, your DPS and defences too.
+- Price Check: bulk buying on the trade site.
+- Craft › Copy an item: ⚒ on a listing (or pasting an item) shows, in phases, how to craft one like it, the next orb and whether buying it is better.
+- Craft: which materials in the plan you have in your stash and which you're missing, with a button to buy them.
+- Fixed: some Craft plans gave a lower cost than the real one and didn't pick the best route.
+- Well of Souls (Beta): tier of each option, with F8 or automatically.
+- Chat: F5 to go to your hideout and hotkeys for other commands, in Settings > Chat.
+- Cards (Beta) to manage whisper purchases and sales.
+- Paste your character's code from poe.ninja, or any PoB2 code, to use it as a build.
+- Price Check: how much each trade listing improves your build, sorted by upgrade or upgrade per price (with PoB2).
+- Overlay Price Check: more listings fit at once and the poe.ninja reference sits below “Search”.
+- Upgrade: “Find upgrade” finds on the trade site what raises your build the most on the piece you choose (with PoB2).
+- “Find upgrade” works without signing in; with your POESESSID (optional, stored encrypted) it uses exact weights.
+- Price Check in two columns, Upgrade with tabs and a button to clear each view.
+- Trade listings: base properties, an item view that stays when you click the eye, and a button to open each listing (if already sold, it opens similar ones).
+- Quick converter with Chaos and a button to remove the active item.
+- Settings: tabs on top, search and a new “Screen reading” section.
+- Weapons are compared with those of the same set (the Master at Arms third one too); “Compare with” picks another.
+- A two-handed weapon is compared with the two pieces it replaces.
+- Upgrade without installing PoB2: the app downloads its engine with one button, in Settings > Path of Building 2.
+
+New in 0.5.2:
+- Ritual (Beta): value of Omens, currency and uniques on the altar, with F8 or automatically.
+- Redesigned Home panel.
+- Overlay: filter by base, rarity, type, iLvl and required level from the header.
+- Settings: separate automatic reading for Expedition and Ritual, and a theme selector.
+- PoB2: the comparison also includes properties and implicits.
+- Fixed: clipped bottom edge and double border in some themes.
+
+New in 0.5.1:
+- Expedition: labels are removed when you close or switch books or windows.
+- Expedition: “no price” if poe.ninja doesn't have it; “?” only if it couldn't be read.
+- Expedition: labels in a column and all the same size.
+- Fixed: gem books, “Verisium Pile” books and single-combination ones showed nothing.
+- Fixed: Esc closes the book on the first press.
+- Fixed: automatic reading runs again when you switch books.
+
+New in 0.5.0:
+- Expedition: value of each reward in the rune book, with F8 or automatically (uniques are an estimate).
+- Crafting: up to 3 “mods to avoid” and plans you can share with a code.
+- Price check: “Mod margin” applies again, now 0% by default.
+- “Open on the trade site” carries all the item's mods.
+- Visual themes for the overlay and the main window.
+- Fixed: the planner found no route if the item already had a mod to avoid.
+- Fixed: mods increased by quality show their real value.
+
+New in 0.4.1:
+- Traps: comparison, trade and crafting.
+- Jewels in Craft and in the price check.
+- Price check: “Base” button to search only the same base.
+- The trade search uses “Instant buyout” by default.
+- History: filters by result and details for each item.
+- Comparison without PoB2: includes properties and implicits.
+- More compact price check in the main window.
+- Same names in the overlay and the app: Price Check, Upgrade and Craft.
+- Small prices in Exalted, and more icons.
+- Trade settings in the app too.
+- Fixed: comparison of repeated mods.
+- Fixed: flasks, charms, relics and magic maps are searched in their category.
+- Fixed: some mods returned 0 listings.
+- Fixed: real value of mods increased by catalysts.
+
+New in 0.4.0:
+- New design for the overlay and the main window.
+- Command palette (Ctrl+K) and Divine ↔ Exalted converter.
+- The overlay searches the trade site when it analyzes an item.
+- Only the 2–4 mods that matter most are selected.
+- Filters by sockets, quality, DPS and defences.
+- Editable minimums and maximums.
+- Price check currency, chosen in Settings.
+- PoB2: the comparison updates by itself when you save the build.
+- Fixed: missing images and rarity frames.
+
+New in 0.3.0:
+- Crafting planner: next step, route and average cost.
+- Crafting emulator: apply orbs and omens one by one.
+- Crafting from a base, without copying an item.
+- “Buy it finished”: compare with the trade price.
+- More omens in the planner.
+- “Start with Windows” option.
+- Game capture with F8 (it doesn't read it yet).
+- The tray opens the window and each view.
+- Fixed: essences are no longer offered on normal bases.
+
+New in 0.2.2:
+- The overlay stays open when you move the mouse; ⚲ changes it.
+- Configurable analyze hotkey.
+- Window bar built into the app.
+- Floating trade dropdowns.
+- Without PoB2, your equipped pieces are saved when you copy them.
+- PoB2, trade and version status in the window footer.
+- Fixed: the panel disappeared before the mouse reached it.
+- Fixed: Ctrl+C while moving with WASD.
+- Fixed: lists in settings that were hard to read.
+
+New in 0.2.1:
+- Frames, background and portraits included, with no need for PoB2.
+- Basic comparison without PoB2 with “I'm wearing it”.
+- Map mods to avoid: only real PoE2 mods.
+- Updates from inside the app.
+- Fixed: reading corrupted uniques.
+- Fixed: links to poe.ninja.

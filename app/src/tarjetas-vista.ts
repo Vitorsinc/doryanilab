@@ -1,7 +1,9 @@
-// HTML de las tarjetas de compraventa. Sin estado ni eventos: eso va en tarjetas.ts.
+// HTML de las tarjetas de compraventa y de favoritos. Sin estado ni eventos: eso va en tarjetas.ts.
+import type { AvisoFavorito, AvisosFavoritos } from './favoritos';
 import { tx } from './i18n';
 import type { IconoDivisa } from './iconos';
-import { urlIconoSegura } from './iconos';
+import { urlIconoPermitida, urlIconoSegura } from './iconos';
+import { precioHtml as precioConIcono } from './precio-html';
 import { ACCIONES, siguientePaso, type Accion, type Trato } from './whispers';
 
 export interface EstadoTarjeta {
@@ -94,4 +96,40 @@ export function tarjetaHtml(
     ${rapidas}
     ${e.aviso ? `<div class="tj-aviso" role="status">${esc(e.aviso)}</div>` : ''}
   </article>`;
+}
+
+const MAXIMO_FAVORITOS = 3;
+/** Tiempo a la vista antes de que un aviso de favorito se quite solo. */
+export const VIDA_AVISO_MS = 20_000;
+
+/** Aviso en pantalla: `visto` es el tiempo que lleva a la vista. */
+export type AvisoVisible = AvisoFavorito & { visto: number };
+
+/** Los nuevos delante; de los que había, solo quedan los que siguen en su objetivo en la misma liga. */
+export function ponerAvisos(avisos: readonly AvisoVisible[], ev: AvisosFavoritos): AvisoVisible[] {
+  const nuevos = ev.nuevos.map((a) => ({ ...a, visto: 0 }));
+  const siguen = avisos.filter((a) => a.liga === ev.liga && ev.vigentes.includes(a.nombre) && !nuevos.some((x) => x.nombre === a.nombre));
+  return [...nuevos, ...siguen];
+}
+
+/** Suma tiempo a la vista y quita los que ya lo han cumplido. */
+export function envejecerAvisos(avisos: readonly AvisoVisible[], ms: number): AvisoVisible[] {
+  return avisos.map((a) => ({ ...a, visto: a.visto + ms })).filter((a) => a.visto < VIDA_AVISO_MS);
+}
+
+export function favoritosHtml(avisos: readonly AvisoFavorito[], urlDivisa?: (nombre: string) => string | undefined): string {
+  const tarjetas = avisos.slice(0, MAXIMO_FAVORITOS).map((a, i) => {
+    const url = urlIconoPermitida(a.icono);
+    return `<article class="tj is-favorito">
+    <div class="tj-cab">
+      ${url ? `<img class="tj-icono" src="${esc(url)}" alt="">` : '<span class="tj-tipo" aria-hidden="true">★</span>'}
+      <span class="tj-objeto" title="${esc(a.nombre)}">${esc(a.nombre)}</span>
+      <button type="button" class="tj-cerrar" data-cerrar-favorito="${i}" title="${tx`Quitar la tarjeta`}" aria-label="${tx`Quitar la tarjeta`}">✕</button>
+    </div>
+    <div class="tj-favorito"><b>${precioConIcono(a.precio, urlDivisa)}</b> · ${tx`objetivo ${precioConIcono(a.objetivo, urlDivisa)}`}</div>
+  </article>`;
+  });
+  const resto = avisos.length - tarjetas.length;
+  if (resto > 0) tarjetas.push(`<div class="tj is-favorito tj-mas">${tx`y ${resto} más`}</div>`);
+  return tarjetas.join('');
 }

@@ -4,7 +4,7 @@ import { ICO_BALANZA } from '../ico-balanza';
 import { tx } from '../i18n';
 import { abreviar, type Divisas, precioEn, redondear } from '../ninja';
 import type { ListadoStash } from '../stash';
-import { type Anuncio, pendientesCaros } from '../tienda';
+import { type Anuncio, pendientesCaros, type Tasacion } from '../tienda';
 import type { EstadoTienda } from './tienda-datos';
 
 export interface OpcionesTiendaVista {
@@ -45,6 +45,11 @@ const esc = (s: unknown): string => String(s ?? '').replace(/[&<>"']/g, (c) => `
 export function filtroDe(a: Pick<Anuncio, 'consejo'>): Exclude<FiltroTienda, 'todos'> {
   const { tipo } = a.consejo;
   return tipo === 'baja' || tipo === 'sube' || tipo === 'bien' || tipo === 'tasar' ? tipo : 'otros';
+}
+
+function segunVendedores({ vendedores: n, rolls }: Tasacion): string {
+  if (rolls) return n === 1 ? tx('Según 1 vendedor con rolls parecidos') : tx`Según ${n} vendedores con rolls parecidos`;
+  return n === 1 ? tx('Según 1 vendedor') : tx`Según ${n} vendedores`;
 }
 
 /** Los que no tienen el dato van al final en los dos sentidos. */
@@ -89,20 +94,24 @@ export function crearTiendaVista(op: OpcionesTiendaVista): { pintar: () => void 
   function filaHtml(a: Anuncio, e: EstadoTienda, divisas: Divisas, ocupado: boolean): string {
     const { item, tasacion: t } = a;
     const debajo = [item.base !== item.nombre ? item.base : '', item.cantidad > 1 ? `× ${item.cantidad}` : '', item.pestaña].filter(Boolean).map(esc).join(' · ');
-    const ayuda = a.fuente === 'unico'
-      ? tx('Precio medio de poe.ninja: no cuenta las tiradas')
-      : t ? [t.vendedores === 1 ? tx('Según 1 vendedor') : tx`Según ${t.vendedores} vendedores`, CONFIANZA[t.confianza], op.hace(t.fecha)].join(' · ')
+    // Un único sin tasar, o del que nadie vende uno parecido, enseña la media de poe.ninja.
+    const deMedia = a.fuente === 'unico' && t?.estimado === undefined;
+    const media = tx('Precio medio de poe.ninja: no cuenta los rolls');
+    const ayuda = deMedia
+      ? (t ? `${t.rolls ? tx('Sin ofertas con rolls parecidos') : tx('Sin ofertas en el trade')} · ${media}` : media)
+      : t ? [segunVendedores(t), CONFIANZA[t.confianza], op.hace(t.fecha)].join(' · ')
         : a.fuente === 'exchange' ? tx('Precio de poe.ninja') : '';
     const mercado = a.mercado === undefined
       ? '—'
-      : `${a.fuente === 'unico' ? '≈ ' : ''}${op.precioHtml(textoMercado(divisas, a.mercado, item.precio.divisa))}${item.cantidad > 1 ? ` <span class="c-muted">${tx`/u.`}</span>` : ''}`;
+      : `${deMedia ? '≈ ' : ''}${op.precioHtml(textoMercado(divisas, a.mercado, item.precio.divisa))}${item.cantidad > 1 ? ` <span class="c-muted">${tx`/u.`}</span>` : ''}`;
     const fallo = e.errores[a.clave];
     const consejo = fallo ? `<span class="tag tag-warn" title="${esc(fallo)}">${tx`No se pudo tasar`}</span>` : consejoHtml(a, op.precioHtml);
 
     let botones = '';
     if (e.buscando.includes(a.clave)) botones = '<span class="trade-spinner" aria-hidden="true"></span>';
-    else if (a.fuente === 'trade' && item.textoJuego) {
-      botones = `<button type="button" class="btn btn-sm" data-tie-tasar="${a.clave}"${ocupado ? ' disabled' : ''}${t ? ` title="${tx`Volver a tasar`}" aria-label="${tx`Volver a tasar`}"` : ''}>${t ? '↻' : tx`Tasar`}</button>`;
+    else if (a.fuente !== 'exchange' && item.textoJuego) {
+      const titulo = t ? tx`Volver a tasar` : a.fuente === 'unico' ? tx`Busca en el trade ofertas con rolls como los tuyos` : '';
+      botones = `<button type="button" class="btn btn-sm" data-tie-tasar="${a.clave}"${ocupado ? ' disabled' : ''}${titulo ? ` title="${titulo}"` : ''}${t ? ` aria-label="${titulo}"` : ''}>${t ? '↻' : tx`Tasar`}</button>`;
     }
     if (t) botones += `<button type="button" class="btn btn-sm btn-trade" data-tie-url="${esc(t.enlace)}" title="${tx`Ver ofertas parecidas en el trade`}" aria-label="${tx`Ver ofertas parecidas en el trade`}">${ICO_BALANZA}</button>`;
     else if (a.enlaceNinja) botones += `<button type="button" class="btn-link" data-tie-url="${esc(a.enlaceNinja)}">poe.ninja</button>`;

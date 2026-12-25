@@ -3,6 +3,7 @@ import { marcasPieza } from './cambios-guia';
 import type { ComparacionPieza, FichaItem } from '../comparar-guia';
 import { rarezaDeArte } from '../arte';
 import { tx } from '../i18n';
+import { claseTipo } from '../mods-tipo';
 import { traducirHueco } from '../mejora';
 
 const esc = (s: unknown): string => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -41,12 +42,13 @@ function fichaItemHtml(f: FichaItem, etiqueta: string, icono?: string, medias = 
   const arte = rarezaDeArte(f.rareza === 'RELIC' ? 'foil' : f.rareza ?? '');
   const mods = f.mods ?? [];
   const n = f.implicitos ?? 0;
-  const lineas = (l: readonly string[]) => l.flatMap((m) => m.split('\n')).map((m) => `<p class="is-mod">${esc(m)}</p>`).join('');
+  const tipos = Array.isArray(f.tipos) ? f.tipos : []; // Lua manda las listas vacías como objeto
+  const lineas = (l: readonly string[], desde: number) => l.flatMap((m, i) => m.split('\n').map((t) => `<p class="is-mod${claseTipo(tipos[desde + i])}">${esc(t)}</p>`)).join('');
   const props = (f.propiedades ?? []).map((p) => `<p><span class="is-tenue">${esc(p.etiqueta)}:</span> ${esc(p.valor)}</p>`).join('');
   return marco(arte, icono, f.nombre ?? f.base ?? '', f.nombre && f.base !== f.nombre ? f.base ?? '' : '', [
-    props + (props && medias ? `<p class="is-tenue">${esc(tx('Con tiradas medias'))}</p>` : ''),
+    props + (props && medias ? `<p class="is-tenue">${esc(tx('Con rolls medios'))}</p>` : ''),
     f.requisitos ? `<p><span class="is-tenue">${esc(tx('Requiere'))}</span> ${esc(f.requisitos)}</p>` : '',
-    lineas(mods.slice(0, n)), lineas(mods.slice(n)),
+    lineas(mods.slice(0, n), 0), lineas(mods.slice(n), n),
     f.corrupto ? '<p class="is-corrupto">Corrupted</p>' : '',
   ].filter(Boolean).join(SEPARADOR), etiqueta);
 }

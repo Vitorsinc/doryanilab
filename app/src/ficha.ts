@@ -5,6 +5,7 @@ import './derivados.css';
 import './propiedades.css';
 import './mejora.css';
 import './ofertas-mejora.css';
+import './mods-tipo'; // los colores de los mods
 import { listen } from '@tauri-apps/api/event';
 import { aplicarArteRarezas } from './arte';
 import { topeFicha } from './ficha-pos';
