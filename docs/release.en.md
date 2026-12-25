@@ -1,4 +1,6 @@
 New in 0.11.1:
+- Maps: search the mods to avoid by name or by the in-game text, also in the overlay settings.
+- Maps: “Clear all” unchecks every mod to avoid at once.
 - Fixed: the app could not find the game log (Client.txt) when the game or Steam was on another drive or folder.
 - Fixed: builds and filters were missing when the Documents folder was on another drive.
 - Fixed: a portable Path of Building 2, or one in another folder, was not found. If it is portable, open it once while DoryaniLab is running.

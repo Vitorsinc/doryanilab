@@ -68,6 +68,8 @@ import {
   leerMapa,
   normalizarMapasPeligro,
   PATRONES_MAPA_DEFECTO,
+  buscarModsMapa,
+  modsDePatron,
   patronesEvitables,
   resumenEvaluacionMapa,
   simboloVeredictoMapa,
@@ -276,6 +278,8 @@ let divisaItem: string | null = null; // divisa cambiada solo para este item; la
 let vista: 'item' | 'ajustes' = 'item';
 let tabOverlay: TabOverlay = 'trade';
 let tabAjustes: TabAjustesOverlay = 'general';
+/** Lo escrito en el buscador de «Mods a evitar». */
+let busquedaModsMapa = '';
 // Actualización: versión nueva disponible, progreso de la descarga o mensaje del último intento.
 let actualizacion: { version?: string; progreso?: number; mensaje?: string } = {};
 let verTexto = false;
@@ -1650,6 +1654,13 @@ function listaOfertas(ofertas: Oferta[], mejoras = ofertasPob?.mejoras): string 
   </div>`;
 }
 
+function checksMapaHtml(): string {
+  const activos = new Set(ajustes.mapasPeligro);
+  return buscarModsMapa(busquedaModsMapa).map(({ patron: p, lineas }) =>
+    `<label class="mapa-check" title="${esc(modsDePatron(p).join('\n'))}"><span class="mapa-check-izq"><input type="checkbox" data-mapa-peligro="${esc(p.id)}" ${activos.has(p.id) ? 'checked' : ''}><span>${esc(p.etiqueta)}${lineas.map((l) => `<small class="mapa-check-linea">${esc(l)}</small>`).join('')}</span></span><span class="mapa-check-cat">${esc(p.categoria)}</span></label>`,
+  ).join('') || `<div class="nota">${tx`Ningún mod coincide.`}</div>`;
+}
+
 function seccionAjustes(): string {
   const opcionesNinja = ligasNinja.map((l) => `<option value="${esc(l.name)}" ${l.name === ajustes.ligaNinja ? 'selected' : ''}>${esc(l.name)}</option>`).join('');
   const opcionesTrade = ligasTrade.map((l) => `<option value="${esc(l.id)}" ${l.id === ajustes.ligaTrade ? 'selected' : ''}>${esc(l.text ?? l.id)}</option>`).join('');
@@ -1724,11 +1735,11 @@ function seccionAjustes(): string {
     bloque = `<div class="ajustes-bloque">
       <div class="mapa-checks-pie">
         <span>${tx`Mods a evitar (${activosMapa.size}/${patronesMapa.length})`}</span>
-        <button type="button" data-accion="reset-mapas-peligro">${tx`Por defecto`}</button>
+        <button type="button" class="mapa-ninguno" data-accion="ninguno-mapas-peligro" title="${tx`Desmarca todos los mods`}">${tx`Desmarcar todos`}</button>
+        <button type="button" data-accion="reset-mapas-peligro" title="${tx`Vuelve a marcar los que vienen de serie`}">${tx`Por defecto`}</button>
       </div>
-      <div class="mapa-checks">${patronesMapa.map((p) =>
-        `<label class="mapa-check"><span class="mapa-check-izq"><input type="checkbox" data-mapa-peligro="${esc(p.id)}" ${activosMapa.has(p.id) ? 'checked' : ''}><span>${esc(p.etiqueta)}</span></span><span class="mapa-check-cat">${esc(p.categoria)}</span></label>`,
-      ).join('')}</div>
+      <input type="search" class="mapa-buscar" data-mapa-buscar value="${esc(busquedaModsMapa)}" placeholder="${tx`Buscar mod`}" aria-label="${tx`Buscar en los mods de mapa a evitar`}" autocomplete="off" spellcheck="false">
+      <div class="mapa-checks">${checksMapaHtml()}</div>
     </div>`;
   } else {
     bloque = `<div class="ajustes-bloque">
@@ -2023,6 +2034,7 @@ app.addEventListener('click', (e) => {
     }
     case 'derivados': verDerivados = !verDerivados; return pintar();
     case 'propiedades': verPropiedades = !verPropiedades; return pintar();
+    case 'ninguno-mapas-peligro': ajustes.mapasPeligro = []; guardar(); return pintar();
     case 'reset-mapas-peligro': ajustes.mapasPeligro = idsPeligroPorDefecto(); guardar(); return pintar();
     case 'a-trade':
       valoracion = { tipo: 'trade' };
@@ -2211,6 +2223,10 @@ app.addEventListener('change', (e) => {
 
 app.addEventListener('input', (e) => {
   const el = e.target as HTMLInputElement;
+  if (el.dataset.mapaBuscar !== undefined) {
+    busquedaModsMapa = el.value;
+    app.querySelector('.mapa-checks')!.innerHTML = checksMapaHtml(); // sin repintar el panel: se perdería el foco
+  }
   if (el.dataset.ajuste === 'opacidad') document.documentElement.style.setProperty('--opacidad', el.value);
 });
 
