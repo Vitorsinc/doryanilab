@@ -14,6 +14,18 @@ export const IDIOMAS: readonly { readonly id: Idioma; readonly nombre: string }[
 ];
 
 export const CLAVE_IDIOMA = 'onmypath.idioma';
+/** Última versión cuyas novedades se han visto (la usa `novedades.ts`; está aquí para no importar en círculo). */
+export const CLAVE_NOVEDADES = 'onmypath.novedadesVistas';
+
+/**
+ * En una instalación nueva no hay novedades que contar: se deja vacía la versión vista. Hay que mirarlo antes de
+ * que se guarde nada, porque el overlay escribe 'ajustes' al arrancar.
+ */
+export function marcarInstalacionNueva(almacen: Pick<Storage, 'getItem' | 'setItem'>): void {
+  if ([CLAVE_IDIOMA, 'ajustes', CLAVE_NOVEDADES].every((c) => almacen.getItem(c) === null)) {
+    almacen.setItem(CLAVE_NOVEDADES, '');
+  }
+}
 
 export function esIdioma(v: unknown): v is Idioma {
   return v === 'es' || v === 'en';
@@ -37,6 +49,7 @@ function idiomaInicial(): Idioma {
     return esIdioma(nombre) ? nombre : 'es';
   }
   try {
+    marcarInstalacionNueva(localStorage);
     const idioma = leerIdioma(localStorage, navigator.language);
     localStorage.setItem(CLAVE_IDIOMA, idioma);
     return idioma;

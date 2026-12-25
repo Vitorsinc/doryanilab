@@ -20,6 +20,9 @@
 <a href="LICENSE">
   <img src="https://img.shields.io/badge/Licencia-GPL--3.0-AF8A4B?style=flat-square&labelColor=1A120B" alt="Licencia GPL-3.0" />
 </a>
+<a href="https://ko-fi.com/vitorsinc">
+  <img src="https://img.shields.io/badge/Ko--fi-vitorsinc-AF8A4B?style=flat-square&logo=kofi&logoColor=white&labelColor=1A120B" alt="Apoyar en Ko-fi" />
+</a>
 
 <br />
 <br />
@@ -341,6 +344,12 @@ npm run build       # Genera el instalador NSIS en app/src-tauri/target/release/
 ```
 
 Para colaborar, lee [**CONTRIBUTING.md**](CONTRIBUTING.md): los cambios entran en la rama `develop`. Más detalles de planificación y arquitectura en [**docs/plan.md**](docs/plan.md) y notas de publicación en [**docs/release.md**](docs/release.md).
+
+---
+
+## Apoyar el proyecto
+
+DoryaniLab es gratis y lo seguirá siendo, sin funciones de pago. Si te sirve, puedes invitarme a un café en [**Ko-fi**](https://ko-fi.com/vitorsinc).
 
 ---
 

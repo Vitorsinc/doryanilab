@@ -29,6 +29,8 @@ export interface Tasacion {
   vendedores: number;
   /** Ofertas sospechosamente baratas que no cuentan. */
   apartados: number;
+  /** Es un único y se ha buscado con sus rolls. */
+  rolls?: boolean;
   enlace: string;
   fecha: string;
 }
@@ -145,9 +147,10 @@ export function analizarTienda(
     const clave = claveAnuncio(item);
     const n = deNinja(item, ninja);
     const fuente = n?.fuente ?? 'trade';
-    const tasacion = fuente === 'trade' ? tasaciones[clave] : undefined;
+    const tasacion = fuente === 'exchange' ? undefined : tasaciones[clave];
     const tuyo = item.precio.cantidad > 0 ? ninja.divisas.aPrimaria(item.precio.cantidad, item.precio.divisa) : undefined;
-    const mercado = n?.precio.valor ?? tasacion?.estimado;
+    // Un único ya tasado vale lo que piden por los que tienen sus rolls, no la media.
+    const mercado = tasacion?.estimado ?? n?.precio.valor;
     const desde = Date.parse(item.indexado);
 
     let consejo: Consejo;
@@ -156,12 +159,12 @@ export function analizarTienda(
       const conTexto = item.rareza === 'rare' || item.rareza === 'magic' || item.rareza === 'normal' || item.rareza === 'unique';
       consejo = { tipo: item.textoJuego ? 'tasar' : conTexto ? 'releer' : 'sin-datos' };
     } else if (
-      !tuyo || !mercado || tasacion?.confianza === 'baja'
-      || (n?.fuente === 'unico' && n.precio.ofertas !== undefined && n.precio.ofertas < MINIMO_OFERTAS_UNICO)
+      !tuyo || !mercado || (tasacion && (tasacion.confianza === 'baja' || tasacion.estimado === undefined))
+      || (!tasacion && n?.fuente === 'unico' && n.precio.ofertas !== undefined && n.precio.ofertas < MINIMO_OFERTAS_UNICO)
     ) {
       consejo = { tipo: 'sin-datos' };
     } else {
-      consejo = comparar(item, tuyo, mercado, MARGENES[fuente], ninja.divisas);
+      consejo = comparar(item, tuyo, mercado, MARGENES[tasacion ? 'trade' : fuente], ninja.divisas);
     }
 
     return {

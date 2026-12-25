@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { evaluarFavorito, leerFavoritos, parsearObjetivo, ponerFavorito, quitarFavorito } from './favoritos';
+import { evaluarFavorito, type EstadoFavorito, leerFavoritos, parsearObjetivo, ponerFavorito, quitarFavorito, revisarAvisados, tocaRenovar, vigilaFavoritos } from './favoritos';
 import { Ninja } from './ninja';
 
 describe('favoritos', () => {
@@ -45,5 +45,81 @@ describe('favoritos', () => {
     for (let i = 0; i < 49; i++) expect(ponerFavorito({ nombre: `x${i}` })).toBe(true);
     expect(ponerFavorito({ nombre: 'no cabe' })).toBe(false);
     vi.unstubAllGlobals();
+  });
+});
+
+describe('avisos de favoritos', () => {
+  const estado = (nombre: string, cantidad: number, actual: number | undefined): EstadoFavorito => ({
+    favorito: { nombre, cantidad, divisa: 'divine' },
+    objetivo: cantidad,
+    ...(actual === undefined ? {} : { actual }),
+    alcanzado: actual !== undefined && actual <= cantidad,
+  });
+  /** Encadena revisiones: cada una parte de lo que guardó la anterior. */
+  const memoria = () => {
+    let guardado: string | null = null;
+    return (estados: EstadoFavorito[], liga = 'Liga') => {
+      const r = revisarAvisados(guardado, liga, estados);
+      guardado = r.guardar;
+      return r.nuevos.map((e) => e.favorito.nombre);
+    };
+  };
+
+  it('avisa una vez y solo vuelve tras salir del objetivo', () => {
+    const revisar = memoria();
+    expect(revisar([estado('A', 10, 8), estado('B', 10, 12)])).toEqual(['A']);
+    expect(revisar([estado('A', 10, 7), estado('B', 10, 9)])).toEqual(['B']);
+    expect(revisar([estado('A', 10, 11), estado('B', 10, 9)])).toEqual([]);
+    expect(revisar([estado('A', 10, 9), estado('B', 10, 9)])).toEqual(['A']);
+  });
+
+  it('un precio desconocido no rearma, y cambiar el objetivo o quitar el favorito sí', () => {
+    const revisar = memoria();
+    revisar([estado('A', 10, 8)]);
+    expect(revisar([estado('A', 10, undefined)])).toEqual([]);
+    expect(revisar([estado('A', 10, 8)])).toEqual([]);
+    expect(revisar([estado('A', 9, 8)])).toEqual(['A']);
+    revisar([]);
+    expect(revisar([estado('A', 9, 8)])).toEqual(['A']);
+  });
+
+  it('cada liga lleva su cuenta', () => {
+    const revisar = memoria();
+    expect(revisar([estado('A', 10, 8)], 'Liga')).toEqual(['A']);
+    expect(revisar([estado('A', 10, 20)], 'Standard')).toEqual([]);
+    expect(revisar([estado('A', 10, 8)], 'Liga')).toEqual([]);
+    expect(revisar([estado('A', 10, 8)], 'Standard')).toEqual(['A']);
+  });
+
+  it('dice cuáles siguen en su objetivo', () => {
+    const r = revisarAvisados(null, 'Liga', [estado('A', 10, 8), estado('B', 10, 12)]);
+    expect(r.vigentes).toEqual(['A']);
+  });
+
+  it('empieza de cero si lo guardado está corrupto', () => {
+    for (const roto of ['{', '[1]', '"x"', 'null', '{"Liga":5}', '{"Liga":null}']) {
+      expect(revisarAvisados(roto, 'Liga', [estado('A', 10, 8)]).nuevos).toHaveLength(1);
+    }
+  });
+});
+
+describe('precios con la ventana oculta', () => {
+  it('solo para favoritos vigilados y una vez por hora', () => {
+    const hora = 60 * 60_000;
+    expect(tocaRenovar(false, 0, false)).toBe(true);
+    expect(tocaRenovar(true, hora, true)).toBe(true);
+    expect(tocaRenovar(true, hora - 1, true)).toBe(false);
+    expect(tocaRenovar(true, hora * 5, false)).toBe(false);
+  });
+
+  it('vigila si hay algún objetivo y el aviso está encendido', () => {
+    const con = (favoritos: unknown, aviso: string | null = null) => ({
+      getItem: (k: string) => (k === 'onmypath.favoritos' ? JSON.stringify(favoritos) : aviso),
+    });
+    const objetivo = { nombre: 'A', cantidad: 1, divisa: 'divine' };
+    expect(vigilaFavoritos(con([objetivo]))).toBe(true);
+    expect(vigilaFavoritos(con([objetivo], '0'))).toBe(false);
+    expect(vigilaFavoritos(con([{ nombre: 'A' }]))).toBe(false);
+    expect(vigilaFavoritos(con([]))).toBe(false);
   });
 });

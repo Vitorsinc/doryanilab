@@ -8,6 +8,7 @@ import '@fontsource/alegreya-sc/700.css';
 import '../fuentes.css';
 import '../scroll.css';
 import { iniciarDesplegables } from '../desplegables';
+import { iniciarAyudas } from '../ayudas';
 import { IDIOMA } from '../i18n';
 import './templo.css';
 import { iniciarCaptura } from './captura';
@@ -48,6 +49,7 @@ if (window.parent !== window) {
 document.documentElement.lang = IDIOMA;
 if (IDIOMA === 'es') traducirSiempre(document.body);
 iniciarDesplegables();
+iniciarAyudas();
 
 // Va como archivo aparte, sin empaquetar: es la copia sin modificar de public/templo.
 const solver = document.createElement('script');

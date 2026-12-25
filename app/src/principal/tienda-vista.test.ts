@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Divisas } from '../ninja';
 import type { Anuncio, Consejo } from '../tienda';
-import { consejoHtml, filtroDe, ordenar, textoMercado } from './tienda-vista';
+import { consejoHtml, crearTiendaVista, filtroDe, ordenar, textoMercado } from './tienda-vista';
 
 const con = (consejo: Consejo) => ({ consejo });
 const anuncio = (clave: string, p: Partial<Anuncio>): Anuncio => ({
@@ -43,4 +43,45 @@ it('textoMercado usa tu divisa si llega a una unidad', () => {
   expect(textoMercado(d, 2, 'exalted')).toBe('500 ex');
   expect(textoMercado(d, 2, 'divine')).toBe('2 div');
   expect(textoMercado(d, 0.04, 'divine')).toBe('10 ex');
+});
+
+describe('fila de un único', () => {
+  const tasacion = { estimado: 5, confianza: 'media' as const, vendedores: 4, apartados: 0, enlace: 'x', fecha: '2026-12-24T00:00:00Z' };
+  const pintar = (p: Partial<Anuncio>) => {
+    const a = anuncio('a', { mercado: 3, enlaceNinja: 'https://poe.ninja/x', fuente: 'unico', ...p });
+    a.item = { ...a.item, rareza: 'unique', textoJuego: 'x' };
+    vi.stubGlobal('document', { activeElement: null });
+    const raiz = { innerHTML: '', querySelector: () => null, contains: () => false, addEventListener: () => {} };
+    const nada = () => {};
+    crearTiendaVista({
+      raiz: raiz as unknown as HTMLElement, estado: () => ({ anuncios: [a], buscando: [], errores: {} }), hayLectura: () => true, leyendo: () => undefined,
+      fecha: () => '', aviso: () => undefined, divisas: () => new Divisas(), actualizar: nada, tasar: nada, tasarCaros: nada, parar: nada, abrirUrl: nada,
+      icono: () => '', colorNombre: () => '', precioHtml: (t) => t, hace: () => 'hace 1 h',
+    }).pintar();
+    vi.unstubAllGlobals();
+    return raiz.innerHTML;
+  };
+
+  it('sin tasar: la media de poe.ninja y el botón «Tasar»', () => {
+    const html = pintar({});
+    expect(html).toContain('title="Precio medio de poe.ninja: no cuenta los rolls">≈ 3 div');
+    expect(html).toContain('title="Busca en el trade ofertas con rolls como los tuyos">Tasar');
+    expect(html).toContain('poe.ninja</button>');
+  });
+
+  it('tasado: dice de cuántos vendedores sale', () => {
+    const html = pintar({ mercado: 5, tasacion: { ...tasacion, rolls: true } });
+    expect(html).toContain('title="Según 4 vendedores con rolls parecidos · confianza media · hace 1 h">5 div');
+    expect(html).toContain('aria-label="Volver a tasar"');
+    expect(pintar({ tasacion: { ...tasacion, vendedores: 1, rolls: true } })).toContain('Según 1 vendedor con rolls parecidos');
+    expect(pintar({ tasacion })).toContain('"Según 4 vendedores · ');
+  });
+
+  it('tasado sin ofertas: sigue la media, y lo dice', () => {
+    expect(pintar({ tasacion: { ...tasacion, estimado: undefined, vendedores: 0, rolls: true } })).toContain('title="Sin ofertas con rolls parecidos · Precio medio');
+  });
+
+  it('currency: sin botón de tasar', () => {
+    expect(pintar({ fuente: 'exchange' })).not.toContain('data-tie-tasar');
+  });
 });

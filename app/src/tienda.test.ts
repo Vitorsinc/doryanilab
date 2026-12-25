@@ -93,6 +93,19 @@ describe('analizarTienda', () => {
     expect(uno(it0)).toMatchObject({ fuente: 'trade', consejo: { tipo: 'tasar' } });
   });
 
+  it('único tasado: manda lo que piden por sus rolls, con el margen del trade', () => {
+    const it0 = listado({ rareza: 'unique', nombre: 'Ingenuity', textoJuego: 'Ingenuity' });
+    const n = ninja({}, { Ingenuity: [precio({ valor: 10, ofertas: 50 })] });
+    expect(uno(it0, n, tasacion({ estimado: 20, rolls: true }))).toMatchObject({ fuente: 'unico', mercado: 20, consejo: { tipo: 'sube', a: { cantidad: 20, divisa: 'divine' } } });
+    // 25 % por debajo: dentro del margen de la media, pero no del de la tasación.
+    expect(uno(it0, n, tasacion({ estimado: 12.5 })).consejo.tipo).toBe('sube');
+    expect(uno(it0, n, tasacion({ estimado: 20, confianza: 'baja' }))).toMatchObject({ mercado: 20, consejo: { tipo: 'sin-datos' } });
+    expect(uno(it0, n, tasacion({ estimado: undefined, confianza: 'baja', vendedores: 0 }))).toMatchObject({ mercado: 10, consejo: { tipo: 'sin-datos' } });
+    // Aunque poe.ninja tenga pocas ofertas, la tasación basta para aconsejar.
+    expect(uno(it0, ninja({}, { Ingenuity: [precio({ valor: 10, ofertas: 2 })] }), tasacion({ estimado: 10 })).consejo).toEqual({ tipo: 'bien' });
+    expect(pendientesCaros([uno(it0, n)], 10, AHORA)).toEqual([]);
+  });
+
   it('pila: solo aconseja si vale tanto por unidad como por la pila entera', () => {
     const n = ninja({ 'Chaos Orb': precio({ valor: 0.05 }) });
     const pila = (cantidad: number) => uno(listado({ rareza: 'currency', nombre: 'Chaos Orb', base: 'Chaos Orb', textoJuego: undefined, cantidad: 10, precio: { cantidad, divisa: 'exalted' } }), n);

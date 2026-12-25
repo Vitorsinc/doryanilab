@@ -1,7 +1,7 @@
 // localStorage 'ajustes' lo comparten el overlay y la ventana principal; el overlay lo reescribe entero.
 
 /** Claves que solo escribe la ventana principal: el overlay no las tiene al día. */
-const CLAVES_SOLO_APP = ['cuentaPoe'];
+const CLAVES_SOLO_APP = ['cuentaPoe', 'limiteBuscadorStash'];
 
 /** `memoria` con las claves que solo gestiona la app tal como estén en `guardado` (el JSON del almacenamiento). */
 export function conservarSoloApp(memoria: object, guardado: string | null): Record<string, unknown> {

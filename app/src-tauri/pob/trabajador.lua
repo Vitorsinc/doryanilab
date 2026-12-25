@@ -452,18 +452,20 @@ end
 
 -- Texto de los mods del item equipado (implícitos, runas, explícitos) para compararlos con el analizado.
 local function lineasItem(item)
-  local lineas = {}
+  local lineas, tipos = {}, {} -- el tipo de cada línea es para su color
   local n_imp = 0
-  if not item then return lineas, 0 end
+  if not item then return lineas, 0, tipos end
   for idx, campo in ipairs({ "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }) do
     for _, m in ipairs(item[campo] or {}) do
       if type(m) == "table" and type(m.line) == "string" then
         lineas[#lineas + 1] = textoMod(m)
+        tipos[#lineas] = ({ "enchant", "rune", "implicit" })[idx]
+          or m.mutated and "mutated" or m.fractured and "fractured" or m.desecrated and "desecrated" or m.crafted and "crafted" or "explicit"
         if idx <= 3 then n_imp = n_imp + 1 end
       end
     end
   end
-  return lineas, n_imp
+  return lineas, n_imp, tipos
 end
 
 -- Propiedades calculadas del item equipado (defensas, DPS, crítico, velocidad, habilidades) para mostrar (+n)/(−n).
@@ -631,10 +633,10 @@ local function huecosMejora()
     if slot and (slot.weaponSet or 1) <= sets and (actual or not (hueco:find("^Weapon") or hueco == "Ring 3")) then
       local pieza
       if actual then
-        local mods, nImplicitos = lineasItem(actual)
+        local mods, nImplicitos, tipos = lineasItem(actual)
         pieza = {
           rareza = actual.rarity, nombre = actual.title or actual.name, base = actual.baseName, tipo = actual.type, nivel = actual.itemLevel,
-          corrupto = actual.corrupted and true or nil, mods = mods, nImplicitos = nImplicitos, propiedades = propiedadesItem(actual),
+          corrupto = actual.corrupted and true or nil, mods = mods, nImplicitos = nImplicitos, tipos = tipos, propiedades = propiedadesItem(actual),
         }
       end
       lista[#lista + 1] = { hueco = hueco, actual = actual and actual.name or nil, pieza = pieza }
@@ -860,7 +862,7 @@ local function fichaGema(gema, instancia)
 end
 
 -- Lo que lleva la ficha de un item: propiedades, requisitos y mods, con cuántos no son explícitos.
-local function fichaItem(item, mods, nImp)
+local function fichaItem(item, mods, nImp, tipos)
   local req = item.requirements or {}
   local requisitos = {}
   if (req.level or 0) > 1 then requisitos[1] = "Level " .. req.level end
@@ -869,7 +871,7 @@ local function fichaItem(item, mods, nImp)
     if n > 0 then requisitos[#requisitos + 1] = math.floor(n) .. " " .. a:sub(1, 1):upper() .. a:sub(2) end
   end
   return {
-    nombre = item.title or item.name, base = item.baseName, rareza = item.rarity, mods = mods, implicitos = nImp,
+    nombre = item.title or item.name, base = item.baseName, rareza = item.rarity, mods = mods, implicitos = nImp, tipos = tipos,
     propiedades = propiedadesItem(item), requisitos = #requisitos > 0 and table.concat(requisitos, ", ") or nil, corrupto = item.corrupted or nil,
   }
 end

@@ -941,6 +941,12 @@ button.aj-ico.is-girando > span {
   display: none;
 }
 
+/* La descripción se parte antes que mandar el desplegable a otra línea. */
+.setting-row > label[for="setting-lectura-inventario"] {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
 /* Con muchas builds en PoB2, la lista se desplaza en vez de alargar el panel. */
 #pob-cargadas-lista {
   max-height: 340px;
@@ -1698,6 +1704,11 @@ input[type="number"] {
   flex: 0 1 auto;
   width: auto;
   margin-top: 0;
+}
+
+/* La medida invisible no tiene alto, pero sí el hueco de la columna: sin quitarlo, los botones quedan más abajo. */
+#view-precio .trade-toolbar-row .desp-medida {
+  margin-top: -3px;
 }
 
 #view-precio .trade-toolbar-row .trade-acciones-bar {

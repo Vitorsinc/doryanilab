@@ -24,10 +24,10 @@ export function fichaMercado(p: PrecioNinja): FichaMercado | undefined {
   return t && { ...vacia, efectos: t.efectos ?? [], uso: t.uso ?? '' };
 }
 
-/** Líneas por las que se busca. El modo de uso es igual en cientos de items: solo cuenta si no hay otra cosa. */
+/** Líneas por las que se busca, sin la ambientación de los únicos. El modo de uso es igual en cientos de items: solo cuenta si no hay otra cosa. */
 export function lineasBuscables(p: PrecioNinja): string[] {
   const f = fichaMercado(p);
   if (!f) return [];
   const lineas = [...f.implicitos, ...f.efectos, ...f.posibles];
-  return [...(lineas.length ? lineas : [f.uso]), f.ambientacion].filter(Boolean);
+  return (lineas.length ? lineas : [f.uso]).filter(Boolean);
 }

@@ -1,11 +1,49 @@
 // Gráfico de línea (sparkline) para la evolución reciente de un precio. Funciones puras, sin dependencias.
-import { LOCAL, PCT } from './i18n';
+import { LOCAL, PCT, tx } from './i18n';
 
 export interface Serie {
   /** Cambio porcentual acumulado de cada día respecto al inicio de la ventana (7 días en poe.ninja). */
   datos: number[];
   /** Cambio total de la ventana, en %. */
   cambio: number;
+  /** Id de la moneda en la que se mide el cambio, si se sabe. */
+  moneda?: string;
+  /** Días que abarca: 7 en el Currency Exchange y 6 en los únicos; menos si el item es más nuevo. */
+  dias?: number;
+}
+
+/** Valores relativos de hace 7 días (o 6) a hoy, siempre en 8 huecos y acabando hoy; null donde no hay dato. */
+export type Valores = (number | null)[];
+const HUECOS = 8;
+
+/** Los valores tal como los da poe.ninja. En el exchange no manda el punto de partida, del que sale el cambio. */
+export function valoresDeLinea(linea: unknown): Valores | undefined {
+  const l = linea as { sparkline?: { data?: unknown }; sparkLine?: { data?: unknown } } | null | undefined;
+  const datos = (l?.sparkline ?? l?.sparkLine)?.data;
+  if (!Array.isArray(datos)) return undefined;
+  const v: Valores = datos.map((d) => (typeof d === 'number' && Number.isFinite(d) && d > -100 ? 1 + d / 100 : null));
+  if (l?.sparkline && v.length < HUECOS && v[0] !== null && v[0] !== 1) v.unshift(1);
+  while (v.length < HUECOS) v.unshift(null);
+  return v.slice(-HUECOS);
+}
+
+/** Serie en `moneda` a partir de los valores del item y de esa moneda, los dos medidos en lo mismo. */
+export function serieEntre(item: Valores, moneda: Valores, id: string): Serie | undefined {
+  const v = item.map((x, i) => (x !== null && moneda[i] ? x / moneda[i]! : null));
+  const primero = v.findIndex((x) => x !== null);
+  const ultimo = v[HUECOS - 1];
+  if (primero < 0 || primero === HUECOS - 1 || !ultimo) return undefined;
+  const datos = v.flatMap((x) => (x === null ? [] : [(x / v[primero]! - 1) * 100]));
+  return { datos, cambio: datos[datos.length - 1], moneda: id, dias: HUECOS - 1 - primero };
+}
+
+/** «7 días». */
+export const textoDias = (n: number): string => (n === 1 ? tx('1 día') : tx`${n} días`);
+
+/** «Cambio en 7 días, medido en Exalted Orb». */
+export function textoVentana(s: Serie, nombres: ReadonlyMap<string, string>): string {
+  const dias = textoDias(s.dias ?? 7);
+  return s.moneda ? tx`Cambio en ${dias}, medido en ${nombres.get(s.moneda) ?? s.moneda}` : tx`Cambio en ${dias}`;
 }
 
 /**

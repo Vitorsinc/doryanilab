@@ -12,6 +12,7 @@ import { pareceCodigo } from '../pob-codigo';
 import { crearMapaArbol, type NodoMapa } from './arbol-guia';
 import { type CambioGuia, cambioPasivas, cambioPieza, cambioSkill, huecoCambio, marcasPieza, rellenarCambios, type ResultadoCambio } from './cambios-guia';
 import { frenteAEquipadoHtml } from '../equipado';
+import type { TipoMod } from '../mods-tipo';
 import type { LineaPropiedad } from '../propiedades';
 import { ICO_BALANZA } from '../ico-balanza';
 import { crearFicha, fichaGemaHtml, fichaPiezaHtml } from './fichas-guia';
@@ -100,7 +101,7 @@ function supportsHtml(s: ComparacionSkill, icono: Icono): string {
 }
 
 const deltaSkill = (s: ComparacionSkill): string => (s.estado === 'falta' || s.estado === 'distinta' ? huecoCambio(cambioSkill(s), tx('Con todos los supports de la guía')) : '');
-const deltaPieza = (p: ComparacionPieza): string => huecoCambio(cambioPieza(p), p.unico ? tx('Con tiradas medias, frente a lo que llevas') : tx('Una pieza con los mods que pone la guía y tus runas, frente a lo que llevas'));
+const deltaPieza = (p: ComparacionPieza): string => huecoCambio(cambioPieza(p), p.unico ? tx('Con rolls medios, frente a lo que llevas') : tx('Una pieza con los mods que pone la guía y tus runas, frente a lo que llevas'));
 
 const ETIQUETA_SKILL: Record<ComparacionSkill['estado'], string> = { falta: tx('te falta'), distinta: tx('otros supports'), igual: tx('igual'), sobra: tx('te sobra') };
 
@@ -125,7 +126,7 @@ export function frentePiezaHtml(p: ComparacionPieza, ficha?: FichaItem): string 
   return frenteAEquipadoHtml(props(ficha), ficha ? lista(ficha.mods) : p.mods.map((m) => m.texto), ficha?.implicitos ?? 0, {
     hueco: traducirHueco(mia?.hueco ?? p.hueco), actual: mia && (mia.nombre ?? mia.base),
     modsActual: lista(mia?.mods).slice(de), nImplicitosActual: ficha ? mia?.implicitos : 0, propsActual: ficha ? props(mia) : [],
-  });
+  }, lista(ficha?.tipos) as TipoMod[]);
 }
 
 function botonTrade(p: ComparacionPieza, i: number): string {

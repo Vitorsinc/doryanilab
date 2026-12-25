@@ -1,10 +1,16 @@
 // @ts-nocheck
 import { ICO_BALANZA } from '../ico-balanza';
+import { CLAVE_BUSQUEDA_PRECIOS, leerBusquedaPrecios, opcionesBusquedaPrecios } from '../busqueda-precios';
+import { busquedaVisible, CLAVE_NIVEL_BASE, guardarNivelBase, leerNivelBase } from '../base-crafteo';
+import { ayudaEstimacion } from '../precio';
+import { origenPrecioHtml } from '../origen-precio';
 import { COMA, LOCAL, MILES, PCT, cambiarIdioma, esIdioma, fechaCorta, fechaLarga, opcionesIdioma, seguirIdioma, traducirPagina, tx } from '../i18n';
 import './principal.css';
 import './ui-moderna.css';
 import '../ofertas-mejora.css';
+import { claseMod, claseTipo } from '../mods-tipo';
 import { iniciarUiModerna, simboloVeredicto } from './ui-moderna';
+import { iniciarNovedades } from './novedades-vista';
 import { simboloVeredictoOverlay } from '../overlay-ui';
 import { buscarEnHistorial, diaDeEntrada, fuenteDePrecio, hayCopiaNueva } from './historial';
 import { FUENTES, guardarFuente, iniciarFuente, leerFuente, esFuente } from '../fuentes';
@@ -23,33 +29,52 @@ import {
   resumenHuecosTexto,
   tituloTierEstimado,
 } from '../crafteo';
-import { formatearCambio, graficoDias, svgSparkline, tendencia } from '../grafico';
+import { formatearCambio, graficoDias, svgSparkline, tendencia, textoDias, textoVentana } from '../grafico';
 import { iniciarDesplegables } from '../desplegables';
+import { iniciarAyudas } from '../ayudas';
 import { iniciarCampoObjeto } from './objeto-stash';
-import { iconosCargados, urlIconoSegura } from '../iconos';
+import { iconosCargados, urlIconoPermitida, urlIconoSegura } from '../iconos';
 import { iconoBase } from '../iconos-bases';
 import retratosClase from '../datos-retratos-clase.json';
 import { actualizarBase, ajustarBase, calcularBeneficio, CLAVE_BASE_SESION, formatearDuracion, leerBase, mapasDeSesion, mapasMedidos, minutosSegundos, resumirSesion } from '../sesion';
 import { CLAVE_LOOT, leerModoLoot, leerRegistroLoot, lootDeSesion, lootPorHora } from '../loot';
 import { contarImplicitos, parsearItem } from '../item';
 import {
+  aplicarCosteASesion,
+  compararMapas,
+  costeEnPrimaria,
+  costePorMapa,
+  guardarConfigCoste,
+  guardarHistorico,
+  leerConfigCoste,
+  leerHistorico,
+  netoDeLoot,
+  ponerCosteManual,
+  registrarMapas,
+} from '../historico-mapas';
+import {
   esMapa,
   etiquetaVeredictoMapa,
   evaluarMapa,
   formatearPropiedadesMapa,
   idsPeligroPorDefecto,
+  leerLimiteBuscador,
   leerMapa,
   PATRONES_MAPA_DEFECTO,
   patronesEvitables,
   resumenEvaluacionMapa,
   simboloVeredictoMapa,
+  textosBuscadorStash,
 } from '../mapas';
 import { equipoDeBuild, huecosCambiados, pareceCodigo } from '../pob-codigo';
 import { botonesEquipar, etiquetaBasica, guardarEquipado, guardarPieza, itemFrenteAEquipadoHtml, leerEquipado, modsComparadosHtml, nombrePieza } from '../equipado';
 import { traducirHueco, etiquetaHueco, etiquetaVeredicto, nombreHuecoComparado, selectorHuecoHtml, formatearValorLinea, marcaPropiedad, marcasEquipado, mejorHueco, perdidosHtml, referenciaEquipado } from '../mejora';
 import { abreviar, precioEn, redondear, redondearCorto } from '../ninja';
 import { cantidadHtml, precioHtml, restaurarSigla, urlMonedaTrade } from '../precio-html';
-import { evaluarFavorito, leerFavoritos, parsearObjetivo, ponerFavorito, quitarFavorito } from '../favoritos';
+import {
+  CLAVE_AVISADOS, CLAVE_AVISO_JUEGO, avisoEnJuego, evaluarFavorito, leerFavoritos, parsearObjetivo, ponerFavorito,
+  quitarFavorito, revisarAvisados,
+} from '../favoritos';
 import { conservarCampo, iniciarLimites, opcionesMargen } from '../limites';
 import { esOrdenOfertas, guardarOrdenOfertas } from '../ofertas-mejora';
 import { arteDeFicha, avisoMejoraHtml, fichaMejoraHtml, tablaCambioHtml } from './mejora-vista';
@@ -65,6 +90,7 @@ import {
   leerMapasPeligroOverlay,
   nombreBuildDesdeRuta,
   rarezaACss,
+  abrirUrlExterna,
 } from './datos';
 import { iniciarEditorAtajos } from './atajos-vista';
 import { iniciarChatVista } from './chat-vista';
@@ -123,6 +149,7 @@ traducirPagina();
   });
 
   iniciarDesplegables();
+  iniciarAyudas();
   // Fuente de la interfaz (compartida con el overlay).
   iniciarFuente((id) => {
     const sel = document.getElementById("setting-font");
@@ -214,15 +241,6 @@ traducirPagina();
   }, true);
 
   const TITULO_ICONO_TRADE = tx("Icono disponible al buscar en el trade");
-
-  function urlIconoPermitida(url) {
-    return typeof url === "string" && (
-      url.startsWith("https://web.poecdn.com/") ||
-      url.startsWith("https://assets.poe.ninja/") ||
-      url.startsWith("https://cdn.poe2db.tw/") ||
-      url.startsWith("data:image/")
-    ) ? url : undefined;
-  }
 
   function esRarezaSinIconoBase(rareza) {
     return rareza === "Rare" || rareza === "Magic" || rareza === "Normal";
@@ -363,7 +381,7 @@ traducirPagina();
             ? `<span class="${tierCls}${estCls}"${tierTitle ? ` title="${escHtml(tierTitle)}"` : ""}>T${tierVal}</span>`
             : "";
           const cmp = marcasEquipado(m.text, referenciaEquipadoReal(item), [...(item.implicitos || []), ...item.mods.map((x) => x.text)], (item.implicitos || []).length + idx, (item.implicitos || []).length);
-          return `<li class="mod-row"><span>${cmp.antes}${escHtml(m.text)}${cmp.despues}</span><span class="mod-meta">${kindHtml}${badge}</span></li>`;
+          return `<li class="mod-row"><span class="mod-row-txt${claseTipo(m.tipo)}">${cmp.antes}${escHtml(m.text)}${cmp.despues}</span><span class="mod-meta">${kindHtml}${badge}</span></li>`;
         })
         .join("");
       html += `<ul class="mod-list">${modsHtml}</ul>`;
@@ -1351,6 +1369,7 @@ traducirPagina();
       ajustes: st?.ajustes,
       cargandoStats: st?.cargandoStats ?? false,
       busqueda: st?.busqueda ?? null,
+      comoBase: st?.comoBase,
       menuAbierto: realTradeMenuAbierto,
       verDerivados: realTradeVerDerivados,
       verPropiedades: realTradeVerPropiedades,
@@ -1426,6 +1445,8 @@ traducirPagina();
       ajustes: st.ajustes,
       cargandoStats: st.cargandoStats,
       busqueda: st.busqueda,
+      comoBase: st.comoBase,
+      divisas: st.divisas || controladorReal?.obtenerNinja()?.divisas,
       menuAbierto: realTradeMenuAbierto,
       verDerivados: realTradeVerDerivados,
       verPropiedades: realTradeVerPropiedades,
@@ -1444,6 +1465,7 @@ traducirPagina();
       divisas: st.divisas || controladorReal?.obtenerNinja()?.divisas,
       whisperCopiado: realTradeWhisperCopiado,
       ofertasPob: st.ofertasPob,
+      comoBase: st.comoBase,
     });
   }
 
@@ -1494,7 +1516,7 @@ traducirPagina();
     const headerHtml = renderCabeceraItem(item.nombre, item.base, item.ilvl, item.rarityCss, arte, true, false);
     const iconHtml = iconoItemReal(item, 64);
     const modsPreview = item.mods.length
-      ? item.mods.slice(0, 3).map((m) => `<div class="c-mod" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escHtml(m.text)}</div>`).join("")
+      ? item.mods.slice(0, 3).map((m) => `<div class="c-mod${claseTipo(m.tipo)}" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escHtml(m.text)}</div>`).join("")
       : item.ambientacion && item.ambientacion.length
         ? `<div class="item-flavour" style="text-align: left; padding: 0;">${escHtml(item.ambientacion.join(" "))}</div>`
         : `<div class="c-muted">${tx`Sin mods equipables detectados.`}</div>`;
@@ -1630,7 +1652,7 @@ traducirPagina();
     const propsSep = propsHtml ? '<div class="poe-sep" aria-hidden="true"><span class="poe-sep-diamond"></span></div>' : "";
 
     const implicitHtml = item.implicitos.length
-      ? `${item.implicitos.map((imp) => `<div class="c-mod" style="font-size: var(--fs-sm); text-align: center;">${escHtml(imp)}${marcaImplicito(item, imp)}</div>`).join("")}
+      ? `${item.implicitos.map((imp, i) => `<div class="c-mod${claseTipo(item.tiposImplicitos?.[i])}" style="font-size: var(--fs-sm); text-align: center;">${escHtml(imp)}${marcaImplicito(item, imp)}</div>`).join("")}
          <div class="poe-sep" aria-hidden="true"><span class="poe-sep-diamond"></span></div>`
       : "";
 
@@ -1732,6 +1754,14 @@ traducirPagina();
     confBadge.hidden = false;
     confBadge.title = "";
 
+    const ayudaEl = document.getElementById("price-ayuda");
+    const ponerAyuda = (texto) => {
+      ayudaEl.hidden = !texto;
+      ayudaEl.title = texto;
+      ayudaEl.setAttribute("aria-label", texto);
+    };
+    ponerAyuda(item ? ayudaEstimacion("trade") : "");
+
     // Sin buscar todavía: la fuente se dice una vez (en «Fuente:») y el aviso de «Buscar» queda solo en Ofertas.
     const esSoloFuente = (c) => c === "poe.ninja" || c === tx("Trade oficial");
     const sinFuente = (s) => String(s || "").replace(/\s*·\s*poe\.ninja\s*$/i, "");
@@ -1745,8 +1775,12 @@ traducirPagina();
       if (previo) confBadge.title = item.precioDetalle;
       const detalle = previo ? "" : item.precioTotal || item.precioDetalle || "";
       exaltVal.textContent = detalle === tx("Pulsa «Buscar» para consultar ofertas comparables en el trade oficial.") ? "" : sinFuente(detalle);
+      if (item.rareza === "Unique" && item.estadoPrecio === "listo" && item.confianza === "poe.ninja") {
+        exaltVal.insertAdjacentHTML("afterbegin", `${origenPrecioHtml("ninja")} `);
+      }
       const delTrade = previo && item.fuentePrecio === "trade";
       const fuente = esSoloFuente(item.confianza) ? item.confianza : delTrade ? tx("Trade oficial") : "poe.ninja";
+      if (fuente === "poe.ninja" && !["Rare", "Magic"].includes(item.rareza)) ponerAyuda(ayudaEstimacion(item.rareza === "Unique" ? "unico" : "ninja"));
       explainEl.innerHTML = `<span><strong>${tx`Fuente:`}</strong> ${escHtml(fuente)}</span><span class="c-muted num">${tx`Copiado a las ${escHtml(item.hora)}`}</span>`;
     };
 
@@ -1772,7 +1806,7 @@ traducirPagina();
     const propsSep = propsHtml ? '<div class="poe-sep" aria-hidden="true"><span class="poe-sep-diamond"></span></div>' : "";
 
     const implicitHtml = item.implicitos.length
-      ? `${item.implicitos.map((imp) => `<div class="c-mod" style="font-size: var(--fs-md); text-align: center;">${escHtml(imp)}${marcaImplicito(item, imp)}</div>`).join("")}
+      ? `${item.implicitos.map((imp, i) => `<div class="c-mod${claseTipo(item.tiposImplicitos?.[i])}" style="font-size: var(--fs-md); text-align: center;">${escHtml(imp)}${marcaImplicito(item, imp)}</div>`).join("")}
          <div class="poe-sep" aria-hidden="true"><span class="poe-sep-diamond"></span></div>`
       : "";
 
@@ -2092,10 +2126,10 @@ traducirPagina();
       return `<div class="home-list-row">
           <div class="home-list-main">${ico}
             <div style="min-width: 0;">${nombre}
-              <div class="c-muted num">${precioConIcono(n.divisas.formatear(p.valor))}${p.variante ? ` · ${escHtml(p.variante)}` : ""}</div>
+              <div class="c-muted num">${precioConIcono(n.divisas.formatear(p.valor))}${p.variante ? ` · ${escHtml(p.variante)}` : ""}${(p.serie.dias ?? 7) !== 7 ? ` · ${textoDias(p.serie.dias)}` : ""}</div>
             </div>
           </div>
-          <div class="home-list-right num ${cls}" style="font-weight: 700;">${escHtml(formatearCambio(p.serie.cambio))}</div>
+          <div class="home-list-right num ${cls}" style="font-weight: 700;" title="${escHtml(textoVentana(p.serie, n.divisas.nombres))}">${escHtml(formatearCambio(p.serie.cambio))}</div>
         </div>`;
     };
     const vacio = `<div class="c-muted" style="font-size: var(--fs-sm); padding: 8px 0;">${tx`Sin datos suficientes en poe.ninja.`}</div>`;
@@ -2177,15 +2211,47 @@ traducirPagina();
       </div>`;
   }
 
+  /* Aviso de favoritos: toast aquí y tarjeta sobre el juego, con los precios ya descargados. */
+  let avisosJuego = [];
+  let ultimaRevision = null;
+  function textoObjetivo(f) {
+    return f.cantidad !== undefined && f.divisa ? `≤ ${redondear(f.cantidad)} ${abreviar(f.divisa)}` : "";
+  }
+  function avisarFavoritos(n, estados) {
+    const r = revisarAvisados(localStorage.getItem(CLAVE_AVISADOS), n.liga, estados);
+    localStorage.setItem(CLAVE_AVISADOS, r.guardar);
+    for (const e of r.nuevos) showToast(tx`${e.favorito.nombre} está en tu precio objetivo`);
+    if (!esTauri || !avisoEnJuego()) { avisosJuego = []; return; }
+    const nuevos = r.nuevos.map((e) => ({
+      liga: n.liga,
+      nombre: e.favorito.nombre,
+      // En la divisa del objetivo, para compararlos de un vistazo.
+      precio: precioEn(n.divisas, e.actual, e.favorito.divisa).texto,
+      objetivo: textoObjetivo(e.favorito),
+      icono: urlIconoPermitida(e.precio?.icono),
+    }));
+    avisosJuego = [...nuevos, ...avisosJuego.filter((a) => a.liga === n.liga && r.vigentes.includes(a.nombre)
+      && !nuevos.some((x) => x.nombre === a.nombre))];
+    ultimaRevision = { liga: n.liga, vigentes: r.vigentes };
+    void emit("favoritos-alcanzados", { ...ultimaRevision, nuevos });
+  }
+  // Si las tarjetas terminan de cargar después del primer aviso, se les repite lo enviado.
+  if (esTauri) {
+    void listen("tarjetas-lista", () => {
+      if (avisosJuego.length && avisoEnJuego()) void emit("favoritos-alcanzados", { ...ultimaRevision, nuevos: avisosJuego });
+    });
+  }
+
   /* Favoritos reales (Tauri): guardados en local y comparados con los precios de poe.ninja ya descargados. */
-  let favAvisados = new Set();
   function renderHomeFavoritesReal() {
     const container = document.getElementById("home-fav-list");
     if (!container) return;
     document.getElementById("fav-demo-tag")?.remove();
     const n = controladorReal?.obtenerNinja();
     const lista = leerFavoritos();
-    const alcanzados = n ? lista.filter((f) => evaluarFavorito(f, n).alcanzado) : [];
+    const estados = n ? lista.map((f) => evaluarFavorito(f, n)) : [];
+    if (n) avisarFavoritos(n, estados); // también sin favoritos: olvida los quitados
+    const alcanzados = estados.filter((e) => e.alcanzado).map((e) => e.favorito);
     const badge = document.getElementById("nav-badge-mercado");
     if (badge) {
       badge.hidden = !alcanzados.length;
@@ -2221,22 +2287,11 @@ traducirPagina();
         nombre,
         valor: est.actual !== undefined ? precioConIcono(formatearEnPrimaria(est.actual)) : "",
         sinValor: n ? tx("Sin precio") : tx("Cargando precios…"),
-        objetivo: f.cantidad !== undefined && f.divisa ? `≤ ${redondear(f.cantidad)} ${abreviar(f.divisa)}` : "",
+        objetivo: textoObjetivo(f),
         alcanzado: est.alcanzado,
         quitar: `<button type="button" class="btn-link fav-quitar" data-fav-quitar="${escHtml(f.nombre)}" title="${tx`Quitar favorito`}" aria-label="${tx`Quitar ${escHtml(f.nombre)}`}">✕</button>`,
       });
     }).join("") + (lista.length > visibles.length ? `<button type="button" class="btn-link home-ver-mercado" data-ver-mercado="favoritos">${tx`Y ${lista.length - visibles.length} más en Mercado ›`}</button>` : "");
-    // Aviso discreto (toast) la primera vez que un favorito llega al objetivo.
-    if (n) {
-      for (const f of lista) {
-        const k = `${f.nombre}|${f.cantidad}|${f.divisa}`;
-        const est = evaluarFavorito(f, n);
-        if (est.alcanzado && !favAvisados.has(k)) {
-          favAvisados.add(k);
-          showToast(tx`${f.nombre} está en tu precio objetivo`);
-        } else if (!est.alcanzado) favAvisados.delete(k);
-      }
-    }
   }
 
   function renderHomeFavorites() {
@@ -2270,7 +2325,7 @@ traducirPagina();
       },
       colorNombre: claseColorNinja,
       precioHtml: precioConIcono,
-      grafico: (puntos, dir, moneda) => graficoDiasHtml(puntos.map((p) => ({ fecha: p.dia, total: p.total })), dir, (v) => `${redondear(v)} ${abreviar(moneda)}`),
+      grafico: (puntos, dir, moneda) => graficoDiasHtml(puntos.map((p) => ({ fecha: p.dia, total: p.total })), dir, (v) => `${cifraGrafica(v)} ${abreviar(moneda)}`),
       abrirUrl: (url) => controladorReal?.abrirUrl(url),
       alCambiarFavoritos: renderHomeFavorites,
       avisar: showToast,
@@ -2382,7 +2437,7 @@ traducirPagina();
     const progreso = descargando ? tx`Descargando ${escHtml(nueva)}… ${descargaActualizacion} %` : "";
 
     const alDia = esTauri && !nueva && estadoActualizacion === "comprobada" ? tx(" · al día") : "";
-    document.getElementById("footer-version").innerHTML = `DoryaniLab <strong>${escHtml(versionApp)}</strong>${
+    document.getElementById("footer-version").innerHTML = `DoryaniLab <button type="button" class="btn-link" id="footer-notas" title="${escHtml(tx("Novedades"))}"><strong>${escHtml(versionApp)}</strong></button>${
       descargando ? ` · ${progreso}`
         : nueva ? ` · <button type="button" class="btn-link" id="footer-update">${tx`${escHtml(nueva)} disponible`}</button>`
           : alDia}`;
@@ -2486,6 +2541,13 @@ traducirPagina();
   });
   window.addEventListener("focus", () => void leerArranque());
   void leerArranque();
+
+  // Tarjeta sobre el juego al llegar un favorito a su objetivo. Clave propia: 'ajustes' la reescribe el overlay.
+  const casillaAvisoFavoritos = document.getElementById("setting-aviso-favoritos");
+  casillaAvisoFavoritos.checked = avisoEnJuego();
+  casillaAvisoFavoritos.addEventListener("change", () => {
+    localStorage.setItem(CLAVE_AVISO_JUEGO, casillaAvisoFavoritos.checked ? "1" : "0");
+  });
 
   // «Archivos del juego»: lo que la app encuentra en el PC (solo lectura) y lo que lee de ello.
   const MODOS_PANTALLA = {
@@ -2603,6 +2665,7 @@ traducirPagina();
     if (actualizacionDisponible) void instalarActualizacionPrincipal();
     else void comprobarActualizacionPrincipal(true);
   });
+  document.getElementById("footer-kofi").addEventListener("click", () => abrirUrlExterna("https://ko-fi.com/vitorsinc"));
   // «X disponible» del pie: vuelve a sacar el aviso aunque se hubiera pulsado «Más tarde».
   document.getElementById("footer-version").addEventListener("click", (e) => {
     if (!e.target.closest("#footer-update")) return;
@@ -2623,6 +2686,7 @@ traducirPagina();
     renderAvisoActualizacion();
   });
   renderAvisoActualizacion();
+  iniciarNovedades({ esTauri });
 
   /* =======================================================================
      PANEL DERECHO: ÚLTIMO ITEM COPIADO (MODO DEMO)
@@ -3411,13 +3475,46 @@ traducirPagina();
       : `<tr><td colspan="5" class="ta-c c-muted" style="padding: 12px;">${sesionRust?.archivo ? tx("Aún no has entrado en ningún mapa en esta sesión.") : tx("No se encontró logs/Client.txt.")}</td></tr>`;
   }
 
-  async function refrescarSesion() {
-    if (document.hidden) return;
+  // Coste e histórico de mapas (historico-mapas.ts). La liga es la de las lecturas del loot o la del trade.
+  function ligaMapas() {
+    return leerRegistroLoot().liga || realStash?.ligaTrade || "";
+  }
+  function divisasMapas() {
+    return controladorReal?.obtenerNinja()?.divisas;
+  }
+  function primariaMapas() {
+    return divisasMapas()?.primaria ?? divisaPrimariaActual();
+  }
+  /** El coste del ajuste, listo para el histórico: en la primaria (null sin cambio de divisas) y con su origen. */
+  function costeActualMapas() {
+    const config = leerConfigCoste();
+    return { coste: costeEnPrimaria(config, divisasMapas()), origenCoste: `${costePorMapa(config)} ${config.moneda}` };
+  }
+  function cambiarHistorico(cambiar) {
+    const antes = leerHistorico();
+    const despues = cambiar(antes);
+    if (despues !== antes) guardarHistorico(despues);
+  }
+  function registrarHistorico() {
+    const inicioSesion = sesionRust?.sesion?.inicio;
+    const liga = ligaMapas();
+    if (!inicioSesion || !liga) return;
+    const { coste, origenCoste } = costeActualMapas();
+    cambiarHistorico((h) => registrarMapas(h, {
+      liga, primaria: primariaMapas(), inicioSesion, mapas: mapasDeSesion(sesionRust), loot: lootActual(), costeActual: coste, origenCoste,
+    }));
+  }
+
+  /** `conOculta`: con una lectura nueva del loot se apunta aunque la ventana esté oculta, sin pintar. */
+  async function refrescarSesion(conOculta = false) {
+    if (document.hidden && !conOculta) return;
     try {
       sesionRust = await invoke("sesion_actual");
     } catch {
       sesionRust = null;
     }
+    registrarHistorico();
+    if (document.hidden) return;
     fijarBaseSesion();
     renderSesionReal();
     renderMapasSesionReal();
@@ -3799,7 +3896,7 @@ traducirPagina();
               : `<span class="c-muted" title="${tx`No encontrado en el pool`}">?</span>`;
             return `
               <tr>
-                <td class="c-mod">${lado}${escHtml(e.mod.texto)}${marcasEquipado(e.mod.texto, ref, mods, it.mods.indexOf(e.mod), nImplicitos).despues}${fractTag}</td>
+                <td class="c-mod">${lado}<span class="craft-mod-txt${claseMod(e.mod)}">${escHtml(e.mod.texto)}</span>${marcasEquipado(e.mod.texto, ref, mods, it.mods.indexOf(e.mod), nImplicitos).despues}${fractTag}</td>
                 <td class="craft-tier">${tierHtml}${deCuantos}</td>
                 <td class="ta-r num">${escHtml(rangoTxt)}</td>
               </tr>
@@ -4114,6 +4211,9 @@ traducirPagina();
   }
 
   /** Gráfica del patrimonio: día y valor de cada punto; al pasar por encima, el cambio desde el día anterior. */
+  /** Como `redondear`, pero sin dejar en 0 lo muy pequeño (un exalted en divines). */
+  const cifraGrafica = (v) => v && Math.abs(v) < 0.1 ? Number(v.toPrecision(2)).toLocaleString(LOCAL, { maximumFractionDigits: 6 }) : redondear(v);
+
   function graficoDiasHtml(historico, dir, formatear = formatearEnPrimaria) {
     const { puntos, marcas } = graficoDias(historico.map((e) => ({ dia: diaLocal(e.fecha) || e.fecha, total: e.total })));
     const pc = (n) => `${(n * 100).toFixed(2)}%`;
@@ -4121,14 +4221,14 @@ traducirPagina();
     const resumen = puntos.map((p) => `${fechaCorta(p.dia)}: ${formatear(p.total)}`).join("; ");
     return `
       <div class="graf-plano ${dir}" role="img" aria-label="${escHtml(resumen)}">
-        ${marcas.map((m) => `<div class="graf-marca" style="top:${pc(m.y)}"><span>${escHtml(redondear(m.valor))}</span></div>`).join("")}
+        ${marcas.map((m) => `<div class="graf-marca" style="top:${pc(m.y)}"><span>${escHtml(cifraGrafica(m.valor))}</span></div>`).join("")}
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <polygon points="0,100 ${linea} 100,100"/>
           <polyline points="${linea}"/>
         </svg>
         ${puntos.map((p, i) => {
           const dif = i ? p.total - puntos[i - 1].total : 0;
-          const cambio = dif ? ` <span class="${dif > 0 ? "c-good" : "c-bad"}">${dif > 0 ? "▲" : "▼"} ${escHtml(redondear(Math.abs(dif)))}</span>` : "";
+          const cambio = dif ? ` <span class="${dif > 0 ? "c-good" : "c-bad"}">${dif > 0 ? "▲" : "▼"} ${escHtml(cifraGrafica(Math.abs(dif)))}</span>` : "";
           const ancho = p.hasta - p.desde;
           return `<div class="graf-dia" style="left:${pc(p.desde)};width:${pc(ancho)};--x:${pc((p.x - p.desde) / ancho)};--yn:${p.y.toFixed(4)}">
             <i></i>
@@ -4537,8 +4637,40 @@ traducirPagina();
     });
   }
 
+  function renderBuscadorStash() {
+    const caja = document.getElementById("mapas-buscador-textos");
+    if (!caja) return;
+    const limite = leerLimiteBuscador(leerAjustesOverlay().limiteBuscadorStash);
+    document.getElementById("mapas-buscador-limite").value = String(limite);
+    const textos = textosBuscadorStash(mapasPeligroActual, limite);
+    caja.innerHTML = textos.length
+      ? textos.map((t, i) => `<div class="mapas-buscador-texto">
+          <code>${escHtml(t)}</code>
+          ${textos.length > 1 ? `<span class="c-muted num">${i + 1}/${textos.length}</span>` : ""}
+          <button type="button" class="btn-link" data-copiar-stash="${escHtml(t)}">${tx`Copiar`}</button>
+        </div>`).join("")
+      : `<div class="c-muted">${tx`Marca algún mod para crear el texto.`}</div>`;
+  }
+
+  document.getElementById("mapas-buscador-textos")?.addEventListener("click", (e) => {
+    const b = e.target instanceof Element ? e.target.closest("[data-copiar-stash]") : null;
+    if (!b) return;
+    navigator.clipboard.writeText(b.getAttribute("data-copiar-stash")).then(
+      () => showToast(tx("Texto copiado: pégalo en el buscador del stash.")),
+      () => showToast(tx("No se ha podido copiar.")),
+    );
+  });
+
+  document.getElementById("mapas-buscador-limite")?.addEventListener("change", (e) => {
+    const a = leerAjustesOverlay();
+    a.limiteBuscadorStash = leerLimiteBuscador(e.target.value);
+    localStorage.setItem("ajustes", JSON.stringify(a));
+    renderBuscadorStash();
+  });
+
   function renderAjustesMapas() {
     renderChecklistMapas("mapas-evitar-list", "mapas-evitar-count");
+    renderBuscadorStash();
   }
 
   function renderChequeoMapa() {
@@ -4632,6 +4764,81 @@ traducirPagina();
         : tx`Abre el inventario en el escondite y pulsa ${tecla} antes de salir al mapa y al volver.`;
     }
   }
+  /** Importe en la primaria con signo, pasando a exalted por debajo de 1 como el loot. */
+  function conSignoLoot(v) {
+    const n = Math.abs(v) < 1e-9 ? 0 : v;
+    return `${n > 0 ? "+" : n < 0 ? "−" : ""}${formatearLoot(Math.abs(n))}`;
+  }
+  const horaCorta = (ms) => new Date(ms).toLocaleTimeString(LOCAL, { hour: "2-digit", minute: "2-digit" });
+
+  function renderBarraCoste(deSesion) {
+    const barra = document.getElementById("mapas-coste-barra");
+    if (!barra) return;
+    barra.hidden = false;
+    const config = leerConfigCoste();
+    const poner = (id, v) => {
+      const campo = document.getElementById(id);
+      if (campo !== document.activeElement) campo.value = v === null ? "" : String(v);
+    };
+    poner("mapas-coste-waystone", config.waystone);
+    poner("mapas-coste-tablets", config.tablets);
+    poner("mapas-coste-usos", config.usos);
+    poner("mapas-coste-moneda", config.moneda);
+    document.getElementById("mapas-coste-usos-texto").textContent = config.usos === 1 ? tx("mapa") : tx("mapas");
+    const porMapa = costePorMapa(config);
+    document.getElementById("mapas-coste-resultado").textContent = porMapa === null
+      ? tx("Sin coste: el neto no se puede calcular")
+      : tx`= ${redondear(porMapa)} ${abreviar(config.moneda)} por mapa`;
+    const { coste, origenCoste } = costeActualMapas();
+    if (porMapa !== null && coste === null) document.getElementById("mapas-coste-resultado").textContent += ` · ${tx("Aún no hay cambio de divisas.")}`;
+    const distintos = coste === null ? 0 : deSesion.filter((m) => !m.manual && m.coste !== null && m.origen !== origenCoste).length;
+    const aplicar = document.getElementById("mapas-coste-aplicar");
+    aplicar.hidden = !distintos;
+    const n = deSesion.filter((m) => !m.manual).length;
+    aplicar.textContent = n === 1 ? tx("Aplicar al mapa de la sesión") : tx`Aplicar a los ${n} mapas de la sesión`;
+  }
+
+  /** «Coste de este mapa» en el detalle: vacío es el automático. */
+  function campoCosteMapa(clave, guardado) {
+    if (!guardado) return `<span class="c-muted">${tx`Sin liga todavía: no se puede apuntar el coste.`}</span>`;
+    const config = leerConfigCoste();
+    const divisas = divisasMapas();
+    const tasa = divisas ? (config.moneda === divisas.primaria ? 1 : divisas.tasas.get(config.moneda)) : undefined;
+    const enMoneda = guardado.coste !== null && tasa ? Number((guardado.coste * tasa).toFixed(2)) : null;
+    const valor = guardado.manual && enMoneda !== null ? enMoneda : "";
+    const automatico = !guardado.manual && enMoneda !== null ? tx`automático: ${redondear(enMoneda)}` : tx("automático");
+    const sinCambio = tasa ? "" : ` disabled title="${escHtml(tx("Aún no hay cambio de divisas."))}"`;
+    return `<label>${tx`Coste de este mapa`}<input type="number" min="0" step="any" data-coste-mapa="${escHtml(clave)}" value="${valor}" placeholder="${escHtml(automatico)}"${sinCambio}>${abreviar(config.moneda)}</label>`;
+  }
+
+  let historicoPor = "nombre";
+  function renderHistorico() {
+    const cuerpo = document.getElementById("mapas-historico-body");
+    if (!cuerpo) return;
+    const liga = esTauri ? ligaMapas() : "";
+    document.getElementById("mapas-historico-liga").textContent = liga;
+    const { grupos, agrupados, sinCoste } = compararMapas(leerHistorico(), liga, esTauri ? primariaMapas() : "divine", historicoPor);
+    const notas = [
+      agrupados ? (agrupados === 1 ? tx("1 mapa fuera: falta la lectura que separa su loot del de otro.") : tx`${agrupados} mapas fuera: faltan las lecturas que separan el loot de cada uno.`) : "",
+      sinCoste ? (sinCoste === 1 ? tx("1 mapa sin coste: no cuenta en las medias de coste y neto.") : tx`${sinCoste} mapas sin coste: no cuentan en las medias de coste y neto.`) : "",
+      grupos.some((g) => g.sinSumar) ? tx("Hay loot sin precio que no se ha sumado (equipo raro, waystones): el neto real puede ser mayor.") : "",
+    ].filter(Boolean).map((n) => `<div class="c-muted" style="margin-top: 6px; font-size: var(--fs-sm);">${escHtml(n)}</div>`).join("");
+    const th = (texto, cls = "ta-r", ayuda = "") => `<th class="${cls}"${ayuda ? ` title="${escHtml(ayuda)}"` : ""}>${texto}</th>`;
+    const importe = (v) => (v === null ? "—" : precioConIcono(formatearLoot(v)));
+    const neto = (v, sufijo = "") => `<td class="ta-r num ${v === null ? "c-muted" : claseSigno(v)}">${v === null ? "—" : precioConIcono(`${conSignoLoot(v)}${sufijo}`)}</td>`;
+    cuerpo.innerHTML = (grupos.length
+      ? `<div class="table-wrap"><table class="poe-table"><thead><tr>${th(historicoPor === "nivel" ? tx("Nivel") : tx("Mapa"), "")}${th(tx("Medidos"))}${th(tx("Tiempo"))}${th(tx("Loot medio"))}${th(tx("Coste medio"))}${th(tx("Neto medio"))}${th(tx("Neto/h"), "ta-r", tx("Por hora dentro del mapa"))}</tr></thead><tbody>${grupos.map((g) => `<tr${g.fiable ? "" : ` class="mapas-pocos-datos" title="${escHtml(tx("Pocos datos: hacen falta 3 mapas medidos y con coste para fiarse."))}"`}>
+          <td>${escHtml(g.grupo)}</td>
+          <td class="ta-r num">${g.medidos}</td>
+          <td class="ta-r num">${minutosSegundos(g.segundos)}</td>
+          <td class="ta-r num">${importe(g.loot)}</td>
+          <td class="ta-r num">${importe(g.coste)}</td>
+          ${neto(g.neto)}
+          ${neto(g.netoHora, "/h")}
+        </tr>`).join("")}</tbody></table></div>`
+      : `<div class="empty-item-box" style="padding: 14px;">${tx`Aún no hay mapas medidos en esta liga. Activa «Registrar el loot» en Sesión del Atlas y pon el coste por mapa.`}</div>`) + notas;
+  }
+
   function renderVistaMapasReal() {
     if (!esTauri) return;
     for (const id of ["mapas-demo-tag", "mapas-tabla-demo-tag"]) document.getElementById(id)?.remove();
@@ -4643,6 +4850,11 @@ traducirPagina();
       : { valor: null, porHora: null };
     const loot = lootActual();
     renderEstadoLoot(loot);
+    const liga = ligaMapas();
+    const porClave = new Map(leerHistorico().filter((m) => m.liga === liga).map((m) => [m.clave, m]));
+    const costeDe = (clave) => porClave.get(clave)?.coste;
+    renderBarraCoste(mapas.map((m) => porClave.get(m.clave)).filter(Boolean));
+    renderHistorico();
     const fuente = document.getElementById("mapas-fuente");
     if (fuente) {
       fuente.textContent = sesionRust?.archivo ? "" : tx("No se encontró logs/Client.txt de Path of Exile 2.");
@@ -4667,7 +4879,17 @@ traducirPagina();
           rapido ? tx`${minutosSegundos(rapido.segundos)} · nivel ${rapido.nivel}${rapido.muertes ? ` ${tx`· ${rapido.muertes} muerte${rapido.muertes === 1 ? "" : "s"}`}` : ""}` : tx("Aún sin mapas en esta sesión"),
           "font-size: var(--fs-md); margin-top: 8px;"),
       ];
-      if (loot?.cubiertos.size) {
+      const conNeto = [...(loot?.porMapa.values() ?? [])].filter((l) => netoDeLoot(l, costeDe) !== null);
+      if (conNeto.length) {
+        const claves = new Set(conNeto.flatMap((l) => l.mapas));
+        const sumaLoot = conNeto.reduce((s, l) => s + l.valor, 0);
+        const sumaCoste = [...claves].reduce((s, c) => s + costeDe(c), 0);
+        const medidos = claves.size === 1 && mapas.length === 1
+          ? tx("1 de 1 mapa")
+          : tx`${claves.size} de ${mapas.length} mapas`;
+        paneles.push(panel(tx("Neto de los mapas"), precioConIcono(conSignoLoot(sumaLoot - sumaCoste)), claseSigno(sumaLoot - sumaCoste),
+          `${tx`loot ${formatearLoot(sumaLoot)} − coste ${formatearLoot(sumaCoste)}`} · ${medidos}`));
+      } else if (loot?.cubiertos.size) {
         const ritmo = lootPorHora(loot, mapas);
         paneles.push(panel(tx("Loot de los mapas"), precioConIcono(formatearLoot(loot.total)), "c-rare",
           `${ritmo !== null ? tx`${formatearLoot(ritmo)}/h dentro del mapa · ` : ""}${tx`${loot.cubiertos.size} de ${mapas.length} mapas medidos`}`));
@@ -4700,7 +4922,7 @@ traducirPagina();
     }
 
     const head = document.getElementById("maps-table-head");
-    if (head) head.innerHTML = `<tr><th>${tx`Mapa`}</th><th>${tx`Nivel`}</th><th>${tx`Entrada`}</th><th class="ta-r">${tx`Tiempo`}</th><th class="ta-c">${tx`Muertes`}</th><th class="ta-r">${tx`Loot`}</th></tr>`;
+    if (head) head.innerHTML = `<tr><th>${tx`Mapa`}</th><th>${tx`Nivel`}</th><th>${tx`Entrada`}</th><th class="ta-r">${tx`Tiempo`}</th><th class="ta-c">${tx`Muertes`}</th><th class="ta-r">${tx`Loot`}</th><th class="ta-r">${tx`Coste`}</th><th class="ta-r">${tx`Neto`}</th></tr>`;
     const filtros = document.getElementById("mapas-filtros");
     if (filtros) {
       const conMuertes = mapas.filter((m) => m.muertes > 0).length;
@@ -4711,30 +4933,42 @@ traducirPagina();
       .filter((m) => (filtroMapasReal === "limpios" ? m.muertes === 0 : filtroMapasReal === "muertes" ? m.muertes > 0 : true))
       .reverse();
     const body = document.getElementById("maps-table-body");
-    if (body) {
+    // Mientras se escribe un coste no se repinta: se perdería lo escrito.
+    if (body && !body.querySelector("input:focus")) {
       body.innerHTML = lista.length
         ? lista.map((m) => {
             const l = loot?.porMapa.get(m.clave);
-            const abierto = l && lootAbierto === m.clave;
+            const abierto = lootAbierto === m.clave;
+            const guardado = porClave.get(m.clave);
+            const coste = guardado?.coste ?? null;
+            const celdaCoste = `<button type="button" class="btn-link num" data-loot-mapa="${escHtml(m.clave)}" aria-expanded="${abierto}"${coste === null ? ` title="${escHtml(tx("Sin coste: ponlo arriba o despliega este mapa."))}"` : ""}>${coste === null ? "—" : precioConIcono(formatearLoot(coste))}</button>`;
+            const neto = l ? netoDeLoot(l, costeDe) : null;
+            const ayudaNeto = !l ? tx("Sin loot medido") : neto === null ? tx("Falta el coste de algún mapa") : l.mapas.length > 1 ? tx`Resta el coste de los ${l.mapas.length} mapas que cubre este loot` : "";
+            const celdaNeto = `<td class="ta-r num ${neto === null ? "c-muted" : claseSigno(neto)}" title="${escHtml(ayudaNeto)}">${neto === null ? "—" : precioConIcono(conSignoLoot(neto))}</td>`;
             const celda = l
               ? `<button type="button" class="btn-link num" data-loot-mapa="${escHtml(m.clave)}" aria-expanded="${abierto}">${precioConIcono(formatearLoot(l.valor))}</button>`
               : `<span class="c-muted" title="${loot?.cubiertos.has(m.clave) ? tx("Sumado en el mapa siguiente") : tx("Falta la lectura de antes o la de después")}">—</span>`;
             const detalle = abierto
-              ? `<tr><td colspan="6"><div class="loot-detalle">${
-                  l.objetos.map((o) => `<span>${o.cantidad} × ${escHtml(o.nombre)} <span class="num c-muted">${precioConIcono(formatearLoot(o.valor * o.cantidad))}</span></span>`).join("")
-                  || tx("Nada con precio.")
-                }${notasLoot(l).map((n) => `<span class="c-muted">${escHtml(n)}</span>`).join("")}</div></td></tr>`
+              ? `<tr><td colspan="8"><div class="loot-detalle">${
+                  l
+                    ? (l.objetos.map((o) => `<span>${o.cantidad} × ${escHtml(o.nombre)} <span class="num c-muted">${precioConIcono(formatearLoot(o.valor * o.cantidad))}</span></span>`).join("")
+                      || tx("Nada con precio."))
+                      + notasLoot(l).map((n) => `<span class="c-muted">${escHtml(n)}</span>`).join("")
+                    : `<span class="c-muted">${tx`Sin loot medido`}</span>`
+                }${campoCosteMapa(m.clave, guardado)}</div></td></tr>`
               : "";
             return `<tr>
             <td><strong style="color: var(--text-strong);">${escHtml(m.nombre)}</strong></td>
             <td><span class="tag num">${m.nivel}</span></td>
-            <td class="c-muted num">${new Date(m.inicioMs).toLocaleTimeString(LOCAL, { hour: "2-digit", minute: "2-digit" })}</td>
+            <td class="c-muted num">${horaCorta(m.inicioMs)}</td>
             <td class="ta-r num">${minutosSegundos(m.segundos)}</td>
             <td class="ta-c num ${m.muertes ? "c-bad" : "c-muted"}">${m.muertes}</td>
             <td class="ta-r">${celda}</td>
+            <td class="ta-r">${celdaCoste}</td>
+            ${celdaNeto}
           </tr>${detalle}`;
           }).join("")
-        : `<tr><td colspan="6" class="ta-c c-muted" style="padding: 12px;">${sesionRust?.archivo ? tx("Aún no has entrado en ningún mapa en esta sesión.") : tx("No se encontró logs/Client.txt.")}</td></tr>`;
+        : `<tr><td colspan="8" class="ta-c c-muted" style="padding: 12px;">${sesionRust?.archivo ? tx("Aún no has entrado en ningún mapa en esta sesión.") : tx("No se encontró logs/Client.txt.")}</td></tr>`;
     }
   }
 
@@ -4751,9 +4985,55 @@ traducirPagina();
     if (!b) return;
     const clave = b.getAttribute("data-loot-mapa");
     lootAbierto = lootAbierto === clave ? null : clave;
+    // El foco de un coste a medio escribir impediría repintar.
+    document.activeElement?.blur();
     renderVistaMapasReal();
     document.querySelector(`[data-loot-mapa="${CSS.escape(clave)}"]`)?.focus();
   });
+
+  document.getElementById("maps-table-body")?.addEventListener("change", (e) => {
+    const campo = e.target instanceof HTMLInputElement && e.target.dataset.costeMapa ? e.target : null;
+    if (!campo) return;
+    const config = leerConfigCoste();
+    const escrito = campo.value === "" ? NaN : Number(campo.value);
+    const valor = escrito >= 0 ? divisasMapas()?.aPrimaria(escrito, config.moneda) ?? null : null;
+    cambiarHistorico((h) => ponerCosteManual(h, ligaMapas(), campo.dataset.costeMapa, valor));
+    registrarHistorico(); // si vuelve a automático, se le pone el coste actual
+    campo.blur();
+    renderVistaMapasReal();
+  });
+
+  document.getElementById("mapas-coste-barra")?.addEventListener("change", () => {
+    const numero = (id) => {
+      const v = document.getElementById(id).value;
+      return v !== "" && Number(v) >= 0 ? Number(v) : null;
+    };
+    guardarConfigCoste({
+      waystone: numero("mapas-coste-waystone"),
+      tablets: numero("mapas-coste-tablets"),
+      usos: Math.max(1, numero("mapas-coste-usos") ?? 10),
+      moneda: document.getElementById("mapas-coste-moneda").value,
+    });
+    registrarHistorico();
+    renderVistaMapasReal();
+  });
+
+  document.getElementById("mapas-coste-aplicar")?.addEventListener("click", () => {
+    const { coste, origenCoste } = costeActualMapas();
+    const inicioSesion = sesionRust?.sesion?.inicio;
+    if (coste === null || !inicioSesion) return;
+    cambiarHistorico((h) => aplicarCosteASesion(h, { liga: ligaMapas(), inicioSesion, coste, origenCoste }));
+    renderVistaMapasReal();
+  });
+
+  document.getElementById("mapas-historico-por")?.addEventListener("click", (e) => {
+    const b = e.target instanceof Element ? e.target.closest("[data-historico-por]") : null;
+    if (!b) return;
+    historicoPor = b.getAttribute("data-historico-por");
+    for (const otro of b.parentElement.children) otro.classList.toggle("is-active", otro === b);
+    renderHistorico();
+  });
+  renderHistorico();
 
   function renderMaps(filterMode) {
     if (esTauri) { renderVistaMapasReal(); return; }
@@ -5251,6 +5531,16 @@ traducirPagina();
     selEstado.value = a.estado;
     selTolerancia.value = String(a.tolerancia);
   };
+  const selBusqueda = document.getElementById("setting-busqueda-precios");
+  selBusqueda.innerHTML = opcionesBusquedaPrecios();
+  selBusqueda.addEventListener("change", () => localStorage.setItem(CLAVE_BUSQUEDA_PRECIOS, selBusqueda.value));
+  window.addEventListener("storage", (ev) => {
+    if (ev.key === CLAVE_BUSQUEDA_PRECIOS) selBusqueda.value = leerBusquedaPrecios();
+    if (ev.key === CLAVE_NIVEL_BASE) nivelBase.value = String(leerNivelBase());
+  });
+  const nivelBase = document.getElementById("setting-nivel-base");
+  nivelBase.value = String(leerNivelBase());
+  nivelBase.addEventListener("change", () => { nivelBase.value = String(guardarNivelBase(nivelBase.value)); });
   // Mismos ajustes que en el overlay (se guardan en el mismo sitio).
   const guardarAjusteTradeApp = (parcial) => {
     guardarAjustesTrade(parcial);
@@ -5280,9 +5570,10 @@ traducirPagina();
     document.getElementById("overlay-preview").style.backgroundColor = `rgba(20, 15, 10, ${(val / 100).toFixed(2)})`;
   };
   // Opacidad real del overlay: se guarda en sus ajustes («ajustes».opacidad, 0,4–1) y el overlay la aplica al momento.
-  const leerAjustesOverlay = () => {
+  // Declaración (no constante): también la usa el buscador del stash, que puede pintarse antes de llegar aquí.
+  function leerAjustesOverlay() {
     try { return JSON.parse(localStorage.getItem("ajustes") || "{}") || {}; } catch { return {}; }
-  };
+  }
   // También al cambiarla allí (con Ctrl+rueda o en sus ajustes).
   const leerOpacidad = () => {
     const op = Number(leerAjustesOverlay().opacidad);
@@ -5396,7 +5687,7 @@ traducirPagina();
     if (ev.key === "ajustes") pintarLecturaInventario();
     if (ev.key === CLAVE_LOOT) {
       inventarioTapado = false;
-      void refrescarSesion();
+      void refrescarSesion(true);
     }
   });
 
@@ -5951,13 +6242,17 @@ traducirPagina();
       } else if (accion === "buscar") {
         realTradeMenuAbierto = null;
         realTradeWhisperCopiado = null;
-        void controladorReal?.buscarEnTrade();
+        void (realTrade?.comoBase?.ver ? controladorReal?.buscarBase() : controladorReal?.buscarEnTrade());
       }
     });
 
     priceFiltersPanel?.addEventListener("change", (e) => {
       const el = e.target;
       if (!(el instanceof HTMLInputElement)) return;
+      if (el.dataset.tradeModo) {
+        realTradeWhisperCopiado = null;
+        controladorReal?.elegirModoBase(el.dataset.tradeModo === "base");
+      }
       if (el.dataset.tradeModo === "rapido" || el.dataset.tradeModo === "amplio") {
         controladorReal?.actualizarAjusteTrade({ modoPrecio: el.dataset.tradeModo });
         return;
@@ -6019,14 +6314,14 @@ traducirPagina();
       }
       const ofertaEl = el.closest("[data-trade-oferta]");
       if (ofertaEl) {
-        const b = realTrade?.busqueda;
+        const b = busquedaVisible(realTrade?.busqueda, realTrade?.comoBase);
         const o = b && typeof b === "object" && "ofertas" in b ? b.ofertas[Number(ofertaEl.getAttribute("data-trade-oferta"))] : null;
         if (o) void abrirOfertaTrade(o, b.enlace).then((vendida) => { if (vendida) renderTradeReal(); });
         return;
       }
       const craftearEl = el.closest("[data-trade-craftear]");
       if (craftearEl) {
-        const b = realTrade?.busqueda;
+        const b = busquedaVisible(realTrade?.busqueda, realTrade?.comoBase);
         if (b && typeof b === "object" && "ofertas" in b) craftearOferta(b.ofertas[Number(craftearEl.getAttribute("data-trade-craftear"))]);
         return;
       }
@@ -6034,10 +6329,8 @@ traducirPagina();
       if (whisperEl) {
         e.stopPropagation();
         const idx = Number(whisperEl.getAttribute("data-trade-whisper"));
-        const ofertas =
-          realTrade?.busqueda && typeof realTrade.busqueda === "object" && "ofertas" in realTrade.busqueda
-            ? realTrade.busqueda.ofertas
-            : null;
+        const b = busquedaVisible(realTrade?.busqueda, realTrade?.comoBase);
+        const ofertas = b && typeof b === "object" && "ofertas" in b ? b.ofertas : null;
         const w = ofertas?.[idx]?.whisper;
         if (w && navigator.clipboard) {
           void navigator.clipboard.writeText(w).then(() => {
@@ -6182,6 +6475,7 @@ traducirPagina();
         }
         if (tasas.divAEx || tasas.divAChaos) {
           renderTasaBarra();
+          void refrescarSesion(); // el coste de los mapas necesita el cambio
         }
         if (tasas.filas.length) {
           DIVISAS_TASAS = tasas.filas;

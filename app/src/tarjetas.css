@@ -66,3 +66,10 @@ html[data-modo-tema='claro'] #tarjetas { --venta: #2f8a3a; --compra: #a86a12; }
 #tarjetas .tj-respuestas button { padding: 1px 8px; font-size: 12.5px; border: 1px solid var(--bronce); border-radius: 3px; }
 #tarjetas .tj-respuestas button:hover { border-color: var(--bronce-claro); }
 .tj-aviso { padding: 4px 8px; font-size: 12.5px; color: var(--compra); border-top: 1px solid color-mix(in srgb, var(--bronce) 45%, transparent); }
+
+/* Aviso de favorito en su precio objetivo: dos líneas. */
+.tj.is-favorito { --color: var(--bronce-claro); padding-bottom: 6px; }
+.tj-icono { width: 20px; height: 20px; flex-shrink: 0; object-fit: contain; }
+.tj-favorito { padding: 1px 8px 0; font-size: 13px; color: var(--tenue); }
+.tj-favorito b { font-size: 15px; color: var(--texto); }
+.tj.tj-mas { padding: 3px 12px; font-size: 12.5px; color: var(--tenue); }

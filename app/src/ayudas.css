@@ -1,0 +1,36 @@
+/* Tooltip propio (ayudas.ts), con los colores de los desplegables. Sin «display»: cerrado lo oculta el popover.
+   «:root:root» lo pone por encima de las reglas de cada tema. */
+:root:root .ayuda {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  width: max-content;
+  height: auto;
+  max-width: min(340px, calc(100vw - 12px));
+  max-height: calc(100vh - 12px);
+  overflow: hidden;
+  padding: 3px 7px;
+  background: var(--d-fondo);
+  border: 1px solid var(--d-linea-viva);
+  border-radius: var(--d-radio);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  color: var(--d-texto-vivo);
+  font: 400 12px/1.35 var(--font-body, var(--cuerpo));
+  letter-spacing: normal;
+  text-align: left;
+  text-transform: none;
+  text-wrap: pretty;
+  /* Detrás de text-wrap: «white-space» también fija el ajuste de línea. */
+  white-space-collapse: preserve-breaks;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 90ms;
+}
+@starting-style {
+  :root:root .ayuda:popover-open { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:root .ayuda { transition: none; }
+}
