@@ -957,6 +957,12 @@
 
           <!-- Vista real en Tauri: pestañas leídas en el juego y públicas del trade -->
           <div id="stash-real-wrap" hidden>
+            <div class="omp-subtabs" id="stash-subtabs" role="tablist" aria-label="Secciones de Patrimonio">
+              <button type="button" class="omp-subtab is-active" role="tab" aria-selected="true" data-stash-tab="pestanas">Pestañas</button>
+              <button type="button" class="omp-subtab" role="tab" aria-selected="false" data-stash-tab="tienda">Tu tienda</button>
+            </div>
+            <div class="panel is-subtab-hidden" id="stash-tienda" data-stash-panel="tienda"></div>
+            <div data-stash-panel="pestanas">
             <div class="stash-real-cab">
             <div class="panel stash-real-top">
               <div class="stash-real-head">
@@ -1043,6 +1049,7 @@
                   </table>
                 </div>
               </div>
+            </div>
             </div>
           </div>
         </section>

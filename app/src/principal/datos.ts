@@ -2,7 +2,7 @@
 // escucha "item-copiado", parsea y valora con poe.ninja, mantiene el historial en localStorage
 // y obtiene las divisas reales de la liga configurada en el overlay.
 import { LOCAL, tx } from '../i18n';
-import { conMateriales, listarBasesIncluidas, modsDeBase, versionDatos, type BasePob } from '../bases';
+import { conMateriales, listarBasesIncluidas, modsDeBase, textoCopiado, versionDatos, type BasePob } from '../bases';
 import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
 import { marcarPorPeso, poolParaPesos } from '../pesos';
@@ -61,6 +61,7 @@ import {
   CLAVE_HISTORICO_STASH,
   type EntradaHistoricoStash,
   leerListados,
+  type ListadoStash,
   obtenerHistoricoLiga,
   registrarHistoricoLiga,
   valorar as valorarStash,
@@ -78,6 +79,8 @@ import {
   valorarCaptura,
 } from '../stash-capturas';
 import type { CambioFuente } from '../sesion';
+import { ofertasAjenas, type Tasacion } from '../tienda';
+import { crearTienda } from './tienda-datos';
 import { type BusquedaDeOverlay, BusquedasRecientes, type Filtro, parsearLimite, type Oferta, type ResultadoTrade, sinRepetirBusquedas, Trade } from '../trade';
 import {
   actualizarIconoHistorial,
@@ -243,6 +246,8 @@ export interface CallbacksPrincipal {
   /** Lo que se lleva puesto donde iría el item de Craft; null si aún no se sabe o no va en un hueco fijo. */
   alCambiarEquipadoCraft?: (piezas: PiezaEquipada[] | null) => void;
   alCambiarStash?: (stash: EstadoStashReal) => void;
+  /** Ha cambiado algo de «Tu tienda» sin que cambie la lectura: una tasación. */
+  alCambiarTienda?: () => void;
   alCambiarMapa?: (mapa: EstadoMapaReal) => void;
   alCambiarTrade?: (trade: EstadoTradeReal) => void;
 }
@@ -315,6 +320,8 @@ export interface ControladorPrincipal {
   actualizarStash: (cuentaOverride?: string) => Promise<void>;
   /** Dice qué hay (o cuánto) en un hueco dudoso de una pestaña leída por captura. False si no se ha podido guardar. */
   corregirCasillaStash: (pestana: string, casilla: string, correccion: { nombre?: string; cantidad?: number }) => boolean;
+  /** «Tu tienda»: tus anuncios frente al mercado. Lo que busca en el trade, solo al llamar a sus funciones. */
+  tienda: ReturnType<typeof crearTienda>;
   /** Olvida la lectura por captura de una pestaña. */
   quitarCapturaStash: (pestana: string) => void;
   guardarMapasPeligro: (ids: string[]) => void;
@@ -1316,6 +1323,38 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       sinReconocer: filtros.filter((f) => !f.propiedad && f.mod.tipo === 'explicit' && !f.statId).length,
     };
   }
+
+  /** Precio de los items parecidos a uno que ya vendes, buscado como en Price Check y sin contar tus anuncios. */
+  async function tasarListado(it: ListadoStash, ligaPedida: string, cuenta: string): Promise<Tasacion> {
+    const texto = await textoCopiado({ textoJuego: it.textoJuego, baseItem: it.base });
+    const objetivo = texto ? parsearItem(texto) : null;
+    if (!objetivo) throw new Error(tx('Este tipo de item no se puede tasar.'));
+    const [n, t] = await Promise.all([asegurarNinja(), asegurarTrade()]);
+    if (t.liga !== ligaPedida) throw new Error(tx('Has cambiado de liga: pulsa «Actualizar».'));
+    const [pool] = await Promise.all([poolParaPesos(objetivo), n.cargarDivisas(), t.cargarStats()]);
+    const ajustes = { ...leerAjustesTrade(), filtrarCategoria: true, filtrarRareza: false };
+    const filtros = marcarPorPeso(crearFiltrosItem(t, objetivo, ajustes), objetivo, pool);
+    const res = await t.buscar(t.consulta(objetivo, filtros, ajustes), 10, t.consulta(objetivo, filtros, { ...ajustes, web: true }));
+    const resumen = resumirOfertas(ofertasAjenas(res.ofertas, cuenta), n.divisas);
+    return {
+      ...(resumen.estimado !== undefined ? { estimado: resumen.estimado } : {}),
+      confianza: resumen.confianza,
+      vendedores: resumen.valores.length,
+      apartados: resumen.apartados,
+      enlace: res.enlace,
+      fecha: new Date().toISOString(),
+    };
+  }
+
+  const tienda = crearTienda({
+    lectura: () => {
+      const p = leerPublicas(ligaTrade);
+      return { liga: ligaTrade, cuenta: cuentaPoe, items: p?.cuenta === cuentaPoe ? p.items : [] };
+    },
+    ninja: () => ninja,
+    tasar: tasarListado,
+    alCambiar: () => cb.alCambiarTienda?.(),
+  });
 
   async function buscarHistorialEnTrade(indice: number): Promise<void> {
     const entrada = historial[indice];
@@ -2359,6 +2398,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     borrarMotorPob,
     guardarCuentaPoe,
     actualizarStash,
+    tienda,
     corregirCasillaStash(pestana, casilla, correccion) {
       const guardada = corregirCasilla(ligaTrade, pestana, casilla, correccion);
       void recalcularStash('correccion').catch(() => {});

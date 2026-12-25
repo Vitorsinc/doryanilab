@@ -78,6 +78,7 @@ import { crearGuia } from './guia-vista';
 import { crearMercado } from './mercado-vista';
 import { type EstadoPoesessid, reiniciarLimiteMejora } from '../buscar-mejora';
 import { crearExchange } from './exchange-vista';
+import { crearTiendaVista } from './tienda-vista';
 import { crearGuardados } from './guardados-vista';
 import { crearCopia } from './copia-principal';
 import { decodificarBase64 } from '../ritual';
@@ -4416,6 +4417,66 @@ traducirPagina();
     if (guardada === false) showToast(tx("No se ha podido guardar: vuelve a leer la pestaña del stash y prueba otra vez."));
   });
 
+  // «Tu tienda»: los precios de poe.ninja se cargan al abrirla; al trade solo se va con sus botones.
+  let tiendaVista = null;
+  let tiendaAbierta = false;
+  /** Los precios con los que se compara. Al cambiar de liga o refrescarlos son otros y hay que esperar a que estén. */
+  let ninjaTienda;
+  let cargandoTienda = false;
+  function pintarTienda() {
+    if (!tiendaAbierta) return;
+    tiendaVista?.pintar();
+    if (!cargandoTienda && controladorReal?.obtenerNinja() !== ninjaTienda) void cargarTienda();
+  }
+  async function cargarTienda() {
+    cargandoTienda = true;
+    try {
+      await controladorReal?.cargarPrecios();
+    } catch (e) {
+      console.warn(e);
+    } finally {
+      ninjaTienda = controladorReal?.obtenerNinja();
+      cargandoTienda = false;
+      pintarTienda();
+    }
+  }
+  const raizTienda = document.getElementById("stash-tienda");
+  if (esTauri && raizTienda) {
+    tiendaVista = crearTiendaVista({
+      raiz: raizTienda,
+      estado: () => controladorReal?.tienda.estado() ?? { anuncios: [], buscando: [], errores: {} },
+      hayLectura: () => Boolean(realStash?.fechaPublicas),
+      leyendo: () => {
+        if (realStash?.estado !== "leyendo") return undefined;
+        const { leidos = 0, total = 0 } = realStash.progreso ?? {};
+        return total > 0 ? tx`Leyendo ${leidos}/${total}…` : tx("Buscando listados…");
+      },
+      fecha: () => (realStash?.fechaPublicas ? haceTiempoStash(realStash.fechaPublicas) : ""),
+      aviso: () => (realStash?.estado === "error" ? realStash.error : realStash?.avisoLimite),
+      divisas: () => (ninjaTienda && controladorReal?.obtenerNinja() === ninjaTienda ? ninjaTienda.divisas : undefined),
+      actualizar: () => void controladorReal?.actualizarStash(),
+      tasar: (clave) => void controladorReal?.tienda.tasar(clave),
+      tasarCaros: () => void controladorReal?.tienda.tasarCaros(),
+      parar: () => controladorReal?.tienda.parar(),
+      abrirUrl: (url) => controladorReal?.abrirUrl(url),
+      icono: iconoListadoStash,
+      colorNombre: (it) => (it.rareza ? rarityColorClass(it.rareza) : ""),
+      precioHtml: precioConIcono,
+      hace: haceTiempoStash,
+    });
+    document.getElementById("stash-subtabs")?.addEventListener("click", (e) => {
+      const tab = e.target.closest("[data-stash-tab]")?.dataset.stashTab;
+      if (!tab) return;
+      document.querySelectorAll("[data-stash-tab]").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.stashTab === tab);
+        b.setAttribute("aria-selected", String(b.dataset.stashTab === tab));
+      });
+      document.querySelectorAll("[data-stash-panel]").forEach((p) => p.classList.toggle("is-subtab-hidden", p.dataset.stashPanel !== tab));
+      tiendaAbierta = tab === "tienda";
+      pintarTienda();
+    });
+  }
+
   document.getElementById("stash-account-input")?.addEventListener("change", (e) => {
     if (!esTauri) return;
     controladorReal?.guardarCuentaPoe(e.target.value);
@@ -6091,9 +6152,11 @@ traducirPagina();
         renderCharBannerReal();
         renderHomeWealthReal();
         renderStashReal();
+        pintarTienda();
         planPrincipal?.actualizarStash();
         copia?.actualizarStash();
       },
+      alCambiarTienda: pintarTienda,
       alCambiarMapa(estado) {
         realMapa = estado;
         mapasPeligroActual = estado.mapasPeligro;

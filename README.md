@@ -118,6 +118,7 @@ Al jugar a _Path of Exile 2_, valorar objetos raros, saber si una pieza mejora d
       <ul>
         <li><strong>Lectura del stash:</strong> <code>F8</code> en una pestaña de currency o especial pone el precio sobre cada hueco y la suma a tu patrimonio. El ojo junto al total oculta esos precios.</li>
         <li><strong>Pestañas públicas:</strong> también se valoran desde el trade oficial.</li>
+        <li><strong>Tu tienda:</strong> compara tus anuncios con el mercado y aconseja subir, bajar o dejar cada precio.</li>
         <li><strong>Evolución:</strong> gráfica con el valor de cada día de la liga.</li>
         <li><strong>Historial:</strong> todo lo que has analizado, agrupado por días.</li>
       </ul>
@@ -285,6 +286,7 @@ Al abrir **DoryaniLab** se ve la ventana principal. Al cerrarla, la aplicación 
 | Zona actual y registro de sesión / mapas | `logs/Client.txt` local | Solo lectura local del final del archivo |
 | Pestañas del stash, templo, Ritual y Expedición | Lectura de la pantalla en tu PC | Al pulsar `F8`, o sola si activas la lectura automática |
 | Valor del stash (pestañas públicas) | **Trade oficial de GGG** | Solo al pulsar **Actualizar** manualmente |
+| Precio de tus raros en «Tu tienda» | **Trade oficial de GGG** | Una búsqueda por item, solo al pulsar **Tasar** |
 
 ---
 
