@@ -61,6 +61,8 @@ import {
   leerLimiteBuscador,
   leerMapa,
   PATRONES_MAPA_DEFECTO,
+  buscarModsMapa,
+  modsDePatron,
   patronesEvitables,
   resumenEvaluacionMapa,
   simboloVeredictoMapa,
@@ -4611,20 +4613,21 @@ traducirPagina();
     const activos = new Set(mapasPeligroActual);
     if (countEl) countEl.textContent = tx`${activos.size}/${lista.length} activos`;
 
-    container.innerHTML = lista
-      .map((p) => {
+    const vistos = buscarModsMapa(document.getElementById("mapas-evitar-buscar")?.value ?? "");
+    container.innerHTML = vistos
+      .map(({ patron: p, lineas }) => {
         const checked = activos.has(p.id);
         return `
-          <label class="mapas-evitar-item${checked ? " is-checked" : ""}">
+          <label class="mapas-evitar-item${checked ? " is-checked" : ""}" title="${escHtml(modsDePatron(p).join("\n"))}">
             <span class="mapas-evitar-izq">
               <input type="checkbox" data-mapa-peligro-id="${escHtml(p.id)}" ${checked ? "checked" : ""}>
-              <span>${escHtml(p.etiqueta)}</span>
+              <span>${escHtml(p.etiqueta)}${lineas.map((l) => `<small class="mapas-evitar-linea">${escHtml(l)}</small>`).join("")}</span>
             </span>
             <span class="mapas-evitar-cat">${escHtml(p.categoria)}</span>
           </label>
         `;
       })
-      .join("");
+      .join("") || `<div class="c-muted">${tx`Ningún mod coincide.`}</div>`;
 
     container.querySelectorAll("input[data-mapa-peligro-id]").forEach((input) => {
       input.addEventListener("change", (e) => {
@@ -4636,6 +4639,9 @@ traducirPagina();
       });
     });
   }
+
+  document.getElementById("btn-ninguno-mapas-vista")?.addEventListener("click", () => actualizarMapasPeligroUi([]));
+  document.getElementById("mapas-evitar-buscar")?.addEventListener("input", () => renderChecklistMapas("mapas-evitar-list", "mapas-evitar-count"));
 
   function renderBuscadorStash() {
     const caja = document.getElementById("mapas-buscador-textos");

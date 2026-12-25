@@ -2507,6 +2507,10 @@ svg.spark.igual { color: var(--border-bronze-hover); }
   border-left-color: var(--good);
   background: color-mix(in srgb, var(--good) 9%, transparent);
 }
+.mapas-evitar-barra { display: flex; gap: 6px; margin-bottom: 8px; }
+.mapas-evitar-buscar { flex: 1; min-width: 0; }
+.mapas-evitar-barra button { flex-shrink: 0; white-space: nowrap; }
+.mapas-evitar-linea { display: block; color: var(--mod-color); font-size: 11px; }
 .mapas-evitar-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

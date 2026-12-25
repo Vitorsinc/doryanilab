@@ -37,10 +37,10 @@ pub fn carpeta_pob2() -> Option<PathBuf> {
 
 /// Devuelve la carpeta de Path of Building 2 si existe y contiene el ejecutable o `manifest.xml`.
 pub(crate) fn carpeta_instalada() -> Option<PathBuf> {
-    let appdata = std::env::var("APPDATA").ok()?;
-    let dir = PathBuf::from(appdata).join("Path of Building Community (PoE2)");
-    let valida = dir.join("Path of Building-PoE2.exe").is_file() || dir.join("manifest.xml").is_file();
-    valida.then_some(dir)
+    let habitual = std::env::var("APPDATA").ok().map(|d| PathBuf::from(d).join("Path of Building Community (PoE2)"));
+    habitual
+        .filter(|dir| dir.join(crate::instalacion::EXE_POB2).is_file() || dir.join("manifest.xml").is_file())
+        .or_else(crate::instalacion::pob2_en_otra_carpeta)
 }
 
 // ---------- Proceso hijo ----------
@@ -189,20 +189,37 @@ impl Pob {
 
 // ---------- Builds ----------
 
-/// Carpetas donde PoB2 guarda las builds (Documentos, también si están en OneDrive).
+/// Carpetas donde PoB2 guarda las builds: la de Documentos, la de un PoB2 portable y la que se elija en sus opciones.
 pub(crate) fn carpetas_builds() -> Vec<PathBuf> {
+    let bases = crate::instalacion::documentos().into_iter().map(|d| d.join("Path of Building (PoE2)")).chain(carpeta_pob2());
     let mut v = Vec::new();
-    for var in ["USERPROFILE", "OneDrive"] {
-        if let Ok(base) = std::env::var(var) {
-            v.push(PathBuf::from(base).join("Documents").join("Path of Building (PoE2)").join("Builds"));
-        }
-    }
-    if let Some(dir) = carpeta_pob2() {
-        v.push(dir.join("Builds"));
+    for base in bases {
+        v.push(base.join("Builds"));
+        v.extend(std::fs::read_to_string(base.join("Settings.xml")).ok().and_then(|xml| carpeta_elegida(&xml)));
     }
     v.retain(|d| d.is_dir());
-    v.dedup();
-    v
+    crate::instalacion::sin_repetir(v)
+}
+
+/// «Build save path» de las opciones de PoB2 (`buildPath` en Settings.xml); solo está si se cambió.
+fn carpeta_elegida(xml: &str) -> Option<PathBuf> {
+    let resto = xml.split_once("buildPath=\"")?.1;
+    let valor = resto[..resto.find('"')?].replace("&apos;", "'").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
+    let ruta = PathBuf::from(valor.trim());
+    ruta.is_absolute().then_some(ruta)
+}
+
+#[cfg(test)]
+mod pruebas_carpetas {
+    use super::*;
+
+    #[test]
+    fn carpeta_de_builds_elegida_en_pob2() {
+        let xml = r#"<PathOfBuilding2><Misc betaTest="false" buildPath="D:/Mis builds/L&apos;arc &amp; co/"/></PathOfBuilding2>"#;
+        assert_eq!(carpeta_elegida(xml), Some(PathBuf::from("D:/Mis builds/L'arc & co/")));
+        assert_eq!(carpeta_elegida("<Misc betaTest=\"false\"/>"), None);
+        assert_eq!(carpeta_elegida("<Misc buildPath=\"\"/>"), None);
+    }
 }
 
 #[derive(Serialize)]

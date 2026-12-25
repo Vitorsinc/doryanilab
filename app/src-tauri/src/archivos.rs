@@ -8,19 +8,9 @@ use std::path::{Path, PathBuf};
 /// Nombre del archivo de configuración que guarda el juego en Documentos\My Games\Path of Exile 2.
 const CONFIG: &str = "poe2_production_Config.ini";
 
-/// Carpetas «Documentos\My Games\Path of Exile 2» posibles (también si Documentos está en OneDrive).
+/// Carpetas «Documentos\My Games\Path of Exile 2» que existen, esté donde esté Documentos.
 pub(crate) fn carpetas_juego() -> Vec<PathBuf> {
-    let mut v = Vec::new();
-    for var in ["USERPROFILE", "OneDrive", "OneDriveConsumer"] {
-        if let Ok(base) = std::env::var(var) {
-            for documentos in ["Documents", "Documentos"] {
-                v.push(PathBuf::from(&base).join(documentos).join("My Games").join("Path of Exile 2"));
-            }
-        }
-    }
-    v.retain(|d| d.is_dir());
-    v.dedup();
-    v
+    crate::instalacion::documentos().into_iter().map(|d| d.join("My Games").join("Path of Exile 2")).filter(|d| d.is_dir()).collect()
 }
 
 /// Carpeta del juego en Documentos: la que tiene la configuración más reciente.
@@ -170,7 +160,7 @@ fn reunir() -> ArchivosLocales {
         filtros: carpeta.as_deref().map(filtros).unwrap_or_default(),
         client_txt: crate::registro::buscar_registro().map(|p| p.display().to_string()),
         builds_pob: crate::pob::carpetas_builds().iter().map(|p| p.display().to_string()).collect(),
-        bibliotecas_steam: crate::registro::bibliotecas_steam()
+        bibliotecas_steam: crate::instalacion::bibliotecas_steam()
             .into_iter()
             .filter(|p| p.join("steamapps").is_dir())
             .map(|p| p.display().to_string())
@@ -217,7 +207,7 @@ mod tests {
     #[test]
     fn rutas_de_libraryfolders_vdf() {
         let vdf = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\"\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"D:\\\\SteamLibrary\"\n\t}\n}";
-        let rutas = crate::registro::rutas_vdf(vdf);
+        let rutas = crate::instalacion::rutas_vdf(vdf);
         assert_eq!(rutas, vec![PathBuf::from(r"C:\Program Files (x86)\Steam"), PathBuf::from(r"D:\SteamLibrary")]);
     }
 

@@ -8,6 +8,8 @@ import {
   idsPeligroPorDefecto,
   leerMapa,
   normalizarMapasPeligro,
+  buscarModsMapa,
+  MODS_WAYSTONE,
   PATRONES_MAPA_DEFECTO,
   resumenEvaluacionMapa,
   simboloVeredictoMapa,
@@ -192,65 +194,20 @@ describe('evaluarMapa', () => {
   });
 });
 
-// Todos los mods negativos que pueden salir hoy en un Waystone de PoE2 (RePoE, poe2/mods.json: prefijos y sufijos con
-// peso > 0 y los profanados de Abyss), con un valor de ejemplo.
-const MODS_WAYSTONE_POE2 = [
-  '-4% maximum Player Resistances',
-  'Monster Damage Penetrates 13% Elemental Resistances',
-  'Monsters deal 17% of Damage as Extra Chaos',
-  'Monsters deal 17% of Damage as Extra Cold',
-  'Monsters deal 17% of Damage as Extra Fire',
-  'Monsters deal 17% of Damage as Extra Lightning',
-  'Monsters have 200% increased Critical Hit Chance',
-  'Monsters have +30% Critical Damage Bonus',
-  'Players have 38% less Recovery Rate of Life and Energy Shield',
-  'Players are periodically Cursed with Elemental Weakness',
-  'Players are periodically Cursed with Enfeeble',
-  'Players are periodically Cursed with Temporal Chains',
-  '25% increased Monster Damage',
-  'Monsters have 12% increased Attack, Cast and Movement Speed',
-  'Players have 28% less Cooldown Recovery Rate',
-  'Players gain 38% reduced Flask Charges',
-  'Area has patches of Chilled Ground',
-  'Area has patches of Ignited Ground',
-  'Area has patches of Shocked Ground',
-  'Area has patches of Mana Siphoning Ground',
-  'Monsters take 35% reduced Extra Damage from Critical Hits',
-  'Monsters are Armoured',
-  'Monsters are Evasive',
-  'Players are Marked for Death for 10 seconds',
-  'Players and their Minions deal no damage for 3 out of every 10 seconds',
-  "Players have 3% less Movement and Skill Speed for each time they've used a Skill Recently",
-  'Monsters inflict 1 Grasping Vine on Hit',
-  'Natural Rare Monsters in Area Eat the Souls of slain Monsters in their Presence',
-  '30% more Monster Life',
-  'Monsters gain 25% of maximum Life as Extra maximum Energy Shield',
-  '+30% Monster Elemental Resistances',
-  '30% less effect of Curses on Monsters',
-  'Monsters have 50% increased Ailment Threshold',
-  'Monsters have 50% increased Stun Threshold',
-  'Monster have 70% increased Elemental Ailment Application',
-  'Monsters have 35% chance to Poison on Hit',
-  'Monsters have 35% chance to inflict Bleeding on Hit',
-  'Monsters Break Armour equal to 25% of Physical Damage dealt',
-  'Monsters have 35% increased Stun Buildup',
-  'Monsters have 35% increased Accuracy Rating',
-];
-
 describe('lista de mods a evitar', () => {
   const evitables = PATRONES_MAPA_DEFECTO.filter((p) => p.nivel !== 'bueno');
   const buenos = PATRONES_MAPA_DEFECTO.filter((p) => p.nivel === 'bueno');
   const casa = (p: PatronModMapa, mod: string) => new RegExp(p.texto, 'i').test(mod);
 
   it('cada mod negativo de PoE2 tiene exactamente un patrón y ninguno pasa por bueno', () => {
-    for (const mod of MODS_WAYSTONE_POE2) {
+    for (const mod of MODS_WAYSTONE) {
       expect(evitables.filter((p) => casa(p, mod)).map((p) => p.id), mod).toHaveLength(1);
       expect(buenos.filter((p) => casa(p, mod)), mod).toHaveLength(0);
     }
   });
 
   it('no hay patrones sin un mod real de PoE2 detrás', () => {
-    for (const p of evitables) expect(MODS_WAYSTONE_POE2.some((mod) => casa(p, mod)), p.id).toBe(true);
+    for (const p of evitables) expect(MODS_WAYSTONE.some((mod) => casa(p, mod)), p.id).toBe(true);
   });
 
   it('los opcionales solo cuentan si se marcan', () => {
@@ -280,7 +237,7 @@ describe('texto para el buscador del stash', () => {
   });
 
   it('cada mod lo encuentran los trozos de su patrón', () => {
-    for (const mod of MODS_WAYSTONE_POE2) {
+    for (const mod of MODS_WAYSTONE) {
       // Excepción: la línea de Critical Damage Bonus va siempre en el mismo mod que la de Critical Hit Chance.
       if (mod.includes('Critical Damage Bonus')) continue;
       const p = evitables.find((x) => new RegExp(x.texto, 'i').test(mod))!;
@@ -295,7 +252,7 @@ describe('texto para el buscador del stash', () => {
       .filter((l) => !l.startsWith('{') && !evitables.some((p) => new RegExp(p.texto, 'i').test(l)));
     for (const p of evitables) {
       const ajenas = [
-        ...MODS_WAYSTONE_POE2.filter((mod) => !new RegExp(p.texto, 'i').test(mod)),
+        ...MODS_WAYSTONE.filter((mod) => !new RegExp(p.texto, 'i').test(mod)),
         ...lineasEjemplo,
         ...NOMBRES_AFIJO,
       ];
@@ -354,5 +311,23 @@ describe('sin identificar, símbolo y resumen', () => {
     expect(resumenEvaluacionMapa({ peligros: 3, avisos: 1, buenos: 1 })).toBe('3 peligros · 1 aviso · 1 bueno');
     expect(resumenEvaluacionMapa({ peligros: 0, avisos: 2, buenos: 0 })).toBe('2 avisos');
     expect(resumenEvaluacionMapa({ peligros: 0, avisos: 0, buenos: 0 })).toBe('');
+  });
+});
+
+describe('buscador de mods a evitar', () => {
+  const busca = (q: string) => buscarModsMapa(q).map((r) => [r.patron.id, r.lineas]);
+
+  it('encuentra un mod por su texto en el juego y enseña su línea', () => {
+    expect(busca('elemental weakness')).toEqual([['maldicion', ['Players are periodically Cursed with Elemental Weakness']]]);
+    expect(busca('  WEAKNESS elemental ')).toEqual(busca('elemental weakness'));
+  });
+
+  it('encuentra también por el nombre de la app, sin tildes', () => {
+    expect(busca('maldicion en jug')).toEqual([['maldicion', []]]);
+  });
+
+  it('vacío los enseña todos; sin coincidencias, ninguno', () => {
+    expect(buscarModsMapa(' ')).toHaveLength(PATRONES_MAPA_DEFECTO.filter((p) => p.nivel !== 'bueno').length);
+    expect(buscarModsMapa('zzz')).toEqual([]);
   });
 });

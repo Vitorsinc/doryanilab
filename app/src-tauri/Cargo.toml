@@ -1,6 +1,6 @@
 [package]
 name = "doryanilab"
-version = "0.11.0"
+version = "0.11.1"
 description = "Overlay de precios para Path of Exile 2"
 edition = "2021"
 license = "GPL-3.0-only"
@@ -34,7 +34,10 @@ windows-sys = { version = "0.59", features = [
   "Win32_Security_Cryptography",
   "Win32_System_DataExchange",
   "Win32_System_Diagnostics_Debug",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_LibraryLoader",
   "Win32_System_Registry",
+  "Win32_System_Threading",
   "Win32_UI_WindowsAndMessaging",
   "Win32_UI_Shell",
   "Win32_UI_Input_KeyboardAndMouse",
@@ -50,6 +53,10 @@ windows = { version = "0.62", features = [
   "Storage_Streams",
   "Win32_System_WinRT",
 ] }
+
+# Solo para la prueba de `teclas.rs` con Raw Input.
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.59", features = ["Win32_UI_Input"] }
 
 [profile.release]
 codegen-units = 1
