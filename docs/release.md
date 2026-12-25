@@ -13,6 +13,7 @@ Novedades de la 0.11.1:
 - Arreglado: no salían las builds ni los filtros si la carpeta Documentos estaba en otra unidad.
 - Arreglado: no se encontraba un Path of Building 2 portable o en otra carpeta. Si es portable, ábrelo una vez con DoryaniLab en marcha.
 - Arreglado: al jugar con WASD, un atajo con una tecla de movimiento (Alt+D…) movía al personaje y no abría Price Check.
+- Arreglado: en Price Check salían tachados mods que el trade sí tiene, como los usos y los cofres raros de las tablets.
 
 Novedades de la 0.11.0:
 - Mapas: copia un texto para el buscador del stash que ilumina los waystones con los mods que evitas.

@@ -30,6 +30,8 @@ export interface Filtro {
   minBase?: number;
   /** El usuario escribió el mínimo a mano: el selector Rápido/Amplio ya no lo cambia. */
   editado?: boolean;
+  /** Filas que forman una sola estadística de varias líneas: comparten este número y van una vez en la consulta. */
+  bloque?: number;
   /** Puntuación de 0 a 5 con la que se decide si sale marcado (pesos.ts). */
   puntuacion?: number;
   /** En un único, dónde cae el mod dentro de su rango (rolls-unico.ts). */
@@ -241,12 +243,68 @@ export function valorFiltro(f: Pick<Filtro, 'min' | 'max'>): { value?: { min?: n
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
+/** Plural a singular, igual en el texto del trade y en el del juego. */
+const singular = (p: string) => (p.endsWith('ies') ? `${p.slice(0, -3)}y`
+  : /(ss|sh|ch|x|z)es$/.test(p) ? p.slice(0, -2)
+    : p.endsWith('s') && !p.endsWith('ss') ? p.slice(0, -1) : p);
+
+const sinParentesis = (s: string) => s.replace(/\s*\([^()]*\)\s*$/, '');
+
+/** Clave que iguala lo que el trade escribe distinto: plural, números fijos, «an additional» y el paréntesis final. */
+const claveLaxa = (s: string) => norm(sinParentesis(s))
+  .replace(/\d+(?:\.\d+)?/g, '#')
+  .replace(/\ban? additional\b/g, '# additional')
+  .replace(/[a-z]+/g, singular);
+
+const HUECO = /#|\d+(?:\.\d+)?|\ban? additional\b/gi;
+
+/** Valor variable de un acierto laxo; `n` es su posición entre los números del mod. */
+interface Variable { n: number; valor: number }
+
+/**
+ * Casa los huecos numéricos del texto del trade con los del mod. «#», «1» y «an additional» admiten cualquier número;
+ * otro número fijo tiene que ser el mismo. Undefined = esa estadística no vale.
+ */
+function alinear(textoTrade: string, textoMod: string): Variable[] | undefined {
+  const delTrade = sinParentesis(textoTrade).match(HUECO) ?? [];
+  const delMod = sinParentesis(textoMod).match(HUECO) ?? [];
+  if (delTrade.length !== delMod.length) return undefined;
+  const variables: Variable[] = [];
+  let n = 0;
+  for (const [i, t] of delTrade.entries()) {
+    const numero = /^\d/.test(delMod[i]) ? Number(delMod[i]) : undefined;
+    if (t === '#' || t === '1' || /additional/i.test(t)) {
+      if (numero !== undefined) variables.push({ n, valor: numero });
+    } else if (Number(t) !== numero) return undefined;
+    if (numero !== undefined) n++;
+  }
+  return variables;
+}
+
 const CATEGORIAS_MOD = ['explicit', 'implicit', 'fractured', 'desecrated'] as const;
 const CATEGORIAS_RESTO = ['rune', 'enchant', 'crafted'] as const;
 const CATEGORIAS_PSEUDO = ['pseudo'] as const;
 
+/** De las filas de un mismo bloque solo va una a la consulta: la marcada y, a igualdad, la del mínimo. */
+function unaPorBloque(filtros: Filtro[]): Filtro[] {
+  const peso = (f: Filtro) => (f.activo ? 2 : 0) + (f.min !== undefined ? 1 : 0);
+  const elegidas = new Map<number, Filtro>();
+  for (const f of filtros) {
+    const otra = f.bloque === undefined ? undefined : elegidas.get(f.bloque);
+    if (f.bloque !== undefined && (!otra || peso(f) > peso(otra))) elegidas.set(f.bloque, f);
+  }
+  return filtros.filter((f) => f.bloque === undefined || elegidas.get(f.bloque) === f);
+}
+
+function anotar(indice: Map<string, EntradaStat[]>, clave: string, e: EntradaStat) {
+  const lista = indice.get(clave) ?? [];
+  lista.push(e);
+  indice.set(clave, lista);
+}
+
 export class Trade {
   private stats = new Map<string, EntradaStat[]>(); // clave: categoría|texto normalizado sin "(Local)"
+  private laxas = new Map<string, EntradaStat[]>(); // clave: categoría|claveLaxa
   private cargado?: Promise<void>;
 
   constructor(private http: Peticion, public liga: string) {}
@@ -275,10 +333,8 @@ export class Trade {
     for (const g of grupos) {
       for (const e of g.entries ?? []) {
         if (e.option) continue; // estadísticas con opciones (p. ej. "Allocates #"): no se emparejan por texto
-        const clave = `${g.id}|${norm(e.text.replace(/\s*\(Local\)$/i, ''))}`;
-        const lista = this.stats.get(clave) ?? [];
-        lista.push(e);
-        this.stats.set(clave, lista);
+        anotar(this.stats, `${g.id}|${norm(e.text.replace(/\s*\(Local\)$/i, ''))}`, e);
+        anotar(this.laxas, `${g.id}|${claveLaxa(e.text)}`, e);
       }
     }
   }
@@ -321,8 +377,11 @@ export class Trade {
     return [];
   }
 
-  /** Busca la estadística del trade para un mod. Devuelve también si el valor hay que invertirlo. */
-  emparejar(mod: Mod, clase: string, primero?: string): { stat: EntradaStat; alternativas: string[]; signo: 1 | -1 } | undefined {
+  /**
+   * Busca la estadística del trade para un mod. Devuelve también si el valor hay que invertirlo y, si el texto no era
+   * exacto, los valores variables (`variables`).
+   */
+  emparejar(mod: Mod, clase: string, primero?: string): { stat: EntradaStat; alternativas: string[]; signo: 1 | -1; variables?: Variable[] } | undefined {
     const categorias = [...(primero ? [primero] : []), mod.tipo === 'crafted' || mod.tipo === 'fractured' ? 'explicit' : mod.tipo, 'explicit'];
     const plantilla = plantillaMod(mod.texto);
     const variantes: Array<[string, 1 | -1]> = [
@@ -332,19 +391,54 @@ export class Trade {
     ];
     if (/ reduced /.test(plantilla)) variantes.push([plantilla.replace(/ reduced /, ' increased '), -1]);
     if (/ less /.test(plantilla)) variantes.push([plantilla.replace(/ less /, ' more '), -1]);
+    const local = CLASES_LOCALES.test(clase);
+    // El trade repite textos con ids distintos y no siempre marca cuál es la "(Local)" (p. ej. el crítico de las
+    // armas), y hay piezas de armadura con la global (velocidad de ataque en guantes): se guardan todas.
+    const elegir = (lista: EntradaStat[], otras: EntradaStat[] = []) => {
+      const stat = lista.find((s) => /\(Local\)$/i.test(s.text) === local) ?? lista[0];
+      const alternativas = [...new Set([...lista, ...otras].map((s) => s.id))].filter((id) => id !== stat.id);
+      return { stat, alternativas };
+    };
+    const laxas = (cat: string, texto: string) => (this.laxas.get(`${cat}|${claveLaxa(texto)}`) ?? []).flatMap((stat) => {
+      const variables = alinear(stat.text, mod.texto);
+      return variables ? [{ stat, variables }] : [];
+    });
     for (const cat of categorias) {
       for (const [texto, signo] of variantes) {
         const lista = this.stats.get(`${cat}|${norm(texto)}`);
         if (!lista?.length) continue;
-        const local = CLASES_LOCALES.test(clase);
-        const stat = lista.find((s) => /\(Local\)$/i.test(s.text) === local) ?? lista[0];
-        // El trade repite textos con ids distintos y no siempre marca cuál es la "(Local)" (p. ej. el crítico de las
-        // armas), y hay piezas de armadura con la global (velocidad de ataque en guantes): se guardan todas.
-        const alternativas = [...new Set(lista.map((s) => s.id))].filter((id) => id !== stat.id);
-        return { stat, alternativas, signo };
+        // Homónimos: «an additional Strongbox» y «# additional Strongboxes» son dos estadísticas.
+        const otras = /additional/i.test(mod.texto) ? laxas(cat, texto).map((l) => l.stat) : [];
+        return { ...elegir(lista, otras), signo };
+      }
+    }
+    for (const cat of categorias) {
+      for (const [texto, signo] of variantes) {
+        const validas = laxas(cat, texto);
+        if (!validas.length) continue;
+        const elegida = elegir(validas.map((l) => l.stat));
+        return { ...elegida, signo, variables: validas.find((l) => l.stat === elegida.stat)!.variables };
       }
     }
     return undefined;
+  }
+
+  /**
+   * Estadísticas de varias líneas: el juego las copia como mods seguidos. Devuelve el bloque de cada mod que forma parte de
+   * una; gana el más largo.
+   */
+  private bloques(mods: readonly Mod[], clase: string) {
+    const de: Array<{ inicio: number; junto: Mod; m: NonNullable<ReturnType<Trade['emparejar']>> } | undefined> = mods.map(() => undefined);
+    for (const n of [4, 3, 2]) {
+      for (let inicio = 0; inicio + n <= mods.length; inicio++) {
+        const trozo = mods.slice(inicio, inicio + n);
+        if (trozo.some((x, k) => de[inicio + k] || x.tipo !== trozo[0].tipo)) continue;
+        const junto: Mod = { texto: trozo.map((x) => x.texto).join(' '), tipo: trozo[0].tipo, valores: trozo.flatMap((x) => x.valores) };
+        const m = this.emparejar(junto, clase);
+        if (m) de.fill({ inicio, junto, m }, inicio, inicio + n);
+      }
+    }
+    return de;
   }
 
   /**
@@ -352,9 +446,25 @@ export class Trade {
    * objeto (decimales incluidos); con tolerancia > 0 es valor × (1 − tolerancia), redondeado a la baja.
    */
   filtros(item: Item, tolerancia: number): Filtro[] {
-    return item.mods.map((mod) => {
-      const m = this.emparejar(mod, item.clase);
-      const v = valorMod(mod);
+    const bloques = this.bloques(item.mods, item.clase);
+    // Fila de cada bloque que lleva el mínimo (la del único valor variable) y queda marcada; sin él, la primera.
+    const principal = new Map<number, { fila: number; valor?: number }>();
+    for (const b of bloques) {
+      if (!b || principal.has(b.inicio)) continue;
+      const variables = b.m.variables ?? b.junto.valores.map((valor, n) => ({ n, valor }));
+      let fila = b.inicio;
+      if (variables.length === 1) {
+        for (let n = variables[0].n; n >= item.mods[fila].valores.length; fila++) n -= item.mods[fila].valores.length;
+      }
+      principal.set(b.inicio, { fila, valor: variables.length === 1 ? variables[0].valor : undefined });
+    }
+    return item.mods.map((mod, i) => {
+      const b = bloques[i];
+      const m = b ? b.m : this.emparejar(mod, item.clase);
+      const suya = b && principal.get(b.inicio)!;
+      const enFila = !suya || suya.fila === i;
+      const v = suya ? (enFila ? suya.valor : undefined)
+        : valorMod(m?.variables ? { ...mod, valores: m.variables.map((x) => x.valor) } : mod);
       // Con un mod invertido ("reduced" buscado como "increased") no se pone mínimo.
       const min = m && m.signo === 1 && v !== undefined ? (tolerancia > 0 ? Math.floor(v * (1 - tolerancia)) : v) : undefined;
       return {
@@ -364,7 +474,8 @@ export class Trade {
         statTexto: m?.stat.text,
         min,
         minBase: min,
-        activo: !!m && (mod.tipo === 'explicit' || mod.tipo === 'fractured' || mod.tipo === 'desecrated'),
+        activo: !!m && enFila && (mod.tipo === 'explicit' || mod.tipo === 'fractured' || mod.tipo === 'desecrated'),
+        ...(b ? { bloque: b.inicio } : {}),
       };
     });
   }
@@ -378,7 +489,7 @@ export class Trade {
     const categoria = categoriaDe(item);
     const { type_filters: tipoProp, ...otrosProp } = filtrosDePropiedades(filtros);
     const web = opciones.web === true;
-    const deStats = filtros.filter((f) => (web || f.activo) && f.statId && !f.propiedad);
+    const deStats = unaPorBloque(filtros.filter((f) => (web || f.activo) && f.statId && !f.propiedad));
     // Con varios ids solo se agrupan (count) si están activos: un grupo count sin filtros activos no encontraría nada.
     const agrupado = (f: Filtro) => !!f.statAlternativas?.length && (f.activo || !web);
     const query: Record<string, unknown> = {
