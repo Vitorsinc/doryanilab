@@ -6,6 +6,24 @@ Versión de prueba de DoryaniLab: overlay de precios para Path of Exile 2 (Windo
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/doryanilab/blob/main/docs/instalacion.md).
 
+Novedades de la 0.11.0:
+- Mapas: copia un texto para el buscador del stash que ilumina los waystones con los mods que evitas.
+- Mapas: pon lo que te cuestan el waystone y las tablets y verás el beneficio real de cada mapa.
+- Mapas > Histórico: beneficio medio por mapa o por nivel en toda la liga.
+- Price Check: los raros se buscan por totales (resistencias, defensa y DPS); en Ajustes puedes volver a mods sueltos.
+- Price Check: los únicos se buscan por tus mejores rolls, también al tasar en Tu tienda.
+- Price Check: «Base», junto a Rápido y Amplio, busca el item como base de crafteo; el item level mínimo se cambia en Ajustes.
+- Price Check: un «?» explica cómo se calcula la estimación de mercado.
+- Favoritos: aviso sobre el juego cuando uno llega a tu precio objetivo; se apaga en Ajustes.
+- Mercado: el cambio de estos días se mide en la moneda del precio.
+- Mercado: el buscador ya no mira el lore de los únicos.
+- Cada mod sale en el color de su tipo (fractured, desecrated, crafted…) en toda la app.
+- Las ayudas al pasar el ratón tienen el estilo de la app.
+- Ajustes > Lectura automática: se explica mejor qué lee cada opción.
+- Novedades dentro de la app: salen una vez al actualizar y quedan en Ajustes > Sistema.
+- Enlace para apoyar el proyecto en Ko-fi, en el pie.
+- Arreglado: Ritual mostraba los precios en divines hasta que copiabas un item.
+
 Novedades de la 0.10.0:
 - Patrimonio > Tu tienda, vista nueva: tus anuncios frente al precio del mercado, con el consejo de subir, bajar o dejar el precio.
 - Tu tienda: los raros se tasan en el trade solo cuando pulsas el botón, uno a uno o los 10 más caros.

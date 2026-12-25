@@ -65,6 +65,7 @@ Al jugar a _Path of Exile 2_, valorar objetos raros, saber si una pieza mejora d
       <ul>
         <li><strong>Precios al instante (poe.ninja):</strong> currency, fragmentos, runas, esencias, omens, núcleos de alma, gemas y únicos con todas sus variantes, y la tendencia de 7 días.</li>
         <li><strong>Raros, mágicos y bases (trade oficial):</strong> filtros con <code>mín – máx</code>, tier de cada mod, mods derivados (<em>pseudo</em>), DPS y defensas a calidad 20 y Rune Sockets.</li>
+        <li><strong>Lo que vale de verdad:</strong> los raros se buscan por totales (resistencias, defensa, DPS) o por mods sueltos, los únicos por tus mejores rolls, y «Base» busca el item como base de crafteo.</li>
         <li><strong>Precio estimado fiable:</strong> con su nivel de confianza, una sola oferta por vendedor y sin las sospechosamente baratas.</li>
         <li><strong>Ofertas comparadas:</strong> cada una mod a mod con tu item y, con una build elegida, cuánto cambia tu DPS y tu EHP. Se ordenan por precio, mejora o mejora por precio.</li>
         <li><strong>Compra al por mayor:</strong> busca currency y materiales en el trade desde la app.</li>
@@ -112,7 +113,7 @@ Al jugar a _Path of Exile 2_, valorar objetos raros, saber si una pieza mejora d
         <li><strong>Precios por categorías:</strong> currency, runas, esencias, omens, gemas y únicos, con su cambio y su volumen.</li>
         <li><strong>Gráfica:</strong> desde el inicio de la liga en currency y materiales; de 7 días en únicos.</li>
         <li><strong>Búsqueda por efecto:</strong> escribe un mod y salen los items que lo tienen, con su tooltip.</li>
-        <li><strong>Favoritos y alertas:</strong> precio objetivo con aviso, también en Inicio, junto a las mayores subidas y bajadas.</li>
+        <li><strong>Favoritos y alertas:</strong> precio objetivo con aviso en la app y sobre el juego, también en Inicio, junto a las mayores subidas y bajadas.</li>
         <li><strong>Botón Trade:</strong> abre la web del trade con el item ya puesto.</li>
       </ul>
     </td>
@@ -131,9 +132,10 @@ Al jugar a _Path of Exile 2_, valorar objetos raros, saber si una pieza mejora d
     <td width="50%" valign="top">
       <h3>Mapas y Templo</h3>
       <ul>
-        <li><strong>Chequeo de Waystones y Tablets:</strong> al copiarlos, avisa de los mods peligrosos que tú elijas: <strong>Evitar / Precaución / OK</strong>.</li>
+        <li><strong>Chequeo de Waystones y Tablets:</strong> al copiarlos, avisa de los mods peligrosos que tú elijas: <strong>Evitar / Precaución / OK</strong>. También te da un texto para el buscador del stash que ilumina los que los llevan.</li>
         <li><strong>Sesión:</strong> mapas por hora, tiempo por mapa, muertes y beneficio, a partir de <code>Client.txt</code>.</li>
         <li><strong>Loot de cada mapa:</strong> compara tu inventario antes y después. Desactivado por defecto.</li>
+        <li><strong>Beneficio real:</strong> resta lo que te cuesta cada mapa y compara mapas y niveles en el histórico.</li>
         <li><strong>Templo Vaal:</strong> <code>F8</code> lee tu tablero en el juego y el planificador propone qué salas colocar.</li>
       </ul>
     </td>

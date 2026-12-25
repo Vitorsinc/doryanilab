@@ -65,6 +65,7 @@ When you play _Path of Exile 2_, pricing rare items, knowing whether a piece rea
       <ul>
         <li><strong>Instant prices (poe.ninja):</strong> currency, fragments, runes, essences, omens, soul cores, gems and uniques with all their variants, plus the 7-day trend.</li>
         <li><strong>Rares, magic items and bases (official trade):</strong> <code>min – max</code> filters, the tier of each mod, derived (<em>pseudo</em>) mods, DPS and defences at 20 quality, and Rune Sockets.</li>
+        <li><strong>What it is really worth:</strong> rares are searched by totals (resistances, defences, DPS) or by single mods, uniques by your best rolls, and “Base” searches the item as a crafting base.</li>
         <li><strong>Reliable estimate:</strong> with its confidence level, a single listing per seller and without the suspiciously cheap ones.</li>
         <li><strong>Compared listings:</strong> each one mod by mod against your item and, with a build selected, how much your DPS and EHP change. Sort by price, upgrade or upgrade per price.</li>
         <li><strong>Bulk buying:</strong> search the trade for currency and materials from the app.</li>
@@ -112,7 +113,7 @@ When you play _Path of Exile 2_, pricing rare items, knowing whether a piece rea
         <li><strong>Prices by category:</strong> currency, runes, essences, omens, gems and uniques, with their change and volume.</li>
         <li><strong>Chart:</strong> since the start of the league for currency and materials; 7 days for uniques.</li>
         <li><strong>Search by effect:</strong> type a mod to find the items that have it, with their tooltip.</li>
-        <li><strong>Favorites and alerts:</strong> target prices with alerts, also on Home, next to the biggest rises and falls.</li>
+        <li><strong>Favorites and alerts:</strong> target prices with alerts in the app and over the game, also on Home, next to the biggest rises and falls.</li>
         <li><strong>Trade button:</strong> opens the trade website with the item already filled in.</li>
       </ul>
     </td>
@@ -131,9 +132,10 @@ When you play _Path of Exile 2_, pricing rare items, knowing whether a piece rea
     <td width="50%" valign="top">
       <h3>Maps and Temple</h3>
       <ul>
-        <li><strong>Waystone and Tablet check:</strong> when you copy one, it warns you about the dangerous mods you choose: <strong>Avoid / Caution / OK</strong>.</li>
+        <li><strong>Waystone and Tablet check:</strong> when you copy one, it warns you about the dangerous mods you choose: <strong>Avoid / Caution / OK</strong>. It also gives you a text for the stash search that highlights the ones that have them.</li>
         <li><strong>Session:</strong> maps per hour, time per map, deaths and profit, based on <code>Client.txt</code>.</li>
         <li><strong>Loot per map:</strong> compares your inventory before and after. Off by default.</li>
+        <li><strong>Real profit:</strong> subtracts what each map costs you and compares maps and levels in the history.</li>
         <li><strong>Vaal temple:</strong> <code>F8</code> reads your board in the game and the planner suggests which rooms to place.</li>
       </ul>
     </td>

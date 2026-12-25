@@ -1,3 +1,21 @@
+New in 0.11.0:
+- Maps: copy a text for the stash search that highlights waystones with the mods you avoid.
+- Maps: enter what the waystone and tablets cost you and see the real profit of each map.
+- Maps > History: average profit by map or by level across the whole league.
+- Price Check: rares are searched by totals (resistances, defences and DPS); you can go back to single mods in Settings.
+- Price Check: uniques are searched by your best rolls, also when checking prices in Your shop.
+- Price Check: “Base”, next to Quick and Wide, searches the item as a crafting base; change the minimum item level in Settings.
+- Price Check: a “?” explains how the market estimate is worked out.
+- Favorites: a notice over the game when one reaches your target price; turn it off in Settings.
+- Market: the change over the last few days is measured in the currency of the price.
+- Market: the search no longer looks at the lore of uniques.
+- Each mod is shown in the color of its type (fractured, desecrated, crafted…) throughout the app.
+- Hover hints now match the look of the app.
+- Settings > Automatic reading: clearer explanation of what each option reads.
+- What's new inside the app: it shows once after updating and stays in Settings > System.
+- Link to support the project on Ko-fi, in the footer.
+- Fixed: Ritual showed prices in divines until you copied an item.
+
 New in 0.10.0:
 - Wealth > Your shop, a new view: your listings against the market price, with advice to raise, lower or keep the price.
 - Your shop: rares are priced on the trade site only when you press the button, one at a time or the 10 most expensive.
