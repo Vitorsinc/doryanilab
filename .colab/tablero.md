@@ -14,6 +14,7 @@ Cómo usarlo:
 | --- | --- | --- | --- |
 
 ## Hecho, pendiente de revisar
+- 2026-12-25 03:00 · Claude: iconos enormes en la app publicada (0.9.0 y 0.9.1). Con un `<style>` en `principal.html`, Tauri añade un nonce al CSP y se ignoran todos los `style="…"`; en desarrollo no se ve. Ahora está en `app/public/arranque.css`, y `html-sin-style.test.ts` impide que vuelva.
 - 2026-12-24 21:10 · Claude: Patrimonio › «Tu tienda»: tus anuncios frente al mercado, con consejo. `tienda.ts` (reglas), `principal/tienda-datos.ts` (tasar en el trade, de uno en uno y solo con botón), `principal/tienda-vista.ts/.css`, todos nuevos y con tests; `tasarListado` en datos.ts. `leerListados` lee ahora también los más caros (segunda búsqueda, `price: desc`) y guarda `textoJuego`. 759 tests y typecheck en verde. Falta que Vitor lo pruebe con su cuenta. Sin commit.
 - 2026-12-24 · Claude: Guía › Equipo: cada pieza se compara con la puesta como en Upgrade (`frenteAEquipadoHtml` en equipado.ts, sacada de `itemFrenteAEquipadoHtml`): diferencias, propiedades y mods que se pierden. PoB2 monta la pieza (`baseGuia` y `pieza` en `cambioGuia`, trabajador.lua), y el DPS/EHP es el de cambiarla entera. 726 tests; sin commit.
 - 2026-12-24 16:04 · Claude: la ventana principal ya no enseña el HTML sin estilos mientras Vite prepara los módulos al arrancar en desarrollo: `principal.html` oculta el body con fondo liso y `principal.css` lo muestra. Sin commit.
