@@ -206,7 +206,7 @@ input[type='checkbox'] { accent-color: #b8925a; }
 .tip-cab img { width: 44px; height: 44px; object-fit: contain; }
 .tip-datos { font-size: 12px; color: var(--tenue); }
 .tip-sep { height: 1px; margin: 4px 0; background: linear-gradient(90deg, transparent, var(--bronce), transparent); }
-.tip-item .mod.coincide { color: #f2cf73; font-weight: 600; }
+.tip-item .mod.coincide { font-weight: 600; }
 .tip-item .mod.coincide::before { content: '✓ '; color: #6fbf73; }
 .tip-pie { margin-top: 6px; padding-top: 4px; border-top: 1px solid #3a2f1d; font-size: 12px; color: var(--tenue); }
 

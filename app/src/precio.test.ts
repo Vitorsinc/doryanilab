@@ -351,6 +351,7 @@ describe('Trade', () => {
         baseCrafteable: true,
         rareza: 'Rare',
         mods: ['+55 to maximum Life'],
+        tiposMods: ['explicit'],
         textoPob: 'Rarity: RARE\nGale Coil\nSapphire Ring\nItem Level: 82\nImplicits: 0\n+55 to maximum Life\nCorrupted',
         textoJuego: 'Rarity: Rare\nGale Coil\nSapphire Ring\n--------\nItem Level: 82\n--------\n+55 to maximum Life\n--------\nCorrupted',
         enlace: expect.stringContaining('/trade2/search/poe2/Mi%20Liga?q='),

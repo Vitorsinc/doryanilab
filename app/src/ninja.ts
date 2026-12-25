@@ -3,7 +3,7 @@
 import { LOCAL, tx } from './i18n';
 import type { Item } from './item';
 import type { Peticion } from './red';
-import { extraerSerie, type Serie } from './grafico';
+import { extraerSerie, type Serie, serieEntre, type Valores, valoresDeLinea } from './grafico';
 import { limpiarMarcado } from './trade';
 
 const API = 'https://poe.ninja/poe2/api/economy';
@@ -26,6 +26,8 @@ export class Divisas {
   secundaria = 'exalted';
   nombres = new Map<string, string>([['divine', 'Divine Orb'], ['exalted', 'Exalted Orb'], ['chaos', 'Chaos Orb']]);
   tasas = new Map<string, number>([['divine', 1]]);
+  /** Lo que ha valido cada divisa de referencia estos días, en la primaria. */
+  valores = new Map<string, Valores>();
 
   /** Convierte una cantidad de la divisa `id` a la primaria. undefined si no se conoce el cambio. */
   aPrimaria(cantidad: number, id: string): number | undefined {
@@ -40,6 +42,37 @@ export class Divisas {
    */
   get menor(): string {
     return this.primaria !== 'exalted' && this.tasas.get('exalted') ? 'exalted' : this.secundaria;
+  }
+
+  /** Moneda en la que se ve el precio y se mide su cambio. Una divisa no se mide en sí misma: siempre valdría 1. */
+  monedaDe(p: { nombre: string; valor: number }): string {
+    if (p.nombre === this.nombres.get(this.primaria)) return this.menor;
+    return p.valor < 1 && this.tasas.get(this.menor) && p.nombre !== this.nombres.get(this.menor) ? this.menor : this.primaria;
+  }
+
+  /**
+   * Apunta lo que ha valido cada divisa de referencia. poe.ninja da el cambio de cada una frente a la pareja con más
+   * volumen (el de Divine, por ejemplo, en chaos), así que se enlazan unas con otras hasta llegar a la primaria.
+   */
+  indexarValores(lineas: readonly LineaExchange[]): void {
+    this.valores = new Map([[this.primaria, Array<number>(8).fill(1)]]);
+    const refs = lineas.filter((l) => l.id && l.maxVolumeCurrency && this.tasas.has(l.id) && this.tasas.has(l.maxVolumeCurrency));
+    for (let vuelta = 0; vuelta < 3; vuelta++) {
+      for (const l of refs) {
+        const v = valoresDeLinea(l);
+        const par = this.valores.get(l.maxVolumeCurrency!);
+        const propio = this.valores.get(l.id!);
+        if (v && par && !propio) this.valores.set(l.id!, v.map((x, i) => (x !== null && par[i] !== null ? x * par[i]! : null)));
+        else if (v && propio && !par) this.valores.set(l.maxVolumeCurrency!, v.map((x, i) => (x && propio[i] !== null ? propio[i]! / x : null)));
+      }
+    }
+  }
+
+  /** Cambio del precio medido en `moneda`; si no se puede convertir, el de poe.ninja tal cual. */
+  serieEn(p: PrecioNinja, moneda?: string): Serie | undefined {
+    const m = moneda && this.valores.has(moneda) ? moneda : this.monedaDe(p);
+    const v = this.valores.get(m);
+    return (p.valores && v && serieEntre(p.valores, v, m)) || p.serie;
   }
 
   /** Texto corto de un valor en la primaria, pasando a la menor (exalted) si es menor que 1. */
@@ -112,8 +145,10 @@ export interface PrecioNinja {
   ofertas?: number;
   volumen?: number;
   enlace: string;
-  /** Evolución de los últimos 7 días (poe.ninja), si la trae. */
+  /** Evolución de los últimos días (poe.ninja), si la trae, medida en la moneda en la que se ve el precio. */
   serie?: Serie;
+  /** Lo que ha valido estos días en la divisa primaria, para medir el cambio en otra moneda. */
+  valores?: Valores;
   /** URL de icono del CDN de GGG o de assets.poe.ninja, si viene en la respuesta. */
   icono?: string;
   /** Texto de ambientación (flavourText) en únicos, si viene en la respuesta. */
@@ -132,7 +167,7 @@ export interface ModsUnico {
 }
 
 interface Entrada { id?: string; name?: string; detailsId?: string; image?: string; icon?: string }
-interface LineaExchange { id?: string; name?: string; detailsId?: string; primaryValue?: number; volumePrimaryValue?: number; image?: string; icon?: string }
+interface LineaExchange { id?: string; name?: string; detailsId?: string; primaryValue?: number; volumePrimaryValue?: number; maxVolumeCurrency?: string; image?: string; icon?: string }
 interface LineaItem {
   name?: string;
   baseType?: string;
@@ -187,7 +222,7 @@ export function slugLiga(liga: string): string {
   return hc ? `${base}hc` : base;
 }
 
-/** El cambio de 7 días es de fiar: hay ofertas o volumen y no es un salto por falta de mercado (+1796 %). */
+/** El cambio de estos días es de fiar: hay ofertas o volumen y no es un salto por falta de mercado (+1796 %). */
 export function conMercado(p: PrecioNinja, minOfertas = 20, minVolumen = 1, maxCambio = 500): boolean {
   return p.serie !== undefined && Number.isFinite(p.serie.cambio) && Math.abs(p.serie.cambio) <= maxCambio
     && (p.ofertas === undefined ? (p.volumen ?? 0) >= minVolumen : p.ofertas >= minOfertas);
@@ -288,6 +323,7 @@ export class Ninja {
 
   cargarUnicos(): Promise<void> {
     this.cargadoUnicos ??= (async () => {
+      await this.cargarDivisas(); // para medir en exalted el cambio de los baratos
       await enLotes([...TIPOS_UNICOS], 3, async (tipo) => {
         const cuerpo = await this.get('stash/current/item/overview', tipo);
         if (cuerpo) this.indexarUnicos(tipo, cuerpo);
@@ -317,6 +353,7 @@ export class Ninja {
       for (const [id, t] of Object.entries(core.rates ?? {})) if (typeof t === 'number' && t > 0) this.divisas.tasas.set(id, t);
     }
     for (const [id, e] of nombres) if (e.name) this.divisas.nombres.set(id, e.name);
+    if (tipo === 'Currency') this.divisas.indexarValores((cuerpo.lines as LineaExchange[]) ?? []);
     for (const l of (cuerpo.lines as LineaExchange[]) ?? []) {
       const e = (l.id && nombres.get(l.id)) || l;
       const nombre = e.name ?? l.name;
@@ -325,16 +362,27 @@ export class Ninja {
       const img = normalizarIconoNinja(e.image ?? e.icon ?? l.image ?? l.icon, 'ninja');
       if (img && !this.iconosExchange.has(clave)) this.iconosExchange.set(clave, img);
       const icono = img ?? this.iconosExchange.get(clave);
-      this.exchange.set(clave, {
+      this.exchange.set(clave, this.conSerie({
         nombre,
         tipo,
         valor: l.primaryValue,
         volumen: l.volumePrimaryValue,
         enlace: this.enlace(tipo, e.detailsId ?? l.detailsId),
-        serie: extraerSerie(l),
         ...(icono ? { icono } : {}),
-      });
+      }, l, l.maxVolumeCurrency));
     }
+  }
+
+  /** Pone el cambio de poe.ninja, que viene medido en `par`, en la moneda en la que se ve el precio. */
+  private conSerie(p: PrecioNinja, linea: unknown, par?: string): PrecioNinja {
+    const cruda = extraerSerie(linea);
+    if (!cruda) return p;
+    const v = valoresDeLinea(linea);
+    const vPar = par && this.divisas.valores.get(par);
+    if (v && vPar) p.valores = v.map((x, i) => (x !== null && vPar[i] !== null ? x * vPar[i]! : null));
+    p.serie = cruda;
+    p.serie = this.divisas.serieEn(p);
+    return p;
   }
 
   indexarUnicos(tipo: string, cuerpo: Record<string, unknown>) {
@@ -350,7 +398,7 @@ export class Ninja {
       const ambientacion = amb ?? this.ambientaciones.get(clave);
       const mods = modsDeUnico(l);
       const lista = this.unicos.get(clave) ?? [];
-      lista.push({
+      lista.push(this.conSerie({
         nombre: l.name,
         tipo,
         base: l.baseType,
@@ -358,11 +406,10 @@ export class Ninja {
         valor: l.primaryValue,
         ofertas: l.listingCount,
         enlace: this.enlace(tipo, l.detailsId),
-        serie: extraerSerie(l),
         ...(icono ? { icono } : {}),
         ...(ambientacion ? { ambientacion } : {}),
         ...(mods ? { mods } : {}),
-      });
+      }, l, this.divisas.primaria)); // los únicos siempre van en la primaria
       this.unicos.set(clave, lista);
     }
   }

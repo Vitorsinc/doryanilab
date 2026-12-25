@@ -9,7 +9,7 @@ import {
   ponerFavorito,
   quitarFavorito,
 } from '../favoritos';
-import { formatearCambio, svgSparkline, tendencia } from '../grafico';
+import { formatearCambio, svgSparkline, tendencia, textoDias, textoVentana } from '../grafico';
 import { HistoricoLiga, type PuntoHistorico } from '../historico-liga';
 import { COMA, LOCAL, tx } from '../i18n';
 import {
@@ -27,7 +27,7 @@ import {
   type OrdenMercado,
   serieDesdeInicio,
 } from '../mercado';
-import { abreviar, type Divisas, type Ninja, precioEn, type PrecioNinja, redondear } from '../ninja';
+import { abreviar, type Ninja, precioEn, type PrecioNinja, redondear, TIPOS_UNICOS } from '../ninja';
 import { ICO_BALANZA } from '../ico-balanza';
 import { peticion } from '../red';
 import { fichaMercado } from '../textos-mercado';
@@ -56,12 +56,6 @@ function fichaHtml(p: PrecioNinja): string {
   return `<div class="guia-ficha mer-ficha">${marco(arte, undefined, p.nombre, p.base && p.base !== p.nombre ? p.base : '', cuerpo)}</div>`;
 }
 
-/** Moneda de la gráfica. La propia Divine se ve en exalted: en divine siempre vale 1. */
-function monedaGrafica(p: PrecioNinja, divisas: Divisas): string {
-  const enMenor = p.valor < 1 || p.nombre === divisas.nombres.get(divisas.primaria);
-  return enMenor && divisas.tasas.get(divisas.menor) ? divisas.menor : divisas.primaria;
-}
-
 export interface OpcionesMercado {
   raiz: HTMLElement;
   ninja: () => Ninja | undefined;
@@ -78,6 +72,8 @@ export interface OpcionesMercado {
 }
 
 const PAGINA = 100;
+/** Categorías cuyo cambio es de 6 días en poe.ninja, y no de 7. */
+const DE_UNICOS: ReadonlySet<string> = new Set(TIPOS_UNICOS);
 const MONEDAS: readonly { id: string; nombre: string }[] = [
   { id: 'divine', nombre: 'Divine' },
   { id: 'exalted', nombre: 'Exalted' },
@@ -178,7 +174,8 @@ export function crearMercado(o: OpcionesMercado): {
       if (!col || !btn) continue;
       const activa = orden === col.id;
       th.setAttribute('aria-sort', activa ? (descendente ? 'descending' : 'ascending') : 'none');
-      btn.innerHTML = `${esc(col.etiqueta())}${activa ? ` <span class="mer-flecha" aria-hidden="true">${descendente ? '▼' : '▲'}</span>` : ''}`;
+      const etiqueta = col.id === 'cambio' ? textoDias(DE_UNICOS.has(categoria) ? 6 : 7) : col.etiqueta();
+      btn.innerHTML = `${esc(etiqueta)}${activa ? ` <span class="mer-flecha" aria-hidden="true">${descendente ? '▼' : '▲'}</span>` : ''}`;
     }
   }
 
@@ -209,7 +206,7 @@ export function crearMercado(o: OpcionesMercado): {
     const { liga, listos } = historico;
     if (!listos.has(p.nombre)) {
       listos.set(p.nombre, undefined);
-      liga.puntos(p, monedaGrafica(p, ninja.divisas), ninja.divisas, hoyLocal()).then(
+      liga.puntos(p, ninja.divisas.monedaDe(p), ninja.divisas, hoyLocal()).then(
         (puntos) => {
           if (!puntos.length) return;
           listos.set(p.nombre, puntos);
@@ -224,7 +221,7 @@ export function crearMercado(o: OpcionesMercado): {
   function detalleHtml(fila: FilaMercado, ninja: Ninja, fav: Favorito | undefined): string {
     const p = fila.precio;
     const divisas = ninja.divisas;
-    const moneda = monedaGrafica(p, divisas);
+    const moneda = divisas.monedaDe(p);
     const tasa = divisas.tasas.get(moneda) ?? 1;
     const deLiga = historicoLiga(p, ninja);
     const puntos = deLiga ?? historicoDe(p, hoyLocal()).map((x) => ({ dia: x.dia, total: x.total * tasa }));
@@ -306,7 +303,7 @@ export function crearMercado(o: OpcionesMercado): {
       : '';
 
     const cambioHtml = p.serie
-      ? `<td class="ta-r num mer-col-cambio${fila.fiable ? '' : ' is-dudoso'}"${fila.fiable ? '' : ` title="${esc(tx('Poco mercado: el cambio es poco fiable'))}"`}>
+      ? `<td class="ta-r num mer-col-cambio${fila.fiable ? '' : ' is-dudoso'}" title="${esc([textoVentana(p.serie, ninja.divisas.nombres), fila.fiable ? '' : tx('Poco mercado: el cambio es poco fiable')].filter(Boolean).join('. '))}">
           <span class="mer-cambio-wrap">${svgSparkline(serieDesdeInicio(p.serie), '', 72, 22)}<span class="mer-cambio ${tendencia(p.serie.cambio)}">${esc(formatearCambio(p.serie.cambio))}</span></span>
         </td>`
       : '<td class="ta-r num mer-col-cambio"><span class="c-muted">—</span></td>';

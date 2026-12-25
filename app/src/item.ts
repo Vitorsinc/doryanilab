@@ -12,6 +12,8 @@ export interface Mod {
   /** Tier, si viene de la copia avanzada (Ctrl+Alt+C). */
   tier?: number;
   afijo?: 'prefix' | 'suffix';
+  /** Mod mutado de un Vaal Unique. Para buscar y puntuar es un explícito más; solo cambia su color. */
+  mutado?: boolean;
   /** % que la calidad del item (catalizadores) sube este mod: «— 40% Increased» en la cabecera de la copia avanzada. */
   aumento?: number;
   /** Texto con la tirada sin ese aumento, para compararla con los rangos de los tiers. Solo si hay `aumento`. */
@@ -135,6 +137,7 @@ function extraerMods(secciones: string[][], rareza: Rareza): Mod[] {
     // En la copia avanzada de PoE2 los implícitos NO llevan "(implicit)": solo la cabecera
     // "{ Implicit Modifier }" dice qué son. El tipo de la cabecera vale para todas sus líneas.
     let tipoBloque: Mod['tipo'] | undefined;
+    let mutadoBloque = false;
     for (const linea of sec) {
       if (/^\{.*\}$/.test(linea)) {
         // Copia avanzada: { Prefix Modifier "Hale" (Tier: 7) — Life }
@@ -145,6 +148,7 @@ function extraerMods(secciones: string[][], rareza: Rareza): Mod[] {
           tier: tier ? Number(tier) : undefined,
         };
         tipoBloque = tipoDeCabecera(linea);
+        mutadoBloque = /^\{\s*(?:Vaal Unique|Mutated)\b/i.test(linea);
         aumento = Number(/—\s*(\d+(?:\.\d+)?)% Increased\s*\}$/i.exec(linea)?.[1] ?? 0);
         continue;
       }
@@ -156,6 +160,7 @@ function extraerMods(secciones: string[][], rareza: Rareza): Mod[] {
       // El sufijo de la línea ("(implicit)", "(rune)"...) manda; si no hay, el de la cabecera.
       if (mod.tipo === 'explicit' && tipoBloque) mod.tipo = tipoBloque;
       Object.assign(mod, pendiente);
+      if (mutadoBloque) mod.mutado = true;
       pendiente = {};
       mods.push(aumento && !/—\s+Unscalable Value$/i.test(linea) ? conAumento(mod, aumento) : mod);
     }
@@ -191,6 +196,8 @@ export function tipoDeCabecera(cabecera: string): Mod['tipo'] {
 export function leerMod(lineaOriginal: string): Mod | null {
   // Copia avanzada: algunas líneas acaban en " — Unscalable Value" (no es parte del mod).
   let linea = lineaOriginal.trim().replace(/\s+—\s+Unscalable Value$/i, '');
+  const mutado = /\s*\(mutated\)$/.test(linea);
+  if (mutado) linea = linea.replace(/\s*\(mutated\)$/, '');
   let tipo: Mod['tipo'] = 'explicit';
   for (const [re, t] of SUFIJOS_TIPO) {
     if (re.test(linea)) {
@@ -206,7 +213,7 @@ export function leerMod(lineaOriginal: string): Mod | null {
   linea = linea.replace(/\s*\((?:\.{2,}|…)\)/g, '');
   if (!linea || linea.length > 200) return null;
   const valores = [...linea.matchAll(/\d+(?:\.\d+)?/g)].map((m) => Number(m[0]));
-  return { texto: linea, tipo, valores };
+  return { texto: linea, tipo, valores, ...(mutado ? { mutado } : {}) };
 }
 
 /** Cuántos de los primeros mods no son explícitos (el juego copia antes encantamientos, runas e implícitos). */

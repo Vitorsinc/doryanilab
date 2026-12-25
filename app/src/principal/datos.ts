@@ -5,7 +5,11 @@ import { LOCAL, tx } from '../i18n';
 import { conMateriales, listarBasesIncluidas, modsDeBase, textoCopiado, versionDatos, type BasePob } from '../bases';
 import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
+import { baseParaCraftear, baseSegunFiltros, consultaBase, type EstadoBase, filtrosDeBase } from '../base-crafteo';
+import { tocaRenovar, vigilaFavoritos } from '../favoritos';
+import { type TipoMod, tipoVisible } from '../mods-tipo';
 import { marcarPorPeso, poolParaPesos } from '../pesos';
+import { variantesParaRolls } from '../rolls-unico';
 import { aplicarModo, minimoSegunModo } from '../amplio';
 import { analizarCrafteo, esCrafteable, type EstadoCrafteo, type RespuestaModsPob } from '../crafteo';
 import { formatearCambio } from '../grafico';
@@ -51,7 +55,7 @@ import type { CambioGuia, ResultadoCambio } from './cambios-guia';
 import type { Guia } from './guia-vista';
 import type { RespuestaGuia } from '../comparar-guia';
 import { calcularOfertas, type MejoraOferta, PESOS_PRIORIDAD } from '../ofertas-mejora';
-import { avisoUnicoSinPrecio, resumirOfertas, type Valoracion, valorar } from '../precio';
+import { avisoUnicoSinPrecio, buscaRolls, resumirOfertas, type Valoracion, valorar } from '../precio';
 import { formatearPropiedades, leerPropiedades, type LineaPropiedad, type Propiedades } from '../propiedades';
 export { formatearPropiedades, type LineaPropiedad, type OpcionesFormatoPropiedades, type TipoLineaPropiedad } from '../propiedades';
 import { peticion } from '../red';
@@ -119,6 +123,7 @@ export interface ModVista {
   text: string;
   tier?: number;
   kind: 'P' | 'S' | 'I' | 'U' | 'E';
+  tipo?: TipoMod;
 }
 
 export interface ItemVistaReal {
@@ -137,6 +142,8 @@ export interface ItemVistaReal {
   propiedades: Propiedades;
   lineasPropiedades: LineaPropiedad[];
   implicitos: string[];
+  /** Tipo de cada línea de `implicitos`. */
+  tiposImplicitos?: TipoMod[];
   mods: ModVista[];
   ambientacion: string[];
   iconoUrl?: string;
@@ -222,6 +229,8 @@ export interface EstadoTradeReal {
   cargandoStats: boolean;
   filtros: Filtro[];
   busqueda: EstadoBusquedaTrade;
+  /** Segunda búsqueda, como base para craftear; null si el item no la merece. */
+  comoBase: EstadoBase | null;
   enlaceWeb?: string;
   divisas?: Divisas;
   /** Lo que PoB2 dice de cada oferta; sin él, no hay build con la que comparar. */
@@ -334,6 +343,8 @@ export interface ControladorPrincipal {
   actualizarMinFiltroTrade: (indice: number, valorTexto: string) => Filtro | undefined;
   actualizarMaxFiltroTrade: (indice: number, valorTexto: string) => Filtro | undefined;
   buscarEnTrade: () => Promise<void>;
+  buscarBase: () => Promise<void>;
+  elegirModoBase: (ver: boolean) => void;
   buscarHistorialEnTrade: (indice: number) => Promise<void>;
   /** Huecos de la build de PoB2 para los que se puede buscar una mejora; null sin PoB2 o sin build. */
   huecosMejora: () => Promise<HuecoMejora[] | null>;
@@ -740,14 +751,16 @@ export function construirItemVista(
   const lineasPropiedades = formatearPropiedades(propiedades, item.texto);
   const { ambientacion, mods: modsReales } = extraerAmbientacion(item, extra.ambientacionNinja);
   const implicitos: string[] = [];
+  const tiposImplicitos: TipoMod[] = [];
   const mods: ModVista[] = [];
   for (const m of modsReales) {
     if (m.tipo === 'implicit' || m.tipo === 'enchant' || m.tipo === 'rune') {
       implicitos.push(m.texto);
+      tiposImplicitos.push(m.tipo);
     } else {
       const kind: ModVista['kind'] =
         m.afijo === 'prefix' ? 'P' : m.afijo === 'suffix' ? 'S' : item.rareza === 'Unique' ? 'U' : 'E';
-      mods.push({ text: m.texto, tier: m.tier, kind });
+      mods.push({ text: m.texto, tier: m.tier, kind, tipo: tipoVisible(m) });
     }
   }
 
@@ -767,6 +780,7 @@ export function construirItemVista(
     propiedades,
     lineasPropiedades,
     implicitos,
+    tiposImplicitos,
     mods,
     ambientacion,
     iconoUrl: extra.iconoUrl,
@@ -849,8 +863,10 @@ function resumirValoracion(item: Item, v: Valoracion, ninja: Ninja): {
   }
 }
 
-function extraerCambio(ninja: Ninja, nombre: string): { delta: string; dir: 'good' | 'bad' | 'muted' } {
-  const serie = ninja.buscarExchange(nombre)?.serie;
+/** Cambio de una divisa medido en `moneda`: el de la cifra que se ve en «1 div = 312 ex». */
+function extraerCambio(ninja: Ninja, nombre: string, moneda: string): { delta: string; dir: 'good' | 'bad' | 'muted' } {
+  const p = ninja.buscarExchange(nombre);
+  const serie = p && ninja.divisas.serieEn(p, moneda);
   if (!serie) return { delta: '—', dir: 'muted' };
   const dir = serie.cambio > 0.05 ? 'good' : serie.cambio < -0.05 ? 'bad' : 'muted';
   return { delta: formatearCambio(serie.cambio), dir };
@@ -883,7 +899,7 @@ function construirTasasDivisas(ninja: Ninja): TasasDivisasReales {
 
   const filas: FilaDivisa[] = [];
   if (divAEx && Number.isFinite(divAEx)) {
-    const c = extraerCambio(ninja, 'Exalted Orb');
+    const c = extraerCambio(ninja, 'Divine Orb', 'exalted');
     filas.push({
       from: 'Divine Orb',
       to: 'Exalted Orb',
@@ -894,7 +910,7 @@ function construirTasasDivisas(ninja: Ninja): TasasDivisasReales {
     });
   }
   if (divAChaos && Number.isFinite(divAChaos)) {
-    const c = extraerCambio(ninja, 'Chaos Orb');
+    const c = extraerCambio(ninja, 'Divine Orb', 'chaos');
     filas.push({
       from: 'Divine Orb',
       to: 'Chaos Orb',
@@ -906,7 +922,7 @@ function construirTasasDivisas(ninja: Ninja): TasasDivisasReales {
   }
   const mirror = ninja.buscarExchange('Mirror of Kalandra');
   if (mirror && mirror.valor > 0 && ninja.divisas.primaria === 'divine') {
-    const c = extraerCambio(ninja, 'Mirror of Kalandra');
+    const c = extraerCambio(ninja, 'Mirror of Kalandra', 'divine');
     filas.push({
       from: 'Mirror of Kalandra',
       to: 'Divine Orb',
@@ -970,6 +986,12 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   let rarezaItem = false; // buscar solo en la rareza del item actual
   let trade: Trade | undefined;
   let filtrosTrade: Filtro[] = [];
+  /** Con qué se decide qué sale marcado en el item actual, ya cargado: así se puede volver a marcar al momento. */
+  let pesosTrade: { pool?: Awaited<ReturnType<typeof poolParaPesos>>; variantes?: Awaited<ReturnType<typeof variantesParaRolls>> } = {};
+  const filtrosAutomaticos = (t: Trade, item: Item): Filtro[] =>
+    marcarPorPeso(crearFiltrosItem(t, item, ajustesTrade), item, pesosTrade.pool, pesosTrade.variantes);
+  /** Las filas recién creadas del item, o las de «Base» si está elegida. */
+  const segunModo = (t: Trade, item: Item, nuevos: Filtro[]): Filtro[] => (comoBase?.ver ? filtrosDeBase(t, item, comoBase.base, nuevos) : nuevos);
   let cargandoStatsTrade = false;
   let busquedaTrade: EstadoBusquedaTrade = null;
   let abriendoOferta = false;
@@ -980,6 +1002,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   function calcularEnlaceWebTrade(): string | undefined {
     if (!itemActual || !trade) return undefined;
     try {
+      if (comoBase?.ver) return trade.enlaceWeb(consultaBase(trade, itemActual.item, comoBase.base.base, filtrosTrade, { ...ajustesTrade, web: true }));
       return trade.enlaceWeb(trade.consulta(itemActual.item, filtrosTrade, { ...ajustesTrade, web: true }));
     } catch {
       return undefined;
@@ -995,12 +1018,14 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       cargandoStats: cargandoStatsTrade,
       filtros: filtrosTrade,
       busqueda: busquedaTrade,
+      comoBase: activo ? comoBase : null,
       enlaceWeb: calcularEnlaceWebTrade(),
       divisas: ninja?.divisas,
       ...(ofertasPob && ofertasPob.de === busquedaTrade ? { ofertasPob: { estado: ofertasPob.estado, mejoras: ofertasPob.mejoras } } : {}),
     });
   }
 
+  let comoBase: EstadoBase | null = null;
   let ofertasPob: (OfertasPob & { de: EstadoBusquedaTrade }) | null = null;
   let seqOfertas = 0;
 
@@ -1066,14 +1091,21 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     ajustesTrade = { ...ajustesTrade, divisa, mismaBase, filtrarCategoria: categoriaItem, filtrarRareza: rarezaItem };
     filtrosTrade = [];
     busquedaTrade = null;
+    comoBase = null;
     cargandoStatsTrade = true;
     notificarTrade();
+    void baseParaCraftear(item).then((base) => {
+      if (!base || mio !== seqTrade || itemActual?.item.texto !== item.texto) return;
+      comoBase = { base, busqueda: null };
+      notificarTrade();
+    }).catch(() => {});
     const tarea = (async () => {
       try {
         const t = await asegurarTrade();
-        const [pool] = await Promise.all([poolParaPesos(item), t.cargarStats()]);
+        const [pool, variantes] = await Promise.all([poolParaPesos(item), variantesParaRolls(item, asegurarNinja), t.cargarStats()]);
         if (mio !== seqTrade || itemActual?.item.texto !== item.texto) return;
-        filtrosTrade = marcarPorPeso(crearFiltrosItem(t, item, ajustesTrade), item, pool);
+        pesosTrade = { pool, variantes };
+        filtrosTrade = segunModo(t, item, filtrosAutomaticos(t, item));
         cargandoStatsTrade = false;
         notificarTrade();
       } catch (e) {
@@ -1112,6 +1144,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
 
   /** Buscar solo con la base del item actual, sin cambiar lo elegido en Ajustes. */
   function elegirBaseTrade(misma: boolean): void {
+    if (comoBase?.ver) return; // en «Base» siempre se busca esa base
     baseItem = misma;
     ajustesTrade = { ...ajustesTrade, mismaBase: misma };
     notificarTrade();
@@ -1119,6 +1152,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
 
   /** Clic en la clase del item: con «solo su base» marcada pasa a buscar en toda la clase; si no, la quita o la pone. */
   function alternarCategoriaTrade(): void {
+    if (comoBase?.ver) return;
     if (ajustesTrade.mismaBase) {
       baseItem = false;
       categoriaItem = true;
@@ -1130,6 +1164,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   }
 
   function alternarRarezaTrade(): void {
+    if (comoBase?.ver) return;
     rarezaItem = !rarezaItem;
     ajustesTrade = { ...ajustesTrade, filtrarRareza: rarezaItem };
     notificarTrade();
@@ -1196,6 +1231,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     seqBusquedaTrade++;
     // Con los filtros con los que se buscó: si no, los mods resaltados y el enlace serían de otra búsqueda.
     if (filtros && elegido) {
+      if (comoBase) comoBase = { ...comoBase, ver: false };
       filtrosTrade = filtros;
       if (elegido.divisa !== ajustesTrade.divisa) divisaItem = elegido.divisa;
       if (elegido.mismaBase !== ajustesTrade.mismaBase) baseItem = elegido.mismaBase;
@@ -1212,6 +1248,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     const objetivo = itemActual.item;
     const mio = ++seqBusquedaTrade;
     busquedaTrade = 'buscando';
+    elegirModoBase(false);
     notificarTrade();
     try {
       if (promesaStatsActual) {
@@ -1222,9 +1259,10 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       await Promise.all([n.cargarDivisas(), cargarIconos(peticion), t.cargarStats()]);
       if (mio !== seqBusquedaTrade || itemActual?.item.texto !== objetivo.texto) return;
       if (filtrosTrade.length === 0 && (objetivo.mods.length > 0 || cargandoStatsTrade)) {
-        const pool = await poolParaPesos(objetivo);
+        const [pool, variantes] = await Promise.all([poolParaPesos(objetivo), variantesParaRolls(objetivo, asegurarNinja)]);
         if (mio !== seqBusquedaTrade || itemActual?.item.texto !== objetivo.texto) return;
-        filtrosTrade = marcarPorPeso(crearFiltrosItem(t, objetivo, ajustesTrade), objetivo, pool);
+        pesosTrade = { pool, variantes };
+        filtrosTrade = filtrosAutomaticos(t, objetivo);
         cargandoStatsTrade = false;
       }
       const res: ResultadoTrade = await t.buscar(
@@ -1239,6 +1277,46 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       busquedaTrade = { error: String(e) };
       notificarTrade();
     }
+  }
+
+  /** Busca el item solo como base, con lo que haya marcado. Va aparte: no toca la búsqueda normal ni el historial. */
+  async function buscarBase(): Promise<void> {
+    if (!itemActual || !comoBase || comoBase.busqueda === 'buscando') return;
+    const objetivo = itemActual.item;
+    elegirModoBase(true);
+    let usados = structuredClone(filtrosTrade); // se pueden tocar mientras se busca
+    const estado: EstadoBase = { ...comoBase, busqueda: 'buscando', buscada: baseSegunFiltros(comoBase.base, usados) };
+    comoBase = estado;
+    notificarTrade();
+    let busqueda: EstadoBase['busqueda'];
+    try {
+      const [n, t] = await Promise.all([asegurarNinja(), asegurarTrade()]);
+      await Promise.all([n.cargarDivisas(), cargarIconos(peticion), t.cargarStats()]);
+      if (!usados.length) {
+        await promesaStatsActual;
+        usados = filtrosDeBase(t, objetivo, estado.base, filtrosAutomaticos(t, objetivo));
+      }
+      busqueda = await sinRepetirBusquedas(t, mejorasRecientes).buscar(consultaBase(t, objetivo, estado.base.base, usados, ajustesTrade));
+    } catch (e) {
+      busqueda = { error: e instanceof Error ? e.message : String(e) };
+    }
+    // Si mientras tanto se ha elegido Rápido o Amplio, el precio llega igual pero la lista sigue siendo la normal.
+    if (comoBase?.base !== estado.base || comoBase.busqueda !== 'buscando') return;
+    comoBase = { ...comoBase, busqueda };
+    notificarTrade();
+  }
+
+  /**
+   * «Base» junto a Rápido y Amplio, sin buscar todavía: marca solo lo que busca, y al volver se marca otra vez lo que sale solo
+   * según Ajustes. Sin filas todavía (se están cargando los mods del trade), las prepara quien las carga.
+   */
+  function elegirModoBase(ver: boolean): void {
+    if (!comoBase || Boolean(comoBase.ver) === ver) return;
+    comoBase = { ...comoBase, ver };
+    if (itemActual && trade && filtrosTrade.length) {
+      filtrosTrade = segunModo(trade, itemActual.item, filtrosAutomaticos(trade, itemActual.item));
+    }
+    notificarTrade();
   }
 
   async function huecosMejora(): Promise<HuecoMejora[] | null> {
@@ -1331,9 +1409,9 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     if (!objetivo) throw new Error(tx('Este tipo de item no se puede tasar.'));
     const [n, t] = await Promise.all([asegurarNinja(), asegurarTrade()]);
     if (t.liga !== ligaPedida) throw new Error(tx('Has cambiado de liga: pulsa «Actualizar».'));
-    const [pool] = await Promise.all([poolParaPesos(objetivo), n.cargarDivisas(), t.cargarStats()]);
+    const [pool, variantes] = await Promise.all([poolParaPesos(objetivo), variantesParaRolls(objetivo, async () => n), n.cargarDivisas(), t.cargarStats()]);
     const ajustes = { ...leerAjustesTrade(), filtrarCategoria: true, filtrarRareza: false };
-    const filtros = marcarPorPeso(crearFiltrosItem(t, objetivo, ajustes), objetivo, pool);
+    const filtros = marcarPorPeso(crearFiltrosItem(t, objetivo, ajustes), objetivo, pool, variantes);
     const res = await t.buscar(t.consulta(objetivo, filtros, ajustes), 10, t.consulta(objetivo, filtros, { ...ajustes, web: true }));
     const resumen = resumirOfertas(ofertasAjenas(res.ofertas, cuenta), n.divisas);
     return {
@@ -1341,6 +1419,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       confianza: resumen.confianza,
       vendedores: resumen.valores.length,
       apartados: resumen.apartados,
+      ...(buscaRolls(objetivo, filtros) ? { rolls: true } : {}),
       enlace: res.enlace,
       fecha: new Date().toISOString(),
     };
@@ -2289,14 +2368,14 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       if (cambioTol && itemActual && trade && !cargandoStatsTrade) {
         // Cambia el margen, no lo que esté marcado ni lo escrito a mano: se conserva fila a fila.
         const antes = filtrosTrade;
-        filtrosTrade = crearFiltrosItem(trade, itemActual.item, ajustesTrade);
+        filtrosTrade = segunModo(trade, itemActual.item, crearFiltrosItem(trade, itemActual.item, ajustesTrade));
         filtrosTrade.forEach((f, i) => {
           const a = antes[i];
           if (a?.mod.texto !== f.mod.texto) return;
-          Object.assign(f, { activo: a.activo, puntuacion: a.puntuacion, max: a.max });
+          Object.assign(f, { activo: a.activo, puntuacion: a.puntuacion, tirada: a.tirada, max: a.max });
           if (a.editado) Object.assign(f, { min: a.min, editado: true });
         });
-      } else if (cambioModo) {
+      } else if (cambioModo && !comoBase?.ver) {
         aplicarModo(filtrosTrade, ajustesTrade.modoPrecio);
       }
       notificarTrade();
@@ -2317,7 +2396,13 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   void recargarEstadoPob();
   setInterval(() => void revisarPob().catch(() => {}), REVISAR_POB_MS);
   // Con la ventana a la vista, precios nuevos cada hora: así las alertas de favoritos no se quedan con los del arranque.
-  const renovarPrecios = () => { if (!document.hidden) void cargarPrecios().catch(() => {}); };
+  // Oculta, solo si hay favoritos que vigilar.
+  let ultimaRenovacion = Date.now();
+  const renovarPrecios = () => {
+    if (!tocaRenovar(document.hidden, Date.now() - ultimaRenovacion, vigilaFavoritos())) return;
+    if (document.hidden) ultimaRenovacion = Date.now();
+    void cargarPrecios().catch(() => {});
+  };
   setInterval(renovarPrecios, 5 * 60_000);
   document.addEventListener('visibilitychange', renovarPrecios);
   await listen<string>('pob-actualizado', (ev) => {
@@ -2418,6 +2503,8 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     actualizarMinFiltroTrade,
     actualizarMaxFiltroTrade,
     buscarEnTrade,
+    buscarBase,
+    elegirModoBase,
     buscarHistorialEnTrade,
     huecosMejora,
     guias,

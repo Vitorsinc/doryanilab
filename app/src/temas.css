@@ -926,6 +926,8 @@ html[data-tema]:not([data-tema='poe2']) .tip-item {
 }
 
 /* Contraste específico en MODO CLARO dentro del overlay */
+html[data-modo-tema='claro'] .trade-mod-txt.derivado:not(.info),
+html[data-modo-tema='claro'] .trade-mod-txt:is(.implicit, .rune, .enchant),
 html[data-modo-tema='claro'] .ov .mod,
 html[data-modo-tema='claro'] .tip-item .mod {
   color: var(--mod-color);
@@ -1009,12 +1011,6 @@ html[data-modo-tema='claro'] .ov .tendencia.baja,
 html[data-modo-tema='claro'] .ov .tag.confianza-baja,
 html[data-modo-tema='claro'] .ov .ov-ninja-tend.baja {
   color: var(--bad);
-}
-
-/* La ficha del ojo va fuera de .ov. */
-html[data-modo-tema='claro'] .tip-item .mod.coincide {
-  color: #8A5D14;
-  opacity: 1;
 }
 
 html[data-modo-tema='claro'] .ov button.plegar {

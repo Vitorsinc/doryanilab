@@ -4,7 +4,9 @@ import { nombresCrafteables } from './bases';
 import { COMA, tx } from './i18n';
 import type { Item, Mod } from './item';
 import { plantillaMod, valorMod } from './item';
+import type { TipoMod } from './mods-tipo';
 import type { Peticion, RespuestaHttp } from './red';
+import type { Tirada } from './rolls-unico';
 
 export const API = 'https://www.pathofexile.com/api/trade2';
 export const WEB = 'https://www.pathofexile.com/trade2/search/poe2';
@@ -30,6 +32,8 @@ export interface Filtro {
   editado?: boolean;
   /** Puntuación de 0 a 5 con la que se decide si sale marcado (pesos.ts). */
   puntuacion?: number;
+  /** En un único, dónde cae el mod dentro de su rango (rolls-unico.ts). */
+  tirada?: Tirada;
   /**
    * Fila derivada (pseudo), no un mod literal del item: 'suma' = total calculado (resistencias, atributos...),
    * 'contador' = recuento de afijos, 'info' = solo informativa (el trade no la permite filtrar sin sesión).
@@ -91,6 +95,8 @@ export interface Oferta {
   /** «Normal», «Magic», «Rare», «Unique»…, si el trade la da. */
   rareza?: string;
   mods?: string[];
+  /** Tipo de cada línea de `mods`, para su color. */
+  tiposMods?: TipoMod[];
   /** Cuántos de los primeros `mods` son implícitos/encantamientos/runas (van antes de los explícitos). */
   nImplicitos?: number;
   /** Propiedades base resumidas del item (Armour, Evasion, ES, DPS, Quality, Sockets, Spirit, Block). */
@@ -316,8 +322,8 @@ export class Trade {
   }
 
   /** Busca la estadística del trade para un mod. Devuelve también si el valor hay que invertirlo. */
-  emparejar(mod: Mod, clase: string): { stat: EntradaStat; alternativas: string[]; signo: 1 | -1 } | undefined {
-    const categorias = [mod.tipo === 'crafted' || mod.tipo === 'fractured' ? 'explicit' : mod.tipo, 'explicit'];
+  emparejar(mod: Mod, clase: string, primero?: string): { stat: EntradaStat; alternativas: string[]; signo: 1 | -1 } | undefined {
+    const categorias = [...(primero ? [primero] : []), mod.tipo === 'crafted' || mod.tipo === 'fractured' ? 'explicit' : mod.tipo, 'explicit'];
     const plantilla = plantillaMod(mod.texto);
     const variantes: Array<[string, 1 | -1]> = [
       [plantilla, 1],
@@ -522,14 +528,15 @@ export class Trade {
         estado = s === 'afk' ? 'afk' : s === 'dnd' ? 'dnd' : 'online';
       }
       const it = x.item;
-      const previos = it ? [...textosMods(it.enchantMods), ...textosMods(it.implicitMods), ...textosMods(it.runeMods)] : [];
+      const de = (lista: ModApi[] | undefined, tipo: TipoMod) => modsConTipo(lista, tipo);
+      const previos = it ? [...de(it.enchantMods, 'enchant'), ...de(it.implicitMods, 'implicit'), ...de(it.runeMods, 'rune')] : [];
       const mods = it
         ? [
             ...previos,
-            ...textosMods(it.fracturedMods),
-            ...textosMods(it.explicitMods),
-            ...textosMods(it.desecratedMods),
-            ...textosMods(it.craftedMods),
+            ...de(it.fracturedMods, 'fractured'),
+            ...de(it.explicitMods, 'explicit'),
+            ...de(it.desecratedMods, 'desecrated'),
+            ...de(it.craftedMods, 'crafted'),
           ]
         : [];
       const oferta: Oferta = {
@@ -552,7 +559,10 @@ export class Trade {
       if (it?.baseType && crafteables?.has(it.baseType)) oferta.baseCrafteable = true;
       const rareza = it?.rarity ?? RAREZA_DE_MARCO[it?.frameType ?? -1];
       if (rareza) oferta.rareza = rareza;
-      if (mods.length) oferta.mods = mods;
+      if (mods.length) {
+        oferta.mods = mods.map((m) => m.texto);
+        oferta.tiposMods = mods.map((m) => m.tipo);
+      }
       if (previos.length) oferta.nImplicitos = previos.length;
       const dps = it && dpsOferta(it);
       if (dps) oferta.dps = dps;
@@ -602,7 +612,7 @@ export function enlaceOferta(
 }
 
 /** Un mod en la respuesta del trade: texto, u objeto con `description` (formato actual de PoE2) o `text`. */
-export type ModApi = string | { description?: unknown; text?: unknown; mods?: unknown; magnitudes?: unknown } | null | undefined;
+export type ModApi = string | { description?: unknown; text?: unknown; mods?: unknown; magnitudes?: unknown; flags?: unknown } | null | undefined;
 
 /** Quita el marcado de PoE2: "[Resistances|Lightning Resistance]" -> "Lightning Resistance", "[Armour]" -> "Armour". */
 export function limpiarMarcado(t: string): string {
@@ -624,6 +634,19 @@ export function textosMods(lista?: ModApi[]): string[] {
     if (t) salida.push(t);
   }
   return salida;
+}
+
+const MARCADOS = ['fractured', 'desecrated', 'crafted', 'mutated'] as const;
+
+/**
+ * Los mods de una lista con su tipo. En PoE2 los fracturados, profanados, crafteados y mutados llegan dentro de `explicitMods`,
+ * cada uno con el suyo en `flags` (como los lee PoB2, en TradeQueryRequests.lua); los demás son del tipo de su lista.
+ */
+export function modsConTipo(lista: ModApi[] | undefined, tipo: TipoMod): { texto: string; tipo: TipoMod }[] {
+  return (Array.isArray(lista) ? lista : []).flatMap((m) => {
+    const flags = m && typeof m === 'object' && m.flags && typeof m.flags === 'object' ? m.flags as Record<string, unknown> : {};
+    return textosMods([m]).map((texto) => ({ texto, tipo: MARCADOS.find((f) => flags[f] === true) ?? tipo }));
+  });
 }
 
 /** Nombres de afijo («of the Cloud») de cada línea, o undefined si el trade no los da. */
@@ -852,7 +875,8 @@ export function textoParaPob(it: ItemApiPob): string | undefined {
   }
   if (it.ilvl) lineas.push(`Item Level: ${it.ilvl}`);
   if (Array.isArray(it.sockets) && it.sockets.length) lineas.push(`Sockets: ${it.sockets.map(() => 'S').join(' ')}`);
-  const mods = (lista: ModApi[] | undefined, marca = '') => textosMods(lista).flatMap((t) => t.split('\n')).map((t) => marca + t);
+  const mods = (lista: ModApi[] | undefined, marca = '') => modsConTipo(lista, 'explicit')
+    .flatMap(({ texto, tipo }) => texto.split('\n').map((t) => (tipo === 'explicit' ? marca : `{${tipo}}`) + t));
   const implicitos = [...mods(it.enchantMods, '{enchant}'), ...mods(it.runeMods, '{enchant}{rune}'), ...mods(it.implicitMods)];
   lineas.push(
     `Implicits: ${implicitos.length}`, ...implicitos,
@@ -872,7 +896,8 @@ export function textoDeJuego(it: ItemApiPob): string | undefined {
     .filter((p) => typeof p?.name === 'string' && valoresPropiedad(p).length)
     .map((p) => juntar(nombrePropiedad(p), valoresPropiedad(p).join(', ')));
   const requisitos = pares(it.requirements, (n, v) => (n === 'Level' ? `${n} ${v}` : `${v} ${n}`));
-  const mods = (lista: ModApi[] | undefined, tipo = '') => textosMods(lista).flatMap((t) => t.split('\n')).map((t) => t + (tipo && ` (${tipo})`));
+  const mods = (lista: ModApi[] | undefined, deLista: TipoMod = 'explicit') => modsConTipo(lista, deLista)
+    .flatMap(({ texto, tipo }) => texto.split('\n').map((t) => (tipo === 'explicit' ? t : `${t} (${tipo})`)));
   const secciones = [
     [`Rarity: ${it.rarity ?? 'Rare'}`, ...(it.name ? [it.name] : []), base],
     pares(it.properties, (n, v) => `${n}: ${v}`),

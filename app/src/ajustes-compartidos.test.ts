@@ -8,6 +8,11 @@ describe('conservarSoloApp', () => {
       .toEqual({ ligaTrade: 'Standard', cuentaPoe: 'Nueva#2' });
   });
 
+  it('conserva el límite del buscador del stash, que solo cambia la app', () => {
+    expect(conservarSoloApp({ opacidad: 1 }, JSON.stringify({ limiteBuscadorStash: 250 })))
+      .toEqual({ opacidad: 1, limiteBuscadorStash: 250 });
+  });
+
   it('deja la memoria tal cual si no hay nada guardado o el JSON está roto', () => {
     expect(conservarSoloApp({ opacidad: 1 }, null)).toEqual({ opacidad: 1 });
     expect(conservarSoloApp({ opacidad: 1 }, '{roto')).toEqual({ opacidad: 1 });

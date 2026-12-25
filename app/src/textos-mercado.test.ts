@@ -47,6 +47,7 @@ describe('texto de los items de Mercado', () => {
       efectos: ['+(10-20)% to all Elemental Resistances'], posibles: ['Legacy of Gold'], uso: '', ambientacion: 'Run.',
     });
     expect(lineasBuscables(p)).toContain('Legacy of Gold');
+    expect(lineasBuscables(p)).not.toContain('Run.'); // la ambientación se ve, pero no se busca
   });
 
   it('una tablet sin mods no tiene ficha', () => {

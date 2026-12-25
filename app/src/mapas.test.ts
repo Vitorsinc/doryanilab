@@ -11,6 +11,7 @@ import {
   PATRONES_MAPA_DEFECTO,
   resumenEvaluacionMapa,
   simboloVeredictoMapa,
+  textosBuscadorStash,
   type PatronModMapa,
 } from './mapas';
 import {
@@ -256,6 +257,77 @@ describe('lista de mods a evitar', () => {
     const mapa = leerMapa(parsearItem(WAYSTONE_SEGURO)!);
     expect(evaluarMapa(mapa).veredicto).toBe('ok');
     expect(evaluarMapa(mapa, PATRONES_MAPA_DEFECTO, ['aturdimiento']).veredicto).toBe('evitar');
+  });
+});
+
+// Nombres de afijo de waystone: el buscador del stash también mira el nombre del item.
+const NOMBRES_AFIJO = [
+  'Infernal', 'Frostbitten', 'Thunderous', 'Painful', 'Fleeting', 'Destructive', 'Tough', 'of the Prism', 'of Enduring',
+  'of Evasion', 'of Buffering', 'Venomous', 'Puncturing', 'of the Unwavering', 'Shattering', 'Precise', 'Profane', 'Impacting',
+  'of Overpowering', 'of Enfeebling', 'of Slowing', 'of Erosion', 'of Flames', 'of Sleet', 'of Shocking', 'Penetrating',
+  'of Exposure', 'of Drought', 'of Smothering', 'of Fatigue', 'of Obstruction', 'of Hexwarding', 'of Siphoning',
+  'of Consumption', 'of Grasping', 'of Deceleration', 'of Cycling', 'of Retribution', 'Abyssal',
+];
+
+describe('texto para el buscador del stash', () => {
+  const evitables = PATRONES_MAPA_DEFECTO.filter((p) => p.nivel !== 'bueno');
+  const todos = evitables.map((p) => p.id);
+  const contiene = (linea: string, trozo: string) => linea.toLowerCase().includes(trozo.toLowerCase());
+  const trozosDe = (textos: string[]) => textos.flatMap((t) => t.slice(1, -1).split('|'));
+
+  it('todos los patrones evitables tienen trozos de búsqueda', () => {
+    for (const p of evitables) expect(p.busqueda?.length, p.id).toBeGreaterThan(0);
+  });
+
+  it('cada mod lo encuentran los trozos de su patrón', () => {
+    for (const mod of MODS_WAYSTONE_POE2) {
+      // Excepción: la línea de Critical Damage Bonus va siempre en el mismo mod que la de Critical Hit Chance.
+      if (mod.includes('Critical Damage Bonus')) continue;
+      const p = evitables.find((x) => new RegExp(x.texto, 'i').test(mod))!;
+      expect(p.busqueda!.some((t) => contiene(mod, t)), mod).toBe(true);
+    }
+  });
+
+  it('ningún trozo ilumina otros mods, líneas buenas o fijas, ni nombres de afijo', () => {
+    const lineasEjemplo = [WAYSTONE_PELIGROSO, WAYSTONE_PRECAUCION, WAYSTONE_SEGURO, PRECURSOR_TABLET]
+      .flatMap((t) => t.split('\n'))
+      // Las cabeceras «{ … }» son de la copia avanzada y describen el mod que va debajo: no están en el item.
+      .filter((l) => !l.startsWith('{') && !evitables.some((p) => new RegExp(p.texto, 'i').test(l)));
+    for (const p of evitables) {
+      const ajenas = [
+        ...MODS_WAYSTONE_POE2.filter((mod) => !new RegExp(p.texto, 'i').test(mod)),
+        ...lineasEjemplo,
+        ...NOMBRES_AFIJO,
+      ];
+      for (const trozo of p.busqueda!) {
+        expect(ajenas.filter((l) => contiene(l, trozo)), `${p.id}: ${trozo}`).toEqual([]);
+      }
+    }
+  });
+
+  it('con los mods por defecto sale un solo texto de 50 o menos', () => {
+    const textos = textosBuscadorStash(idsPeligroPorDefecto(), 50);
+    expect(textos).toHaveLength(1);
+    expect(textos[0].length).toBeLessThanOrEqual(50);
+    expect(textos[0]).toMatch(/^"[^"]+"$/);
+  });
+
+  it('con todos marcados respeta el límite y no pierde trozos', () => {
+    const esperados = evitables.flatMap((p) => p.busqueda!).sort();
+    for (const limite of [50, 250]) {
+      const textos = textosBuscadorStash(todos, limite);
+      for (const t of textos) expect(t.length).toBeLessThanOrEqual(limite);
+      expect(trozosDe(textos).sort()).toEqual(esperados);
+    }
+    expect(textosBuscadorStash(todos, 250).length).toBeLessThan(textosBuscadorStash(todos, 50).length);
+  });
+
+  it('reparte llenando huecos y sin nada marcado no hay texto', () => {
+    const patron = (id: string, busqueda: string[]): PatronModMapa => ({ id, texto: id, etiqueta: id, categoria: '', nivel: 'peligro', busqueda });
+    const patrones = [patron('a', ['aaaaaa']), patron('b', ['bbbbbbbb']), patron('c', ['ccc', 'dd'])];
+    expect(textosBuscadorStash(['a', 'b', 'c'], 14, patrones)).toEqual(['"bbbbbbbb|ccc"', '"aaaaaa|dd"']);
+    expect(textosBuscadorStash([], 50)).toEqual([]);
+    expect(textosBuscadorStash(['packs-extra'], 50)).toEqual([]);
   });
 });
 

@@ -1,6 +1,7 @@
 // Ancho de los desplegables según su contenido: caben todas sus opciones, no solo la elegida, y así no cambian de
 // tamaño al elegir. El tope lo pone desplegables.css; lo que pase de ahí se recorta con «…».
 import './desplegables.css';
+import { tituloDe } from './ayudas';
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -26,7 +27,7 @@ function medirSelects(): void {
 /** Si el texto elegido no cabe y sale con «…», se lee entero al pasar el ratón. */
 function ponerTextoCompleto(e: Event): void {
   const caja = e.target instanceof Element ? e.target.closest<HTMLElement>('select, .desp-btn, .bm-desp-btn, .emu-desp-btn') : null;
-  if (!caja || (caja.title && !caja.dataset.recortado)) return;
+  if (!caja || (tituloDe(caja) && !caja.dataset.recortado)) return;
   let texto = '';
   if (caja instanceof HTMLSelectElement) {
     const estilo = getComputedStyle(caja);
@@ -38,7 +39,8 @@ function ponerTextoCompleto(e: Event): void {
     const t = caja.querySelector('.desp-txt, .bm-desp-texto, .emu-desp-texto');
     if (t && t.scrollWidth > t.clientWidth) texto = t.textContent ?? '';
   }
-  caja.title = texto;
+  // Solo si cambia: el title puede estar apartado mientras se señala (ayudas.ts).
+  if (tituloDe(caja) !== texto) caja.title = texto;
   if (texto) caja.dataset.recortado = '1';
   else delete caja.dataset.recortado;
 }

@@ -1,0 +1,83 @@
+/* Novedades: ventana con el estilo de la paleta (Ctrl+K), cabecera fija y desplazamiento dentro. */
+.nov-backdrop {
+  z-index: 125;
+  padding: 56px 16px 16px;
+}
+.cmd-dialog.nov-dialog {
+  max-width: 560px;
+  max-height: 100%;
+  background: linear-gradient(180deg, var(--omp-surface-top) 0%, var(--omp-surface-bot) 100%);
+  border-color: var(--border-bronze-hover);
+  color: var(--text-main);
+}
+.nov-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px 10px 16px;
+  border-bottom: 1px solid var(--omp-line-soft);
+}
+.nov-cabecera h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+  color: var(--text-strong);
+}
+.nov-cuerpo {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 16px 12px;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  outline: 0;
+}
+.nov-lista {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+.nov-lista li { margin: 4px 0; }
+.nov-lista li::marker { color: var(--text-muted); }
+.nov-zona { color: var(--text-strong); font-weight: 600; }
+.nov-lista code {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--omp-sunken);
+}
+.nov-subtitulo {
+  margin: 10px 0 2px;
+  font-size: var(--fs-md);
+  color: var(--text-strong);
+}
+.nov-subtitulo:first-child { margin-top: 0; }
+.nov-version { border-bottom: 1px solid var(--omp-line-soft); }
+.nov-version:last-child { border-bottom: 0; }
+.nov-version summary {
+  cursor: pointer;
+  padding: 7px 0;
+  color: var(--text-strong);
+}
+.nov-version summary span { margin-left: 4px; }
+.nov-version .nov-actual {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border: 1px solid var(--omp-line-mid);
+  border-radius: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.nov-botones {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--omp-line-soft);
+}
+.nov-botones[hidden] { display: none; }
+.nov-anteriores { margin-right: auto; }
+
+/* Entradas: el número de versión del pie y el botón de Ajustes, junto a la fila de la versión. */
+.app-footer #footer-notas { color: inherit; text-decoration: none; background: none; box-shadow: none; cursor: pointer; }
+.app-footer #footer-notas:hover { text-decoration: underline; }
+#btn-ajustes-novedades { margin-left: auto; }

@@ -16,6 +16,7 @@ import {
   type ResumenHuecoMejora,
   type VeredictoMejora,
 } from './mejora';
+import { claseMod, claseTipo, type TipoMod, tipoVisible } from './mods-tipo';
 import { MARCA_CODIGO } from './pob-codigo';
 import { formatearPropiedades, type LineaPropiedad, leerPropiedades, type Propiedades } from './propiedades';
 
@@ -234,7 +235,7 @@ export function modsComparadosHtml(item: Item, modsPieza: readonly string[], nPi
   const mods = item.mods.map((m) => m.texto);
   const n = contarImplicitos(item.mods);
   const marcas = marcasContraItem(mods, modsPieza, n, nPieza);
-  return mods.map((m, i) => `<div class="basica-mod">${esc(m)}${marcas[i]}</div>`).join('')
+  return mods.map((m, i) => `<div class="basica-mod${claseMod(item.mods[i])}">${esc(m)}${marcas[i]}</div>`).join('')
     + perdidosEquipadoHtml(modsPerdidos(mods, { mods: [...modsPieza], nImplicitos: nPieza }, n).map(lineaPerdidaHtml), true);
 }
 
@@ -242,20 +243,20 @@ export function modsComparadosHtml(item: Item, modsPieza: readonly string[], nPi
 export function itemFrenteAEquipadoHtml(item: Item, h: ResumenHuecoMejora): string {
   const lineas = formatearPropiedades(leerPropiedades(item.texto), item.texto, { incluirRareza: false, incluirNiveles: false })
     .filter((l) => l.tipo !== 'separador');
-  return frenteAEquipadoHtml(lineas, item.mods.map((m) => m.texto), contarImplicitos(item.mods), h);
+  return frenteAEquipadoHtml(lineas, item.mods.map((m) => m.texto), contarImplicitos(item.mods), h, item.mods.map(tipoVisible));
 }
 
 /** Lo mismo con las propiedades y los mods ya leídos; `n`: cuántos de los primeros no son explícitos. */
 export function frenteAEquipadoHtml(
   lineas: readonly LineaPropiedad[], mods: readonly string[], n: number,
-  h: Pick<ResumenHuecoMejora, 'hueco' | 'actual' | 'modsActual' | 'nImplicitosActual' | 'propsActual'>,
+  h: Pick<ResumenHuecoMejora, 'hueco' | 'actual' | 'modsActual' | 'nImplicitosActual' | 'propsActual'>, tipos: readonly TipoMod[] = [],
 ): string {
   const ref = { hueco: h.hueco, actual: h.actual, mods: h.modsActual ?? [], nImplicitos: h.nImplicitosActual, propiedades: h.propsActual ?? [] };
   const propsPerdidas = h.actual ? propiedadesPerdidas(lineas, ref.propiedades).map((l) => `${l.etiqueta}: ${l.valor}`) : [];
   const perdidos = h.actual ? [...propsPerdidas, ...todosLosPerdidos(mods, ref, n)].map(lineaPerdidaHtml) : [];
   const marcas = marcasContraItem(mods, h.actual ? ref.mods : [], n, ref.nImplicitos);
   const props = lineas.map((l) => `<div class="frente-prop"><span>${esc(l.etiqueta)}:</span> ${esc(l.valor)}${h.actual ? marcaPropiedad(l, ref) : ''}</div>`).join('');
-  const filasMods = mods.map((m, i) => `<div class="basica-mod">${esc(m)}${marcas[i]}</div>`).join('');
+  const filasMods = mods.map((m, i) => `<div class="basica-mod${claseTipo(tipos[i])}">${esc(m)}${marcas[i]}</div>`).join('');
   return `<div class="frente">${props}${filasMods}${perdidosEquipadoHtml(perdidos, !propsPerdidas.length)}</div>`;
 }
 

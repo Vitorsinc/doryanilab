@@ -1762,7 +1762,8 @@ fn abrir_principal(app: AppHandle) {
 #[tauri::command]
 fn abrir_url(url: String) -> Result<(), String> {
     let permitida = ["https://www.pathofexile.com/trade2/", "https://poe.ninja/poe2/"];
-    if !permitida.iter().any(|p| url.starts_with(p)) {
+    // Ko-fi, solo la página exacta.
+    if url != "https://ko-fi.com/vitorsinc" && !permitida.iter().any(|p| url.starts_with(p)) {
         return Err(tr!("URL no permitida", "URL not allowed"));
     }
     sistema::abrir_en_navegador(&url);

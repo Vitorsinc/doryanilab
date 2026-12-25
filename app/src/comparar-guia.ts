@@ -56,6 +56,8 @@ export interface FichaItem {
   mods?: string[];
   /** Cuántos de `mods`, los primeros, no son explícitos. */
   implicitos?: number;
+  /** Tipo de cada línea de `mods` («fractured»…), para su color. */
+  tipos?: string[];
   propiedades?: Array<{ etiqueta: string; valor: string }>;
   requisitos?: string;
   corrupto?: boolean;
