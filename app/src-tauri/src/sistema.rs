@@ -18,8 +18,8 @@ mod imp {
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GetAncestor, GetClassNameW, GetClientRect, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowLongPtrW, WindowFromPoint, GA_ROOT, SM_SWAPBUTTON, GetWindowTextW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-        GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE,
-        SW_SHOWNORMAL, WS_EX_NOACTIVATE,
+        GWL_EXSTYLE, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE,
+        SW_SHOWNORMAL, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
     };
 
     /// true si hay pulsada alguna tecla que delate una copia hecha por otra herramienta (p. ej. PoE Overlay II copia
@@ -205,6 +205,21 @@ mod imp {
         }
     }
 
+    /// Deja pasar los clics a la ventana de debajo o los atrapa sin tocar los demás estilos de la ventana. Hace falta
+    /// en la capa de etiquetas: `set_ignore_cursor_events` de Tauri rehace los estilos desde sus banderas y la oculta,
+    /// porque se enseñó con `mostrar_sin_foco` y Tauri sigue creyéndola oculta.
+    pub fn ignorar_raton(hwnd: isize, ignorar: bool) {
+        unsafe {
+            let h = hwnd as HWND;
+            let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
+            let capa = (WS_EX_TRANSPARENT | WS_EX_LAYERED) as isize;
+            let nuevo = if ignorar { ex | capa } else { ex & !capa };
+            SetWindowLongPtrW(h, GWL_EXSTYLE, nuevo);
+            // Los estilos extendidos como WS_EX_TRANSPARENT no se aplican hasta rehacer el marco.
+            SetWindowPos(h, std::ptr::null_mut(), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        }
+    }
+
     /// Posición del ratón en la pantalla, en píxeles físicos.
     pub fn raton() -> Option<(i32, i32)> {
         let mut p = POINT { x: 0, y: 0 };
@@ -212,10 +227,15 @@ mod imp {
         (unsafe { GetCursorPos(&mut p) } != 0).then_some((p.x, p.y))
     }
 
-    /// true si en ese punto se ve la ventana activa: no la tapa otra que reciba clics.
-    pub fn se_ve_la_activa((x, y): (i32, i32)) -> bool {
+    /// Ventana raíz que hay en ese punto de la pantalla (0 si ninguna).
+    pub fn ventana_en((x, y): (i32, i32)) -> isize {
         // SAFETY: solo consulta qué ventana hay en ese punto.
-        unsafe { GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT) == GetForegroundWindow() }
+        unsafe { GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT) as isize }
+    }
+
+    /// true si en ese punto se ve la ventana activa: no la tapa otra que reciba clics.
+    pub fn se_ve_la_activa(punto: (i32, i32)) -> bool {
+        ventana_en(punto) == ventana_activa()
     }
 
     /// true mientras se mantiene pulsado el botón principal del ratón (el derecho, si el usuario los tiene cambiados).
@@ -302,12 +322,16 @@ mod imp {
         None
     }
     pub fn no_activar(_hwnd: isize, _activo: bool) {}
+    pub fn ignorar_raton(_hwnd: isize, _ignorar: bool) {}
     pub fn ventana_activa() -> isize {
         0
     }
     pub fn activar(_hwnd: isize) {}
     pub fn raton() -> Option<(i32, i32)> {
         None
+    }
+    pub fn ventana_en(_punto: (i32, i32)) -> isize {
+        0
     }
     pub fn se_ve_la_activa(_punto: (i32, i32)) -> bool {
         false

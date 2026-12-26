@@ -100,4 +100,9 @@ describe('modsCoincidentes', () => {
     const r = modsCoincidentes(['+24% to Cold Resistance', '+55 to maximum Life', 'Adds 5 to 9 Physical Damage'], ['+30% to Cold Resistance (rune)', '+# to maximum Life']);
     expect(r).toEqual([true, true, false]);
   });
+
+  it('coincide al buscar un mod negativo con ofertas positivas y negativas', () => {
+    const r = modsCoincidentes(['+20% to Fire Resistance', '-10% to Fire Resistance', '+20% to Cold Resistance'], ['-36% to Fire Resistance']);
+    expect(r).toEqual([true, true, false]);
+  });
 });

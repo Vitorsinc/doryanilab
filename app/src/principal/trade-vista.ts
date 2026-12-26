@@ -30,6 +30,7 @@ import { filtrosDerivados } from '../pseudo';
 import {
   desgloseDps,
   detalleDps,
+  estadoParaItem,
   type Filtro,
   haceCuanto,
   type Oferta,
@@ -420,7 +421,7 @@ export function renderFiltrosItemTrade(opts: OpcionesRenderFiltrosTrade): string
   const propias = filtros.map((f, i) => ((f.derivado && !esTotalElegido(f)) || f.propiedad ? '' : filaFiltroHtml(f, i, crafteo, equipado, item.mods))).join('');
   const plegableDeriv = plegableDerivadosHtml(filtros, verDerivados);
   return `${propiedadesFiltrablesHtml(item, filtros, equipado)}
-       ${propias ? `<table class="trade-filtros-tabla">${propias}</table>` : `<div class="trade-nota">${tx`Sin mods para filtrar: se buscará por tipo de objeto.`}</div>`}
+       ${propias ? `<table class="trade-filtros-tabla">${propias}</table>` : filtros.some((f) => f.propiedad) ? '' : `<div class="trade-nota">${tx`Sin mods para filtrar: se buscará por tipo de objeto.`}</div>`}
        ${opts.selectorHueco ?? ''}
        ${perdidosHtml(item.mods.map((m) => m.texto), equipado, contarImplicitos(item.mods))}
        ${item.fracturado ? '<div class="marca-fracturado">Fractured Item</div>' : ''}
@@ -459,7 +460,7 @@ export function renderPanelFiltrosTrade(opts: OpcionesRenderFiltrosTrade): strin
   const estados = ESTADOS_TRADE.map(([v, t]): [string, string, string] => [v, ESTADOS_CORTOS[v], t]);
   const desplegables = [
     desplegableHtml('divisa', tx('Divisa'), DIVISAS_TRADE, ajustes.divisa, menuAbierto, iconosDivisaHtml),
-    desplegableHtml('estado', tx('Ofertas'), estados, ajustes.estado, menuAbierto),
+    desplegableHtml('estado', tx('Ofertas'), estados, estadoParaItem(item, ajustes.estado), menuAbierto),
     desplegableHtml('tiempo', tx('Listado'), TIEMPOS_TRADE, ajustes.tiempo, menuAbierto),
   ];
   const barraHtml = `<div class="barra-trade">
@@ -468,7 +469,7 @@ export function renderPanelFiltrosTrade(opts: OpcionesRenderFiltrosTrade): strin
 
   const modos = [...MODOS_PRECIO, ...(opts.comoBase ? [modoBase(opts.comoBase)] : [])];
   const modoElegido = opts.comoBase?.ver ? 'base' : ajustes.modoPrecio;
-  const modoHtml = opts.comoBase || filtros.some((f) => f.minBase !== undefined)
+  const modoHtml = opts.comoBase || filtros.some((f) => f.minBase !== undefined && !f.propiedad?.exacto && f.derivado !== 'contador')
     ? `<div class="modo-precio" role="radiogroup" aria-label="${tx`Mínimos de la búsqueda`}">${modos.map(([m, t, ayuda]) =>
         `<label title="${esc(ayuda)}"><input type="radio" name="principal-modo-precio" data-trade-modo="${m}" ${modoElegido === m ? 'checked' : ''}>${esc(t)}</label>`,
       ).join('')}</div>`
@@ -599,7 +600,7 @@ const ICONO_METRICA: Record<string, string | undefined> = { DPS: ICO_DPS, Crit: 
 /** Nombre completo de cada propiedad, al apuntar a su símbolo o a su valor. */
 const NOMBRE_METRICA: Record<string, string | undefined> = {
   DPS: tx('Daño por segundo (DPS) a máxima calidad'), Crit: tx('Probabilidad de crítico'), APS: tx('Ataques por segundo'), Sockets: tx('Sockets de runa'),
-  Armour: tx('Armadura a máxima calidad'), Evasion: tx('Evasión a máxima calidad'), ES: tx('Escudo de energía a máxima calidad'), Block: tx('Probabilidad de bloqueo'), Q: tx('Calidad'),
+  Armour: tx('Armadura a máxima calidad'), Evasion: tx('Evasión a máxima calidad'), ES: tx('Escudo de energía a máxima calidad'), Block: tx('Probabilidad de bloqueo'), Lvl: tx('Nivel de gema'), Q: tx('Calidad'),
 };
 
 const ICO_COPIAR = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 5.5V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h.5"/></svg>';

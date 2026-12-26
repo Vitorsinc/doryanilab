@@ -30,6 +30,8 @@ export interface Filtro {
   minBase?: number;
   /** El usuario escribió el mínimo a mano: el selector Rápido/Amplio ya no lo cambia. */
   editado?: boolean;
+  /** Mod invertido («reduced»/«less» buscado como «increased»/«more»): el trade guarda el valor con signo opuesto. */
+  invertido?: boolean;
   /** Filas que forman una sola estadística de varias líneas: comparten este número y van una vez en la consulta. */
   bloque?: number;
   /** Puntuación de 0 a 5 con la que se decide si sale marcado (pesos.ts). */
@@ -51,7 +53,7 @@ export interface Filtro {
  * `req_filters` (lvl). Estructura: `filters.<grupo>.filters.<id> = {min?, max?}`.
  */
 export interface PropiedadTrade {
-  grupo: 'type_filters' | 'equipment_filters' | 'req_filters';
+  grupo: 'type_filters' | 'equipment_filters' | 'req_filters' | 'misc_filters';
   id: string;
   /** Cantidad exacta (sockets, calidad, nivel): el modo Amplio no la rebaja. */
   exacto?: boolean;
@@ -200,6 +202,19 @@ const CATEGORIAS_SIN_BASE: Record<string, string> = {
   Waystones: 'map.waystone', Tablet: 'map.tablet', Tablets: 'map.tablet',
 };
 const CLASES_LOCALES = /Armours|Helmets|Gloves|Boots|Shields|Bucklers|Foci|Bows|Crossbows|Wands|Staves|Sceptres|Maces|Spears|Flails|Swords|Axes|Daggers|Claws|Talismans|Traps/;
+const CLASES_SIN_COMPRA_INMEDIATA = /^(?:Stackable Currency|Uncut (?:Skill|Spirit|Support) Gems|Map Fragments|Omen|Socketable|Augments)$/i;
+
+/** Objetos del Currency Exchange que no se pueden poner en compra inmediata (pestañas de mercader) en PoE2. */
+export function sinCompraInmediata(item: Pick<Item, 'rareza' | 'clase' | 'nombre'>): boolean {
+  return item.rareza === 'Currency'
+    || CLASES_SIN_COMPRA_INMEDIATA.test(item.clase)
+    || /^Uncut (?:Skill|Spirit|Support) Gem\b/i.test(item.nombre);
+}
+
+/** En objetos sin compra inmediata, «securable» devuelve 0 ofertas: se busca con «available» (inmediata y en persona). */
+export function estadoParaItem(item: Pick<Item, 'rareza' | 'clase' | 'nombre'>, estado: string): string {
+  return estado === 'securable' && sinCompraInmediata(item) ? 'available' : estado;
+}
 
 /**
  * Si tiene sentido elegir entre «esta base» y «cualquiera de su clase». Los únicos y lo que no tiene categoría en el
@@ -306,6 +321,7 @@ export class Trade {
   private stats = new Map<string, EntradaStat[]>(); // clave: categoría|texto normalizado sin "(Local)"
   private laxas = new Map<string, EntradaStat[]>(); // clave: categoría|claveLaxa
   private cargado?: Promise<void>;
+  private gemas?: Promise<string[]>;
 
   constructor(private http: Peticion, public liga: string) {}
 
@@ -326,6 +342,25 @@ export class Trade {
       this.indexarStats(r.cuerpo);
     })();
     return this.cargado;
+  }
+
+  /** Nombres exactos (`type`) de las gemas del catálogo `/data/items` de trade2. */
+  tiposGemas(): Promise<string[]> {
+    this.gemas ??= (async () => {
+      try {
+        const r = await this.http('GET', `${API}/data/items`);
+        if (r.estado !== 200) throw new Error(`trade2 items: HTTP ${r.estado}`);
+        const grupos = (r.cuerpo as { result?: Array<{ id?: string; entries?: Array<{ type?: unknown }> }> }).result ?? [];
+        const gem = grupos.find((g) => g.id === 'gem');
+        return (gem?.entries ?? [])
+          .map((e) => (typeof e?.type === 'string' ? e.type.trim() : ''))
+          .filter(Boolean);
+      } catch (e) {
+        this.gemas = undefined;
+        throw e;
+      }
+    })();
+    return this.gemas;
   }
 
   indexarStats(cuerpo: unknown) {
@@ -381,16 +416,22 @@ export class Trade {
    * Busca la estadística del trade para un mod. Devuelve también si el valor hay que invertirlo y, si el texto no era
    * exacto, los valores variables (`variables`).
    */
-  emparejar(mod: Mod, clase: string, primero?: string): { stat: EntradaStat; alternativas: string[]; signo: 1 | -1; variables?: Variable[] } | undefined {
+  emparejar(mod: Mod, clase: string, primero?: string): { stat: EntradaStat; alternativas: string[]; signo: 1 | -1; invertido?: boolean; variables?: Variable[] } | undefined {
     const categorias = [...(primero ? [primero] : []), mod.tipo === 'crafted' || mod.tipo === 'fractured' ? 'explicit' : mod.tipo, 'explicit'];
     const plantilla = plantillaMod(mod.texto);
-    const variantes: Array<[string, 1 | -1]> = [
-      [plantilla, 1],
-      [plantilla.replace(/^\+#/, '#'), 1],
-      [plantilla.replace(/^#/, '+#'), 1],
+    const variantes: Array<[string, 1 | -1, boolean]> = [
+      [plantilla, 1, false],
+      [plantilla.replace(/^\+#/, '#'), 1, false],
+      [plantilla.replace(/^#/, '+#'), 1, false],
     ];
-    if (/ reduced /.test(plantilla)) variantes.push([plantilla.replace(/ reduced /, ' increased '), -1]);
-    if (/ less /.test(plantilla)) variantes.push([plantilla.replace(/ less /, ' more '), -1]);
+    if (/(^|\s)-#/.test(plantilla)) {
+      variantes.push(
+        [plantilla.replace(/(^|\s)-#/g, '$1+#'), -1, false],
+        [plantilla.replace(/(^|\s)-#/g, '$1#'), -1, false],
+      );
+    }
+    if (/ reduced /.test(plantilla)) variantes.push([plantilla.replace(/ reduced /, ' increased '), -1, true]);
+    if (/ less /.test(plantilla)) variantes.push([plantilla.replace(/ less /, ' more '), -1, true]);
     const local = CLASES_LOCALES.test(clase);
     // El trade repite textos con ids distintos y no siempre marca cuál es la "(Local)" (p. ej. el crítico de las
     // armas), y hay piezas de armadura con la global (velocidad de ataque en guantes): se guardan todas.
@@ -404,20 +445,20 @@ export class Trade {
       return variables ? [{ stat, variables }] : [];
     });
     for (const cat of categorias) {
-      for (const [texto, signo] of variantes) {
+      for (const [texto, signo, invertido] of variantes) {
         const lista = this.stats.get(`${cat}|${norm(texto)}`);
         if (!lista?.length) continue;
         // Homónimos: «an additional Strongbox» y «# additional Strongboxes» son dos estadísticas.
         const otras = /additional/i.test(mod.texto) ? laxas(cat, texto).map((l) => l.stat) : [];
-        return { ...elegir(lista, otras), signo };
+        return { ...elegir(lista, otras), signo, ...(invertido ? { invertido } : {}) };
       }
     }
     for (const cat of categorias) {
-      for (const [texto, signo] of variantes) {
+      for (const [texto, signo, invertido] of variantes) {
         const validas = laxas(cat, texto);
         if (!validas.length) continue;
         const elegida = elegir(validas.map((l) => l.stat));
-        return { ...elegida, signo, variables: validas.find((l) => l.stat === elegida.stat)!.variables };
+        return { ...elegida, signo, ...(invertido ? { invertido } : {}), variables: validas.find((l) => l.stat === elegida.stat)!.variables };
       }
     }
     return undefined;
@@ -465,8 +506,11 @@ export class Trade {
       const enFila = !suya || suya.fila === i;
       const v = suya ? (enFila ? suya.valor : undefined)
         : valorMod(m?.variables ? { ...mod, valores: m.variables.map((x) => x.valor) } : mod);
-      // Con un mod invertido ("reduced" buscado como "increased") no se pone mínimo.
-      const min = m && m.signo === 1 && v !== undefined ? (tolerancia > 0 ? Math.floor(v * (1 - tolerancia)) : v) : undefined;
+      // Con un mod invertido ("reduced"/"less" buscado como "increased"/"more") no se pone mínimo.
+      const valor = m && v !== undefined ? m.signo * v : undefined;
+      const min = m && !m.invertido && valor !== undefined
+        ? (valor > 0 && tolerancia > 0 ? Math.floor(valor * (1 - tolerancia)) : valor)
+        : undefined;
       return {
         mod,
         statId: m?.stat.id,
@@ -474,6 +518,7 @@ export class Trade {
         statTexto: m?.stat.text,
         min,
         minBase: min,
+        ...(m?.invertido ? { invertido: true } : {}),
         activo: !!m && enFila && (mod.tipo === 'explicit' || mod.tipo === 'fractured' || mod.tipo === 'desecrated'),
         ...(b ? { bloque: b.inicio } : {}),
       };
@@ -493,7 +538,7 @@ export class Trade {
     // Con varios ids solo se agrupan (count) si están activos: un grupo count sin filtros activos no encontraría nada.
     const agrupado = (f: Filtro) => !!f.statAlternativas?.length && (f.activo || !web);
     const query: Record<string, unknown> = {
-      status: { option: opciones.estado },
+      status: { option: estadoParaItem(item, opciones.estado) },
       stats: [{
         type: 'and',
         filters: deStats.filter((f) => !agrupado(f))
@@ -777,6 +822,7 @@ interface PropiedadApi { name?: unknown; values?: unknown }
 export interface ItemApiPob {
   name?: string;
   rarity?: string;
+  frameType?: number;
   typeLine?: string;
   baseType?: string;
   ilvl?: number;
@@ -789,6 +835,7 @@ export interface ItemApiPob {
   requirements?: PropiedadApi[];
   /** `item` («rune», «soulcore»…) solo está en los sockets ocupados. */
   sockets?: unknown[];
+  gemSockets?: unknown[];
   socketedItems?: unknown[];
   /** Cifras calculadas por el trade, a máxima calidad. */
   extended?: { dps?: unknown; pdps?: unknown; edps?: unknown; ar?: unknown; ev?: unknown; es?: unknown };
@@ -914,9 +961,11 @@ export function dpsCompacto(dps: DpsOferta): string {
  * Cuántos sockets de runa están vacíos. Según la documentación de GGG (ItemSocket e Item), el socket ocupado lleva
  * `item` y lo que tiene dentro va en `socketedItems`. Si no viene ninguno de los dos pero hay mods de runa, no se sabe.
  */
-export function socketsVacios(it: Pick<ItemApiPob, 'sockets' | 'socketedItems' | 'runeMods'>): number | undefined {
+export function socketsVacios(it: Pick<ItemApiPob, 'sockets' | 'socketedItems' | 'runeMods' | 'frameType' | 'rarity'>): number | undefined {
+  if (it.frameType === 4 || it.rarity === 'Gem') return undefined;
   const sockets = Array.isArray(it.sockets) ? it.sockets : [];
   if (!sockets.length) return undefined;
+  if (sockets.every((s) => (s as { type?: unknown } | null)?.type === 'gem')) return undefined;
   const ocupados = Math.max(
     sockets.filter((s) => Boolean((s as { item?: unknown } | null)?.item)).length,
     Array.isArray(it.socketedItems) ? it.socketedItems.length : 0,
@@ -949,8 +998,27 @@ export function textoVacios(n: number | undefined): string {
 }
 
 /** Extrae propiedades base resumidas de un item del trade (Armour, Evasion, ES, DPS, Crit, APS, Quality, Sockets, Spirit, Block). */
-export function propiedadesOferta(it: Pick<ItemApiPob, 'properties' | 'sockets' | 'extended'>): string[] {
+export function propiedadesOferta(it: Pick<ItemApiPob, 'properties' | 'sockets' | 'gemSockets' | 'extended' | 'frameType' | 'rarity'>): string[] {
+  const esGema = it.frameType === 4 || it.rarity === 'Gem';
   const salida: string[] = [];
+  if (esGema) {
+    for (const p of Array.isArray(it.properties) ? it.properties : []) {
+      if (typeof p?.name !== 'string') continue;
+      const vals = valoresPropiedad(p);
+      const nombre = nombrePropiedad(p);
+      if (nombre === 'Level' && vals[0]) {
+        const m = /^(\d+)/.exec(vals[0]);
+        if (m) salida.push(`Lvl ${m[1]}`);
+      } else if (nombre === 'Quality' && vals[0]) {
+        salida.push(`Q ${vals[0]}`);
+      }
+    }
+    const nSockets = Array.isArray(it.sockets) && it.sockets.length > 0
+      ? it.sockets.length
+      : Array.isArray(it.gemSockets) ? it.gemSockets.length : 0;
+    if (nSockets > 0) salida.push(`${nSockets}S`);
+    return salida;
+  }
   for (const p of Array.isArray(it.properties) ? it.properties : []) {
     if (typeof p?.name !== 'string') continue;
     const vals = valoresPropiedad(p);

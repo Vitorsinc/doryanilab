@@ -6,6 +6,17 @@ Versión de prueba de DoryaniLab: overlay de precios para Path of Exile 2 (Windo
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/doryanilab/blob/main/docs/instalacion.md).
 
+Novedades de la 0.11.2:
+- Expedición: en el libro de Runeshape Combinations, las gemas muestran una balanza para consultar su precio en el trade con un clic y recalcular la mejor fila.
+- Expedición: las etiquetas de precio del libro ocupan el hueco hasta el borde derecho y siguen visibles aunque se abra el tooltip.
+- Price Check: soporte completo para gemas (habilidad, espíritu, meta, soporte, sin tallar y lineage) con filtros de nivel, engarces y calidad.
+- Nuevo icono de la aplicación y banner actualizado.
+- Arreglado: en Ritual, los objetos grandes de varias celdas ya no se trocean en varios precios falsos y se pueden consultar desde cualquiera de sus celdas.
+- Arreglado: en Price Check ya se pueden seleccionar y filtrar mods con valores negativos (como en Ventor's Gamble).
+- Arreglado: los mods `{ Enhancement }` (como `Allocates …` en amuletos instilados) se muestran y consultan como `enchant`.
+- Arreglado: en objetos sin compra inmediata en el trade (gemas sin tallar, divisas, omens…), la consulta pasa automáticamente a «Inmediata y en persona».
+- Arreglado: los precios de las celdas del stash quedan mejor centrados verticalmente.
+
 Novedades de la 0.11.1:
 - Mapas: busca en los mods a evitar por su nombre o por el texto del juego, también en los ajustes del overlay.
 - Mapas: «Desmarcar todos» quita de una vez todos los mods a evitar.

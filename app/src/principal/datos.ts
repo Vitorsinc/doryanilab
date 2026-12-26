@@ -14,6 +14,7 @@ import { aplicarModo, minimoSegunModo } from '../amplio';
 import { analizarCrafteo, esCrafteable, type EstadoCrafteo, type RespuestaModsPob } from '../crafteo';
 import { formatearCambio } from '../grafico';
 import { iconoBase } from '../iconos-bases';
+import { iconoGema } from '../iconos-gemas';
 import { cargarIconos, type IconoDivisa, iconosCargados, urlIconoSegura } from '../iconos';
 import { type Item, type Mod, parsearItem, type Rareza } from '../item';
 import {
@@ -646,6 +647,7 @@ export function resolverIconoItem(
   }
   // Raros, mágicos y normales: icono de su base (los únicos tienen arte propio, no el de la base).
   if (item.rareza === 'Rare' || item.rareza === 'Magic' || item.rareza === 'Normal') return iconoBase(item.base, item.nombre);
+  if (item.rareza === 'Gem') return iconoGema(item.nombre) ?? iconoGema(item.base);
   return undefined;
 }
 
@@ -1208,7 +1210,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     const resumen = resumirOfertas(res.ofertas, n.divisas);
     if (
       resumen.estimado !== undefined &&
-      (objetivo.rareza === 'Rare' || objetivo.rareza === 'Magic' || objetivo.rareza === 'Normal')
+      (objetivo.rareza === 'Rare' || objetivo.rareza === 'Magic' || objetivo.rareza === 'Normal' || objetivo.rareza === 'Gem')
     ) {
       const precioFmt = precioEn(n.divisas, resumen.estimado, resumen.moneda).texto;
       historial = actualizarPrecioHistorial(historial, objetivo.texto, precioFmt, 'trade');

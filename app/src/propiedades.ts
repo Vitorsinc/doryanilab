@@ -20,8 +20,12 @@ export interface Propiedades {
   rareza?: string;
   nivelItem?: number;
   nivelRequerido?: number;
+  /** Nivel de la gema ("Level: 20 (Max)" → 20). */
+  nivelGema?: number;
   /** Calidad en % ("Quality: +20% (augmented)" → 20). */
   calidad?: number;
+  /** Huecos de soporte de una gema ("Sockets: G G G" → 3). */
+  huecosGema?: number;
   /** Huecos de runa ("Sockets: S S" → 2). */
   huecosRuna?: number;
   armadura?: number;
@@ -76,7 +80,7 @@ export function leerPropiedades(texto: string): Propiedades {
 }
 
 function leerPropiedadesInterno(textoCrudo: string): Propiedades {
-  const texto = textoCrudo.replace(/\r\n/g, '\n').replace(/^\uFEFF/, '').trim();
+  const texto = textoCrudo.replace(/\r\n/g, '\n').replace(/[\uFEFF\u200b]/g, '').trim();
   if (!texto) return {};
 
   const secciones: string[][] = [[]];
@@ -102,6 +106,8 @@ function leerPropiedadesInterno(textoCrudo: string): Propiedades {
     const rareza = lineaRareza.replace(/^Rarity:\s*/, '').trim();
     if (rareza) prop.rareza = rareza;
   }
+  const esGema = prop.rareza === 'Gem';
+  const esUncut = cabecera.some((l) => /^Uncut (?:Skill|Spirit|Support) Gem\b/i.test(l));
 
   let fisico: [number, number] | undefined;
   const elemental: Array<[number, number]> = [];
@@ -131,6 +137,11 @@ function leerPropiedadesInterno(textoCrudo: string): Propiedades {
         continue;
       }
 
+      if (!esRequisitos && esGema && !esUncut && prop.nivelGema === undefined && (m = /^Level:\s*(\d+)/i.exec(linea))) {
+        prop.nivelGema = Number(m[1]);
+        continue;
+      }
+
       if ((m = /^Grants Skill:\s*(.+)$/i.exec(linea))) {
         (prop.habilidades ??= []).push(m[1].replace(/\([^)]*\)/g, '').trim());
         continue;
@@ -142,8 +153,13 @@ function leerPropiedadesInterno(textoCrudo: string): Propiedades {
       }
 
       if ((m = /^Sockets:\s*(.+)$/i.exec(linea))) {
-        const runas = m[1].match(/\bS\b/g);
-        if (runas && runas.length > 0) prop.huecosRuna = runas.length;
+        if (esGema) {
+          const huecos = m[1].match(/[A-Za-z]/g);
+          if (huecos && huecos.length > 0) prop.huecosGema = huecos.length;
+        } else {
+          const runas = m[1].match(/\bS\b/g);
+          if (runas && runas.length > 0) prop.huecosRuna = runas.length;
+        }
         continue;
       }
 
@@ -219,7 +235,7 @@ function leerPropiedadesInterno(textoCrudo: string): Propiedades {
     if (prop.escudoEnergia) prop.escudoEnergiaQ20 = aQ20(prop.escudoEnergia);
   }
 
-  const esArma = Boolean(
+  const esArma = !esGema && Boolean(
     fisico ||
     elemental.length > 0 ||
     caos ||
@@ -319,6 +335,13 @@ export function formatearPropiedades(
 
   const grupoStats: LineaPropiedad[] = [];
   const extraQ20 = (v: number | undefined) => (v === undefined ? {} : { extra: `Q20 ${v}` });
+  if (prop.nivelGema !== undefined) {
+    const tipoNivel: TipoLineaPropiedad = esAumentado(texto, /^\s*Level:[^\r\n]*\(augmented\)/im) ? 'mod' : 'normal';
+    grupoStats.push({ etiqueta: 'Gem Level', valor: String(prop.nivelGema), tipo: tipoNivel });
+  }
+  if (prop.huecosGema !== undefined && prop.huecosGema > 0) {
+    grupoStats.push({ etiqueta: 'Gem Sockets', valor: String(prop.huecosGema), tipo: 'normal' });
+  }
   if (prop.calidad !== undefined && prop.calidad > 0) {
     grupoStats.push({ etiqueta: 'Quality', valor: `+${prop.calidad}%`, tipo: 'mod' });
   }

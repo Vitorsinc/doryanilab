@@ -4,7 +4,7 @@ import { filtroDeLinea, filtrosPropiedades } from './filtros-propiedades';
 import { parsearItem } from './item';
 import { admiteSockets, formatearPropiedades, leerPropiedades } from './propiedades';
 import { filtrosDePropiedades, Trade } from './trade';
-import { ANILLO_RARO, ARMADURA_RARA, CARCAJ_AVANZADO, ESCUDO_RARO, MONTANTE_AVANZADO, MONTANTE_RARO } from './test/ejemplos';
+import { ANILLO_RARO, ARMADURA_RARA, CARCAJ_AVANZADO, ESCUDO_RARO, GEMA_HABILIDAD, MONTANTE_AVANZADO, MONTANTE_RARO } from './test/ejemplos';
 
 /** Arma copiada con el mínimo necesario para el DPS. */
 const arma = (fisico: string, elemental: string, aps: string) => `Item Class: Two Hand Swords
@@ -152,6 +152,41 @@ describe('consulta del trade con filtros de propiedades', () => {
     const f = filtrosPropiedades(leerPropiedades(ESCUDO_RARO));
     for (const x of f) { x.activo = true; x.min = undefined; x.max = undefined; }
     expect(filtrosDePropiedades(f)).toEqual({});
+  });
+
+  it('gema tallada: activa nivel ≥ 19, sockets ≥ 3 y calidad ≥ 16, y los envía en misc_filters/type_filters sin rarity ni category', () => {
+    const t = trade();
+    const gema = parsearItem(GEMA_HABILIDAD)!;
+    const f = filtrosPropiedades(leerPropiedades(GEMA_HABILIDAD));
+    expect(f.map((x) => [x.propiedad?.grupo, x.propiedad?.id, x.min, x.max, x.activo])).toEqual([
+      ['req_filters', 'lvl', undefined, 90, false],
+      ['misc_filters', 'gem_level', 20, undefined, true],
+      ['misc_filters', 'gem_sockets', 3, undefined, true],
+      ['type_filters', 'quality', 20, undefined, true],
+    ]);
+    // Amplio no rebaja ninguno de los filtros exactos de gema.
+    aplicarModo(f, 'amplio');
+    expect(f.filter((x) => x.activo).map((x) => [x.propiedad!.id, x.min])).toEqual([
+      ['gem_level', 20],
+      ['gem_sockets', 3],
+      ['quality', 20],
+    ]);
+    const c = t.consulta(gema, f, { estado: 'securable', mismaBase: false }) as { query: Record<string, any> };
+    expect(c.query.type).toBe('Conductive Runes');
+    expect(c.query.filters.type_filters.filters).toEqual({ quality: { min: 20 } });
+    expect(c.query.filters.misc_filters.filters).toEqual({ gem_level: { min: 20 }, gem_sockets: { min: 3 } });
+
+    const baja = GEMA_HABILIDAD
+      .replace('Level: 20 (Max)', 'Level: 12')
+      .replace('Sockets: G G G', 'Sockets: G G')
+      .replace('Quality: +20% (augmented)', 'Quality: +10% (augmented)');
+    const fb = filtrosPropiedades(leerPropiedades(baja));
+    expect(fb.map((x) => [x.propiedad?.id, x.activo])).toEqual([
+      ['lvl', false],
+      ['gem_level', false],
+      ['gem_sockets', false],
+      ['quality', false],
+    ]);
   });
 });
 

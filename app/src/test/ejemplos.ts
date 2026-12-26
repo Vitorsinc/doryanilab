@@ -296,3 +296,43 @@ Adds 24(21-24) to 37(32-37) Cold damage to Attacks
 +16(15-16)% to all Elemental Resistances
 { Desecrated Suffix Modifier "of the Lightning" (Tier: 2) — Elemental, Lightning, Resistance }
 +38(36-40)% to Lightning Resistance`;
+
+// Gemas de PoE2 (habilidad tallada, sin tallar y soporte).
+export const GEMA_HABILIDAD = `Item Class: Skill Gems
+Rarity: Gem
+Conductive Runes
+--------
+Attack
+AoE, Lightning, Duration, Hazard
+Level: 20 (Max)
+Cost: 81 Ward
+Quality: +20% (augmented)
+Critical Hit Chance: 7.00%
+--------
+Requires: Level 90
+--------
+Sockets: G G G
+--------
+Spend Runic Ward to create a number of Hazardous Runes in a cone in front of you.
+--------
+Skills can be managed in the Skills Panel.`;
+
+export const GEMA_SIN_TALLAR = `Item Class: Uncut Skill Gems
+Rarity: Currency
+Uncut Skill Gem
+--------
+Level: 19
+--------
+Right click to engrave a Skill Gem of up to Level 19.`;
+
+export const GEMA_SOPORTE = `Item Class: Support Gems
+Rarity: Gem
+Brutality I
+--------
+Support, Physical
+Level: 1
+Cost Multiplier: 120%
+--------
+Supports any skill that deals damage.
+--------
+Place into a Skill's Support Socket to apply its effect.`;

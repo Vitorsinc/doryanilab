@@ -117,6 +117,8 @@ struct Estado {
     etiquetas_pintadas: Mutex<Vec<tapado::Pintada>>,
     /// Botón de la capa de etiquetas que enseña y oculta los precios del stash: lo único de ella que se puede pulsar.
     ojo_etiquetas: Mutex<Option<Zona>>,
+    /// Botones de balanza clicables del libro de Expedición (consultan trade2 al pulsar).
+    botones_etiquetas: Mutex<Vec<BotonEtiqueta>>,
     /// true = las pestañas del stash con huecos fijos se leen solas al abrirlas (apagada por defecto).
     lectura_stash_auto: AtomicBool,
     /// Última lectura del stash enviada a la interfaz, para saber si algo ha cambiado.
@@ -170,6 +172,16 @@ fn ventana_etiquetas(app: &AppHandle) -> Option<WebviewWindow> {
     app.get_webview_window("etiquetas")
 }
 
+/// Hace que la capa de etiquetas deje pasar el ratón a lo de debajo o lo atrape, sin rehacer sus estilos: Tauri la
+/// ocultaría al cambiar `ignore_cursor_events`, porque se enseñó por fuera de Tauri y sigue creyéndola oculta.
+fn ignorar_raton_etiquetas(v: &WebviewWindow, ignorar: bool) {
+    if let Some(h) = hwnd(v) {
+        sistema::ignorar_raton(h, ignorar);
+    } else {
+        let _ = v.set_ignore_cursor_events(ignorar);
+    }
+}
+
 /// Cada vez que se muestra u oculta la capa cambia: quien vigila el libro solo oculta la capa que él mostró.
 static GENERACION_ETIQUETAS: AtomicU64 = AtomicU64::new(0);
 /// Generación de la capa con la que se enseñan los precios del stash.
@@ -197,6 +209,12 @@ enum OrigenEtiquetas {
 
 /// Caja de una línea de texto dentro de la ventana del juego: x, y, ancho, alto en píxeles físicos.
 type Zona = (i32, i32, i32, i32);
+
+#[derive(serde::Deserialize, Clone, Debug)]
+struct BotonEtiqueta {
+    hueco: String,
+    zona: Zona,
+}
 
 /// Correlación a partir de la cual en una zona sigue el mismo texto. Es una estimación: sin comprobar en el juego.
 const MISMO_TEXTO: f32 = 0.6;
@@ -233,23 +251,28 @@ fn mostrar_etiquetas_pozo(app: AppHandle, ancho: i32, alto: i32, zonas: Vec<Zona
 fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>, origen: OrigenEtiquetas) {
     let (x, y, ancho, alto) = rect;
     let Some(v) = ventana_etiquetas(app) else { return };
-    let _ = v.set_ignore_cursor_events(true);
+    ignorar_raton_etiquetas(&v, true);
     let _ = v.set_position(PhysicalPosition::new(x, y));
     let _ = v.set_size(PhysicalSize::new(ancho.max(1) as u32, alto.max(1) as u32));
     if let Some(h) = hwnd(&v) {
+        sistema::no_activar(h, true);
         sistema::mostrar_sin_foco(h);
     } else {
         let _ = v.show();
     }
     app.state::<Arc<Estado>>().etiquetas_pintadas.lock().unwrap().clear();
     *app.state::<Arc<Estado>>().ojo_etiquetas.lock().unwrap() = None;
+    app.state::<Arc<Estado>>().botones_etiquetas.lock().unwrap().clear();
     let mia = GENERACION_ETIQUETAS.fetch_add(1, Ordering::SeqCst) + 1;
     let app = app.clone();
     if matches!(origen, OrigenEtiquetas::Stash | OrigenEtiquetas::StashAuto) {
         vigilar_ojo(app.clone(), (x, y), mia);
+    } else if matches!(origen, OrigenEtiquetas::Libro) {
+        vigilar_botones_libro(app.clone(), (x, y), mia);
     }
     let lectura = match origen {
-        OrigenEtiquetas::Libro => Some(tapado::Lectura::Libro),
+        // En el libro los precios se quedan siempre a la vista, aunque el tooltip de la fila los pise.
+        OrigenEtiquetas::Libro => None,
         OrigenEtiquetas::Ritual => Some(tapado::Lectura::Ritual),
         OrigenEtiquetas::Pozo => Some(tapado::Lectura::Pozo),
         OrigenEtiquetas::Stash | OrigenEtiquetas::StashAuto => None,
@@ -364,13 +387,69 @@ fn vigilar_ojo(app: AppHandle, origen: (i32, i32), generacion: u64) {
     });
 }
 
+/// Avisa de las pulsaciones en las balanzas del libro de runas y hace que la capa atrape el clic solo mientras el ratón
+/// está encima (o hasta soltar el botón), para no mover el scroll del libro ni quitarle el foco al juego.
+fn vigilar_botones_libro(app: AppHandle, origen: (i32, i32), generacion: u64) {
+    thread::spawn(move || {
+        let mut antes: Option<String> = None;
+        let mut pulsado_antes = true;
+        let mut capturando = false;
+        let fijar_captura = |app: &AppHandle, capturar: bool| {
+            if let Some(v) = ventana_etiquetas(app) {
+                ignorar_raton_etiquetas(&v, !capturar);
+            }
+        };
+        loop {
+            thread::sleep(INTERVALO_OJO);
+            if GENERACION_ETIQUETAS.load(Ordering::SeqCst) != generacion {
+                if capturando {
+                    fijar_captura(&app, false);
+                }
+                return;
+            }
+            let h_etq = ventana_etiquetas(&app).as_ref().and_then(hwnd);
+            let actual = sistema::raton().filter(|&p| {
+                if !sistema::juego_activo() {
+                    return false;
+                }
+                let w = sistema::ventana_en(p);
+                w == sistema::ventana_activa() || Some(w) == h_etq
+            }).and_then(|(rx, ry)| {
+                let rel = (rx - origen.0, ry - origen.1);
+                app.state::<Arc<Estado>>().botones_etiquetas.lock().unwrap()
+                    .iter()
+                    .find(|b| dentro(b.zona, rel))
+                    .map(|b| b.hueco.clone())
+            });
+            let pulsado = sistema::boton_principal();
+            let debe_capturar = actual.is_some() || (capturando && pulsado);
+            if debe_capturar != capturando {
+                fijar_captura(&app, debe_capturar);
+                capturando = debe_capturar;
+            }
+            if let Some(ref hueco) = actual {
+                if actual == antes && pulsado && !pulsado_antes {
+                    let _ = app.emit("boton-etiqueta-pulsado", hueco);
+                }
+            }
+            if actual != antes {
+                let _ = app.emit("boton-etiqueta-raton", &actual);
+            }
+            antes = actual;
+            pulsado_antes = pulsado;
+        }
+    });
+}
+
 fn dentro((x, y, ancho, alto): Zona, (px, py): (i32, i32)) -> bool {
     (x..x + ancho).contains(&px) && (y..y + alto).contains(&py)
 }
 
 fn ocultar_etiquetas(app: &AppHandle) {
     GENERACION_ETIQUETAS.fetch_add(1, Ordering::SeqCst);
+    app.state::<Arc<Estado>>().botones_etiquetas.lock().unwrap().clear();
     if let Some(v) = ventana_etiquetas(app) {
+        ignorar_raton_etiquetas(&v, true);
         let _ = v.hide();
         if let Some(h) = hwnd(&v) {
             sistema::ocultar(h);
@@ -1171,11 +1250,12 @@ fn releer_stash(app: &AppHandle, rect: (i32, i32, i32, i32), anterior: &stash::L
     Some(l)
 }
 
-/// La capa de etiquetas dice dónde ha pintado los precios, para no confundirlos con un tooltip, y dónde está el ojo.
+/// La capa de etiquetas dice dónde ha pintado los precios, para no confundirlos con un tooltip, dónde está el ojo y qué balanzas son clicables.
 #[tauri::command]
-fn etiquetas_pintadas(app: AppHandle, pintadas: Vec<tapado::Pintada>, ojo: Option<Zona>) {
+fn etiquetas_pintadas(app: AppHandle, pintadas: Vec<tapado::Pintada>, ojo: Option<Zona>, botones: Option<Vec<BotonEtiqueta>>) {
     *app.state::<Arc<Estado>>().ojo_etiquetas.lock().unwrap() = ojo;
     *app.state::<Arc<Estado>>().etiquetas_pintadas.lock().unwrap() = pintadas;
+    *app.state::<Arc<Estado>>().botones_etiquetas.lock().unwrap() = botones.unwrap_or_default();
 }
 
 fn cajas_pintadas(estado: &Estado) -> Vec<Zona> {
@@ -1836,6 +1916,7 @@ fn main() {
         generacion_pozo: AtomicU64::new(0),
         etiquetas_pintadas: Mutex::default(),
         ojo_etiquetas: Mutex::default(),
+        botones_etiquetas: Mutex::default(),
         lectura_stash_auto: AtomicBool::new(false),
         lectura_inventario: AtomicU8::new(INVENTARIO_NO),
         inventario: Mutex::new(Inventario::default()),
@@ -1932,6 +2013,12 @@ fn main() {
                         }
                     }
                 });
+            }
+
+            if let Some(v) = ventana_etiquetas(app.handle()) {
+                if let Some(h) = hwnd(&v) {
+                    sistema::no_activar(h, true);
+                }
             }
 
             if let Some(v) = app.get_webview_window("tarjetas") {

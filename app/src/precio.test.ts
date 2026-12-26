@@ -3,8 +3,8 @@ import { parsearItem } from './item';
 import { Ninja, paginaNinja, slugLiga } from './ninja';
 import { buscaSola, resumirOfertas, valorar } from './precio';
 import type { Peticion } from './red';
-import { haceCuanto, parsearLimite, puedeElegirBase, rangoInvalido, textosMods, Trade, valorFiltro } from './trade';
-import { ANILLO_RARO, CARCAJ_AVANZADO, EXALTED, UNICO } from './test/ejemplos';
+import { estadoParaItem, haceCuanto, parsearLimite, puedeElegirBase, rangoInvalido, textosMods, Trade, valorFiltro } from './trade';
+import { ANILLO_RARO, CARCAJ_AVANZADO, EXALTED, GEMA_HABILIDAD, GEMA_SIN_TALLAR, GEMA_SOPORTE, UNICO } from './test/ejemplos';
 
 // Respuestas con la forma documentada en https://poe.ninja/docs/api (lines + core).
 const exchangeCurrency = {
@@ -61,6 +61,29 @@ describe('valorar', () => {
     const llamadas: string[] = [];
     expect((await valorar(parsearItem(ANILLO_RARO)!, new Ninja(falsa(llamadas), 'Liga'))).tipo).toBe('trade');
     expect(llamadas).toHaveLength(0);
+  });
+
+  it('manda al trade las gemas talladas y las sin tallar que no estén en poe.ninja', async () => {
+    const ninja = new Ninja(falsa([]), 'Liga');
+    expect((await valorar(parsearItem(GEMA_HABILIDAD)!, ninja)).tipo).toBe('trade');
+    expect((await valorar(parsearItem(GEMA_SOPORTE)!, ninja)).tipo).toBe('trade');
+    expect((await valorar(parsearItem(GEMA_SIN_TALLAR)!, ninja)).tipo).toBe('trade');
+  });
+
+  it('valora por poe.ninja las gemas sin tallar y lineage que sí existan', async () => {
+    const ninja = new Ninja(falsa([]), 'Liga');
+    ninja.indexarExchange('UncutGems', {
+      items: [{ id: 'uncut-19', name: 'Uncut Skill Gem (Level 19)', detailsId: 'uncut-skill-gem-19' }],
+      lines: [{ id: 'uncut-19', primaryValue: 0.25 }],
+    });
+    ninja.indexarExchange('LineageSupportGems', {
+      items: [{ id: 'rakiata', name: "Rakiata's Flow", detailsId: 'rakiatas-flow' }],
+      lines: [{ id: 'rakiata', primaryValue: 2 }],
+    });
+    const uncut = await valorar(parsearItem(GEMA_SIN_TALLAR)!, ninja);
+    expect(uncut).toMatchObject({ tipo: 'exchange', precio: { valor: 0.25, tipo: 'UncutGems' } });
+    const lineage = await valorar(parsearItem(GEMA_SOPORTE.replace('Brutality I', "Rakiata's Flow"))!, ninja);
+    expect(lineage).toMatchObject({ tipo: 'exchange', precio: { valor: 2, tipo: 'LineageSupportGems' } });
   });
 });
 
@@ -171,6 +194,52 @@ describe('Trade', () => {
     const mod = { texto: '+40 to maximum Energy Shield', tipo: 'explicit' as const, valores: [40] };
     expect(t.emparejar(mod, 'Helmets')?.stat.id).toBe('explicit.stat_es_local');
     expect(t.emparejar(mod, 'Rings')?.stat.id).toBe('explicit.stat_es');
+  });
+
+  it('empareja y filtra mods negativos explícitos sin empeorar el mínimo con tolerancia', () => {
+    const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
+    t.indexarStats({
+      result: [
+        { id: 'explicit', entries: [
+          { id: 'explicit.stat_fire', text: '+#% to Fire Resistance', type: 'explicit' },
+          { id: 'explicit.stat_cold', text: '+#% to Cold Resistance', type: 'explicit' },
+          { id: 'explicit.stat_light', text: '+#% to Lightning Resistance', type: 'explicit' },
+          { id: 'explicit.stat_rarity', text: '#% increased Rarity of Items found', type: 'explicit' },
+          { id: 'explicit.stat_minion_res', text: 'Minions have +#% to all Elemental Resistances', type: 'explicit' },
+          { id: 'explicit.stat_mana_cost', text: '-# to Total Mana Cost of Skills', type: 'explicit' },
+        ] },
+      ],
+    });
+    const ventor = parsearItem(`Item Class: Rings
+Rarity: Unique
+Ventor's Gamble
+Gold Ring
+--------
+Item Level: 80
+--------
+5% reduced Rarity of Items found
+-36% to Fire Resistance
+-36% to Cold Resistance
++5% to Lightning Resistance
+Minions have -10% to all Elemental Resistances
+-5 to Total Mana Cost of Skills`)!;
+    const f0 = t.filtros(ventor, 0);
+    expect(f0.map((x) => [x.statId, x.min, x.minBase, x.invertido ?? false])).toEqual([
+      ['explicit.stat_rarity', undefined, undefined, true],
+      ['explicit.stat_fire', -36, -36, false],
+      ['explicit.stat_cold', -36, -36, false],
+      ['explicit.stat_light', 5, 5, false],
+      ['explicit.stat_minion_res', -10, -10, false],
+      ['explicit.stat_mana_cost', 5, 5, false],
+    ]);
+    const f10 = t.filtros(ventor, 0.1);
+    expect(f10.map((x) => x.min)).toEqual([undefined, -36, -36, 4, -10, 4]);
+    const c = t.consulta(ventor, f0, { estado: 'online', mismaBase: false }) as { query: Record<string, any> };
+    const por = Object.fromEntries(c.query.stats[0].filters.map((x: any) => [x.id, x.value]));
+    expect(por['explicit.stat_fire']).toEqual({ min: -36 });
+    expect(por['explicit.stat_cold']).toEqual({ min: -36 });
+    expect(por['explicit.stat_minion_res']).toEqual({ min: -10 });
+    expect(por['explicit.stat_mana_cost']).toEqual({ min: 5 });
   });
 
   it('buscar por la base del item: type en vez de categoría, y solo donde se puede elegir', () => {
@@ -457,5 +526,77 @@ describe('consulta: divisa y antigüedad del anuncio', () => {
     expect(sin.query.filters.trade_filters).toBeUndefined();
     const con = t.consulta(it, [], { estado: 'online', mismaBase: false, divisa: 'divine', tiempo: '3days' }) as unknown as { query: { filters: Record<string, { filters: Record<string, unknown> }> } };
     expect(con.query.filters.trade_filters.filters).toEqual({ price: { option: 'divine' }, indexed: { option: '3days' } });
+  });
+});
+
+describe('estadoParaItem', () => {
+  it('cambia securable a available en gemas sin tallar y currency, y respeta el resto', () => {
+    const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
+    const uncut = parsearItem(GEMA_SIN_TALLAR)!;
+    const exalted = parsearItem(EXALTED)!;
+    const gema = parsearItem(GEMA_HABILIDAD)!;
+    const anillo = parsearItem(ANILLO_RARO)!;
+
+    expect(estadoParaItem(uncut, 'securable')).toBe('available');
+    expect(estadoParaItem(exalted, 'securable')).toBe('available');
+    expect(estadoParaItem(uncut, 'online')).toBe('online');
+    expect(estadoParaItem(exalted, 'any')).toBe('any');
+    expect(estadoParaItem(gema, 'securable')).toBe('securable');
+    expect(estadoParaItem(anillo, 'securable')).toBe('securable');
+
+    const estadoConsulta = (it: typeof uncut, estado: string) =>
+      ((t.consulta(it, [], { estado, mismaBase: false }) as { query: Record<string, any> }).query.status as { option: string }).option;
+    expect(estadoConsulta(uncut, 'securable')).toBe('available');
+    expect(estadoConsulta(exalted, 'securable')).toBe('available');
+    expect(estadoConsulta(uncut, 'online')).toBe('online');
+    expect(estadoConsulta(exalted, 'any')).toBe('any');
+    expect(estadoConsulta(gema, 'securable')).toBe('securable');
+    expect(estadoConsulta(anillo, 'securable')).toBe('securable');
+  });
+});
+
+describe('Distorted Amulet: Allocates en enchant', () => {
+  it('empareja y consulta enchant.stat_… aunque también exista en explicit', () => {
+    const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
+    t.indexarStats({
+      result: [
+        {
+          id: 'explicit',
+          entries: [
+            { id: 'explicit.stat_2954116742|34316', text: 'Allocates One with the River', type: 'explicit' },
+          ],
+        },
+        {
+          id: 'enchant',
+          entries: [
+            { id: 'enchant.stat_2954116742|34316', text: 'Allocates One with the River', type: 'enchant' },
+            { id: 'enchant.stat_2954116742|24438', text: "Allocates Ngamahu's Scorching", type: 'enchant' },
+          ],
+        },
+      ],
+    });
+    const it_ = parsearItem(`Item Class: Amulets
+Rarity: Normal
+Distorted Amulet
+--------
+Item Level: 73
+--------
+{ Enhancement }
+Allocates Ngamahu's Scorching
+{ Enhancement }
+Allocates One with the River
+--------
+{ Implicit Modifier }
+-1 Suffix Modifier allowed`)!;
+
+    const filtros = t.filtros(it_, 0);
+    const river = filtros.find((f) => f.mod.texto === 'Allocates One with the River')!;
+    expect(river.statId).toBe('enchant.stat_2954116742|34316');
+    river.activo = true;
+
+    const { query } = t.consulta(it_, filtros, { estado: 'securable', mismaBase: true }) as unknown as {
+      query: { stats: Array<{ filters: Array<{ id: string }> }> };
+    };
+    expect(query.stats[0].filters.map((f) => f.id)).toEqual(['enchant.stat_2954116742|34316']);
   });
 });

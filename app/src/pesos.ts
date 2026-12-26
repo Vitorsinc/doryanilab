@@ -132,7 +132,7 @@ function agrupar(filtros: readonly Filtro[], candidatos: readonly Filtro[], clas
   if (resistencias.length && filtros.filter((f) => !f.derivado && !f.propiedad && elemental(f)).length >= 2) {
     const conCaos = resistencias.some(caos);
     const id = conCaos ? 'pseudo.pseudo_total_resistance' : 'pseudo.pseudo_total_elemental_resistance';
-    const total = filtros.find((f) => f.derivado && f.statId === id && f.min !== undefined);
+    const total = filtros.find((f) => f.derivado && f.statId === id && f.min !== undefined && f.min > 0);
     if (total) grupos.push({ tipo: 'resistencias', mods: candidatos.filter((f) => elemental(f) || (conCaos && caos(f))), totales: [total] });
   }
 

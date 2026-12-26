@@ -126,7 +126,10 @@ function valorConSigno(mod: Mod): number | undefined {
 }
 
 const redondear1 = (n: number) => Math.round(n * 10) / 10;
-const conValor = (stat: string, v: number) => stat.replace('#', String(redondear1(v)));
+const conValor = (stat: string, v: number) => {
+  const n = redondear1(v);
+  return n < 0 ? stat.replace('+#', String(n)).replace('#', String(n)) : stat.replace('#', String(n));
+};
 
 /** Calcula los mods derivados de un item a partir de todas sus líneas (implícitos, runas, encantamientos incluidos). */
 export function calcularDerivados(item: Item): Derivado[] {
@@ -191,7 +194,8 @@ export function filtrosDerivados(item: Item, tolerancia: number): Filtro[] {
   return calcularDerivados(item).map((d) => {
     const min = d.clase === 'info' ? undefined
       : d.clase === 'contador' ? d.valor
-      : d.valor > 0 ? (tolerancia > 0 ? Math.floor(d.valor * (1 - tolerancia)) : d.valor) : undefined;
+      : d.valor > 0 ? (tolerancia > 0 ? Math.floor(d.valor * (1 - tolerancia)) : d.valor)
+      : d.valor < 0 ? d.valor : undefined;
     const mod: Mod = { texto: d.texto, tipo: 'explicit', valores: [d.valor] };
     return {
       mod,

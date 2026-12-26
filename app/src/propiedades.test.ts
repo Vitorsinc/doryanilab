@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatearPropiedades, leerPropiedades } from './propiedades';
-import { ANILLO_RARO, ESPANOL, EXALTED, UNICO } from './test/ejemplos';
+import { ANILLO_RARO, ESPANOL, EXALTED, GEMA_HABILIDAD, GEMA_SIN_TALLAR, UNICO } from './test/ejemplos';
 
 const ESPADA_Q20 = `Item Class: Two Hand Swords
 Rarity: Rare
@@ -277,5 +277,20 @@ describe('formatearPropiedades (modo overlay y casos complementarios)', () => {
       incluirRareza: false,
     }).find((l) => l.etiqueta === 'Reload Time');
     expect(lineaRecarga).toEqual({ etiqueta: 'Reload Time', valor: '0.80s', tipo: 'mod' });
+  });
+
+  it('lee y formatea propiedades de una gema tallada sin confundirla con un arma ni con sockets de runa', () => {
+    const p = leerPropiedades(GEMA_HABILIDAD);
+    expect(p).toMatchObject({ rareza: 'Gem', nivelGema: 20, huecosGema: 3, calidad: 20, nivelRequerido: 90 });
+    expect(p.huecosRuna).toBeUndefined();
+    expect(p.arma).toBeUndefined();
+    expect(formatearPropiedades(p, GEMA_HABILIDAD, { incluirRareza: false, incluirNiveles: false })).toEqual([
+      { etiqueta: 'Gem Level', valor: '20', tipo: 'normal' },
+      { etiqueta: 'Gem Sockets', valor: '3', tipo: 'normal' },
+      { etiqueta: 'Quality', valor: '+20%', tipo: 'mod' },
+    ]);
+    const gemaBallesta = GEMA_HABILIDAD.replace('Cost: 81 Ward', 'Cost: 10 Mana\nReload Time: 1.2');
+    expect(leerPropiedades(gemaBallesta).arma).toBeUndefined();
+    expect(leerPropiedades(GEMA_SIN_TALLAR).nivelGema).toBeUndefined();
   });
 });

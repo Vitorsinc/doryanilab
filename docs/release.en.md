@@ -1,3 +1,14 @@
+New in 0.11.2:
+- Expedition: in the Runeshape Combinations book, gems show a trade button to check their price in one click and recalculate the best row.
+- Expedition: book price tags fill the space up to the right edge and stay visible even when the tooltip opens.
+- Price Check: full support for gems (skill, spirit, meta, support, uncut and lineage) with level, sockets and quality filters.
+- New app icon and updated banner.
+- Fixed: in Ritual, multi-cell items are no longer split into multiple false prices and can be checked from any of their cells.
+- Fixed: mods with negative values (such as on Ventor's Gamble) can now be selected and filtered in Price Check.
+- Fixed: `{ Enhancement }` mods (such as `Allocates …` on instilled amulets) are shown and searched as `enchant`.
+- Fixed: for items without instant buyout on the trade site (uncut gems, currency, omens…), searches automatically fall back to “Instant and in person”.
+- Fixed: stash cell price tags are better centered vertically.
+
 New in 0.11.1:
 - Maps: search the mods to avoid by name or by the in-game text, also in the overlay settings.
 - Maps: “Clear all” unchecks every mod to avoid at once.

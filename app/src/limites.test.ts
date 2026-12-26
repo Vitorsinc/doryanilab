@@ -27,6 +27,7 @@ describe('pasoLimite', () => {
   it('vacío empieza en el valor del item y un positivo no baja de 0', () => {
     expect(pasoLimite('', 42, 1)).toBe(42);
     expect(pasoLimite('0', 3, -1)).toBe(0);
+    expect(pasoLimite('0', -36, -1)).toBe(-1);
     expect(pasoLimite('-5', -5, -1)).toBe(-6);
   });
 });
@@ -40,5 +41,12 @@ describe('limitesHtml', () => {
     expect(h).toContain('data-base="10"');
     expect(limitesHtml(f, 3)).toContain(' data-max="3"');
     expect(h).not.toContain('class="sep"');
+  });
+
+  it('conserva el signo negativo en data-base para mods negativos e invertidos', () => {
+    const neg = { mod: { texto: '-36% to Fire Resistance', valores: [36], tipo: 'explicit' }, activo: false, min: -36, minBase: -36 } as unknown as Filtro;
+    const inv = { mod: { texto: '5% reduced Rarity of Items found', valores: [5], tipo: 'explicit' }, activo: false, invertido: true } as unknown as Filtro;
+    expect(limitesHtml(neg, 0)).toContain('data-base="-36"');
+    expect(limitesHtml(inv, 1)).toContain('data-base="-5"');
   });
 });

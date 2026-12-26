@@ -61,6 +61,28 @@ body {
   font-weight: 500;
 }
 
+/* Botón compacto con la balanza del trade para consultar una gema del libro con un clic. */
+.etiqueta.consultar {
+  justify-content: center;
+  padding: 1px 0.4em;
+  background: color-mix(in srgb, var(--trade) 16%, rgba(12, 9, 6, 0.92));
+  border-color: color-mix(in srgb, var(--trade) 65%, transparent);
+  color: var(--trade);
+  box-shadow: none;
+}
+
+.etiqueta.consultar.encima {
+  background: color-mix(in srgb, var(--trade) 30%, rgba(12, 9, 6, 0.96));
+  border-color: var(--trade);
+  color: var(--trade-fuerte);
+}
+
+.etiqueta.consultar svg {
+  width: 1em;
+  height: 1em;
+  display: block;
+}
+
 /* Sin sombra: caería sobre lo que se vigila alrededor para saber si lo tapa un tooltip (stash.rs y tapado.rs). */
 .etiqueta[data-hueco] {
   box-shadow: none;
@@ -75,6 +97,29 @@ body {
 .etiqueta.celda {
   transform: translateX(-50%);
   padding: 1px 0.35em;
+}
+
+/* Libro de Expedición: ocupa desde el fin del texto del premio hasta el borde derecho del libro. */
+.etiqueta.libro {
+  justify-content: center;
+  padding: 1px 0.15em;
+  overflow: hidden;
+}
+
+.etiqueta.libro .moneda {
+  width: 1.48cap;
+  height: 1.48cap;
+  margin-left: 0.06em;
+}
+
+/* Balanzas del libro: centradas en la pastilla ocupando el mismo ancho y alto que los precios. */
+.etiqueta.libro.consultar {
+  padding: 0;
+}
+
+.etiqueta.libro.consultar svg {
+  width: 1.3em;
+  height: 1.3em;
 }
 
 /* Ojo junto al total de una pestaña del stash. */

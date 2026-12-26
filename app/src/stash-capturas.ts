@@ -391,6 +391,7 @@ export function etiquetasDeLectura(
       estado: duda || valorPrimaria === undefined ? 'desconocido' : 'ok',
       mejor: valorPrimaria !== undefined && valorPrimaria > 0 && valorPrimaria >= maximo,
       modo: 'celda',
+      dy: 3,
     });
   }
   etiquetas.push({ ...etiquetaDePanel(lectura, textoTotal(valorada, formatear), 'ok'), ojo: lectura.pestana });

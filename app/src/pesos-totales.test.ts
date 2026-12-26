@@ -191,6 +191,20 @@ describe('únicos: rolls marcados', () => {
     expect((await analizar(tunica)).activos).toEqual(['es']);
   });
 
+  it('deja seleccionables los mods negativos y no agrupa un total elemental negativo', async () => {
+    const res = await analizar(texto('Rings', 'Gold Ring', [
+      '-36(-40-40)% to Fire Resistance',
+      '-36(-40-40)% to Cold Resistance',
+      '+35(-40-40)% to Lightning Resistance',
+    ], [], 'Unique'));
+    const fuego = res.filtros.find((f) => f.mod.texto === '-36% to Fire Resistance')!;
+    const frio = res.filtros.find((f) => f.mod.texto === '-36% to Cold Resistance')!;
+    expect(fuego).toMatchObject({ statId: expect.any(String), min: -36, activo: false });
+    expect(frio).toMatchObject({ statId: expect.any(String), min: -36, activo: false });
+    expect(res.activos).toEqual(['+35% to Lightning Resistance']);
+    expect(res.activos).not.toContain(RES);
+  });
+
   it('el resultado distingue rolls y media, y avisa si hay pocos datos', async () => {
     const { item, filtros } = await analizar(amuleto(['+58(40-60) to maximum Life']));
     const divisas = new Divisas();

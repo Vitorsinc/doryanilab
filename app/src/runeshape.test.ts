@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { Ninja } from './ninja';
+import { resumirOfertas } from './precio';
 import type { Peticion } from './red';
+import { Trade } from './trade';
 import {
   cajasAlineadas,
+  consultaGemaRuneshape,
   corregirTextoOcr,
+  divisasConExchange,
   leerFilas,
   marcarMejor,
   parsearPremio,
+  resolverNombreGema,
   valorarFila,
   valorarFilas,
   type CapturaTexto,
@@ -106,9 +111,54 @@ describe('runeshape — lectura y corrección de OCR', () => {
       l(1034, 218, 100, 16, 'on a druid?'), l(194, 801, 91, 20, 'Attack, Tr'),
     ] });
     expect(filas.map((f) => f.premio)).toEqual([
-      'Verisium Pile', 'Concussive Runes', 'Conductive Runes', 'Repulsion', 'Frostflame Nova', 'Fragments Of The Past', 'Eternal March', 'Detonate Living',
-    ].map((nombre) => ({ tipo: 'otro', nombre })));
+      { tipo: 'otro', nombre: 'Verisium Pile' },
+      ...[
+        'Concussive Runes', 'Conductive Runes', 'Repulsion', 'Frostflame Nova',
+        'Fragments Of The Past', 'Eternal March', 'Detonate Living',
+      ].map((nombre) => ({ tipo: 'gema', nombre })),
+    ]);
     for (const f of filas) expect(Math.abs(f.x + f.ancho - 715)).toBeLessThan(25);
+  });
+
+  it('reconoce gemas con nivel («Skill Level 20: …») y tolera errores de OCR y trozos partidos', () => {
+    expect(parsearPremio('Skill Level 20: Conductive Runes')).toEqual({
+      tipo: 'gema',
+      nombre: 'Conductive Runes',
+      nivel: 20,
+    });
+    expect(parsearPremio('Sklll Leve1 2O: Eternal March')).toEqual({
+      tipo: 'gema',
+      nombre: 'Eternal March',
+      nivel: 20,
+    });
+    const l = (y: number, x: number, ancho: number, alto: number, texto: string) => ({ texto, x, y, ancho, alto });
+    const filas = leerFilas({
+      ancho: 2560,
+      alto: 1440,
+      lineas: [
+        l(200, 390, 90, 22, 'Skill Level'),
+        l(200, 488, 227, 22, '20: Repulsion'),
+        l(263, 370, 345, 22, 'Skill Level 20: Frostflame Nova'),
+      ],
+    });
+    expect(filas.map((f) => f.premio)).toEqual([
+      { tipo: 'gema', nombre: 'Repulsion', nivel: 20 },
+      { tipo: 'gema', nombre: 'Frostflame Nova', nivel: 20 },
+    ]);
+  });
+
+  it('no devuelve precio de exchange para una gema de nivel 20 aunque exista un nombre igual', async () => {
+    const fuente = crearFuente({ 'Conductive Runes': 0.5 });
+    const sinNivel = await valorarFila(
+      { texto: 'Skill: Conductive Runes', premio: { tipo: 'gema', nombre: 'Conductive Runes' }, x: 500, y: 100, ancho: 200, alto: 22 },
+      fuente,
+    );
+    expect(sinNivel?.valor).toBeCloseTo(0.5, 6);
+    const conNivel = await valorarFila(
+      { texto: 'Skill Level 20: Conductive Runes', premio: { tipo: 'gema', nombre: 'Conductive Runes', nivel: 20 }, x: 500, y: 160, ancho: 220, alto: 22 },
+      fuente,
+    );
+    expect(conNivel).toBeNull();
   });
 
   it('las etiquetas salen en columna y del mismo tamaño aunque el OCR mida distinto cada línea', () => {
@@ -350,5 +400,90 @@ describe('libro con una sola combinación (caso real de otro usuario)', () => {
 
   it('sin ningún premio reconocible no inventa filas', () => {
     expect(leerFilas({ ancho: 1846, alto: 1057, lineas: [{ texto: 'GAME P/', x: 808, y: 160, ancho: 129, alto: 30 }] })).toEqual([]);
+  });
+});
+
+describe('runeshape — consulta de gemas en trade2', () => {
+  it('resuelve el nombre exacto de la gema admitiendo pequeños fallos de OCR', () => {
+    const catalogo = ['Conductive Runes', 'Fragments Of The Past', 'Frostflame Nova'];
+    expect(resolverNombreGema('fragments of the past', catalogo)).toBe('Fragments Of The Past');
+    expect(resolverNombreGema('Frostfiame Nova', catalogo)).toBe('Frostflame Nova');
+    expect(resolverNombreGema('Completamente Otra Cosa', catalogo)).toBe('Completamente Otra Cosa');
+  });
+
+  it('construye la consulta de trade2 sin categoría ni filtro de divisa', () => {
+    expect(consultaGemaRuneshape('Conductive Runes', 20, { estado: 'securable', tiempo: '' })).toEqual({
+      query: {
+        status: { option: 'securable' },
+        type: 'Conductive Runes',
+        filters: {
+          misc_filters: {
+            filters: { corrupted: { option: 'false' }, gem_level: { min: 20 } },
+          },
+        },
+      },
+      sort: { price: 'asc' },
+    });
+    expect(consultaGemaRuneshape('Repulsion', undefined, { estado: 'available', tiempo: '1week' })).toEqual({
+      query: {
+        status: { option: 'available' },
+        type: 'Repulsion',
+        filters: {
+          misc_filters: { filters: { corrupted: { option: 'false' } } },
+          trade_filters: { filters: { indexed: { option: '1week' } } },
+        },
+      },
+      sort: { price: 'asc' },
+    });
+  });
+
+  it('amplía las divisas con el exchange sin mutar ninja.divisas.tasas', () => {
+    const httpSinUso: Peticion = async () => { throw new Error('No debería hacer peticiones'); };
+    const ninja = new Ninja(httpSinUso, 'Liga');
+    ninja.indexarExchange('Currency', {
+      core: { primary: 'divine', secondary: 'exalted', rates: { exalted: 200 } },
+      items: [
+        { id: 'regal', name: 'Regal Orb' },
+        { id: 'transmute', name: 'Orb of Transmutation' },
+      ],
+      lines: [
+        { id: 'regal', primaryValue: 0.005 },
+        { id: 'transmute', primaryValue: 0.001 },
+      ],
+    });
+    expect(ninja.divisas.tasas.has('regal')).toBe(false);
+    const ampliadas = divisasConExchange(ninja);
+    expect(ninja.divisas.tasas.has('regal')).toBe(false);
+    expect(ampliadas.aPrimaria(2, 'regal')).toBeCloseTo(0.01, 6);
+    expect(ampliadas.aPrimaria(5, 'transmute')).toBeCloseTo(0.005, 6);
+    const resumen = resumirOfertas([
+      { cantidad: 2, divisa: 'transmute', vendedor: 'a' },
+      { cantidad: 1, divisa: 'regal', vendedor: 'b' },
+      { cantidad: 1, divisa: 'regal', vendedor: 'c' },
+    ], ampliadas);
+    expect(resumen.estimado).toBeCloseTo(0.005, 6);
+  });
+
+  it('Trade.tiposGemas extrae solo los tipos del grupo gem y permite reintentar si falla', async () => {
+    let llamadas = 0;
+    const http: Peticion = async () => {
+      llamadas++;
+      if (llamadas === 1) return { estado: 503, cuerpo: {}, cache: false };
+      return {
+        estado: 200,
+        cache: false,
+        cuerpo: {
+          result: [
+            { id: 'currency', entries: [{ type: 'Exalted Orb' }] },
+            { id: 'gem', entries: [{ type: 'Conductive Runes' }, { type: '' }, { type: 'Repulsion' }] },
+          ],
+        },
+      };
+    };
+    const trade = new Trade(http, 'Liga');
+    await expect(trade.tiposGemas()).rejects.toThrow();
+    expect(await trade.tiposGemas()).toEqual(['Conductive Runes', 'Repulsion']);
+    expect(await trade.tiposGemas()).toEqual(['Conductive Runes', 'Repulsion']);
+    expect(llamadas).toBe(2);
   });
 });

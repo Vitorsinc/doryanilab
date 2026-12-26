@@ -206,7 +206,7 @@ fn reconocer(rgb: &[u8], ancho: usize, alto: usize) -> Result<Vec<Linea>, String
 }
 
 /// Resumen de la columna de runas del libro (brillo medio de cada celda), para saber si ha cambiado de contenido sin
-/// leer el texto. Esa columna queda a la izquierda de los premios: las etiquetas nunca la tapan.
+/// leer el texto. Esa columna queda a la izquierda de los premios: las etiquetas (en el borde derecho) nunca la tapan.
 /// `rgb` es el recorte de `zona_libro` y `alto_juego` el alto de la ventana.
 pub fn firma_libro(rgb: &[u8], w: usize, h: usize, alto_juego: usize) -> Vec<u8> {
     const COLUMNAS: usize = 12;
@@ -276,8 +276,20 @@ pub fn correlacion(a: &[u8], b: &[u8]) -> f32 {
     if aa * bb > 0.0 { ab / (aa * bb).sqrt() } else { 0.0 }
 }
 
+/// ¿Una línea parece una gema («Skill: …», «Skill Level 20: …», «Support: …»), tolerando errores típicos del OCR?
+fn parece_gema(t: &str) -> bool {
+    if t.starts_with("support:") || t.starts_with("support level ") {
+        return true;
+    }
+    let Some(resto) = t.strip_prefix("sk") else { return false };
+    let mut c = resto.chars();
+    let tres_palos = (0..3).all(|_| matches!(c.next(), Some('i' | 'l' | '1' | '|')));
+    let tras = c.as_str();
+    tres_palos && (tras.starts_with(':') || tras.starts_with(" level ") || tras.starts_with(" leve1 ") || tras.starts_with(" levei "))
+}
+
 /// ¿Una línea parece un premio del libro? «Nx nombre» (el OCR lee a veces «IX», «lx» o «ZX» por «1x» y «2x»),
-/// «Unique …», «… Orb of …», «… Rune of …», «Skill: …» o «Support: …».
+/// «Unique …», «… Orb of …», «… Rune of …», «Skill: …», «Skill Level 20: …» o «Support: …».
 fn parece_premio(texto: &str) -> bool {
     let t = texto.trim().to_lowercase();
     let digitos = t.chars().take_while(|c| c.is_ascii_digit()).count();
@@ -291,8 +303,7 @@ fn parece_premio(texto: &str) -> bool {
         || t.contains("unique")
         || t.contains("orb of")
         || t.contains("rune of")
-        || t.starts_with("skill:")
-        || t.starts_with("support:")
+        || parece_gema(&t)
 }
 
 /// ¿Hay encima de esta línea de premio otra línea de texto, cerca y solapada en horizontal? Es lo que deja el título del
@@ -342,6 +353,10 @@ mod tests {
     #[test]
     fn reconoce_el_libro_por_los_premios_y_no_confunde_otras_pantallas() {
         assert!(es_libro_de_runas(&[l("2x Orb of Chance"), l("Unique Boots"), l("Unique Gloves")], false));
+        assert!(es_libro_de_runas(
+            &[l("Skill Level 20: Conductive Runes"), l("Sklll Leve1 20: Repulsion"), l("Skill Level 20: Frostflame Nova")],
+            false
+        ));
         assert!(!es_libro_de_runas(&[l("Life"), l("Unique Boots"), l("Stash")], false));
     }
 
@@ -386,7 +401,10 @@ mod tests {
             v
         };
         let f = |v: &[u8]| firma_libro(v, w, h, alto);
-        assert_eq!(diferencia(&f(&base), &f(&pintar(400, 890))), 0.0);
+        // Los precios van pegados al borde derecho del libro y el tooltip abre justo a su derecha: ni los unos ni el
+        // otro caen en la columna de runas que se muestrea.
+        assert_eq!(diferencia(&f(&base), &f(&pintar(690, 890))), 0.0);
+        // Un cambio en la columna de runas (otra combinación) sí la cambia.
         assert!(diferencia(&f(&base), &f(&pintar(80, 230))) > 20.0);
         assert_eq!(diferencia(&f(&base), &[]), 255.0);
     }
