@@ -33,6 +33,7 @@ It combines a **quick in-game overlay** with a **full window for your second mon
 
 <br />
 
+[What sets it apart](#what-sets-doryanilab-apart) ·
 [Features](#main-features) ·
 [Screenshots](#screenshots) ·
 [Installation](#quick-install) ·
@@ -53,6 +54,19 @@ When you play _Path of Exile 2_, pricing rare items, knowing whether a piece rea
 - **Keeps the game in focus and the fight visible:** the overlay appears on the side opposite your cursor when you press `Ctrl+C` over an item, and closes with `Esc`. If you prefer, it can also hide by itself when you move the mouse away.
 - **Two synced views:** the compact overlay on top of the game and a main window for your second monitor (or for between maps) that remembers its position, size and screen.
 - **Local, with no telemetry:** your data, history, favorites and settings stay on your PC.
+
+---
+
+## What sets DoryaniLab apart?
+
+Most _Path of Exile 2_ tools focus only on price checking or a single mechanic. **DoryaniLab** connects the market, crafting, your real build and the game screen in one workflow:
+
+- **PoB2 built into every item and every trade listing:** pressing `Ctrl+C` on an item (without opening _Path of Building 2_) calculates the real change in **DPS, EHP, life, defences and resistances** for every compatible slot. It also **scores each trade listing against your build** so you can sort by real upgrade or upgrade per price, and includes **“Find upgrade”** to search the trade for the biggest upgrade within your budget.
+- **Your build compared against a guide, with real DPS/EHP impact:** load a guide from the in-game planner and see **what to upgrade first** —supports, passives and gear— ranked by how much DPS and EHP each change gives you, with the passive tree rendered using the game's art and one-click trade search.
+- **Crafting planner that tells you whether to craft or buy:** goes beyond showing tiers and weights; it computes the cheapest route to your target mods, tells you if buying is cheaper, **walks you through how to craft an item matching any trade listing**, includes an emulator (orbs, essences, omens and Abyss bones) and checks which materials you already have in your stash.
+- **On-screen reading for multiple mechanics with a single key (`F8`):** overlays prices directly in-game for **Expedition** (including Runeshape combinations and gem values), **Ritual**, **stash tabs**, and tiers in the **Well of Souls**, plus reads your **Vaal Temple** board to suggest room placements.
+- **“Your shop” price advisor and real profit per map:** compares your own public listings against the market to suggest raising, lowering or keeping each price, and tracks net profit per map after subtracting map investment.
+- **Overlay + second-monitor panel, 100% native and free:** built with **Tauri 2 + Rust** (lightweight, no Overwolf, no ads, no accounts or paywalls), in **English and Spanish**, with two synced views that never steal focus from the game.
 
 ---
 
@@ -172,6 +186,37 @@ It opens next to the item when you press `Ctrl+C`, without taking focus away fro
       <img src="docs/imagenes/en/overlay-mapa.png" alt="Overlay checking a Waystone" width="100%" />
       <br />
       <sub><strong>Map:</strong> verdict, Waystone numbers and mods by risk.</sub>
+    </td>
+  </tr>
+</table>
+
+### On-screen readings (`F8`)
+
+Shows the value of each reward right on top of the game UI with a single keypress:
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/imagenes/lectura-stash.jpg" alt="Price overlay on a Currency stash tab" width="100%" />
+      <br />
+      <sub><strong>Stash:</strong> value over each slot and tab total in Divines (with an eye button to hide them).</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/imagenes/lectura-ritual.jpg" alt="Price overlay on the Ritual favours window" width="100%" />
+      <br />
+      <sub><strong>Ritual:</strong> estimated price over each favour reward, highlighting the highest-value picks in green.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/imagenes/lectura-expedicion.jpg" alt="Price overlay on Expedition Runeshape Combinations" width="100%" />
+      <br />
+      <sub><strong>Expedition:</strong> value of each Runeshape combination aligned next to its reward.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/imagenes/lectura-pozo.jpg" alt="Tier overlay in The Well of Souls" width="100%" />
+      <br />
+      <sub><strong>Well of Souls:</strong> exact tier next to each option so you can pick at a glance.</sub>
     </td>
   </tr>
 </table>
