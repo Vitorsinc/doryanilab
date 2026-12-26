@@ -33,6 +33,7 @@ Combina un **overlay rápido sobre el juego** con un **panel completo para segun
 
 <br />
 
+[Qué lo hace diferente](#qué-hace-diferente-a-doryanilab) ·
 [Características](#características-principales) ·
 [Capturas](#capturas-de-la-interfaz) ·
 [Instalación](#instalación-rápida) ·
@@ -53,6 +54,19 @@ Al jugar a _Path of Exile 2_, valorar objetos raros, saber si una pieza mejora d
 - **Sin robarte el foco ni tapar el combate:** el overlay aparece en el lado opuesto al cursor al pulsar `Ctrl+C` sobre un objeto y se cierra con `Esc`; si lo prefieres, también puede ocultarse solo al apartar el ratón.
 - **Dos vistas sincronizadas:** el overlay compacto encima del juego y una ventana principal para tu segundo monitor (o para consultar entre mapas) que recuerda su posición, tamaño y pantalla.
 - **Todo en local y sin telemetría:** tus datos, historial, favoritos y ajustes permanecen en tu PC.
+
+---
+
+## ¿Qué hace diferente a DoryaniLab?
+
+Muchas herramientas de _Path of Exile 2_ se centran solo en consultar precios o en una mecánica concreta. **DoryaniLab** conecta el mercado, el crafteo, tu build real y la pantalla del juego en un mismo flujo:
+
+- **PoB2 integrado en cada objeto y en cada oferta del trade:** al pulsar `Ctrl+C` sobre un item (sin abrir _Path of Building 2_), calcula al instante el cambio real de **DPS, EHP, vida, defensas y resistencias** en cada hueco compatible. Además, **evalúa cada listado del trade contra tu build** para que puedas ordenar ofertas por mejora real o por mejora por precio, e incluye **«Buscar mejora»**, que busca en el trade la pieza que más sube tu personaje dentro de tu presupuesto.
+- **Tu build comparada con una guía, con impacto real:** carga una guía del planificador del juego y te dice exactamente **qué cambiar primero** —soportes, pasivas y piezas— calculando cuánto DPS y EHP te aporta cada cambio, con el árbol de pasivas dibujado con el arte del juego y búsqueda directa en el trade.
+- **Planificador de crafteo que decide si comprar o craftear:** no se limita a mostrar tiers y pesos; calcula la ruta más barata para llegar a tus mods, te dice si sale mejor comprarlo hecho, **te enseña por fases cómo craftear un item igual al de una oferta del trade**, incluye emulador (orbes, esencias, omens y huesos de Abyss) y cruza la receta con los materiales que ya tienes en tu stash.
+- **Lectura en pantalla de múltiples mecánicas con una sola tecla (`F8`):** muestra precios directamente sobre el juego en **Expedición** (incluyendo combinaciones de runas y valor de gemas), **Ritual**, **pestañas del stash** y tiers en el **Well of Souls**, además de leer tu tablero del **Templo Vaal** para proponer salas.
+- **Revisor de «Tu tienda» y beneficio real por mapa:** analiza tus propios anuncios públicos frente al mercado para aconsejarte si subir, bajar o mantener cada precio, y calcula tu beneficio neto por mapa descontando el coste de entrada.
+- **Overlay + panel para segundo monitor, 100 % nativo y libre:** construido en **Tauri 2 + Rust** (ligero, sin Overwolf, sin anuncios, sin cuentas ni funciones de pago), en **español e inglés**, con dos vistas sincronizadas que funcionan sin robar el foco al juego.
 
 ---
 
@@ -172,6 +186,37 @@ Se abre junto al objeto al pulsar `Ctrl+C`, sin quitarle el foco al juego:
       <img src="docs/imagenes/es/overlay-mapa.png" alt="Overlay con el chequeo de un Waystone" width="100%" />
       <br />
       <sub><strong>Mapa:</strong> veredicto, cifras del Waystone y mods según su riesgo.</sub>
+    </td>
+  </tr>
+</table>
+
+### Lecturas sobre el juego (`F8`)
+
+Muestra el valor de cada recompensa directamente encima de la interfaz del juego con una pulsación:
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/imagenes/lectura-stash.jpg" alt="Lectura de precios sobre una pestaña de Currency del stash" width="100%" />
+      <br />
+      <sub><strong>Stash:</strong> precio sobre cada hueco de la pestaña y total en Divines (con botón de ojo para ocultarlos).</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/imagenes/lectura-ritual.jpg" alt="Lectura de precios sobre el altar de Ritual" width="100%" />
+      <br />
+      <sub><strong>Ritual:</strong> precio estimado sobre cada recompensa del altar, destacando en verde las más valiosas.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/imagenes/lectura-expedicion.jpg" alt="Lectura de precios en Runeshape Combinations de Expedición" width="100%" />
+      <br />
+      <sub><strong>Expedición:</strong> valor de cada combinación de runas alineado junto a la recompensa.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/imagenes/lectura-pozo.jpg" alt="Lectura de tiers en el Well of Souls" width="100%" />
+      <br />
+      <sub><strong>Well of Souls:</strong> tier exacto junto a cada opción para elegir al instante.</sub>
     </td>
   </tr>
 </table>
