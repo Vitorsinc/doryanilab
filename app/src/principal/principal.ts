@@ -70,7 +70,7 @@ import {
 } from '../mapas';
 import { equipoDeBuild, huecosCambiados, pareceCodigo } from '../pob-codigo';
 import { botonesEquipar, etiquetaBasica, guardarEquipado, guardarPieza, itemFrenteAEquipadoHtml, leerEquipado, modsComparadosHtml, nombrePieza } from '../equipado';
-import { traducirHueco, etiquetaHueco, etiquetaVeredicto, nombreHuecoComparado, selectorHuecoHtml, formatearValorLinea, marcaPropiedad, marcasEquipado, mejorHueco, perdidosHtml, referenciaEquipado } from '../mejora';
+import { esHuecoPropio, traducirHueco, etiquetaHueco, etiquetaVeredicto, nombreHuecoComparado, selectorHuecoHtml, formatearValorLinea, marcaPropiedad, marcasEquipado, mejorHueco, perdidosHtml, referenciaEquipado } from '../mejora';
 import { abreviar, precioEn, redondear, redondearCorto } from '../ninja';
 import { cantidadHtml, precioHtml, restaurarSigla, urlMonedaTrade } from '../precio-html';
 import {
@@ -3023,7 +3023,9 @@ traducirPagina();
       return;
     }
 
-    const { huecos } = m;
+    const { huecos: todosHuecos } = m;
+    const otrosHuecos = todosHuecos.filter((h) => !esHuecoPropio(h));
+    const huecos = otrosHuecos.length ? otrosHuecos : todosHuecos;
     const basica = m.estado === "basica";
     // Con un item nuevo se elige el hueco donde más conviene, también en «Buscar mejora»; luego manda lo que se pulse.
     if (m.item.texto !== itemEnBuscarMejora) {
@@ -3036,7 +3038,7 @@ traducirPagina();
     buscarMejora?.comparar(activo.huecoOriginal);
     const cuerpo = basica ? modsComparadosHtml(m.item, activo.modsActual || [], activo.nImplicitosActual)
       : itemFrenteAEquipadoHtml(m.item, activo);
-    const nota = huecos.length > 1 ? `<div class="ficha-nota">${tx`Frente a ${escHtml(nombreHuecoComparado(activo, huecos))}`}</div>` : "";
+    const nota = huecos.length > 1 ? `<div class="ficha-nota">${tx`Frente a ${escHtml(nombreHuecoComparado(activo, todosHuecos))}`}</div>` : "";
     pintarFicha(m.item, nota + cuerpo);
     grid.innerHTML = tablaCambioHtml(huecos, activo, basica ? undefined : formatearDespuesLinea);
   }

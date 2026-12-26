@@ -39,7 +39,7 @@
 }
 
 /* Chips clicables en la línea de subtítulo (tipo de item, iLvl, Requiere nivel) */
-:is(.ov .top .sub, .item-card .item-sub) {
+:is(.ov .top .sub, .item-card .item-sub, .tip-item .top .sub) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -47,7 +47,7 @@
   gap: 3px;
 }
 
-:is(.ov .top, .item-card) .cab-sub-sep {
+:is(.ov .top, .item-card, .tip-item .top) .cab-sub-sep {
   opacity: 0.45;
   padding: 0 1px;
 }
@@ -83,6 +83,26 @@
   background: rgba(124, 140, 255, 0.14);
   border-color: var(--t-accent, #c9a04a);
   color: var(--texto, var(--text-main)) !important;
+}
+
+/* «Corrupto» en el rojo del juego, tanto en texto como en botón. */
+:is(.ov .top, .item-card, .tip-item .top) .is-corrupto,
+:is(.ov .top, .item-card) .cab-sub-btn.is-corrupto,
+:is(.ov .top, .item-card) .cab-sub-btn.is-corrupto:hover,
+:is(.ov .top, .item-card) .cab-sub-btn.is-corrupto:focus-visible {
+  color: #e03030 !important;
+}
+
+:is(.ov .top, .item-card) .cab-sub-btn.is-corrupto:hover {
+  background: rgba(224, 48, 48, 0.12);
+  border-color: rgba(224, 48, 48, 0.4);
+}
+
+:is(.ov .top, .item-card) .cab-sub-btn.is-corrupto.is-active,
+:is(.ov .top, .item-card) .cab-sub-btn.is-corrupto.is-active:hover {
+  background: rgba(224, 48, 48, 0.18);
+  border-color: #e03030;
+  color: #ff5555 !important;
 }
 
 /* En Price Check la línea va bajo la banda del título, con la letra de las propiedades. */

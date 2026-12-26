@@ -1677,7 +1677,7 @@ const ANCHO_FICHA: f64 = 340.0;
 /// Enseña la ficha de una oferta al lado del panel (vacío = la quita). Va en otra ventana para que el panel no se mueva:
 /// si se movía, saltaba y el ratón se salía del ojo.
 #[tauri::command]
-fn mostrar_ficha(app: AppHandle, html: String) {
+fn mostrar_ficha(app: AppHandle, html: String, interactivo: Option<bool>) {
     let Some(f) = app.get_webview_window("ficha") else { return };
     let hay = {
         let estado = app.state::<Arc<Estado>>();
@@ -1688,9 +1688,10 @@ fn mostrar_ficha(app: AppHandle, html: String) {
     let _ = app.emit_to("ficha", "ficha-html", if hay { html.as_str() } else { "" });
     // Al quitarla solo se vacía: es transparente y no recibe el ratón. Se oculta con el panel.
     if !hay {
+        let _ = f.set_ignore_cursor_events(true);
         return;
     }
-    let _ = f.set_ignore_cursor_events(true);
+    let _ = f.set_ignore_cursor_events(!interactivo.unwrap_or(false));
     colocar_ficha(&app);
     if let Some(h) = hwnd(&f) {
         sistema::mostrar_sin_foco(h);
@@ -1719,6 +1720,7 @@ fn colocar_ficha(app: &AppHandle) {
 fn ocultar_ficha(app: &AppHandle) {
     app.state::<Arc<Estado>>().panel.lock().unwrap().ficha = false;
     let Some(f) = app.get_webview_window("ficha") else { return };
+    let _ = f.set_ignore_cursor_events(true);
     let _ = app.emit_to("ficha", "ficha-html", "");
     let _ = f.hide();
     if let Some(h) = hwnd(&f) {

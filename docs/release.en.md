@@ -1,3 +1,14 @@
+New in 0.11.3:
+- Price Check: filter by granted skill level (`Grants Skill: Level …`) on sceptres, staves and wands.
+- Price Check: capitalized and clickable “Corrupted” badge in the header to filter corrupted items only.
+- Price Check: the trade eye tooltip now matches the item card style, centered, with a collapsible upgrade breakdown.
+- Price Check: mods symmetrically centered in both the overlay and the main window, and updated footer icons in the overlay.
+- Price Check: fixed: Relics now match their mods against the trade site’s `sanctum` group instead of appearing crossed out.
+- Price Check: fixed: usage descriptions on charms, relics, logbooks and other items no longer appear as mods, and `Twice Corrupted` marks the item as corrupted.
+- Price Check: fixed: magic logbooks, trial coins and inscribed ultimatums now filter by their trade category.
+- Price Check: fixed: matching mods with `+#` mid-sentence (`Bonded` runes, etc.) and `slower`/`shorter` antonyms.
+- Upgrade: fixed: the item itself no longer shows up in “Compare with” or in the Upgrade tab.
+
 New in 0.11.2:
 - Expedition: in the Runeshape Combinations book, gems show a trade button to check their price in one click and recalculate the best row.
 - Expedition: book price tags fill the space up to the right edge and stay visible even when the tooltip opens.

@@ -49,10 +49,11 @@ const SUFIJOS_TIPO: Array<[RegExp, Mod['tipo']]> = [
 ];
 
 /**
- * Líneas que nunca son mods aunque estén en una sección de mods. "Can only be equipped if you are
- * wielding a Bow" (carcajes) es un requisito del item; "Fractured Item" es una marca, no un mod buscable.
+ * Líneas que nunca son mods aunque estén en una sección de mods: marcas de estado ("Fractured Item",
+ * "Twice Corrupted"), requisitos ("Can only be equipped…") y textos de ayuda/uso de cada clase
+ * ("Used automatically…" en charms, "Right click…" en frascos, "Place this item…" en reliquias, etc.).
  */
-const NO_MOD = /^(Corrupted|Unidentified|Mirrored|Split|Unmodifiable|Sanctified|Fractured Item$|Note:|Requires|Item Level:|Stack Size:|Sockets:|Quality|Level:|Charm Slots:|Spirit:|Armour:|Evasion|Energy Shield:|Physical Damage:|Elemental Damage:|Critical|Attacks per Second:|Reload Time:|Block chance:|Waystone Tier:|Place into|Right click|Can be|Can only be|Travel to)/i;
+const NO_MOD = /^(Corrupted|Twice Corrupted|Unidentified|Mirrored|Split|Unmodifiable|Sanctified|Desecrated$|Fractured Item$|Note:|Requires|Required to\b|Item Level:|Stack Size:|Sockets:|Quality|Level:|Charm Slots:|Spirit:|Armour:|Evasion|Energy Shield:|Physical Damage:|Elemental Damage:|Critical|Attacks per Second:|Reload Time:|Block chance:|Waystone Tier:|Place into|Place this item\b|Right click|Shift click|Can be|Can only be|Travel to|Used automatically\b|Take this item\b|Drop this item\b|Consumed via\b|Consume at least\b|Open a Reliquary portal\b|Bring (?:this )?(?:to|proof)\b|Waystones can only|Tablets are consumed)/i;
 
 export function esTextoDePoe(texto: string): boolean {
   const t = texto.replace(/^\uFEFF/, '').trimStart();
@@ -97,7 +98,7 @@ export function parsearItem(textoCrudo: string): Item | null {
   for (const sec of secciones.slice(1)) {
     const esRequisitos = sec.some((l) => /^Requirements:$/i.test(l));
     for (const l of sec) {
-      if (l === 'Corrupted') item.corrupto = true;
+      if (l === 'Corrupted' || l === 'Twice Corrupted') item.corrupto = true;
       if (l === 'Unidentified') item.sinIdentificar = true;
       if (l === 'Fractured Item') item.fracturado = true;
       const nivel = /^Item Level:\s*(\d+)/.exec(l);
@@ -139,9 +140,11 @@ function extraerMods(secciones: string[][], rareza: Rareza): Mod[] {
       continue;
     }
     if (!pasadoNivel) continue;
-    // Texto de ambientación de los únicos: va en su propia sección, detrás de la de los explícitos (o solo, si
-    // no está identificado). Ahí solo se aceptan líneas con cabecera de copia avanzada o con etiqueta «(rune)», etc.
-    const esAmbientacion = rareza === 'Unique' && (avanzada || explicitosVistos || sinIdentificar) && !sec.some((l) => /^\{.*\}$/.test(l));
+    // En la copia avanzada toda sección de mods lleva cabecera «{ … }» (salvo runas/implícitos con sufijo), así que
+    // las secciones sin cabecera son descripciones de uso o ambientación. En copia normal, los únicos llevan la
+    // ambientación en su propia sección detrás de los explícitos (o sola si no está identificado).
+    const esAmbientacion = (avanzada || (rareza === 'Unique' && (explicitosVistos || sinIdentificar)))
+      && !sec.some((l) => /^\{.*\}$/.test(l));
     let pendiente: Pick<Mod, 'tier' | 'afijo'> = {};
     let aumento = 0;
     // En la copia avanzada de PoE2 los implícitos NO llevan "(implicit)": solo la cabecera

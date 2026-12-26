@@ -220,9 +220,79 @@ describe('parser: afijos, fracturado y líneas que no son mods', () => {
     expect(filtroDeLinea('Chaos DPS', filtros)).toBe(-1);
   });
 
+  it('si el item es corrupto, añade filtro opcional misc_filters.corrupted = true', () => {
+    const f = filtrosPropiedades(leerPropiedades(MONTANTE_RARO), false, true);
+    const idx = filtroDeLinea('Corrupted', f);
+    expect(idx).toBeGreaterThanOrEqual(0);
+    expect(f[idx].activo).toBe(false);
+    expect(filtrosDePropiedades(f)).toEqual({});
+    f[idx].activo = true;
+    expect(filtrosDePropiedades(f)).toEqual({
+      misc_filters: { filters: { corrupted: { option: 'true' } } },
+    });
+  });
+
   it('"Can only be equipped if you are wielding a Bow" es un requisito, no un mod', () => {
     const item = parsearItem(CARCAJ_AVANZADO)!;
     expect(item.mods.some((m) => /Can only be equipped/.test(m.texto))).toBe(false);
     expect(item.fracturado).toBeUndefined();
+  });
+
+  it('Grants Skill con nivel se filtra como stat del grupo skill y conserva el nivel en modo amplio', () => {
+    const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
+    t.indexarStats({
+      result: [{
+        id: 'skill',
+        entries: [
+          { id: 'skill.malice', text: 'Grants Skill: Level # Malice', type: 'skill' },
+          { id: 'skill.lightning_bolt', text: 'Grants Skill: Level # Lightning Bolt', type: 'skill' },
+          { id: 'skill.unique_breach_lightning_bolt', text: 'Grants Skill: Level # Lightning Bolt', type: 'skill' },
+        ],
+      }],
+    });
+    const cetro = parsearItem(`Item Class: Sceptres
+Rarity: Rare
+Brimstone Rod
+Omen Sceptre
+--------
+Spirit: 100
+--------
+Requires: Level 72, 133 Int
+--------
+Item Level: 80
+--------
+Grants Skill: Level 18 Malice
+Grants Skill: Shrapnel Trap
+--------
++20 to Intelligence`)!;
+
+    const f = filtrosPropiedades(leerPropiedades(cetro.texto), false, false, (v) => t.emparejarHabilidad(v));
+    const idx = filtroDeLinea('Grants Skill', f, 'Level 18 Malice');
+    expect(idx).toBeGreaterThanOrEqual(0);
+    expect(filtroDeLinea('Grants Skill', f, 'Shrapnel Trap')).toBe(-1);
+    expect(f[idx]).toMatchObject({
+      statId: 'skill.malice',
+      min: 18,
+      minBase: 18,
+      activo: false,
+      propiedad: { grupo: 'skill', id: 'skill.malice', exacto: true },
+    });
+    expect(aplicarModo(f, 'amplio')[idx].min).toBe(18);
+
+    f[idx].activo = true;
+    expect(filtrosDePropiedades(f)).toEqual({});
+    const consulta = t.consulta(cetro, f, { estado: 'securable', mismaBase: false }) as unknown as {
+      query: { stats: Array<{ type: string; filters: Array<{ id: string; value?: { min?: number } }> }> };
+    };
+    expect(consulta.query.stats[0].filters).toEqual([{ id: 'skill.malice', value: { min: 18 }, disabled: false }]);
+
+    // Habilidad con dos ids en el trade: genera grupo count para encontrar cualquiera de ellos.
+    const dup = t.emparejarHabilidad('Level 19 Lightning Bolt');
+    expect(dup).toEqual({
+      statId: 'skill.lightning_bolt',
+      alternativas: ['skill.unique_breach_lightning_bolt'],
+      statTexto: 'Grants Skill: Level # Lightning Bolt',
+      nivel: 19,
+    });
   });
 });

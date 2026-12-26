@@ -3561,7 +3561,7 @@ button.kbd.atajo-btn.is-capturing {
 .item-card .item-filtros .trade-filtros-tabla { width: 100%; border-collapse: collapse; }
 .trade-filtros-tabla tr.trade-mod-fila {
   display: grid;
-  grid-template-columns: minmax(28px, 1fr) auto minmax(88px, 1fr);
+  grid-template-columns: minmax(88px, 1fr) auto minmax(88px, 1fr);
   align-items: center;
   border-bottom: 0;
 }

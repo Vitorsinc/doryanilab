@@ -53,17 +53,23 @@ export interface Filtro {
  * `req_filters` (lvl). Estructura: `filters.<grupo>.filters.<id> = {min?, max?}`.
  */
 export interface PropiedadTrade {
-  grupo: 'type_filters' | 'equipment_filters' | 'req_filters' | 'misc_filters';
+  grupo: 'type_filters' | 'equipment_filters' | 'req_filters' | 'misc_filters' | 'skill';
   id: string;
   /** Cantidad exacta (sockets, calidad, nivel): el modo Amplio no la rebaja. */
   exacto?: boolean;
+  /** Opción fija del trade (p. ej. `corrupted: 'true'`), en vez de `{ min?, max? }`. */
+  opcion?: string;
 }
 
-/** Añade a `filters` del trade2 los filtros de propiedad activos con algún límite. */
-export function filtrosDePropiedades(filtros: Filtro[]): Record<string, { filters: Record<string, { min?: number; max?: number }> }> {
-  const salida: Record<string, { filters: Record<string, { min?: number; max?: number }> }> = {};
+/** Añade a `filters` del trade2 los filtros de propiedad activos con algún límite u opción. */
+export function filtrosDePropiedades(filtros: Filtro[]): Record<string, { filters: Record<string, { min?: number; max?: number } | { option: string }> }> {
+  const salida: Record<string, { filters: Record<string, { min?: number; max?: number } | { option: string }> }> = {};
   for (const f of filtros) {
-    if (!f.activo || !f.propiedad) continue;
+    if (!f.activo || !f.propiedad || f.statId) continue;
+    if (f.propiedad.opcion !== undefined) {
+      (salida[f.propiedad.grupo] ??= { filters: {} }).filters[f.propiedad.id] = { option: f.propiedad.opcion };
+      continue;
+    }
     const { value } = valorFiltro(f);
     if (!value) continue;
     (salida[f.propiedad.grupo] ??= { filters: {} }).filters[f.propiedad.id] = value;
@@ -200,6 +206,7 @@ const CATEGORIAS: Record<string, string> = {
 const CATEGORIAS_SIN_BASE: Record<string, string> = {
   'Life Flasks': 'flask.life', 'Mana Flasks': 'flask.mana', Charms: 'flask.charm', Relics: 'sanctum.relic',
   Waystones: 'map.waystone', Tablet: 'map.tablet', Tablets: 'map.tablet',
+  'Expedition Logbooks': 'map.logbook', 'Trial Coins': 'map.barya', 'Inscribed Ultimatum': 'map.ultimatum',
 };
 const CLASES_LOCALES = /Armours|Helmets|Gloves|Boots|Shields|Bucklers|Foci|Bows|Crossbows|Wands|Staves|Sceptres|Maces|Spears|Flails|Swords|Axes|Daggers|Claws|Talismans|Traps/;
 const CLASES_SIN_COMPRA_INMEDIATA = /^(?:Stackable Currency|Uncut (?:Skill|Spirit|Support) Gems|Map Fragments|Omen|Socketable|Augments)$/i;
@@ -267,7 +274,8 @@ const sinParentesis = (s: string) => s.replace(/\s*\([^()]*\)\s*$/, '');
 
 /** Clave que iguala lo que el trade escribe distinto: plural, números fijos, «an additional» y el paréntesis final. */
 const claveLaxa = (s: string) => norm(sinParentesis(s))
-  .replace(/\d+(?:\.\d+)?/g, '#')
+  .replace(/\+?\d+(?:\.\d+)?/g, '#')
+  .replace(/\+#/g, '#')
   .replace(/\ban? additional\b/g, '# additional')
   .replace(/[a-z]+/g, singular);
 
@@ -417,12 +425,19 @@ export class Trade {
    * exacto, los valores variables (`variables`).
    */
   emparejar(mod: Mod, clase: string, primero?: string): { stat: EntradaStat; alternativas: string[]; signo: 1 | -1; invertido?: boolean; variables?: Variable[] } | undefined {
-    const categorias = [...(primero ? [primero] : []), mod.tipo === 'crafted' || mod.tipo === 'fractured' ? 'explicit' : mod.tipo, 'explicit'];
+    const categorias = [
+      ...(primero ? [primero] : []),
+      ...(clase === 'Relics' ? ['sanctum'] : []),
+      mod.tipo === 'crafted' || mod.tipo === 'fractured' ? 'explicit' : mod.tipo,
+      'explicit',
+    ];
     const plantilla = plantillaMod(mod.texto);
     const variantes: Array<[string, 1 | -1, boolean]> = [
       [plantilla, 1, false],
       [plantilla.replace(/^\+#/, '#'), 1, false],
       [plantilla.replace(/^#/, '+#'), 1, false],
+      [plantilla.replace(/(^|\s)\+#/g, '$1#'), 1, false],
+      [plantilla.replace(/(^|\s)#/g, '$1+#'), 1, false],
     ];
     if (/(^|\s)-#/.test(plantilla)) {
       variantes.push(
@@ -430,8 +445,10 @@ export class Trade {
         [plantilla.replace(/(^|\s)-#/g, '$1#'), -1, false],
       );
     }
-    if (/ reduced /.test(plantilla)) variantes.push([plantilla.replace(/ reduced /, ' increased '), -1, true]);
-    if (/ less /.test(plantilla)) variantes.push([plantilla.replace(/ less /, ' more '), -1, true]);
+    if (/\breduced\b/i.test(plantilla)) variantes.push([plantilla.replace(/\breduced\b/gi, 'increased'), -1, true]);
+    if (/\bless\b/i.test(plantilla)) variantes.push([plantilla.replace(/\bless\b/gi, 'more'), -1, true]);
+    if (/\bslower\b/i.test(plantilla)) variantes.push([plantilla.replace(/\bslower\b/gi, 'faster'), -1, true]);
+    if (/\bshorter\b/i.test(plantilla)) variantes.push([plantilla.replace(/\bshorter\b/gi, 'longer'), -1, true]);
     const local = CLASES_LOCALES.test(clase);
     // El trade repite textos con ids distintos y no siempre marca cuál es la "(Local)" (p. ej. el crítico de las
     // armas), y hay piezas de armadura con la global (velocidad de ataque en guantes): se guardan todas.
@@ -462,6 +479,16 @@ export class Trade {
       }
     }
     return undefined;
+  }
+
+  /** Empareja una habilidad otorgada por el item («Level 18 Malice») contra el grupo `skill` del trade2. */
+  emparejarHabilidad(valor: string): { statId: string; alternativas: string[]; statTexto: string; nivel: number } | undefined {
+    const nivel = /^Level\s+(\d+)\b/i.exec(valor)?.[1];
+    if (!nivel) return undefined;
+    const lista = this.stats.get(`skill|${norm(plantillaMod(`Grants Skill: ${valor}`))}`);
+    if (!lista?.length) return undefined;
+    const [primero, ...resto] = lista;
+    return { statId: primero.id, alternativas: resto.map((s) => s.id), statTexto: primero.text, nivel: Number(nivel) };
   }
 
   /**
@@ -534,7 +561,7 @@ export class Trade {
     const categoria = categoriaDe(item);
     const { type_filters: tipoProp, ...otrosProp } = filtrosDePropiedades(filtros);
     const web = opciones.web === true;
-    const deStats = unaPorBloque(filtros.filter((f) => (web || f.activo) && f.statId && !f.propiedad));
+    const deStats = unaPorBloque(filtros.filter((f) => (web || f.activo) && f.statId));
     // Con varios ids solo se agrupan (count) si están activos: un grupo count sin filtros activos no encontraría nada.
     const agrupado = (f: Filtro) => !!f.statAlternativas?.length && (f.activo || !web);
     const query: Record<string, unknown> = {

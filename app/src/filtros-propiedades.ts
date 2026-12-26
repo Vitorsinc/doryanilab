@@ -27,9 +27,21 @@ const dos = (v: number) => v.toFixed(2);
 const eq = (grupo: PropiedadTrade['grupo'], id: string, exacto = false): PropiedadTrade =>
   (exacto ? { grupo, id, exacto } : { grupo, id });
 
+export type EmparejarHabilidad = (valor: string) => {
+  statId: string;
+  alternativas?: string[];
+  statTexto: string;
+  nivel: number;
+} | undefined;
+
 /** Índice del filtro que corresponde a una línea de propiedades («DPS (Q20)» usa el filtro «DPS»); -1 si el trade no la filtra. */
-export function filtroDeLinea(etiqueta: string, filtros: Filtro[]): number {
-  const inicio = `${etiqueta.replace(/ \(Q20\)$/, '')}: `;
+export function filtroDeLinea(etiqueta: string, filtros: Filtro[], valor?: string): number {
+  const base = etiqueta.replace(/ \(Q20\)$/, '');
+  if (valor !== undefined && base === 'Grants Skill') {
+    const exacto = `${base}: ${valor}`;
+    return filtros.findIndex((f) => f.propiedad !== undefined && f.mod.texto === exacto);
+  }
+  const inicio = `${base}: `;
   return filtros.findIndex((f) => f.propiedad !== undefined && f.mod.texto.startsWith(inicio));
 }
 
@@ -37,7 +49,12 @@ export function filtroDeLinea(etiqueta: string, filtros: Filtro[]): number {
  * Filas de propiedades del item para el trade, en el orden del tooltip. Solo las que el item tiene, salvo los sockets:
  * con `conSockets` (el item puede llevarlos) salen aunque tenga 0, con mínimo 1.
  */
-export function filtrosPropiedades(prop: Propiedades, conSockets = false): Filtro[] {
+export function filtrosPropiedades(
+  prop: Propiedades,
+  conSockets = false,
+  corrupto = false,
+  emparejarHabilidad?: EmparejarHabilidad,
+): Filtro[] {
   const a = prop.arma;
   const defs: Definicion[] = [
     { etiqueta: 'Item Level', valor: prop.nivelItem, texto: String, propiedad: eq('type_filters', 'ilvl', true) },
@@ -71,6 +88,30 @@ export function filtrosPropiedades(prop: Propiedades, conSockets = false): Filtr
       fila.minBase = min;
     }
     filas.push(fila);
+  }
+  if (emparejarHabilidad) {
+    for (const valor of prop.habilidades ?? []) {
+      const h = emparejarHabilidad(valor);
+      if (!h) continue;
+      filas.push({
+        mod: { texto: `Grants Skill: ${valor}`, tipo: 'explicit', valores: [h.nivel] },
+        statId: h.statId,
+        ...(h.alternativas?.length ? { statAlternativas: h.alternativas } : {}),
+        statTexto: h.statTexto,
+        propiedad: { grupo: 'skill', id: h.statId, exacto: true },
+        min: h.nivel,
+        minBase: h.nivel,
+        activo: false,
+      });
+    }
+  }
+  if (corrupto) {
+    filas.push({
+      mod: { texto: 'Corrupted: Yes', tipo: 'explicit', valores: [] },
+      propiedad: { grupo: 'misc_filters', id: 'corrupted', exacto: true, opcion: 'true' },
+      statTexto: tx`Filtro del trade: ${'corrupted'}`,
+      activo: false,
+    });
   }
   return filas;
 }

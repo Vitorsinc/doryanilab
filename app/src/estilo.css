@@ -193,22 +193,30 @@ input[type='checkbox'] { accent-color: #b8925a; }
 .barra-seleccion .acc { margin-left: auto; display: flex; gap: 4px; }
 .barra-seleccion button { padding: 0 8px; font-size: 12px; }
 
-/* Ficha del objeto de la oferta, en su propia ventana al lado del panel (ficha.ts) */
-.tip-item { position: fixed; top: 6px; left: 6px; width: 328px; max-height: calc(100vh - 12px); overflow: hidden; pointer-events: none;
-  padding: 10px 12px; background: rgba(12, 10, 9, 0.97); border: 1px solid var(--bronce-claro); outline: 1px solid var(--bronce); outline-offset: -4px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7); font-size: 13px; line-height: 1.35; color: var(--texto); }
+/* Ficha del objeto de la oferta, en su propia ventana al lado del panel (ficha.ts), con el mismo estilo que el overlay. */
+.tip-item { position: fixed; top: 6px; left: 6px; width: 328px; max-height: calc(100vh - 12px); overflow-y: auto; pointer-events: auto;
+  padding: 10px 12px; text-align: center;
+  background: linear-gradient(180deg, rgba(20, 16, 12, 0.97) 0%, rgba(11, 9, 7, 0.97) 100%);
+  border: 1px solid rgba(168, 135, 84, 0.52); border-radius: 4px;
+  box-shadow: inset 0 1px 0 rgba(243, 220, 158, 0.08), 0 14px 36px rgba(0, 0, 0, 0.78);
+  font-size: 13px; line-height: 1.35; color: var(--texto); }
 .tip-item.junto-al-panel { left: calc(var(--ancho-panel) + 6px); }
 /* Cabecera de la rareza a todo el ancho, como la del item consultado. */
 .tip-item .top { margin: -10px -12px 6px; cursor: default; }
 .tip-item .top h1 { font-size: 17px; }
 .tip-item .top .base { font-size: 14px; }
-.tip-cab { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 4px; }
-.tip-cab img { width: 44px; height: 44px; object-fit: contain; }
-.tip-datos { font-size: 12px; color: var(--tenue); }
-.tip-sep { height: 1px; margin: 4px 0; background: linear-gradient(90deg, transparent, var(--bronce), transparent); }
+.tip-item .top .sub { padding: 3px 8px 4px; }
+.tip-props { text-align: center; font: 13px/1.3 var(--cuerpo); }
+.tip-datos { font-size: 12px; color: var(--tenue); text-align: center; }
+.tip-sep { height: 1px; margin: 5px 0; background: linear-gradient(90deg, transparent, var(--bronce), transparent); }
+.tip-item .mod { text-align: center; }
 .tip-item .mod.coincide { font-weight: 600; }
 .tip-item .mod.coincide::before { content: '✓ '; color: #6fbf73; }
-.tip-pie { margin-top: 6px; padding-top: 4px; border-top: 1px solid #3a2f1d; font-size: 12px; color: var(--tenue); }
+.tip-item details > summary { list-style: none; cursor: pointer; user-select: none; text-align: center; }
+.tip-item details > summary::-webkit-details-marker { display: none; }
+.tip-item details > summary::before { content: '▸ '; display: inline-block; }
+.tip-item details[open] > summary::before { content: '▾ '; }
+.tip-item .faltan-oferta .perdido-linea { text-align: center; }
 
 /* Marcos por rareza: imágenes de src/arte-poe, puestas por arte.ts (<html class="arte-item">) */
 .arte-item .top.arte-white { --hdr-l: var(--hdr-white-l); --hdr-m: var(--hdr-white-m); --hdr-r: var(--hdr-white-r); --sep-arte: var(--sep-white); --hdr-h: 44px; --hdr-cap: 38px; }

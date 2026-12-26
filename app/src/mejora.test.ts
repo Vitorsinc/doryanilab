@@ -338,12 +338,22 @@ describe('hueco con el que se compara', () => {
     expect(mejorHueco(huecos)?.huecoOriginal).toBe('Ring 1');
   });
 
-  it('el usuario puede elegir otro, y el selector lo marca', () => {
+  it('el usuario puede elegir otro, y el selector oculta el propio hueco', () => {
     const huecos = conHuecoElegido(resumirMejora(resp(flojo, puesto), item), 'Ring 2');
     expect(mejorHueco(huecos)?.huecoOriginal).toBe('Ring 2');
-    expect(selectorHuecoHtml(huecos)).toMatch(/activo" data-comparar-con="Ring 2"/);
+    // Solo queda 1 hueco distinto del propio: no hay nada entre lo que elegir.
+    expect(selectorHuecoHtml(huecos)).toBe('');
     expect(mejorHueco(conHuecoElegido(huecos, null))?.huecoOriginal).toBe('Ring 1');
-    expect(selectorHuecoHtml(huecos.slice(1))).toBe('');
+    // Con 2 huecos distintos además del propio, salen solo esos dos (sin el propio).
+    const tres = resumirMejora(resp(
+      { ...flojo, hueco: 'Weapon 1', actual: 'Espada A' },
+      { ...flojo, hueco: 'Weapon 1 Set 3', actual: 'Espada B' },
+      { ...puesto, hueco: 'Weapon 2 Set 3', actual: 'Gale Band, Sapphire Ring' },
+    ), item);
+    const html = selectorHuecoHtml(tres);
+    expect(html).toContain('data-comparar-con="Weapon 1"');
+    expect(html).toContain('data-comparar-con="Weapon 1 Set 3"');
+    expect(html).not.toContain('data-comparar-con="Weapon 2 Set 3"');
   });
 
   it('con varios sets de armas, el primero también se nombra', () => {

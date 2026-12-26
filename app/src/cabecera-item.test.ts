@@ -54,6 +54,17 @@ describe('cabecera del item', () => {
     expect(partes({ item: parsearItem(UNICO)!, filtros: [] }).base).not.toContain('<button');
   });
 
+  it('un item corrupto muestra Corrupto con mayúscula y como botón seleccionable con trade', () => {
+    const corrupto = { ...anillo, corrupto: true };
+    const filtros = filtrosPropiedades(leerPropiedades(anillo.texto), false, true);
+    const conTrade = partes({ item: corrupto, filtros });
+    expect(conTrade.sub).toMatch(/data-accion="alternar-filtro" data-idx="\d+" aria-pressed="false"[^>]*>Corrupto</);
+    expect(conTrade.sub).not.toContain('>corrupto<');
+    const sinTrade = partes({ item: corrupto, filtros, conTrade: false });
+    expect(sinTrade.sub).toContain('Corrupto');
+    expect(sinTrade.sub).not.toContain('<button');
+  });
+
   it('Price Check la pinta en el título y no repite la base ni los niveles debajo', () => {
     const opts = { item: anillo, filtros: filtrosPropiedades(leerPropiedades(anillo.texto)), ajustes: AJUSTES_TRADE_DEFECTO };
     expect(renderCabeceraItemTrade(opts, 'rare')).toMatch(/item-base"><button[^>]*data-trade-accion="alternar-base"/);
