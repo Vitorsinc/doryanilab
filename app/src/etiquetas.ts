@@ -4,7 +4,7 @@ import './etiquetas.css';
 import './boton-trade.css';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { posicionarEtiqueta, type EtiquetaRune, type PayloadEtiquetas } from './etiquetas-pos';
+import { divisaDeTexto, posicionarEtiqueta, type EtiquetaRune, type PayloadEtiquetas } from './etiquetas-pos';
 import { iniciarFuente } from './fuentes';
 import { ICO_BALANZA } from './ico-balanza';
 import { precioHtml, restaurarSigla } from './precio-html';
@@ -65,6 +65,10 @@ function pintar(payload: PayloadEtiquetas): void {
     const div = document.createElement('div');
     const clases = ['etiqueta'];
     if (e.estado !== 'ok') clases.push(e.estado);
+    if (e.estado === 'ok') {
+      const divisa = divisaDeTexto(texto);
+      if (divisa) clases.push(`divisa-${divisa}`);
+    }
     if (e.mejor) clases.push('mejor');
     if (pos.centrado) clases.push('celda');
     if (pos.libro) clases.push('libro');
@@ -90,20 +94,20 @@ function pintar(payload: PayloadEtiquetas): void {
     div.style.fontSize = `${pos.fontSize}px`;
     div.style.minHeight = `${pos.alturaMinima}px`;
     if (pos.ancho !== undefined) div.style.width = `${pos.ancho}px`;
-    if (pos.libro) div.dataset.fuenteBase = String(pos.fontSize);
+    if (pos.libro || pos.centrado) div.dataset.fuenteBase = String(pos.fontSize);
     fragmento.appendChild(div);
   }
 
   contenedor.replaceChildren(fragmento);
-  ajustarAnchoLibro();
+  ajustarAnchos();
   aplicarOjo();
   avisarDondeEstan();
 }
 
-/** Ajusta la fuente en el DOM cuando el texto de una etiqueta del libro desborda el ancho disponible hasta el borde. */
-function ajustarAnchoLibro(): void {
+/** Ajusta la fuente en el DOM cuando una etiqueta del libro o de celda desborda su ancho disponible. */
+function ajustarAnchos(): void {
   if (!contenedor) return;
-  for (const el of contenedor.querySelectorAll<HTMLElement>('.etiqueta.libro:not(.consultar)')) {
+  for (const el of contenedor.querySelectorAll<HTMLElement>('.etiqueta.libro:not(.consultar), .etiqueta.celda')) {
     const base = Number(el.dataset.fuenteBase);
     if (!Number.isFinite(base) || base <= 0) continue;
     el.style.fontSize = `${base}px`;
@@ -137,11 +141,11 @@ function avisarDondeEstan(): void {
 
 // Al llegar la fuente o el icono de una divisa cambia el ancho.
 document.fonts.addEventListener('loadingdone', () => {
-  ajustarAnchoLibro();
+  ajustarAnchos();
   avisarDondeEstan();
 });
 document.addEventListener('load', () => {
-  ajustarAnchoLibro();
+  ajustarAnchos();
   avisarDondeEstan();
 }, true);
 
@@ -149,7 +153,7 @@ document.addEventListener('load', () => {
 document.addEventListener('error', (ev) => {
   if (ev.target instanceof HTMLImageElement) {
     restaurarSigla(ev.target);
-    ajustarAnchoLibro();
+    ajustarAnchos();
     avisarDondeEstan();
   }
 }, true);

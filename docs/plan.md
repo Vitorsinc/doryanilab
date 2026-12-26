@@ -30,3 +30,7 @@ https://claude.ai/artifact/RCYHc1DGRZAj935QbHd9F5
 - Qué ofrece la API oficial de GGG para PoE2, con sus normas y lo que falta: [api-oficial.md](api-oficial.md).
 - Trade oficial (`/api/trade2`), no documentado: una búsqueda por acción del usuario (analizar un item o pulsar Buscar) y respeto estricto de límites.
 - Mods, bases y pesos: RePoE PoE2, export de PoB2, poe2-toolkit; pesos de poe2db.
+
+## Ideas anotadas para versiones futuras
+
+- **Loadouts múltiples en Personaje**: selector de loadouts (p. ej. *Mapping* / *Bossing* / *Leveling*) con conjuntos independientes de equipo, skills, árbol y cálculo dentro de una misma build de PoB2.

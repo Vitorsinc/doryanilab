@@ -349,6 +349,34 @@ pub async fn pob_huecos(app: AppHandle, pob: tauri::State<'_, Pob>, build: Strin
     en_segundo_plano(pob.inner().clone(), peticion).await
 }
 
+/// Ficha completa del personaje de la build activa (stats, equipo, skills y árbol de pasivas).
+#[tauri::command]
+pub async fn pob_personaje(app: AppHandle, pob: tauri::State<'_, Pob>, build: String) -> Result<Value, String> {
+    let peticion = pob_calculo::peticion(&app, "personaje", &build, Value::Null)?;
+    en_segundo_plano(pob.inner().clone(), peticion).await
+}
+
+/// Aportación de cada pieza equipada («Si te quitas esta pieza») y pieza más floja del set activo.
+#[tauri::command]
+pub async fn pob_impacto_equipo(app: AppHandle, pob: tauri::State<'_, Pob>, build: String) -> Result<Value, String> {
+    let peticion = pob_calculo::peticion(&app, "impacto_equipo", &build, Value::Null)?;
+    en_segundo_plano(pob.inner().clone(), peticion).await
+}
+
+/// Impacto «Si desactivas esta gema» para el tooltip de una gema concreta.
+#[tauri::command]
+pub async fn pob_impacto_gema(app: AppHandle, pob: tauri::State<'_, Pob>, build: String, grupo: u32, gema: u32) -> Result<Value, String> {
+    let peticion = pob_calculo::peticion(&app, "impacto_gema", &build, json!({ "grupo": grupo, "gema": gema }))?;
+    en_segundo_plano(pob.inner().clone(), peticion).await
+}
+
+/// Optimizador automático sin guía: próximos nodos del árbol (1–3 puntos) y gemas de soporte alternativas.
+#[tauri::command]
+pub async fn pob_optimizador(app: AppHandle, pob: tauri::State<'_, Pob>, build: String, prioridad: String) -> Result<Value, String> {
+    let peticion = pob_calculo::peticion(&app, "optimizador", &build, json!({ "prioridad": prioridad }))?;
+    en_segundo_plano(pob.inner().clone(), peticion).await
+}
+
 /// Cuánto vale cada mod del trade para la build en un hueco. `pesos`: lo que importa cada estadística de PoB2.
 #[tauri::command]
 pub async fn pob_pesos(app: AppHandle, pob: tauri::State<'_, Pob>, build: String, hueco: String, pesos: std::collections::BTreeMap<String, f64>) -> Result<Value, String> {

@@ -29,7 +29,7 @@
 
 **Herramienta de escritorio todo-en-uno para _Path of Exile 2_ (Windows 10/11).**
 <br />
-Combina un **overlay rápido sobre el juego** con un **panel completo para segundo monitor**: tasación al instante, análisis real de mejoras con _Path of Building 2_, tu build comparada con una guía, precios del mercado, planificador de crafteo, chequeo de Waystones, planificador del templo Vaal, seguimiento de sesión y valor del stash. En español e inglés.
+Combina un **overlay rápido sobre el juego** con un **panel completo para segundo monitor**: tasación al instante, ficha completa de tu **Personaje** con _Path of Building 2_ y optimizador automático, tu build comparada con una guía, precios del mercado, planificador de crafteo, chequeo de Waystones, planificador del templo Vaal, seguimiento de sesión y valor del stash. En español e inglés.
 
 <br />
 
@@ -61,10 +61,10 @@ Al jugar a _Path of Exile 2_, valorar objetos raros, saber si una pieza mejora d
 
 Muchas herramientas de _Path of Exile 2_ se centran solo en consultar precios o en una mecánica concreta. **DoryaniLab** conecta el mercado, el crafteo, tu build real y la pantalla del juego en un mismo flujo:
 
-- **PoB2 integrado en cada objeto y en cada oferta del trade:** al pulsar `Ctrl+C` sobre un item (sin abrir _Path of Building 2_), calcula al instante el cambio real de **DPS, EHP, vida, defensas y resistencias** en cada hueco compatible. Además, **evalúa cada listado del trade contra tu build** para que puedas ordenar ofertas por mejora real o por mejora por precio, e incluye **«Buscar mejora»**, que busca en el trade la pieza que más sube tu personaje dentro de tu presupuesto.
-- **Tu build comparada con una guía, con impacto real:** carga una guía del planificador del juego y te dice exactamente **qué cambiar primero** —soportes, pasivas y piezas— calculando cuánto DPS y EHP te aporta cada cambio, con el árbol de pasivas dibujado con el arte del juego y búsqueda directa en el trade.
+- **PoB2 integrado en cada objeto, cada oferta y tu ficha de Personaje:** al pulsar `Ctrl+C` sobre un item (sin abrir _Path of Building 2_), calcula al instante el cambio real de **DPS, EHP, vida, defensas y resistencias** en cada hueco compatible. **Evalúa cada listado del trade contra tu build** para ordenar por mejora real o por mejora por precio, incluye **«Buscar mejora»** (también para joyas del árbol) dentro de tu presupuesto, y ofrece un menú completo de **Personaje** con Stats en vivo, inventario real de PoE2 con sockets/runas, Skills, Árbol y **Optimizador automático** que sugiere tus próximos nodos (1–3 puntos) y mejores supports sin necesidad de guía.
+- **Tu build comparada con una guía, con impacto real:** carga una guía del planificador del juego (o importa enlaces de `pobb.in` y `pastebin.com`) y te dice exactamente **qué cambiar primero** —soportes, pasivas y piezas— calculando cuánto DPS y EHP te aporta cada cambio, con el árbol de pasivas dibujado con el arte del juego y búsqueda directa en el trade.
 - **Planificador de crafteo que decide si comprar o craftear:** no se limita a mostrar tiers y pesos; calcula la ruta más barata para llegar a tus mods, te dice si sale mejor comprarlo hecho, **te enseña por fases cómo craftear un item igual al de una oferta del trade**, incluye emulador (orbes, esencias, omens y huesos de Abyss) y cruza la receta con los materiales que ya tienes en tu stash.
-- **Lectura en pantalla de múltiples mecánicas con una sola tecla (`F8`):** muestra precios directamente sobre el juego en **Expedición** (incluyendo combinaciones de runas y valor de gemas), **Ritual**, **pestañas del stash** y tiers en el **Well of Souls**, además de leer tu tablero del **Templo Vaal** para proponer salas.
+- **Lectura en pantalla de múltiples mecánicas con una sola tecla (`F8`):** muestra precios directamente sobre el juego en **Expedición** (incluyendo combinaciones de runas y valor de gemas), **Ritual**, **Nameless Seer** (Moment of Zen), **pestañas del stash** y tiers en el **Well of Souls**, además de leer tu tablero del **Templo Vaal** para proponer salas.
 - **Revisor de «Tu tienda» y beneficio real por mapa:** analiza tus propios anuncios públicos frente al mercado para aconsejarte si subir, bajar o mantener cada precio, y calcula tu beneficio neto por mapa descontando el coste de entrada.
 - **Overlay + panel para segundo monitor, 100 % nativo y libre:** construido en **Tauri 2 + Rust** (ligero, sin Overwolf, sin anuncios, sin cuentas ni funciones de pago), en **español e inglés**, con dos vistas sincronizadas que funcionan sin robar el foco al juego.
 
@@ -86,26 +86,26 @@ Muchas herramientas de _Path of Exile 2_ se centran solo en consultar precios o 
       </ul>
     </td>
     <td width="50%" valign="top">
-      <h3>Upgrade, con Path of Building 2</h3>
+      <h3>Personaje y Upgrade (Path of Building 2)</h3>
       <ul>
-        <li><strong>Tu build real, sin abrir PoB2:</strong> la calcula en segundo plano y dice cuánto cambian DPS, EHP, vida, defensas y resistencias en cada hueco compatible, también con varios weapon sets.</li>
-        <li><strong>Item copiado y pieza puesta, lado a lado:</strong> con la diferencia de cada mod y lo que perderías al cambiar.</li>
-        <li><strong>Buscar mejora:</strong> elige pieza, precio máximo y mods que pedir o evitar, y la app busca en el trade lo que más sube tu build.</li>
-        <li><strong>Carga tu personaje:</strong> con una build de PoB2, el código de poe.ninja o un archivo <code>.build</code> del planificador del juego.</li>
-        <li><strong>Cómo se calcula:</strong> elige habilidad, enemigo y condiciones para cada build.</li>
+        <li><strong>Ficha completa de Personaje, sin abrir PoB2:</strong> columna fija de <strong>Stats en vivo</strong> (con favoritos, desglose, requisitos y reservas), inventario real de PoE2 con sockets/runas o vista Lista con <code>% DPS / % EHP</code> y detección de <strong>«Pieza más floja»</strong>.</li>
+        <li><strong>Skills y Árbol interactivo:</strong> Espíritu disponible/total, impacto <strong>«Si la desactivas»</strong> en el tooltip de cada gema con el arte del juego, y árbol de pasivas con anillos de radio de joyas.</li>
+        <li><strong>Optimizador automático sin guía:</strong> calcula tus próximos nodos del árbol (1–3 puntos) y supports alternativos según prioridad (<em>Equilibrado / Daño / Supervivencia</em>).</li>
+        <li><strong>Upgrade y Buscar mejora:</strong> deltas en vivo en la columna de Stats al copiar un item y búsqueda en el trade (incluidas joyas del árbol) para encontrar la mayor mejora dentro de tu presupuesto.</li>
+        <li><strong>Importación y Cálculo en vivo:</strong> carga builds de PoB2, enlaces de <code>pobb.in</code> / <code>pastebin.com</code>, códigos de poe.ninja o <code>.build</code>, conservando tus condiciones de Cálculo si quieres.</li>
         <li><strong>PoB2 opcional:</strong> si no lo tienes, descarga su motor con un botón; si lo tienes, actualízalo desde la app.</li>
       </ul>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>Guía</h3>
+      <h3>Guía (integrada en Personaje)</h3>
       <ul>
-        <li><strong>Tu build frente a una guía:</strong> elige una del planificador del juego y mira qué te falta y qué te sobra.</li>
+        <li><strong>Tu build frente a una guía:</strong> elige una del planificador del juego desde la cabecera de Personaje y mira qué te falta y qué te sobra en equipo, skills y árbol.</li>
         <li><strong>Qué hacer ahora:</strong> los supports, pasivas y piezas más importantes, con el DPS y el EHP que cambia cada uno.</li>
-        <li><strong>Árbol de pasivas:</strong> dibujado con el arte del juego, con las diferencias marcadas.</li>
-        <li><strong>Equipo:</strong> qué mods de la guía cumple cada pieza, y un botón para buscarla en el trade.</li>
-        <li><strong>Tooltips:</strong> los de gemas, supports, items y pasivas, sin salir de la app.</li>
+        <li><strong>Árbol de pasivas:</strong> dibujado con el arte del juego y marcos oficiales, con las diferencias marcadas y salto directo desde la lista.</li>
+        <li><strong>Equipo:</strong> qué mods de la guía cumple cada pieza, insignias en el inventario y botón para buscarla en el trade.</li>
+        <li><strong>Tooltips:</strong> los de gemas, supports, items y pasivas con el arte oficial, sin salir de la app.</li>
       </ul>
     </td>
     <td width="50%" valign="top">
@@ -150,13 +150,13 @@ Muchas herramientas de _Path of Exile 2_ se centran solo en consultar precios o 
         <li><strong>Sesión:</strong> mapas por hora, tiempo por mapa, muertes y beneficio, a partir de <code>Client.txt</code>.</li>
         <li><strong>Loot de cada mapa:</strong> compara tu inventario antes y después. Desactivado por defecto.</li>
         <li><strong>Beneficio real:</strong> resta lo que te cuesta cada mapa y compara mapas y niveles en el histórico.</li>
-        <li><strong>Templo Vaal:</strong> <code>F8</code> lee tu tablero en el juego y el planificador propone qué salas colocar.</li>
+        <li><strong>Templo Vaal:</strong> <code>F8</code> lee tu tablero en el juego y el planificador propone qué salas colocar (incluida estrategia Propia y creador de distribución).</li>
       </ul>
     </td>
     <td width="50%" valign="top">
       <h3>Sobre el juego</h3>
       <ul>
-        <li><strong>Precios en Expedición y Ritual:</strong> con el valor de cada recompensa en pantalla.</li>
+        <li><strong>Precios en Expedición, Ritual y Nameless Seer:</strong> valor de cada recompensa sobre el juego, con colores según divisa.</li>
         <li><strong>Well of Souls:</strong> el tier de cada opción.</li>
         <li><strong>Chat:</strong> <code>F5</code> te lleva a tu escondite; añade atajos para otros comandos.</li>
         <li><strong>Tarjetas de compraventa (Beta):</strong> invita, comercia y responde a los whispers con un botón.</li>
@@ -402,7 +402,7 @@ DoryaniLab es gratis y lo seguirá siendo, sin funciones de pago. Si te sirve, p
 
 ## Licencia y créditos
 
-Distribuido bajo licencia **GNU General Public License v3.0 (GPL-3.0)**. Consulta el archivo [LICENSE](LICENSE) para más detalles. Las imágenes de `app/src/arte-poe/` (marcos de rareza e ilustraciones de clase) y `app/src/arte-arbol/` (árbol de pasivas) son arte de _Path of Exile 2_, © Grinding Gear Games, y no están cubiertas por esa licencia.
+Distribuido bajo licencia **GNU General Public License v3.0 (GPL-3.0)**. Consulta el archivo [LICENSE](LICENSE) para más detalles. Las imágenes de `app/src/arte-poe/` (marcos de rareza, adornos e ilustraciones), `app/src/arte-gemas/` (iconos y fondos de gemas) y `app/src/arte-arbol/` (árbol de pasivas) son arte de _Path of Exile 2_, © Grinding Gear Games, y no están cubiertas por esa licencia.
 
 Gracias a los proyectos de la comunidad que hacen posible el ecosistema de Path of Exile 2: **Path of Building Community (PoE2)** (MIT, [aviso](app/src-tauri/pob/LICENCIA-POB.md)), **poe.ninja**, **poe2scout** y **RePoE**.
 

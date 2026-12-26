@@ -23,3 +23,11 @@ html[data-modo-tema='claro'] {
   color: var(--mod-tipo);
   opacity: 1;
 }
+/* Fondo abisal sutil en líneas de mods desecrated (Abyss), solo en temas oscuros y fichas de guía. */
+html:not([data-modo-tema='claro']) :is(.item-card, .guia-carta, .ov, .tip-item) .tm-desecrated,
+html .guia-carta .tm-desecrated {
+  background-image: var(--mod-bg-abyss, none);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  border-radius: 2px;
+}

@@ -122,6 +122,7 @@ describe('mods a tener en cuenta y a evitar', () => {
     expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
     for (const t of ['Gale Coil', 'Sapphire Ring', 'iLvl 80', '+30% to Cold Resistance', '+85 to maximum Life', 'rarity-rare', 'bm-pm-corte']) expect(html).toContain(t);
     expect(piezaPuestaHtml({ nombre: 'Gale Coil', mods: ['+85 to maximum Life'] }, 'Ring 1')).not.toContain('<button');
+    expect(piezaPuestaHtml({ rareza: 'RARE', nombre: 'Storm Heart', base: 'Ruby', mods: ['+10% to Fire Resistance'] }, 'Jewel 26725', undefined, 2)).toContain('Equipado en Joya 2');
     expect(modDeLinea(trade.textosMods(), '+85 to maximum Life')).toBe('# to maximum Life');
     expect(modDeLinea(trade.textosMods(), '12% increased Attack Speed')).toBe('#% increased Attack Speed');
     expect(modDeLinea(trade.textosMods(), 'Otra cosa')).toBeUndefined();

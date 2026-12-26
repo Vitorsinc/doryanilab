@@ -22,6 +22,9 @@ pub struct Ajustes {
     /// Su nombre, para decir cuál era si la build deja de tenerla.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     nombre: Option<String>,
+    /// Variante / parte de la habilidad principal (1-indexed, p. ej. Sand-Enhanced / Blood-Enhanced).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    parte: Option<u32>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     config: BTreeMap<String, Value>,
 }
@@ -104,6 +107,19 @@ pub fn pob_calculo_guardar(app: AppHandle, build: String, ajustes: Ajustes) -> R
     let ruta = ruta_valida(&app, &build)?;
     let archivo = archivo(&app).ok_or_else(|| tr!("No se encuentra la carpeta de datos de la app", "Couldn't find the app data folder"))?;
     guardar(&archivo, &ruta, Some(ajustes)).map_err(|e| tr!("No se pudo guardar: {e}", "Couldn't save: {e}"))
+}
+
+/// Copia los ajustes de «Cómo se calcula» de una build a otra (al importar/actualizar manteniendo el Cálculo).
+#[tauri::command]
+pub fn pob_calculo_copiar(app: AppHandle, origen: String, destino: String) -> Result<(), String> {
+    let ruta_origen = ruta_valida(&app, &origen)?;
+    let ruta_destino = ruta_valida(&app, &destino)?;
+    let archivo = archivo(&app).ok_or_else(|| tr!("No se encuentra la carpeta de datos de la app", "Couldn't find the app data folder"))?;
+    let ajustes = leer(&archivo).remove(&clave(&ruta_origen));
+    if let Some(a) = ajustes {
+        guardar(&archivo, &ruta_destino, Some(a)).map_err(|e| tr!("No se pudo guardar: {e}", "Couldn't save: {e}"))?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -3,6 +3,21 @@
 
 export type EstadoEtiqueta = 'cargando' | 'ok' | 'desconocido' | 'consultar';
 export type ModoEtiqueta = 'linea' | 'celda' | 'libro';
+export type DivisaEtiqueta = 'exalted' | 'chaos' | 'divine';
+
+const DIVISAS_TEXTO = /\b(divines?|div|exaltados|exalted|exalt|ex|chaos)\b|\d\s+(c)\b/gi;
+
+/** Detecta la divisa principal de un precio ya formateado (en rangos como «3 ex–2 div», devuelve la mayor/última). */
+export function divisaDeTexto(texto: string): DivisaEtiqueta | undefined {
+  let encontrada: DivisaEtiqueta | undefined;
+  for (const m of texto.matchAll(DIVISAS_TEXTO)) {
+    const token = (m[1] ?? m[2] ?? '').toLowerCase();
+    if (token.startsWith('div')) encontrada = 'divine';
+    else if (token === 'chaos' || token === 'c') encontrada = 'chaos';
+    else if (token.startsWith('ex')) encontrada = 'exalted';
+  }
+  return encontrada;
+}
 
 export interface EtiquetaRune {
   /** Identifica el hueco, la fila o la opción a la que pertenece: se quita mientras un tooltip lo tape. */
@@ -16,7 +31,7 @@ export interface EtiquetaRune {
   mejor: boolean;
   /** Pestaña del stash cuyos precios enseña y oculta el ojo de esta etiqueta. */
   ojo?: string;
-  /** Desplazamiento vertical adicional en px CSS (p. ej. para bajar 3 px los valores del stash sin mover Ritual ni la caja del objeto). */
+  /** Desplazamiento vertical adicional en px CSS (p. ej. para bajar 4 px los valores del stash sin mover Ritual ni la caja del objeto). */
   dy?: number;
   /** 'linea' (por defecto, Well of Souls: a la derecha del texto), 'celda' (Ritual y stash: centrada abajo del objeto) o 'libro' (Expedición: a la derecha del texto del premio, alineada a la izquierda). */
   modo?: ModoEtiqueta;
@@ -108,14 +123,14 @@ export function posicionarEtiqueta(
 
   if (e.modo === 'celda') {
     const lado = Math.min(ancho, alto);
-    // Las horquillas («0,3–12 ex») se encogen para no pisar la celda de al lado.
-    const encoger = Math.min(1, 7 / Math.max(1, e.texto.length));
-    const fontSize = Math.max(FUENTE_MINIMA, Math.min(14, lado * 0.24) * encoger);
+    // Todas las celdas comparten el mismo tamaño y ocupan el ancho exacto de la casilla, centradas en ella.
+    const fontSize = Math.max(FUENTE_MINIMA, Math.min(14, lado * 0.24));
     const alturaMinima = fontSize + 4;
-    const cx = x + ancho / 2;
+    const anchoCaja = Math.max(0, ancho + 2);
+    const cx = x + (ancho - 2) / 2;
     const left = anchoVentanaCss > 0 ? Math.max(4, Math.min(anchoVentanaCss - 4, cx)) : Math.max(0, cx);
-    const top = Math.max(0, y + alto - alturaMinima - 2 + (e.dy ?? 0));
-    return { left, top, fontSize, alturaMinima, centrado: true };
+    const top = Math.max(0, Math.round(y + alto - alturaMinima - 2 + (e.dy ?? 0)));
+    return { left, top, fontSize, alturaMinima, ancho: anchoCaja, centrado: true };
   }
 
   const fontSize = Math.max(FUENTE_MINIMA, alto * FACTOR_FUENTE);

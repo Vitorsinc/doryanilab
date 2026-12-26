@@ -203,7 +203,7 @@ export function dpsDe(stats: Stats): number {
 }
 
 /** Traduce el nombre interno del hueco de PoB2 al español; si no se conoce, devuelve el original. */
-export function traducirHueco(hueco: string): string {
+export function traducirHueco(hueco: string, indice?: number): string {
   const directo = HUECOS_ES[hueco];
   if (directo) return directo;
   const anillo = /^Ring\s+(\d+)$/.exec(hueco);
@@ -212,6 +212,7 @@ export function traducirHueco(hueco: string): string {
   if (frasco) return tx`Frasco ${frasco[1]}`;
   const talisman = /^Charm\s+(\d+)$/.exec(hueco);
   if (talisman) return tx`Talismán ${talisman[1]}`;
+  if (/^Jewel\s+\d+$/.test(hueco)) return indice ? tx`Joya ${indice}` : tx('Joya');
   return hueco;
 }
 

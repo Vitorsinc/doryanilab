@@ -689,4 +689,45 @@ Place this item on the Relic Altar at the start of the Trial of the Sekhemas`)!;
       ['sanctum.stat_2287831219', 17, true],
     ]);
   });
+
+  it('empareja mods garantizados sin «100% chance to» contra «#% chance to …» con mínimo 100', () => {
+    const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
+    t.indexarStats({
+      result: [
+        {
+          id: 'implicit',
+          entries: [
+            { id: 'implicit.stat_3645995347', text: '#% chance to Intimidate enemies in your Presence on kill', type: 'implicit' },
+          ],
+        },
+        {
+          id: 'explicit',
+          entries: [
+            { id: 'explicit.stat_3645995347', text: '#% chance to Intimidate enemies in your Presence on kill', type: 'explicit' },
+          ],
+        },
+      ],
+    });
+    const espada = parsearItem(`Item Class: Two Hand Swords
+Rarity: Rare
+Morbid Fang
+Tyrant Blade
+--------
+Quality: +20% (augmented)
+--------
+Item Level: 82
+--------
+Intimidate enemies in your Presence on kill (implicit)
+--------
++29 to Dexterity`)!;
+
+    const [f] = t.filtros(espada, 0);
+    expect(f).toMatchObject({
+      statId: 'implicit.stat_3645995347',
+      statTexto: '#% chance to Intimidate enemies in your Presence on kill',
+      min: 100,
+      minBase: 100,
+      activo: false,
+    });
+  });
 });

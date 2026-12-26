@@ -110,6 +110,8 @@ struct Estado {
     lectura_libro_auto: AtomicBool,
     /// true = el altar de Ritual («FAVOURS») se lee solo, mirando la pantalla cada poco (apagada por defecto).
     lectura_ritual_auto: AtomicBool,
+    /// true = el vendedor de Moment of Zen (Nameless Seer, «BUY OR SELL») se lee solo (apagada por defecto).
+    lectura_vendedor_auto: AtomicBool,
     lectura_pozo_auto: AtomicBool,
     /// Generación de la capa cuando se pusieron las etiquetas del Well of Souls: si sigue igual, están a la vista.
     generacion_pozo: AtomicU64,
@@ -337,14 +339,14 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
                     }
                     OrigenEtiquetas::Ritual => {
                         let cuad = app.state::<Arc<Estado>>().ritual.lock().unwrap().ultima_cuadricula();
-                        let sobre_rejilla = cuad.as_ref().zip(app.cursor_position().ok()).is_some_and(|((gx, gy, c, _), pos)| {
+                        let sobre_rejilla = cuad.as_ref().zip(app.cursor_position().ok()).is_some_and(|((q, _), pos)| {
                             let rx = pos.x as f32 - rect.0 as f32;
                             let ry = pos.y as f32 - rect.1 as f32;
-                            rx >= *gx && rx <= *gx + ritual::COLUMNAS as f32 * *c && ry >= *gy && ry <= *gy + ritual::FILAS as f32 * *c
+                            rx >= q.x0 && rx <= q.x0 + ritual::COLUMNAS as f32 * q.celda && ry >= q.y0 && ry <= q.y0 + q.filas as f32 * q.celda
                         });
                         sobre_rejilla
                             || cuad
-                                .and_then(|(gx, gy, celda, _)| mirar_firma_rejilla_ritual(rect, ritual::Cuadricula { x0: gx, y0: gy, celda }))
+                                .and_then(|(q, _)| mirar_firma_rejilla_ritual(rect, q))
                                 .is_some_and(|actual| !ritual::cambio_rejilla_ritual(&firma, &actual))
                     }
                 };
@@ -775,7 +777,9 @@ fn capturar(app: &AppHandle) {
                     }
                 }
                 if !reconocido {
-                    if let Some((escena, firma)) = ritual::extraer_escena(&rgb, ancho, alto) {
+                    let escena_rejilla = ritual::extraer_escena(&rgb, ancho, alto)
+                        .or_else(|| registro::en_moment_of_zen().then(|| ritual::extraer_escena_vendedor(&rgb, ancho, alto)).flatten());
+                    if let Some((escena, firma)) = escena_rejilla {
                         let resultado = app.state::<Arc<Estado>>().ritual.lock().unwrap().procesar_captura(escena, firma.clone());
                         mostrar_etiquetas(&app, rect, firma, OrigenEtiquetas::Ritual);
                         let _ = app.emit("ritual-resuelto", resultado);
@@ -944,9 +948,10 @@ fn vigilar_libro(app: AppHandle) {
         let estado = app.state::<Arc<Estado>>();
         let auto_libro = estado.lectura_libro_auto.load(Ordering::Relaxed);
         let auto_ritual = estado.lectura_ritual_auto.load(Ordering::Relaxed);
+        let auto_vendedor = estado.lectura_vendedor_auto.load(Ordering::Relaxed);
         let auto_stash = estado.lectura_stash_auto.load(Ordering::Relaxed);
         let auto_pozo = estado.lectura_pozo_auto.load(Ordering::Relaxed);
-        let rect = if auto_libro || auto_ritual || auto_stash || auto_pozo { sistema::rect_juego_activo() } else { None };
+        let rect = if auto_libro || auto_ritual || auto_vendedor || auto_stash || auto_pozo { sistema::rect_juego_activo() } else { None };
         let Some(rect) = rect else {
             quitar(&app, &mut puesto, &mut ultima_celda_hover);
             fallos = 0;
@@ -1011,18 +1016,18 @@ fn vigilar_libro(app: AppHandle) {
             continue;
         }
 
-        // 1. Si Ritual ya está abierto, comprobar primero el hover sobre celdas «?» (incluso si el
-        //    tooltip tapa momentáneamente la cabecera) y después si la cabecera sigue abierta.
-        if auto_ritual && matches!(&puesto, Some((OrigenEtiquetas::Ritual, _, _))) {
+        // 1. Si Ritual o el vendedor de Moment of Zen ya están abiertos, comprobar primero el hover sobre celdas «?»
+        //    (incluso si el tooltip tapa momentáneamente la cabecera) y después si la rejilla sigue abierta.
+        if (auto_ritual || auto_vendedor) && matches!(&puesto, Some((OrigenEtiquetas::Ritual, _, _))) {
             let mut cursor_en_cuadricula = false;
             let cuad = estado.ritual.lock().unwrap().ultima_cuadricula();
-            if let Some((gx, gy, celda, _)) = cuad {
+            if let Some((q, _)) = cuad {
                 if let Ok(pos) = app.cursor_position() {
                     let rx = pos.x as f32 - rect.0 as f32;
                     let ry = pos.y as f32 - rect.1 as f32;
-                    let col = ((rx - gx) / celda).floor() as isize;
-                    let fila = ((ry - gy) / celda).floor() as isize;
-                    if col >= 0 && fila >= 0 && (col as usize) < ritual::COLUMNAS && (fila as usize) < ritual::FILAS {
+                    let col = ((rx - q.x0) / q.celda).floor() as isize;
+                    let fila = ((ry - q.y0) / q.celda).floor() as isize;
+                    if col >= 0 && fila >= 0 && (col as usize) < ritual::COLUMNAS && (fila as usize) < q.filas {
                         cursor_en_cuadricula = true;
                         let (c, f_idx) = (col as usize, fila as usize);
                         let necesita = estado.ritual.lock().unwrap().celda_necesita_hover(c, f_idx);
@@ -1044,11 +1049,7 @@ fn vigilar_libro(app: AppHandle) {
                 }
             }
 
-            let firma_actual = if let Some((gx, gy, celda, _)) = cuad {
-                mirar_firma_rejilla_ritual(rect, ritual::Cuadricula { x0: gx, y0: gy, celda })
-            } else {
-                None
-            };
+            let firma_actual = cuad.and_then(|(q, _)| mirar_firma_rejilla_ritual(rect, q));
             if let Some(actual) = firma_actual {
                 if matches!(&puesto, Some((OrigenEtiquetas::Ritual, f, g)) if *g == visibles && !ritual::cambio_rejilla_ritual(f, &actual)) {
                     fallos = 0;
@@ -1095,27 +1096,41 @@ fn vigilar_libro(app: AppHandle) {
             }
         }
 
-        // 3. Nuevo altar de Ritual (o cambio de Tribute/reroll).
-        if auto_ritual {
+        // 3. Nuevo altar de Ritual (o cambio de Tribute/reroll) y vendedor de Moment of Zen (Nameless Seer).
+        let buscar_vendedor = auto_vendedor && registro::en_moment_of_zen();
+        if auto_ritual || buscar_vendedor {
             if let Some((rgb_cab, w_cab, h_cab)) = mirar_cabecera_ritual(rect) {
-                if let Ok(lineas_cab) = ocr::leer_recorte(&rgb_cab, w_cab, h_cab) {
-                    if ritual::es_ventana_ritual(&lineas_cab).is_some() {
-                        fallos = 0;
-                        if puesto.is_some() {
-                            quitar(&app, &mut puesto, &mut ultima_celda_hover);
-                            thread::sleep(Duration::from_millis(150));
-                        }
-                        let (ancho, alto) = (rect.2.max(0) as usize, rect.3.max(0) as usize);
-                        if let Some(rgb) = sistema::capturar(rect.0, rect.1, rect.2, rect.3) {
-                            if let Some((escena, firma)) = ritual::extraer_escena(&rgb, ancho, alto) {
-                                let resultado = estado.ritual.lock().unwrap().procesar_captura(escena, firma.clone());
-                                ultima_celda_hover = None;
-                                cambios_ritual = 0;
-                                mostrar_etiquetas(&app, rect, firma.clone(), OrigenEtiquetas::Ritual);
-                                puesto = Some((OrigenEtiquetas::Ritual, firma, GENERACION_ETIQUETAS.load(Ordering::SeqCst)));
-                                let _ = app.emit("ritual-resuelto", resultado);
-                                continue;
-                            }
+                let es_ritual = auto_ritual
+                    && ocr::leer_recorte(&rgb_cab, w_cab, h_cab)
+                        .ok()
+                        .is_some_and(|lineas_cab| ritual::es_ventana_ritual(&lineas_cab).is_some());
+                // «BUY OR SELL» va en texto oscuro sobre banda dorada: necesita estirado de contraste claro.
+                let es_vendedor = !es_ritual
+                    && buscar_vendedor
+                    && ocr::leer_recorte_claro(&rgb_cab, w_cab, h_cab)
+                        .ok()
+                        .is_some_and(|lineas_cab| ritual::es_ventana_vendedor(&lineas_cab).is_some());
+                if es_ritual || es_vendedor {
+                    fallos = 0;
+                    if puesto.is_some() {
+                        quitar(&app, &mut puesto, &mut ultima_celda_hover);
+                        thread::sleep(Duration::from_millis(150));
+                    }
+                    let (ancho, alto) = (rect.2.max(0) as usize, rect.3.max(0) as usize);
+                    if let Some(rgb) = sistema::capturar(rect.0, rect.1, rect.2, rect.3) {
+                        let escena_rejilla = if es_ritual {
+                            ritual::extraer_escena(&rgb, ancho, alto)
+                        } else {
+                            ritual::extraer_escena_vendedor(&rgb, ancho, alto)
+                        };
+                        if let Some((escena, firma)) = escena_rejilla {
+                            let resultado = estado.ritual.lock().unwrap().procesar_captura(escena, firma.clone());
+                            ultima_celda_hover = None;
+                            cambios_ritual = 0;
+                            mostrar_etiquetas(&app, rect, firma.clone(), OrigenEtiquetas::Ritual);
+                            puesto = Some((OrigenEtiquetas::Ritual, firma, GENERACION_ETIQUETAS.load(Ordering::SeqCst)));
+                            let _ = app.emit("ritual-resuelto", resultado);
+                            continue;
                         }
                     }
                 }
@@ -1141,8 +1156,9 @@ fn vigilar_libro(app: AppHandle) {
 /// Lee con OCR el tooltip que PoE2 muestra alrededor del cursor `(mx, my)` dentro del juego.
 fn leer_tooltip_en(rect: (i32, i32, i32, i32), mx: i32, my: i32) -> Option<Vec<String>> {
     let alto = rect.3.max(1) as f32;
-    let x0 = (mx - (0.26 * alto) as i32).max(rect.0);
-    let y0 = (my - (0.36 * alto) as i32).max(rect.1);
+    let x0 = (mx - (0.34 * alto) as i32).max(rect.0);
+    // Los tooltips altos en la última fila (p. ej. fila 11 del vendedor) abren enteros hacia arriba.
+    let y0 = (my - (0.58 * alto) as i32).max(rect.1);
     let x1 = (mx + (0.42 * alto) as i32).min(rect.0 + rect.2);
     let y1 = (my + (0.36 * alto) as i32).min(rect.1 + rect.3);
     let (w, h) = (x1 - x0, y1 - y0);
@@ -1178,14 +1194,14 @@ fn aprender_de_ritual(app: &AppHandle, nombre: String) {
     let Some(rect) = sistema::rect_juego_activo() else { return };
     let Ok(pos) = app.cursor_position() else { return };
     let estado = app.state::<Arc<Estado>>();
-    let Some((gx, gy, celda, _)) = estado.ritual.lock().unwrap().ultima_cuadricula() else { return };
-    let col = ((pos.x as f32 - rect.0 as f32 - gx) / celda).floor() as isize;
-    let fila = ((pos.y as f32 - rect.1 as f32 - gy) / celda).floor() as isize;
-    if col < 0 || fila < 0 || col as usize >= ritual::COLUMNAS || fila as usize >= ritual::FILAS {
+    let Some((q, _)) = estado.ritual.lock().unwrap().ultima_cuadricula() else { return };
+    let col = ((pos.x as f32 - rect.0 as f32 - q.x0) / q.celda).floor() as isize;
+    let fila = ((pos.y as f32 - rect.1 as f32 - q.y0) / q.celda).floor() as isize;
+    if col < 0 || fila < 0 || col as usize >= ritual::COLUMNAS || fila as usize >= q.filas {
         return;
     }
     // La cabecera no basta: tras un reroll sin volver a leer, en cada celda hay ya otro objeto.
-    let Some(ahora) = mirar_firma_rejilla_ritual(rect, ritual::Cuadricula { x0: gx, y0: gy, celda }) else { return };
+    let Some(ahora) = mirar_firma_rejilla_ritual(rect, q) else { return };
     if !estado.ritual.lock().unwrap().sigue_el_altar(&ahora) {
         return;
     }
@@ -1276,7 +1292,7 @@ fn mirar_tapados(app: &AppHandle, rect: (i32, i32, i32, i32), lectura: tapado::L
     let rejilla = (lectura == tapado::Lectura::Ritual)
         .then(|| estado.ritual.lock().unwrap().ultima_cuadricula())
         .flatten()
-        .map(|(x, y, c, _)| (x as i32, y as i32, (ritual::COLUMNAS as f32 * c) as i32, (ritual::FILAS as f32 * c) as i32));
+        .map(|(q, _)| (q.x0 as i32, q.y0 as i32, (ritual::COLUMNAS as f32 * q.celda) as i32, (q.filas as f32 * q.celda) as i32));
     let lejos = raton.is_some_and(|r| tapado::lejos(lectura, (rect.2, rect.3), &pintadas, rejilla, r));
     // Al salir de un objeto su tooltip aún puede verse un instante: se espera a la siguiente vuelta.
     if std::mem::replace(lejos_antes, lejos) && lejos {
@@ -1303,7 +1319,7 @@ fn mirar_firma_rejilla_ritual(rect: (i32, i32, i32, i32), q: ritual::Cuadricula)
     let x = q.x0.floor().max(0.0) as i32;
     let y = q.y0.floor().max(0.0) as i32;
     let w = ((ritual::COLUMNAS as f32 * q.celda).ceil() as i32).min(rect.2 - x);
-    let h = ((ritual::FILAS as f32 * q.celda).ceil() as i32).min(rect.3 - y);
+    let h = ((q.filas as f32 * q.celda).ceil() as i32).min(rect.3 - y);
     if w <= 0 || h <= 0 {
         return None;
     }
@@ -1312,6 +1328,7 @@ fn mirar_firma_rejilla_ritual(rect: (i32, i32, i32, i32), q: ritual::Cuadricula)
         x0: q.x0 - x as f32,
         y0: q.y0 - y as f32,
         celda: q.celda,
+        filas: q.filas,
     };
     Some(ritual::firma_rejilla_ritual(&rgb, w as usize, h as usize, q_local))
 }
@@ -1365,6 +1382,12 @@ fn configurar_lectura_libro(app: AppHandle, automatica: bool) {
 #[tauri::command]
 fn configurar_lectura_ritual(app: AppHandle, automatica: bool) {
     app.state::<Arc<Estado>>().lectura_ritual_auto.store(automatica, Ordering::Relaxed);
+}
+
+/// Activa o desactiva la lectura automática del vendedor de Moment of Zen (Nameless Seer).
+#[tauri::command]
+fn configurar_lectura_vendedor(app: AppHandle, automatica: bool) {
+    app.state::<Arc<Estado>>().lectura_vendedor_auto.store(automatica, Ordering::Relaxed);
 }
 
 /// Activa o desactiva la lectura automática del Well of Souls.
@@ -1914,6 +1937,7 @@ fn main() {
         captura: Mutex::new((None, None)),
         lectura_libro_auto: AtomicBool::new(false),
         lectura_ritual_auto: AtomicBool::new(false),
+        lectura_vendedor_auto: AtomicBool::new(false),
         lectura_pozo_auto: AtomicBool::new(false),
         generacion_pozo: AtomicU64::new(0),
         etiquetas_pintadas: Mutex::default(),
@@ -2093,6 +2117,7 @@ fn main() {
             configurar_lectura_libro,
             etiquetas_pintadas,
             configurar_lectura_ritual,
+            configurar_lectura_vendedor,
             configurar_lectura_pozo,
             configurar_lectura_stash,
             configurar_lectura_inventario,
@@ -2110,6 +2135,10 @@ fn main() {
             pob::pob_craft,
             pob::pob_delta_trade,
             pob::pob_huecos,
+            pob::pob_personaje,
+            pob::pob_impacto_equipo,
+            pob::pob_impacto_gema,
+            pob::pob_optimizador,
             guias::guias_listar,
             guias::guia_comparar,
             guias::guia_cambios,
@@ -2125,6 +2154,7 @@ fn main() {
             pob_instalado::pob_instalado_volver,
             pob_calculo::pob_calculo,
             pob_calculo::pob_calculo_guardar,
+            pob_calculo::pob_calculo_copiar,
             registro::zona_actual,
             archivos::archivos_locales,
             registro::sesion_actual,

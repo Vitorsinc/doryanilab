@@ -1,4 +1,52 @@
+import { adj, direction, reachable } from './connections.mjs'
+
 const pitch = 6 / 7
+
+function diamondFraction({ w, h, pixels }, cx, cy, dx, dy, inner, match) {
+  if (cx < dx || cy < dy || cx + dx >= w || cy + dy >= h) return
+  let hits = 0
+  let samples = 0
+  for (let y = Math.ceil(cy - dy); y <= cy + dy; y++) {
+    const v = Math.abs(y - cy) / dy
+    for (let x = Math.ceil(cx - dx); x <= cx + dx; x++) {
+      const d = v + Math.abs(x - cx) / dx
+      if (d < inner || d > 1) continue
+      const k = 4 * (y * w + x)
+      if (match(pixels[k], pixels[k + 1], pixels[k + 2])) hits++
+      samples++
+    }
+  }
+  return hits / samples
+}
+
+export function pathConflicts(image, geometry, board, hand) {
+  if (!board || !hand || hand.partial || !hand.items.some((c) => c?.id === 'path')) return {}
+  const gold = (r, g, b) => r > 135 && g > 90 && b < g * 0.8
+  const selected = hand.positions.flatMap(({ x, y, size }, i) =>
+    diamondFraction(image, x, y, size * 0.64, size * 0.55, 0.58, gold) > 0.05 ? [i] : [],
+  )
+  const card = hand.items[selected[0]]
+  if (selected.length !== 1 || card?.id !== 'path') return {}
+  const { x, y, dx, dy } = geometry
+  const active = reachable(board)
+  const green = (r, g, b) => g > r + 6 && g > b + 7
+  const blocked = {}
+  let highlighted = 0
+  for (let i = 0; i < 81; i++) {
+    if (board[i] !== null) continue
+    const cx = x + ((i % 9) - Math.floor(i / 9)) * dx
+    const cy = y + ((i % 9) + Math.floor(i / 9)) * dy
+    const color = diamondFraction(image, cx, cy, dx * 0.94, dy * 0.94, 0, green)
+    const sources = adj[i].filter((j) => active.has(j) && board[j].id === 'path' && card.mask & direction(i, j))
+    if (color > 0.06) {
+      if (!sources.length) return {}
+      highlighted++
+    } else if (color < 0.01 && sources.length === 1 && sources[0] !== 76) {
+      blocked[sources[0]] = i
+    }
+  }
+  return highlighted >= 3 ? blocked : {}
+}
 
 function diagonalEdges({ w, h, g }) {
   const span = w + Math.ceil(h / pitch)

@@ -6,6 +6,8 @@ use serde::Serialize;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::SystemTime;
 
 /// Bytes finales del registro que se leen: de sobra para encontrar la última zona sin cargar el archivo entero.
 const COLA: u64 = 512 * 1024;
@@ -117,6 +119,37 @@ pub fn area_actual() -> Option<EventoArea> {
 pub fn es_refugio(area: &str) -> bool {
     let a = area.to_lowercase();
     a.starts_with("hideout") || a.contains("town") || a.contains("caravan") || area.contains("Hub")
+}
+
+/// true si el área corresponde al mapa único «Moment of Zen» (donde aparece el vendedor Nameless Seer).
+pub fn es_moment_of_zen(area: &EventoArea) -> bool {
+    let nombre = area.nombre.to_ascii_lowercase();
+    let id = area.area.to_ascii_lowercase();
+    nombre.contains("moment of zen")
+        || id.contains("momentofzen")
+        || id.contains("namelessseer")
+        || id.contains("mapuniquemerchant")
+}
+
+/// Comprueba si el personaje está ahora mismo en «Moment of Zen», cacheando por tamaño y fecha de `Client.txt`
+/// para no releer el registro en cada vuelta de la lectura automática.
+pub fn en_moment_of_zen() -> bool {
+    static CACHE: Mutex<Option<(PathBuf, u64, Option<SystemTime>, bool)>> = Mutex::new(None);
+    let Some(ruta) = buscar_registro() else { return false };
+    let Ok(meta) = std::fs::metadata(&ruta) else { return false };
+    let clave = (ruta.clone(), meta.len(), meta.modified().ok());
+    if let Ok(guard) = CACHE.lock() {
+        if let Some((r, l, t, res)) = guard.as_ref() {
+            if *r == clave.0 && *l == clave.1 && *t == clave.2 {
+                return *res;
+            }
+        }
+    }
+    let res = area_actual().is_some_and(|a| es_moment_of_zen(&a));
+    if let Ok(mut guard) = CACHE.lock() {
+        *guard = Some((clave.0, clave.1, clave.2, res));
+    }
+    res
 }
 
 /// Bytes finales que se leen para la sesión: cubre varias horas de juego.
@@ -264,5 +297,15 @@ mod pruebas {
     #[test]
     fn sin_zonas_devuelve_none() {
         assert_eq!(ultima_zona("hola\n[SCENE] Set Source [(null)]\n"), None);
+    }
+
+    #[test]
+    fn detecta_moment_of_zen() {
+        let zen_nombre = EventoArea { hora: String::new(), area: "MapUnique01".into(), nivel: 76, semilla: 1, nombre: "Moment of Zen".into() };
+        let zen_id = EventoArea { hora: String::new(), area: "MapMomentOfZen".into(), nivel: 76, semilla: 1, nombre: String::new() };
+        let otro = EventoArea { hora: String::new(), area: "HideoutShoreline".into(), nivel: 65, semilla: 1, nombre: "Shoreline Hideout".into() };
+        assert!(es_moment_of_zen(&zen_nombre));
+        assert!(es_moment_of_zen(&zen_id));
+        assert!(!es_moment_of_zen(&otro));
     }
 }

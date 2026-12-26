@@ -1,6 +1,7 @@
 import { bossRoute } from './rush.mjs'
 import { reservedSlot } from './snake.mjs'
 import { restricted, biomes } from './rooms.mjs'
+import { layoutOf, layoutStatus } from './target.mjs'
 import {
   afterRun,
   atlasRules,
@@ -255,7 +256,7 @@ function optionalRewards(board, projected, base, cards, picks, open, optionalKey
       const { card, index } = entry
       const choice =
         card.id === 'access' ? optionalKey && royalChoice(board, projected, moves, cards, open, entry) : slot
-      if (!choice) return []
+      if (!choice || choice.replaces === card.id) return []
       const move = {
         index,
         i: choice.i,
@@ -276,6 +277,13 @@ function optionalRewards(board, projected, base, cards, picks, open, optionalKey
   return { ...base, board: withRewards(board, moves), moves, optional: optional.map((c) => c.move) }
 }
 
+export function planEncounter(state) {
+  const { board, encounter, atlasReady, rush, recovering, farm } = state
+  const rules = { ...atlasRules(recovering ? { ...state, rush: false } : state), layout: layoutOf(state) }
+  const farmAltar = recovering && encounter.kind === 'altar'
+  return encounterPlan(board, encounter, atlasReady, rush && !farmAltar, rules, farm)
+}
+
 export function encounterPlan(
   board,
   event,
@@ -290,7 +298,8 @@ export function encounterPlan(
   const projected = afterRun(board, { ...rules, architectDefeated: event.area !== 'Present' }).board
   const active = reachable(projected)
   const open = growthTiles(projected, active)
-  const chain = rush ? null : snakeProfile(projected, active, farm, rules)
+  const chain = snakeProfile(projected, active, farm, rules)
+  const kept = rules.layout && layoutStatus(projected, rules.layout)
   const priority = atlasReady ? ['reward', 'gems', 'access'] : ['access', 'reward', 'gems']
   const rank = (id) => (priority.includes(id) ? priority.indexOf(id) : priority.length)
   const cards = event.cards
@@ -300,7 +309,7 @@ export function encounterPlan(
       const score = (i) => {
         const near = adj[i].filter((j) => active.has(j))
         return (
-          (reservedSlot(chain, i) ? -60 : 0) +
+          (reservedSlot(chain, i) || kept?.landing.has(i) || rules.layout?.[i] ? -60 : 0) +
           (id === 'access' && i === atziriDoor ? 120 : 0) +
           (near.length ? 100 - near.length : 0) +
           (id === 'access' ? 12 - Math.floor(i / 9) - Math.abs((i % 9) - 4) : 0)
