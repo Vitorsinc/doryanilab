@@ -17,7 +17,7 @@
   /* Textos de la ficha del item: los mismos que en Price Check (principal.css). */
   --rarity-currency: #aa9e82;
   --mod-color: #8888ff;
-  --titulo: 'Fontin SmallCaps', 'Fontin', 'Alegreya SC', Georgia, serif;
+  --titulo: 'Alegreya SC', 'Fontin SmallCaps', 'Fontin', Georgia, serif;
   --cuerpo: 'Fontin', 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
 

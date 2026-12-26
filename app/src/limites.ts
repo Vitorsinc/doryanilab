@@ -13,7 +13,8 @@ export function opcionesMargen(actual?: number): string {
 /** Campos mínimo y máximo de un filtro; vacío = sin límite. `prefijo`: atributo con el índice (data-min o data-trade-min). */
 export function limitesHtml(f: Filtro, i: number, prefijo: 'data-' | 'data-trade-' = 'data-'): string {
   const mal = rangoInvalido(f);
-  const base = valorMod(f.mod) ?? f.min ?? 0;
+  const v = valorMod(f.mod);
+  const base = (v !== undefined && (f.invertido || (f.minBase !== undefined && f.minBase < 0 && v > 0)) ? -v : v) ?? f.min ?? 0;
   const campo = (cual: 'min' | 'max', valor: number | undefined) => {
     const clases = `${cual === 'min' ? 'min' : 'min max'}${mal ? ' invalido' : ''}${cual === 'min' && f.editado ? ' editado' : ''}`;
     const ayuda = cual === 'min' && f.editado ? tx(' title="Editado a mano: el modo Rápido/Amplio no lo cambia"') : '';
@@ -33,8 +34,8 @@ export function pasoLimite(texto: string, base: number, sentido: 1 | -1, grande 
   const abs = Math.abs(actual);
   const paso = abs < 10 && !(Number.isInteger(actual) && Number.isInteger(base)) ? 0.1 : abs >= 100 ? 5 : 1;
   const nuevo = Number((actual + sentido * paso * (grande ? 10 : 1)).toFixed(2));
-  // Un valor positivo no baja de 0: casi ningún mod pasa de positivo a negativo.
-  return actual >= 0 && nuevo < 0 ? 0 : nuevo;
+  // Un valor positivo no baja de 0 en mods positivos: casi ningún mod pasa de positivo a negativo.
+  return actual >= 0 && base >= 0 && nuevo < 0 ? 0 : nuevo;
 }
 
 /**

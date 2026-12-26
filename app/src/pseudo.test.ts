@@ -100,6 +100,23 @@ describe('filtrosDerivados', () => {
     expect(info.length).toBe(2);
     expect(info.every((x) => x.statId === undefined && x.min === undefined)).toBe(true);
   });
+
+  it('formatea y pre-rellena sumas negativas sin "+-"', () => {
+    const ventor = parsearItem(`Item Class: Rings
+Rarity: Unique
+Ventor's Gamble
+Gold Ring
+--------
+Item Level: 80
+--------
+-36% to Fire Resistance
+-36% to Cold Resistance
++5% to Lightning Resistance`)!;
+    const total = filtrosDerivados(ventor, 0.1).find((x) => x.statId === 'pseudo.pseudo_total_elemental_resistance')!;
+    expect(total.mod.texto).toBe('-67% total Elemental Resistance');
+    expect(total.min).toBe(-67);
+    expect(total.minBase).toBe(-67);
+  });
 });
 
 describe('modo Amplio', () => {

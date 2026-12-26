@@ -13,7 +13,7 @@ const BASE: EtiquetaRune = {
 
 describe('etiquetas-pos — posicionamiento sobre el juego', () => {
   it('coloca la etiqueta a la derecha con hueco de 0,5 × alto, tamaño ≈ 0,85 × alto y centrada verticalmente (dpr = 1)', () => {
-    const pos = posicionarEtiqueta(BASE, 1, 2557);
+    const pos = posicionarEtiqueta(BASE, 1, 2557, 1440);
 
     // Borde derecho = 524 + 191 = 715; hueco = 0,5 * 20 = 10 → left = 725
     expect(pos.left).toBeCloseTo(725, 5);
@@ -34,7 +34,7 @@ describe('etiquetas-pos — posicionamiento sobre el juego', () => {
       estado: 'ok',
       mejor: true,
     };
-    const pos = posicionarEtiqueta(e, 1.5, 1705);
+    const pos = posicionarEtiqueta(e, 1.5, 1705, 1440);
 
     // En CSS: x = 360, y = 300, ancho = 120, alto = 16; hueco = 8 → left = 488
     expect(pos.left).toBeCloseTo(488, 5);
@@ -54,7 +54,7 @@ describe('etiquetas-pos — posicionamiento sobre el juego', () => {
       estado: 'ok',
       mejor: false,
     };
-    const pos = posicionarEtiqueta(cercaDelBorde, 1, 1280);
+    const pos = posicionarEtiqueta(cercaDelBorde, 1, 1280, 720);
 
     // Debe quedar claramente a la izquierda del comienzo de la línea (x = 1050) y dentro de la ventana
     expect(pos.left).toBeGreaterThanOrEqual(0);
@@ -73,7 +73,7 @@ describe('etiquetas-pos — posicionamiento sobre el juego', () => {
       estado: 'ok',
       mejor: false,
     };
-    const pos = posicionarEtiqueta(arribaIzq, 1, 120);
+    const pos = posicionarEtiqueta(arribaIzq, 1, 120, 120);
     expect(pos.left).toBeGreaterThanOrEqual(0);
     expect(pos.top).toBeGreaterThanOrEqual(0);
   });
@@ -89,10 +89,59 @@ describe('etiquetas-pos — posicionamiento sobre el juego', () => {
       mejor: true,
       modo: 'celda',
     };
-    const pos = posicionarEtiqueta(celda, 1, 1920);
+    const pos = posicionarEtiqueta(celda, 1, 1920, 1080);
     expect(pos.centrado).toBe(true);
     expect(pos.left).toBeCloseTo(306 + 105 / 2, 5);
     expect(pos.top).toBeGreaterThan(266 + 180);
     expect(pos.top + pos.alturaMinima).toBeLessThanOrEqual(266 + 210);
+
+    const conDy = posicionarEtiqueta({ ...celda, dy: 2 }, 1, 1920, 1080);
+    expect(conDy.top).toBeCloseTo(pos.top + 2, 5);
+  });
+
+  it('en modo libro (Expedición) ocupa desde el fin del texto hasta el borde derecho del libro y encoge textos largos', () => {
+    const corta: EtiquetaRune = {
+      ...BASE,
+      texto: '40 ex',
+      modo: 'libro',
+    };
+    const pos = posicionarEtiqueta(corta, 1, 2560, 1440);
+    const fontBase = 1440 * 0.0115;
+
+    expect(pos.libro).toBe(true);
+    expect(pos.fontSize).toBeCloseTo(fontBase, 5);
+    expect(pos.left).toBeCloseTo(524 + 191 + 1440 * 0.003, 5);
+    expect(pos.ancho).toBeDefined();
+    expect(pos.left + pos.ancho!).toBeCloseTo(1440 * 0.543, 5);
+    expect(pos.alturaMinima).toBeCloseTo(fontBase + 8, 5);
+    expect(pos.top + pos.alturaMinima / 2).toBeCloseTo(268 + 20 / 2, 5);
+
+    const larga = posicionarEtiqueta({ ...BASE, texto: '≈ 12,4 div', modo: 'libro' }, 1, 2560, 1440);
+    const sinPrecio = posicionarEtiqueta({ ...BASE, texto: 'sin precio', estado: 'desconocido', modo: 'libro' }, 1, 2560, 1440);
+    const balanza = posicionarEtiqueta({ ...BASE, texto: '', estado: 'consultar', modo: 'libro' }, 1, 2560, 1440);
+
+    expect(larga.left).toBeCloseTo(pos.left, 5);
+    expect(larga.ancho).toBeCloseTo(pos.ancho!, 5);
+    expect(larga.alturaMinima).toBeCloseTo(pos.alturaMinima, 5);
+    expect(larga.fontSize).toBeLessThan(fontBase);
+    expect(larga.fontSize).toBeGreaterThanOrEqual(9);
+
+    expect(sinPrecio.left).toBeCloseTo(pos.left, 5);
+    expect(sinPrecio.ancho).toBeCloseTo(pos.ancho!, 5);
+    expect(sinPrecio.alturaMinima).toBeCloseTo(pos.alturaMinima, 5);
+    expect(sinPrecio.fontSize).toBeLessThan(fontBase);
+    expect(sinPrecio.fontSize).toBeGreaterThanOrEqual(9);
+
+    expect(balanza.left).toBeCloseTo(pos.left, 5);
+    expect(balanza.ancho).toBeCloseTo(pos.ancho!, 5);
+    expect(balanza.alturaMinima).toBeCloseTo(pos.alturaMinima, 5);
+    expect(balanza.fontSize).toBeCloseTo(fontBase, 5);
+
+    // Con dpr 1,5 las coordenadas se dividen y la fuente depende solo del alto en CSS.
+    const posDpr = posicionarEtiqueta({ ...corta, x: 786, y: 402, ancho: 287, alto: 30 }, 1.5, 1705, 1440);
+    expect(posDpr.libro).toBe(true);
+    expect(posDpr.left).toBeCloseTo(786 / 1.5 + 287 / 1.5 + 1440 * 0.003, 5);
+    expect(posDpr.left + posDpr.ancho!).toBeCloseTo(1440 * 0.543, 5);
+    expect(posDpr.top + posDpr.alturaMinima / 2).toBeCloseTo(402 / 1.5 + 30 / 1.5 / 2, 5);
   });
 });

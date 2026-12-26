@@ -44,6 +44,7 @@ const ALFA_VISIBLE: u8 = 80;
 const SCORE_MIN_1X1: f32 = 0.42;
 const MARGEN_MIN_1X1: f32 = 0.03;
 const SCORE_MIN_MULTI: f32 = 0.55;
+const SCORE_MIN_MULTI_CAJA_EMPATE: f32 = 0.62;
 const MARGEN_MIN_MULTI: f32 = 0.10;
 const SCORE_MIN_APRENDIDO: f32 = 0.80;
 const MARGEN_MIN_APRENDIDO: f32 = 0.04;
@@ -69,6 +70,7 @@ const VARIANTES_OMEN: &[(f32, f32, f32)] = &[
     (0.78, 0.0, 0.0),
 ];
 const VARIANTES_CURRENCY: &[(f32, f32, f32)] = &[(1.0, 0.0, 0.0), (0.78, 0.0, 0.0)];
+const VARIANTES_ARMA_FINA: &[(f32, f32, f32)] = &[(1.0, 0.0, 0.0), (1.0, -0.04, 0.0), (1.0, 0.04, 0.0)];
 const VARIANTES_UNICA: &[(f32, f32, f32)] = &[(1.0, 0.0, 0.0)];
 
 #[derive(Clone, Copy, Debug)]
@@ -140,6 +142,28 @@ pub struct ResultadoRitual {
     pub items: Vec<ItemDetectado>,
 }
 
+/// Rectángulo detectado en la cuadrícula por las esquinas ornamentadas (`TL`/`BR`) de un objeto único o raro.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CajaMarco {
+    pub col: usize,
+    pub fila: usize,
+    pub cw: usize,
+    pub ch: usize,
+}
+
+impl CajaMarco {
+    pub fn contiene(&self, col: usize, fila: usize) -> bool {
+        col >= self.col && col < self.col + self.cw && fila >= self.fila && fila < self.fila + self.ch
+    }
+
+    pub fn solapa(&self, col: usize, fila: usize, cw: usize, ch: usize) -> bool {
+        col < self.col + self.cw
+            && col + cw > self.col
+            && fila < self.fila + self.ch
+            && fila + ch > self.fila
+    }
+}
+
 /// Datos mínimos de una captura de Ritual (sin enviar píxeles a JS).
 #[derive(Clone)]
 pub struct EscenaRitual {
@@ -149,6 +173,7 @@ pub struct EscenaRitual {
     pub ocupadas: Vec<bool>,
     pub pilas: Vec<u32>,
     pub mini_rgb: Vec<u8>,
+    pub cajas_marco: Vec<CajaMarco>,
     pub items: Vec<ItemDetectado>,
 }
 
@@ -286,6 +311,8 @@ impl MotorRitual {
                 VARIANTES_OMEN
             } else if ent.cw == 1 && ent.ch == 1 && matches!(ent.tipo.as_str(), "Currency" | "Fragments" | "Runes" | "Essences" | "SoulCores") {
                 VARIANTES_CURRENCY
+            } else if ent.cw == 1 && ent.ch >= 3 {
+                VARIANTES_ARMA_FINA
             } else {
                 VARIANTES_UNICA
             };
@@ -411,6 +438,38 @@ impl MotorRitual {
             };
             escena.items[pos] = nuevo.clone();
             (ya_igual, nuevo)
+        } else if let Some(caja) = escena.cajas_marco.iter().copied().find(|c| c.contiene(col, fila)) {
+            let solapa = escena.items.iter().any(|it| caja.solapa(it.col, it.fila, it.cw, it.ch));
+            if solapa || info.cw != caja.cw || info.ch != caja.ch {
+                return None;
+            }
+            let idx_celda = caja.fila * COLUMNAS + caja.col;
+            let cantidad = if caja.cw == 1 && caja.ch == 1 {
+                escena.pilas.get(idx_celda).copied().unwrap_or(0).max(1)
+            } else {
+                1
+            };
+            let nuevo = ItemDetectado {
+                col: caja.col,
+                fila: caja.fila,
+                cw: caja.cw,
+                ch: caja.ch,
+                nombre: info.nombre.clone(),
+                tipo: info.tipo.clone(),
+                valor_unitario: info.valor,
+                cantidad,
+                valor_total: info.valor * cantidad as f64,
+                incierto: false,
+                valor_min: info.valor * cantidad as f64,
+                valor_max: info.valor * cantidad as f64,
+                puntuacion: 1.0,
+                x: (escena.cuadricula.x0 + caja.col as f32 * escena.cuadricula.celda).round() as i32,
+                y: (escena.cuadricula.y0 + caja.fila as f32 * escena.cuadricula.celda).round() as i32,
+                ancho: (caja.cw as f32 * escena.cuadricula.celda).round() as i32,
+                alto: (caja.ch as f32 * escena.cuadricula.celda).round() as i32,
+            };
+            escena.items.push(nuevo.clone());
+            (false, nuevo)
         } else if info.cw == 1 && info.ch == 1 && escena.ocupadas.get(fila * COLUMNAS + col).copied().unwrap_or(false) {
             let idx_celda = fila * COLUMNAS + col;
             let cantidad = escena.pilas.get(idx_celda).copied().unwrap_or(0).max(1);
@@ -552,17 +611,28 @@ impl MotorRitual {
             true
         };
 
-        // Prepara todas las tareas independientes (col, fila, idx_tamano).
-        let mut tareas: Vec<(usize, usize, usize)> = Vec::new();
+        // Prepara todas las tareas independientes (col, fila, idx_tamano, en_caja).
+        let mut tareas: Vec<(usize, usize, usize, bool)> = Vec::new();
         for fila in 0..FILAS {
             for col in 0..COLUMNAS {
                 if !escena.ocupadas[fila * COLUMNAS + col] {
                     continue;
                 }
                 for (t_idx, ((cw, ch), _)) in self.por_tamano.iter().enumerate() {
-                    if todas_ocupadas(col, fila, *cw, *ch) {
-                        tareas.push((col, fila, t_idx));
+                    if !todas_ocupadas(col, fila, *cw, *ch) {
+                        continue;
                     }
+                    let solapa_caja = escena.cajas_marco.iter().any(|c| c.solapa(col, fila, *cw, *ch));
+                    let en_caja = if solapa_caja {
+                        if escena.cajas_marco.iter().any(|c| c.col == col && c.fila == fila && c.cw == *cw && c.ch == *ch) {
+                            true
+                        } else {
+                            continue;
+                        }
+                    } else {
+                        false
+                    };
+                    tareas.push((col, fila, t_idx, en_caja));
                 }
             }
         }
@@ -578,8 +648,8 @@ impl MotorRitual {
             for lote in tareas.chunks(chunk) {
                 handles.push(s.spawn(move || {
                     let mut out = Vec::new();
-                    for &(col, fila, t_idx) in lote {
-                        if let Some(p) = self.proponer(escena, grid_w, col, fila, t_idx) {
+                    for &(col, fila, t_idx, en_caja) in lote {
+                        if let Some(p) = self.proponer(escena, grid_w, col, fila, t_idx, en_caja) {
                             out.push(p);
                         }
                     }
@@ -639,9 +709,7 @@ impl MotorRitual {
                     1
                 };
                 let mut idx_ganador = p.idx_item;
-                let mut posibles = Vec::new();
-
-                if p.cw == 1 && p.ch == 1 {
+                let posibles = if p.cw == 1 && p.ch == 1 {
                     let grupo_gris = self.items[idx_ganador]
                         .grupo_omen
                         .as_ref()
@@ -649,12 +717,15 @@ impl MotorRitual {
                     if let Some(grupo) = grupo_gris {
                         let roi_rgb = extraer_sub_rgb(&escena.mini_rgb, grid_w, p.col, p.fila, 1, 1);
                         let roi = describir_rgb(&roi_rgb, RES_CELDA, RES_CELDA);
-                        posibles = self.desempatar_grupo_omen(&roi, grupo);
-                        idx_ganador = posibles.first().copied().unwrap_or(idx_ganador);
+                        let desempate = self.desempatar_grupo_omen(&roi, grupo);
+                        idx_ganador = desempate.first().copied().unwrap_or(idx_ganador);
+                        desempate
                     } else {
-                        posibles = p.parecidos;
+                        p.parecidos
                     }
-                }
+                } else {
+                    p.parecidos
+                };
                 // Con precios parecidos (o de calderilla) da igual cuál sea: solo se duda si cambia la decisión.
                 let valor = |i: &usize| self.items[*i].valor;
                 let v0 = self.items[idx_ganador].valor;
@@ -686,7 +757,7 @@ impl MotorRitual {
             .collect()
     }
 
-    fn proponer(&self, escena: &EscenaRitual, grid_w: usize, col: usize, fila: usize, t_idx: usize) -> Option<Propuesta> {
+    fn proponer(&self, escena: &EscenaRitual, grid_w: usize, col: usize, fila: usize, t_idx: usize, en_caja: bool) -> Option<Propuesta> {
         let ((cw, ch), refs) = &self.por_tamano[t_idx];
         let sub = extraer_sub_rgb(&escena.mini_rgb, grid_w, col, fila, *cw, *ch);
         let roi = describir_rgb(&sub, cw * RES_CELDA, ch * RES_CELDA);
@@ -736,23 +807,30 @@ impl MotorRitual {
 
         let (idx1, s1, por_proto) = orden[0];
         let icono1 = &self.items[idx1].icono;
-        // Objetos entre los que no se puede elegir: los que comparten dibujo y, si no hay prototipo real, los que casi empatan.
-        let parecidos: Vec<usize> = orden
-            .iter()
-            .filter(|(i, s, _)| &self.items[*i].icono == icono1 || (!por_proto && self.items[idx1].grupo_omen.is_none() && s1 - s < MARGEN_MIN_1X1))
-            .map(|(i, _, _)| *i)
-            .collect();
         let segundo = orden.iter().skip(1).find(|(i, _, _)| &self.items[*i].icono != icono1);
         let margen = s1 - segundo.map(|x| x.1).unwrap_or(0.0);
 
         let es_multi = cw * ch > 1;
+        let empate_en_caja = es_multi && en_caja && margen < MARGEN_MIN_MULTI && s1 >= SCORE_MIN_MULTI_CAJA_EMPATE;
         if es_multi {
-            if s1 < SCORE_MIN_MULTI || margen < MARGEN_MIN_MULTI {
+            if s1 < SCORE_MIN_MULTI || (margen < MARGEN_MIN_MULTI && !empate_en_caja) {
                 return None;
             }
         } else if s1 < SCORE_MIN_1X1 {
             return None;
         }
+
+        // Objetos entre los que no se puede elegir: los que comparten dibujo, los empatados en una caja confirmada
+        // y, en 1×1 sin prototipo real, los que casi empatan.
+        let parecidos: Vec<usize> = orden
+            .iter()
+            .filter(|(i, s, _)| {
+                &self.items[*i].icono == icono1
+                    || (empate_en_caja && s1 - s < MARGEN_MIN_MULTI)
+                    || (!es_multi && !por_proto && self.items[idx1].grupo_omen.is_none() && s1 - s < MARGEN_MIN_1X1)
+            })
+            .map(|(i, _, _)| *i)
+            .collect();
 
         Some(Propuesta {
             col,
@@ -951,6 +1029,13 @@ fn es_esquina_1x1(cw: usize, ch: usize, x: usize, y: usize, w: usize, h: usize) 
     (x < mx && y < my) || (x >= dx && y >= dy)
 }
 
+fn es_esquina_marco_multi(cw: usize, ch: usize, x: usize, y: usize, w: usize, h: usize) -> bool {
+    if cw * ch <= 1 {
+        return false;
+    }
+    (x + y <= 5) || ((w - 1 - x) + (h - 1 - y) <= 5)
+}
+
 fn calcular_sobel(gray: &[f32], w: usize, h: usize) -> Vec<f32> {
     let mut edge = vec![0.0f32; w * h];
     if w < 3 || h < 3 {
@@ -1032,7 +1117,14 @@ fn compilar_rgba(idx_item: usize, cw: usize, ch: usize, rgba: &[u8]) -> Referenc
             let g = rgba[i4 + 1] as f32 * op;
             let b = rgba[i4 + 2] as f32 * op;
             gray[idx] = 0.299 * r + 0.587 * g + 0.114 * b;
-            if a > ALFA_VISIBLE && x > 0 && x < w - 1 && y > 0 && y < h - 1 && !es_esquina_1x1(cw, ch, x, y, w, h) {
+            if a > ALFA_VISIBLE
+                && x > 0
+                && x < w - 1
+                && y > 0
+                && y < h - 1
+                && !es_esquina_1x1(cw, ch, x, y, w, h)
+                && !es_esquina_marco_multi(cw, ch, x, y, w, h)
+            {
                 mask[idx] = op;
             }
             let sum = r + g + b;
@@ -1055,7 +1147,7 @@ fn compilar_prototipo_rgb(idx_item: usize, cw: usize, ch: usize, rgb: &[u8]) -> 
     let mut mask = vec![0.0f32; w * h];
     for y in 2..h.saturating_sub(2) {
         for x in 2..w.saturating_sub(2) {
-            if !es_esquina_1x1(cw, ch, x, y, w, h) {
+            if !es_esquina_1x1(cw, ch, x, y, w, h) && !es_esquina_marco_multi(cw, ch, x, y, w, h) {
                 mask[y * w + x] = 1.0;
             }
         }
@@ -1523,6 +1615,151 @@ pub fn cambio_rejilla_ritual(a: &[u8], b: &[u8]) -> bool {
     distintas >= 2 || (suma as f32 / a.len() as f32) >= 2.5
 }
 
+/// Detecta los marcos reales de objetos únicos/raros a partir de sus esquinas cálidas (`TL` y `BR`).
+pub fn detectar_cajas_marco(rgb: &[u8], ancho: usize, alto: usize, q: Cuadricula, ocupadas: &[bool]) -> Vec<CajaMarco> {
+    if rgb.len() != ancho * alto * 3 || q.celda < 16.0 || ocupadas.len() != COLUMNAS * FILAS {
+        return Vec::new();
+    }
+    let d_min = (q.celda * 0.03).round().max(2.0) as i32;
+    let d_max = (q.celda * 0.13).round().max(5.0) as i32;
+    let d_sum_max = (q.celda * 0.17).round().max(7.0) as i32;
+
+    let mut tl = [false; COLUMNAS * FILAS];
+    let mut br = [false; COLUMNAS * FILAS];
+
+    for fila in 0..FILAS {
+        for col in 0..COLUMNAS {
+            let idx = fila * COLUMNAS + col;
+            if !ocupadas[idx] {
+                continue;
+            }
+            let x_ini = (q.x0 + col as f32 * q.celda).round() as i32;
+            let y_ini = (q.y0 + fila as f32 * q.celda).round() as i32;
+            let x_fin = (q.x0 + (col + 1) as f32 * q.celda).round() as i32;
+            let y_fin = (q.y0 + (fila + 1) as f32 * q.celda).round() as i32;
+
+            let (mut total_tl, mut warm_tl) = (0usize, 0usize);
+            let (mut total_br, mut warm_br) = (0usize, 0usize);
+            for d1 in d_min..=d_max {
+                for d2 in d_min..=d_max {
+                    if d1 + d2 > d_sum_max {
+                        continue;
+                    }
+                    let (tx, ty) = (x_ini + d1, y_ini + d2);
+                    if tx >= 0 && ty >= 0 && (tx as usize) < ancho && (ty as usize) < alto {
+                        let i = (ty as usize * ancho + tx as usize) * 3;
+                        let (r, g, b) = (rgb[i], rgb[i + 1], rgb[i + 2]);
+                        total_tl += 1;
+                        if r >= 95 && r >= b.saturating_add(45) && (r as f32) >= (g as f32) * 0.85 {
+                            warm_tl += 1;
+                        }
+                    }
+                    let (bx, by) = (x_fin - d1, y_fin - d2);
+                    if bx >= 0 && by >= 0 && (bx as usize) < ancho && (by as usize) < alto {
+                        let i = (by as usize * ancho + bx as usize) * 3;
+                        let (r, g, b) = (rgb[i], rgb[i + 1], rgb[i + 2]);
+                        total_br += 1;
+                        if r >= 45 && r >= b.saturating_add(25) && (r as f32) >= (g as f32) * 0.85 {
+                            warm_br += 1;
+                        }
+                    }
+                }
+            }
+            tl[idx] = total_tl >= 6 && warm_tl * 100 >= total_tl * 65;
+            br[idx] = total_br >= 6 && warm_br * 100 >= total_br * 45;
+        }
+    }
+
+    let mut tl_libre = tl;
+    let mut br_libre = br;
+    let mut usadas = [false; COLUMNAS * FILAS];
+    let mut cajas = Vec::new();
+
+    // 1. Cajas 1×1 con ambas esquinas en la misma celda.
+    for fila in 0..FILAS {
+        for col in 0..COLUMNAS {
+            let idx = fila * COLUMNAS + col;
+            if tl[idx] && br[idx] {
+                cajas.push(CajaMarco { col, fila, cw: 1, ch: 1 });
+                tl_libre[idx] = false;
+                br_libre[idx] = false;
+                usadas[idx] = true;
+            }
+        }
+    }
+
+    // 2. Empareja esquinas TL/BR restantes en cajas multi-celda sin solapes.
+    loop {
+        let mut pares: Vec<(usize, usize, usize, usize)> = Vec::new();
+        for f1 in 0..FILAS {
+            for c1 in 0..COLUMNAS {
+                if !tl_libre[f1 * COLUMNAS + c1] {
+                    continue;
+                }
+                for f2 in f1..FILAS.min(f1 + 4) {
+                    for c2 in c1..COLUMNAS.min(c1 + 4) {
+                        if !br_libre[f2 * COLUMNAS + c2] {
+                            continue;
+                        }
+                        let cw = c2 - c1 + 1;
+                        let ch = f2 - f1 + 1;
+                        if cw * ch <= 1 {
+                            continue;
+                        }
+                        let mut valido = true;
+                        'celdas: for fy in f1..=f2 {
+                            for cx in c1..=c2 {
+                                let i = fy * COLUMNAS + cx;
+                                if !ocupadas[i] || usadas[i] || ((cx != c1 || fy != f1) && tl[i]) || ((cx != c2 || fy != f2) && br[i]) {
+                                    valido = false;
+                                    break 'celdas;
+                                }
+                            }
+                        }
+                        if valido {
+                            pares.push((c1, f1, c2, f2));
+                        }
+                    }
+                }
+            }
+        }
+        if pares.is_empty() {
+            break;
+        }
+
+        let mut cuenta_tl = [0usize; COLUMNAS * FILAS];
+        let mut cuenta_br = [0usize; COLUMNAS * FILAS];
+        for &(c1, f1, c2, f2) in &pares {
+            cuenta_tl[f1 * COLUMNAS + c1] += 1;
+            cuenta_br[f2 * COLUMNAS + c2] += 1;
+        }
+        let unico = pares
+            .iter()
+            .copied()
+            .find(|&(c1, f1, c2, f2)| cuenta_tl[f1 * COLUMNAS + c1] == 1 || cuenta_br[f2 * COLUMNAS + c2] == 1);
+        let (c1, f1, c2, f2) = unico.unwrap_or_else(|| {
+            *pares
+                .iter()
+                .min_by_key(|&&(c1, f1, c2, f2)| ((c2 - c1 + 1) * (f2 - f1 + 1), f1, c1, f2, c2))
+                .unwrap()
+        });
+
+        let cw = c2 - c1 + 1;
+        let ch = f2 - f1 + 1;
+        cajas.push(CajaMarco { col: c1, fila: f1, cw, ch });
+        tl_libre[f1 * COLUMNAS + c1] = false;
+        br_libre[f2 * COLUMNAS + c2] = false;
+        for fy in f1..=f2 {
+            for cx in c1..=c2 {
+                usadas[fy * COLUMNAS + cx] = true;
+            }
+        }
+    }
+
+    cajas.sort_by_key(|c| (c.fila, c.col));
+    cajas
+}
+
 /// Captura y prepara la escena de Ritual (cuadrícula, ocupadas, pilas, recorte 24×24/celda y firma).
 pub fn extraer_escena(rgb: &[u8], ancho: usize, alto: usize) -> Option<(EscenaRitual, Vec<u8>)> {
     let lineas_cab = ocr::leer(rgb, ancho, alto, zona_cabecera(ancho, alto)).ok()?;
@@ -1534,9 +1771,10 @@ pub fn extraer_escena(rgb: &[u8], ancho: usize, alto: usize) -> Option<(EscenaRi
     }
     let pilas = leer_pilas_ocr(rgb, ancho, alto, q, &ocupadas);
     let mini_rgb = remuestrear_cuadricula(rgb, ancho, alto, q);
+    let cajas_marco = detectar_cajas_marco(rgb, ancho, alto, q, &ocupadas);
     let firma = firma_rejilla_ritual(rgb, ancho, alto, q);
     Some((
-        EscenaRitual { ancho, alto, cuadricula: q, ocupadas, pilas, mini_rgb, items: Vec::new() },
+        EscenaRitual { ancho, alto, cuadricula: q, ocupadas, pilas, mini_rgb, cajas_marco, items: Vec::new() },
         firma,
     ))
 }
@@ -1863,6 +2101,7 @@ mod tests {
             ocupadas,
             pilas: vec![0; COLUMNAS * FILAS],
             mini_rgb,
+            cajas_marco: Vec::new(),
             items: Vec::new(),
         };
         let res = motor.procesar_escena(escena);
@@ -1938,6 +2177,7 @@ mod tests {
             ocupadas,
             pilas: vec![0; COLUMNAS * FILAS],
             mini_rgb,
+            cajas_marco: Vec::new(),
             items: Vec::new(),
         }
     }
@@ -2160,5 +2400,261 @@ mod tests {
         let q = detectar_cuadricula(&rgb, ancho, alto, &AnclaRitual::Tribute(&linea));
         assert!((q.x0 - x0_real).abs() <= 1.0, "x0={} esperaba {}", q.x0, x0_real);
         assert!((q.y0 - y0_real).abs() <= 1.0, "y0={} esperaba {}", q.y0, y0_real);
+    }
+
+    #[test]
+    fn detectar_cajas_marco_separa_objetos_con_esquinas_calidas() {
+        let (ancho, alto) = (1232usize, 1048usize);
+        let q = Cuadricula { x0: 160.0, y0: 212.0, celda: 70.25 };
+        let mut rgb = vec![3u8; ancho * alto * 3];
+        for px in rgb.chunks_exact_mut(3) {
+            px[0] = 3;
+            px[1] = 2;
+            px[2] = 28;
+        }
+        let mut ocupadas = vec![false; COLUMNAS * FILAS];
+        let marcar = |ocupadas: &mut [bool], col: usize, fila: usize, cw: usize, ch: usize| {
+            for dy in 0..ch {
+                for dx in 0..cw {
+                    ocupadas[(fila + dy) * COLUMNAS + (col + dx)] = true;
+                }
+            }
+        };
+        let pintar_esquinas = |rgb: &mut [u8], col: usize, fila: usize, cw: usize, ch: usize| {
+            let x_ini = (q.x0 + col as f32 * q.celda).round() as usize;
+            let y_ini = (q.y0 + fila as f32 * q.celda).round() as usize;
+            let x_fin = (q.x0 + (col + cw) as f32 * q.celda).round() as usize;
+            let y_fin = (q.y0 + (fila + ch) as f32 * q.celda).round() as usize;
+            for d1 in 1..=12 {
+                for d2 in 1..=12 {
+                    if d1 + d2 <= 16 {
+                        let itl = ((y_ini + d2) * ancho + (x_ini + d1)) * 3;
+                        rgb[itl..itl + 3].copy_from_slice(&[170, 91, 38]);
+                        let ibr = ((y_fin - d2) * ancho + (x_fin - d1)) * 3;
+                        rgb[ibr..ibr + 3].copy_from_slice(&[71, 32, 16]);
+                    }
+                }
+            }
+        };
+
+        // Celdas ocupadas sin marco (Omens 1×1).
+        marcar(&mut ocupadas, 0, 2, 1, 1);
+        marcar(&mut ocupadas, 1, 2, 1, 1);
+        // Objetos con marco cálido: lanza 1×4, maza 2×3, yelmo 2×2 y objeto 1×1.
+        for &(col, fila, cw, ch) in &[(0, 5, 1, 4), (1, 5, 2, 3), (1, 8, 2, 2), (0, 9, 1, 1)] {
+            marcar(&mut ocupadas, col, fila, cw, ch);
+            pintar_esquinas(&mut rgb, col, fila, cw, ch);
+        }
+
+        let cajas = detectar_cajas_marco(&rgb, ancho, alto, q, &ocupadas);
+        assert_eq!(
+            cajas,
+            vec![
+                CajaMarco { col: 0, fila: 5, cw: 1, ch: 4 },
+                CajaMarco { col: 1, fila: 5, cw: 2, ch: 3 },
+                CajaMarco { col: 1, fila: 8, cw: 2, ch: 2 },
+                CajaMarco { col: 0, fila: 9, cw: 1, ch: 1 },
+            ]
+        );
+    }
+
+    #[test]
+    fn una_caja_1x4_no_se_trocea_en_etiquetas_1x1() {
+        let mut motor = MotorRitual::default();
+        let omen_a = crear_rgba(1, 1, 2.0);
+        let omen_b = crear_rgba(1, 1, 5.0);
+        let div_c = crear_rgba(1, 1, 9.0);
+        motor.cargar_indice(
+            vec![
+                EntradaIndice {
+                    nombre: "Omen of Light".into(),
+                    tipo: "Ritual".into(),
+                    valor: 3.71,
+                    icono: "https://assets.poe.ninja/omena.webp".into(),
+                    cw: 1,
+                    ch: 1,
+                    rgba_b64: codificar_base64(&omen_a),
+                },
+                EntradaIndice {
+                    nombre: "Omen of Refreshment".into(),
+                    tipo: "Ritual".into(),
+                    valor: 0.05,
+                    icono: "https://assets.poe.ninja/omenb.webp".into(),
+                    cw: 1,
+                    ch: 1,
+                    rgba_b64: codificar_base64(&omen_b),
+                },
+                EntradaIndice {
+                    nombre: "Divine Orb".into(),
+                    tipo: "Currency".into(),
+                    valor: 1.0,
+                    icono: "https://assets.poe.ninja/div.webp".into(),
+                    cw: 1,
+                    ch: 1,
+                    rgba_b64: codificar_base64(&div_c),
+                },
+            ],
+            Vec::new(),
+        );
+
+        let grid_w = COLUMNAS * RES_CELDA;
+        let mut mini_rgb = vec![10u8; grid_w * FILAS * RES_CELDA * 3];
+        let mut ocupadas = vec![false; COLUMNAS * FILAS];
+        let pintar = |mini_rgb: &mut [u8], ocupadas: &mut [bool], col: usize, fila: usize, rgba: &[u8]| {
+            ocupadas[fila * COLUMNAS + col] = true;
+            for y in 0..RES_CELDA {
+                for x in 0..RES_CELDA {
+                    let i4 = (y * RES_CELDA + x) * 4;
+                    if rgba[i4 + 3] >= 128 {
+                        let gi = ((fila * RES_CELDA + y) * grid_w + (col * RES_CELDA + x)) * 3;
+                        mini_rgb[gi..gi + 3].copy_from_slice(&rgba[i4..i4 + 3]);
+                    }
+                }
+            }
+        };
+
+        // Omen real fuera de la caja en (0,2) y tres subceldas dentro de la lanza 1×4 (0,5..8).
+        pintar(&mut mini_rgb, &mut ocupadas, 0, 2, &omen_a);
+        pintar(&mut mini_rgb, &mut ocupadas, 0, 5, &omen_a);
+        ocupadas[6 * COLUMNAS] = true;
+        pintar(&mut mini_rgb, &mut ocupadas, 0, 7, &omen_b);
+        pintar(&mut mini_rgb, &mut ocupadas, 0, 8, &div_c);
+
+        let escena = EscenaRitual {
+            ancho: 1920,
+            alto: 1080,
+            cuadricula: Cuadricula { x0: 306.0, y0: 266.0, celda: 52.7 },
+            ocupadas,
+            pilas: vec![0; COLUMNAS * FILAS],
+            mini_rgb,
+            cajas_marco: vec![CajaMarco { col: 0, fila: 5, cw: 1, ch: 4 }],
+            items: Vec::new(),
+        };
+        let res = motor.procesar_escena(escena);
+        assert_eq!(res.items.len(), 1);
+        assert_eq!((res.items[0].col, res.items[0].fila), (0, 2));
+        assert_eq!(res.items[0].nombre, "Omen of Light");
+    }
+
+    #[test]
+    fn arma_fina_1x4_desplazada_un_pixel_se_reconoce_como_un_solo_objeto() {
+        let mut motor = MotorRitual::default();
+        let (w, h) = (RES_CELDA, 4 * RES_CELDA);
+        let mut lanza = vec![0u8; w * h * 4];
+        for y in 4..h - 4 {
+            // Astil estrecho (3 px) y punta arriba con variaciones de brillo para Sobel+gris.
+            let cx = if y < 22 { 12usize } else { 12 - (y - 22) / 18 };
+            let radio = if y < 20 { 3 } else { 1 };
+            for x in cx.saturating_sub(radio)..=(cx + radio).min(w - 2) {
+                let i = (y * w + x) * 4;
+                let brillo = (130.0 + 70.0 * (y as f32 * 0.45 + x as f32 * 0.7).sin()) as u8;
+                lanza[i] = brillo;
+                lanza[i + 1] = brillo.saturating_sub(20);
+                lanza[i + 2] = brillo.saturating_sub(50);
+                lanza[i + 3] = 255;
+            }
+        }
+        let omen = crear_rgba(1, 1, 3.0);
+        motor.cargar_indice(
+            vec![
+                EntradaIndice {
+                    nombre: "Spire of Ire".into(),
+                    tipo: "UniqueWeapons".into(),
+                    valor: 0.4,
+                    icono: "https://web.poecdn.com/lanza.png".into(),
+                    cw: 1,
+                    ch: 4,
+                    rgba_b64: codificar_base64(&lanza),
+                },
+                EntradaIndice {
+                    nombre: "Omen of Gambling".into(),
+                    tipo: "Ritual".into(),
+                    valor: 3.71,
+                    icono: "https://assets.poe.ninja/omen.webp".into(),
+                    cw: 1,
+                    ch: 1,
+                    rgba_b64: codificar_base64(&omen),
+                },
+            ],
+            Vec::new(),
+        );
+
+        let grid_w = COLUMNAS * RES_CELDA;
+        let mut mini_rgb = vec![10u8; grid_w * FILAS * RES_CELDA * 3];
+        let mut ocupadas = vec![false; COLUMNAS * FILAS];
+        for f in 5..9 {
+            ocupadas[f * COLUMNAS] = true;
+        }
+        // Dibuja la lanza desplazada +1 px en horizontal dentro de (0, 5..8).
+        for y in 0..h {
+            for x in 0..w - 1 {
+                let i4 = (y * w + x) * 4;
+                if lanza[i4 + 3] >= 128 {
+                    let gi = ((5 * RES_CELDA + y) * grid_w + (x + 1)) * 3;
+                    mini_rgb[gi..gi + 3].copy_from_slice(&lanza[i4..i4 + 3]);
+                }
+            }
+        }
+
+        let escena = EscenaRitual {
+            ancho: 1920,
+            alto: 1080,
+            cuadricula: Cuadricula { x0: 306.0, y0: 266.0, celda: 52.7 },
+            ocupadas,
+            pilas: vec![0; COLUMNAS * FILAS],
+            mini_rgb,
+            cajas_marco: vec![CajaMarco { col: 0, fila: 5, cw: 1, ch: 4 }],
+            items: Vec::new(),
+        };
+        let res = motor.procesar_escena(escena);
+        assert_eq!(res.items.len(), 1);
+        assert_eq!(res.items[0].nombre, "Spire of Ire");
+        assert_eq!((res.items[0].col, res.items[0].fila, res.items[0].cw, res.items[0].ch), (0, 5, 1, 4));
+    }
+
+    #[test]
+    fn resolver_y_aprender_funciona_en_objeto_multicelda_con_marco() {
+        let mut motor = MotorRitual::default();
+        let lanza = crear_rgba(1, 4, 6.0);
+        motor.cargar_indice(
+            vec![EntradaIndice {
+                nombre: "Spire of Ire".into(),
+                tipo: "UniqueWeapons".into(),
+                valor: 0.4,
+                icono: "https://web.poecdn.com/lanza.png".into(),
+                cw: 1,
+                ch: 4,
+                rgba_b64: codificar_base64(&lanza),
+            }],
+            Vec::new(),
+        );
+
+        let grid_w = COLUMNAS * RES_CELDA;
+        let mini_rgb = vec![20u8; grid_w * FILAS * RES_CELDA * 3];
+        let mut ocupadas = vec![false; COLUMNAS * FILAS];
+        for f in 5..9 {
+            ocupadas[f * COLUMNAS] = true;
+        }
+        let escena = EscenaRitual {
+            ancho: 1920,
+            alto: 1080,
+            cuadricula: Cuadricula { x0: 306.0, y0: 266.0, celda: 52.7 },
+            ocupadas,
+            pilas: vec![0; COLUMNAS * FILAS],
+            mini_rgb,
+            cajas_marco: vec![CajaMarco { col: 0, fila: 5, cw: 1, ch: 4 }],
+            items: Vec::new(),
+        };
+        let inicial = motor.procesar_escena(escena);
+        assert!(inicial.items.is_empty());
+
+        // Pasar el ratón sobre cualquier celda intermedia (0,7) resuelve la caja 1×4 completa.
+        let (res, protos) = motor.resolver_y_aprender(0, 7, &["SPIRE OF IRE".into()]).unwrap();
+        assert_eq!(res.items.len(), 1);
+        assert_eq!((res.items[0].col, res.items[0].fila, res.items[0].cw, res.items[0].ch), (0, 5, 1, 4));
+        assert_eq!(res.items[0].nombre, "Spire of Ire");
+        let protos = protos.unwrap();
+        assert_eq!(protos.len(), 1);
+        assert_eq!((protos[0].cw, protos[0].ch), (1, 4));
     }
 }

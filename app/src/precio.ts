@@ -27,7 +27,7 @@ export async function valorar(item: Item, ninja: Ninja): Promise<Valoracion> {
     await ninja.cargarExchange();
     const precio = ninja.buscarExchange(item.nombre) ?? ninja.buscarExchange(item.base);
     if (precio) return { tipo: 'exchange', precio, total: item.cantidad && item.cantidad > 1 ? precio.valor * item.cantidad : undefined };
-    if (item.rareza === 'Normal') return { tipo: 'trade' };
+    if (item.rareza === 'Normal' || item.rareza === 'Gem' || /^Uncut (?:Skill|Spirit|Support) Gem\b/i.test(item.nombre)) return { tipo: 'trade' };
     return { tipo: 'sin-precio', motivo: tx('poe.ninja no tiene este objeto en la liga elegida.') };
   }
 
