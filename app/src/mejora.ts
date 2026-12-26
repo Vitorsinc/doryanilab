@@ -490,12 +490,17 @@ export function nombreHuecoComparado(h: ResumenHuecoMejora, huecos: readonly Res
   return conSets && /^Weapon \d$/.test(h.huecoOriginal) && !/\(set/.test(h.hueco) ? `${h.hueco} (set 1)` : h.hueco;
 }
 
-/** Botones para elegir con qué hueco o set se compara, si hay más de uno. */
+/** Verdadero si el hueco lleva ya el mismo item que se está analizando. */
+export const esHuecoPropio = (h: ResumenHuecoMejora): boolean => Boolean(h.propio || h.basico?.mismo);
+
+/** Botones para elegir con qué hueco o set se compara, si hay más de uno (sin el propio item). */
 export function selectorHuecoHtml(huecos: readonly ResumenHuecoMejora[] | null | undefined): string {
-  if (!huecos || huecos.length < 2) return '';
-  const usado = mejorHueco(huecos);
-  const botones = huecos.map((h) => {
-    const titulo = h.propio || h.basico?.mismo ? tx`${h.actual ?? ''} (es este item)` : h.actual ?? tx('Vacío');
+  if (!huecos) return '';
+  const otros = huecos.filter((h) => !esHuecoPropio(h));
+  if (otros.length < 2) return '';
+  const usado = mejorHueco(otros);
+  const botones = otros.map((h) => {
+    const titulo = h.actual ?? tx('Vacío');
     return `<button type="button" class="of-orden-op${h === usado ? ' activo' : ''}" data-comparar-con="${escAttr(h.huecoOriginal)}" aria-pressed="${h === usado}" title="${escAttr(titulo)}">${escAttr(nombreHuecoComparado(h, huecos))}</button>`;
   }).join('');
   return `<div class="of-orden comparar-con"><span class="of-orden-etq">${tx`Comparar con`}</span>${botones}</div>`;
@@ -738,7 +743,7 @@ export function faltanEnOfertaHtml(modsOferta: readonly string[], modsItem: read
   const filas = faltan
     .map((m) => `<div class="perdido-linea"><span class="perdido-txt">${escAttr(limpiarMod(m))}</span> <span class="cmp-delta baja">(${fmtDelta(-valorMedio(m)!, /%/.test(m))})</span></div>`)
     .join('');
-  return `<div class="faltan-oferta"><div class="faltan-tit">${titulo}</div>${filas}</div>`;
+  return `<details class="faltan-oferta"><summary class="faltan-tit">${titulo} (${faltan.length})</summary>${filas}</details>`;
 }
 
 const CLAVE_PERDIDOS_ABIERTO = 'onmypath.perdidosAbierto';

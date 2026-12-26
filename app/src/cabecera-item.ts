@@ -44,6 +44,7 @@ export function partesCabecera(o: OpcionesCabecera): { titulo: string; base: str
   const elegibleBase = conTrade && puedeElegirBase(item);
   const iIlvl = conTrade ? filtroDeLinea('Item Level', filtros) : -1;
   const iReqLvl = conTrade ? filtroDeLinea('Requires Level', filtros) : -1;
+  const iCorrupto = conTrade ? filtroDeLinea('Corrupted', filtros) : -1;
   const catActiva = o.filtrarCategoria && !(elegibleBase && mismaBase);
 
   const boton = (clase: string, texto: string, accion: AccionCabecera, activo: boolean, ayuda: string, extraAttr = '') =>
@@ -80,7 +81,11 @@ export function partesCabecera(o: OpcionesCabecera): { titulo: string; base: str
         tx`Filtrar por nivel requerido ≤ ${filtros[iReqLvl].max ?? requerido}`, ` data-idx="${iReqLvl}"`)
       : esc(tx`Requiere nivel ${requerido}`));
   }
-  if (item.corrupto) sub.push(tx('corrupto'));
+  if (item.corrupto) {
+    sub.push(iCorrupto >= 0
+      ? `<button type="button" class="cab-sub-btn is-corrupto${filtros[iCorrupto].activo ? ' is-active' : ''}" ${atributo}="alternar-filtro" data-idx="${iCorrupto}" aria-pressed="${filtros[iCorrupto].activo}" title="${esc(tx('Filtrar solo objetos corruptos'))}">${esc(tx('Corrupto'))}</button>`
+      : `<span class="is-corrupto">${esc(tx('Corrupto'))}</span>`);
+  }
 
   const botonBase = (texto: string) => boton('cab-base-btn', texto, 'alternar-base', mismaBase, mismaBase
     ? tx`Filtrando solo ofertas de ${item.base} (clic para quitar)`

@@ -231,14 +231,19 @@ export function guardarAjustesTrade(
  * mods emparejados + mods derivados (desmarcados) + propiedades (desmarcadas), con el modo elegido.
  */
 export function crearFiltrosItem(
-  trade: Pick<Trade, 'filtros'>,
+  trade: Pick<Trade, 'filtros'> & Partial<Pick<Trade, 'emparejarHabilidad'>>,
   item: Item,
   ajustes: Pick<AjustesTrade, 'tolerancia' | 'modoPrecio'>,
 ): Filtro[] {
   const lista = [
     ...ajustarFiltrosUnico(trade.filtros(item, ajustes.tolerancia), item.rareza === 'Unique'),
     ...filtrosDerivados(item, ajustes.tolerancia),
-    ...filtrosPropiedades(leerPropiedades(item.texto), admiteSockets(item.texto)),
+    ...filtrosPropiedades(
+      leerPropiedades(item.texto),
+      admiteSockets(item.texto),
+      item.corrupto,
+      trade.emparejarHabilidad ? (v) => trade.emparejarHabilidad!(v) : undefined,
+    ),
   ];
   return aplicarModo(lista, ajustes.modoPrecio);
 }
@@ -374,7 +379,7 @@ function propiedadesFiltrablesHtml(item: Item, filtros: Filtro[], equipado?: Ref
     .map((l) => {
       const extra = l.extra ? ` <span class="prop-extra">(${esc(l.extra)})</span>` : '';
       const texto = `<span class="item-prop-line"><span class="prop-label">${esc(l.etiqueta)}: </span><span class="prop-val num${l.tipo === 'mod' ? ' is-mod' : ''}">${esc(l.valor)}</span>${extra}${marcaPropiedad(l, equipado)}</span>`;
-      const i = filtroDeLinea(l.etiqueta, filtros);
+      const i = filtroDeLinea(l.etiqueta, filtros, l.valor);
       return i >= 0
         ? filaFiltroHtml(filtros[i], i, undefined, undefined, undefined, texto)
         : `<tr class="trade-mod-fila no-filtrable"><td class="trade-col-tier"></td><td class="trade-col-mod"><span class="trade-mod-pill">${texto}</span></td><td class="trade-col-lim"></td></tr>`;

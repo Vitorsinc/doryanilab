@@ -352,7 +352,7 @@ export const MODS_WAYSTONE: readonly string[] = [
 
 const SEPARADOR = '--------';
 
-const LINEA_NO_MOD_MAPA = /^(Corrupted|Unidentified|Mirrored|Split|Unmodifiable|Sanctified|Fractured Item$|Note:|Requires|Item Level:|Stack Size:|Sockets:|Quality|Level:|Waystone Tier:|Revives Available:|Monster Pack Size:|Item Rarity:|Item Quantity:|Magic Monsters:|Rare Monsters:|Waystone Drop Chance:|Uses Remaining:|Delirious:|Place into|Right click|Shift click|Can be|Can only be|Travel to|Waystones can only|Tablets are consumed)/i;
+const LINEA_NO_MOD_MAPA = /^(Corrupted|Twice Corrupted|Unidentified|Mirrored|Split|Unmodifiable|Sanctified|Fractured Item$|Note:|Requires|Item Level:|Stack Size:|Sockets:|Quality|Level:|Waystone Tier:|Revives Available:|Monster Pack Size:|Item Rarity:|Item Quantity:|Magic Monsters:|Rare Monsters:|Waystone Drop Chance:|Uses Remaining:|Delirious:|Place into|Place this item\b|Right click|Shift click|Can be|Can only be|Travel to|Used automatically\b|Take this item\b|Consumed via\b|Waystones can only|Tablets are consumed)/i;
 
 const SUFIJOS_MOD = /\s*\((?:implicit|rune|enchant|desecrated|fractured|crafted)\)$/i;
 

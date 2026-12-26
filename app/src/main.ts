@@ -43,7 +43,7 @@ import { aplicarModo, minimoSegunModo, type ModoPrecio } from './amplio';
 import { contarImplicitos, type Item, parsearItem, valorMod } from './item';
 import { aplicarArteRarezas, rarezaDeArte } from './arte';
 import { formatearCambio, preciosDeSerie, svgSparkline, tendencia, textoDias, textoVentana } from './grafico';
-import { contarBuscados, modsCoincidentes } from './comparar';
+import { modsCoincidentes } from './comparar';
 import {
   analizarCrafteo,
   esCrafteable,
@@ -78,6 +78,7 @@ import {
 import {
   esEquipableParaPob,
   conHuecoElegido,
+  esHuecoPropio,
   etiquetaHueco,
   mejorHueco,
   marcaPropiedad,
@@ -1190,7 +1191,7 @@ function filtrosAutomaticos(it: Item): Filtro[] {
   const lista = [
     ...ajustarFiltrosUnico(trade!.filtros(it, ajustes.tolerancia), it.rareza === 'Unique'),
     ...filtrosDerivados(it, ajustes.tolerancia),
-    ...filtrosPropiedades(leerPropiedades(it.texto), admiteSockets(it.texto)),
+    ...filtrosPropiedades(leerPropiedades(it.texto), admiteSockets(it.texto), it.corrupto, (v) => trade!.emparejarHabilidad(v)),
   ];
   const pesos = pesosDeItem.get(it);
   return aplicarModo(marcarPorPeso(lista, it, pesos?.pool, pesos?.variantes), ajustes.modoPrecio);
@@ -1370,7 +1371,7 @@ function propiedadesHtml(): string {
     .map((l) => {
       const extra = l.extra ? ` <span class="prop-extra">(${esc(l.extra)})</span>` : '';
       const texto = `<span class="prop-etq">${esc(l.etiqueta)}: </span><span class="prop-val${l.tipo === 'mod' ? ' prop-mod' : ''}">${esc(l.valor)}</span>${extra}${marcaPropiedad(l, ref)}`;
-      const i = filtroDeLinea(l.etiqueta, filtros);
+      const i = filtroDeLinea(l.etiqueta, filtros, l.valor);
       return i >= 0
         ? filaFiltro(filtros[i], i, texto)
         : `<tr class="mod-fila no-filtrable"><td class="col-tier"></td><td class="col-mod"><span class="mod-pill">${texto}</span></td><td class="col-lim"></td></tr>`;
@@ -1391,18 +1392,21 @@ function vistaMejoraOverlay(): string {
     return `<div class="sec ov-mejora-vista">${detalleMejora()}</div>`;
   }
   const actual = item;
-  const cols = Array.isArray(mejora) && mejora.length
-    ? mejora.map((h, _, todos) => `<div class="mejora-col">
+  const otrosBasicos = Array.isArray(mejora) ? mejora.filter((h) => !esHuecoPropio(h)) : [];
+  const cols = otrosBasicos.length
+    ? otrosBasicos.map((h) => `<div class="mejora-col">
         <div class="mejora-col-cab">
-          <span class="mejora-hueco">${esc(nombreHuecoComparado(h, todos))}</span>
-          <span class="mejora-badge is-sym ${h.basico?.mismo ? 'v-igual' : `v-${h.veredicto}`}" title="${esc(etiquetaBasica(h))}" aria-label="${esc(etiquetaBasica(h))}">${h.basico?.mismo ? '=' : simboloVeredictoOverlay(h.veredicto)}</span>
+          <span class="mejora-hueco">${esc(nombreHuecoComparado(h, Array.isArray(mejora) ? mejora : otrosBasicos))}</span>
+          <span class="mejora-badge is-sym v-${h.veredicto}" title="${esc(etiquetaBasica(h))}" aria-label="${esc(etiquetaBasica(h))}">${simboloVeredictoOverlay(h.veredicto)}</span>
         </div>
         <div class="mejora-actual" title="${esc(h.actual)}">${esc(h.actual)}</div>
-        ${h.basico?.mismo ? '' : `<div class="mejora-lineas">${h.lineas.map((l) =>
+        <div class="mejora-lineas">${h.lineas.map((l) =>
           `<div class="mejora-linea ${l.sentido}"><span class="mejora-etq">${etiquetaLineaHtml(l)}</span><span class="mejora-val">${esc(formatearValorLinea(l))}</span></div>`).join('')}</div>
-        ${modsComparadosHtml(actual, h.modsActual ?? [], h.nImplicitosActual)}`}
+        ${modsComparadosHtml(actual, h.modsActual ?? [], h.nImplicitosActual)}
       </div>`).join('')
-    : `<div class="nota">${tx`Copia lo que llevas puesto y guárdalo aquí: los demás items se compararán con ello.`}</div>`;
+    : Array.isArray(mejora) && mejora.length
+      ? `<div class="nota">${tx`Es la pieza que ya llevas puesta: no cambia nada.`}</div>`
+      : `<div class="nota">${tx`Copia lo que llevas puesto y guárdalo aquí: los demás items se compararán con ello.`}</div>`;
   return `<div class="sec ov-mejora-vista">
     <div class="mejora-cols">${cols}</div>
     ${botonesEquipar(actual, leerEquipado())}
@@ -1418,7 +1422,9 @@ function avisoSinEquipado(): string {
 
 function detalleMejora(): string {
   if (!mejora || mejora === 'cargando' || 'error' in mejora) return '';
-  const cols = mejora.map((h, idx, todos) => {
+  const otros = mejora.filter((h) => !esHuecoPropio(h));
+  if (!otros.length) return `<div class="nota">${tx`Es la pieza que ya llevas puesta: no cambia nada.`}</div>`;
+  const cols = otros.map((h, idx) => {
     const expandido = huecosExpandidos.has(idx);
     const visibles = expandido ? h.lineas : h.lineas.slice(0, 6);
     const sobran = h.lineas.length - 6;
@@ -1431,7 +1437,7 @@ function detalleMejora(): string {
     const actualHtml = h.actual ? `<div class="mejora-actual" title="${esc(h.actual)}">${esc(h.actual)}</div>` : '';
     return `<div class="mejora-col">
       <div class="mejora-col-cab">
-        <span class="mejora-hueco">${esc(nombreHuecoComparado(h, todos))}</span>
+        <span class="mejora-hueco">${esc(nombreHuecoComparado(h, mejora as readonly typeof h[]))}</span>
         <span class="mejora-badge is-sym v-${h.veredicto}" title="${esc(etiquetaHueco(h))}" aria-label="${esc(etiquetaHueco(h))}">${simboloVeredictoOverlay(h.veredicto)}</span>
       </div>
       ${actualHtml}
@@ -1694,7 +1700,7 @@ let quitarFichaEn: ReturnType<typeof setTimeout> | undefined;
 
 function ponerFicha(html: string) {
   fichaAbierta = html !== '';
-  if (esTauri) { void invoke('mostrar_ficha', { html }); return; }
+  if (esTauri) { void invoke('mostrar_ficha', { html, interactivo: ojoFijado !== null }); return; }
   // Vista previa en el navegador: no hay más ventanas, se pinta en la misma página.
   document.querySelector('.tip-item')?.remove();
   if (html) document.body.insertAdjacentHTML('beforeend', `<div class="tip-item junto-al-panel">${html}</div>`);
@@ -1717,6 +1723,21 @@ function ocultarTooltip(desfijar = true) {
   if (fichaAbierta) ponerFicha('');
 }
 
+function propiedadesOfertaHtml(o: Oferta): string {
+  const lineas = o.textoJuego
+    ? formatearPropiedades(leerPropiedades(o.textoJuego), o.textoJuego, { incluirRareza: false, incluirNiveles: false })
+      .filter((l) => l.tipo !== 'separador')
+    : [];
+  if (lineas.length) {
+    return `<div class="tip-props">${lineas.map((l) => {
+      const extra = l.extra ? ` <span class="prop-extra">(${esc(l.extra)})</span>` : '';
+      return `<div class="prop-linea"><span class="prop-etq">${esc(l.etiqueta)}: </span><span class="prop-val${l.tipo === 'mod' ? ' prop-mod' : ''}">${esc(l.valor)}</span>${extra}</div>`;
+    }).join('')}</div><div class="tip-sep"></div>`;
+  }
+  if (!o.propiedades?.length) return '';
+  return `<div class="tip-datos">${o.propiedades.map((p) => esc(o.dps && p.startsWith('DPS ') ? dpsCompacto(o.dps) : /^\d+S$/.test(p) && textoSockets(o) ? `${p} (${textoSockets(o)})` : p)).join(' · ')}</div><div class="tip-sep"></div>`;
+}
+
 function mostrarTooltip(idx: number, forzar = false) {
   const o = listaVisible()?.ofertas[idx];
   if (!o) return;
@@ -1735,21 +1756,20 @@ function mostrarTooltip(idx: number, forzar = false) {
   const linea = (m: string, i: number) => `<div class="mod ${i < n ? 'implicit' : ''}${claseTipo(o.tiposMods?.[i])} ${coinc[i] ? 'coincide' : ''}">${esc(m)}${marcas[i]}</div>`;
   const implicitos = mods.slice(0, n).map((m, i) => linea(m, i)).join('');
   const explicitos = mods.slice(n).map((m, i) => linea(m, i + n)).join('');
-  const icono = urlIconoSegura(o.icono);
   // Siempre la de la oferta, nunca la del item consultado: pueden ser distintas.
   const rareza = o.rareza ?? 'Normal';
   const titulo = tituloOferta(o, rareza);
-  const datos = [o.ilvl ? tx`iLvl ${o.ilvl}` : '', o.corrupto ? tx('Corrupto') : '', o.sinIdentificar ? tx('Sin identificar') : '']
-    .filter(Boolean).join(' · ');
-  const aciertos = contarBuscados(mods, buscados);
-  ponerFicha(`<div class="top ${claseDeRareza(rareza)} arte-${rarezaDeArte(rareza)}"><div class="cab-banda"><h1>${esc(titulo.nombre)}</h1>${titulo.base ? `<div class="base">${esc(titulo.base)}</div>` : ''}</div></div>
-    ${icono || datos ? `<div class="tip-cab">${icono ? `<img src="${esc(icono)}" alt="" draggable="false">` : ''}${datos ? `<div class="tip-datos">${datos}</div>` : ''}</div>` : ''}
-    ${o.propiedades?.length ? `<div class="tip-datos">${o.propiedades.map((p) => esc(o.dps && p.startsWith('DPS ') ? dpsCompacto(o.dps) : /^\d+S$/.test(p) && textoSockets(o) ? `${p} (${textoSockets(o)})` : p)).join(' · ')}</div><div class="tip-sep"></div>` : ''}
+  const datos = [
+    o.ilvl ? esc(tx`iLvl ${o.ilvl}`) : '',
+    o.corrupto ? `<span class="is-corrupto">${esc(tx('Corrupto'))}</span>` : '',
+    o.sinIdentificar ? esc(tx('Sin identificar')) : '',
+  ].filter(Boolean).join(' <span class="cab-sub-sep">·</span> ');
+  ponerFicha(`<div class="top ${claseDeRareza(rareza)} arte-${rarezaDeArte(rareza)}"><div class="cab-banda"><h1>${esc(titulo.nombre)}</h1>${titulo.base ? `<div class="base">${esc(titulo.base)}</div>` : ''}</div>${datos ? `<div class="sub">${datos}</div>` : ''}</div>
+    ${propiedadesOfertaHtml(o)}
     ${implicitos}${implicitos && explicitos ? '<div class="tip-sep"></div>' : ''}${explicitos}
     ${!implicitos && !explicitos ? `<div class="dim">${tx`Sin mods`}</div>` : ''}
     ${faltanEnOfertaHtml(mods, misMods, undefined, n, nMios)}
-    ${detalleMejoraHtml(deBase ? undefined : ofertasPob?.mejoras?.[idx])}
-    ${buscados.length ? `<div class="tip-pie">${tx`${aciertos} de ${buscados.length} mods buscados`}</div>` : ''}`);
+    ${detalleMejoraHtml(deBase ? undefined : ofertasPob?.mejoras?.[idx])}`);
 }
 
 function listaOfertas(ofertas: Oferta[], mejoras = ofertasPob?.mejoras): string {
