@@ -49,6 +49,14 @@
   color: var(--text-strong);
 }
 .nov-subtitulo:first-child { margin-top: 0; }
+.nov-grupo {
+  margin: 12px 0 4px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-strong);
+  letter-spacing: 0.02em;
+}
+.nov-grupo:first-child { margin-top: 2px; }
 .nov-version { border-bottom: 1px solid var(--omp-line-soft); }
 .nov-version:last-child { border-bottom: 0; }
 .nov-version summary {

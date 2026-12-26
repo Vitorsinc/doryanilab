@@ -1,11 +1,15 @@
-// Ventana de novedades de la ventana principal: la emergente tras actualizar y la consulta de todas las versiones.
+// Ventana de novedades de la ventana principal: la emergente tras actualizar y la consulta de la última versión.
 import { getVersion } from '@tauri-apps/api/app';
 import { version as versionPaquete } from '../../package.json';
 import { tx } from '../i18n';
-import { CLAVE_NOVEDADES, NOTAS, decidirArranque, lineaHtml, versionesHasta, type Novedad } from '../novedades';
+import { CLAVE_NOVEDADES, NOTAS, agruparLineas, decidirArranque, textoHtml, versionesHasta, type Novedad } from '../novedades';
 import './novedades-vista.css';
 
-const lista = (n: Novedad) => `<ul class="nov-lista">${n.lineas.map((l) => `<li>${lineaHtml(l)}</li>`).join('')}</ul>`;
+const lista = (n: Novedad) => agruparLineas(n.lineas)
+  .map((g) => `${g.titulo ? `<h3 class="nov-grupo">${textoHtml(g.titulo)}</h3>` : ''}<ul class="nov-lista">${
+    g.items.map((l) => `<li>${textoHtml(l)}</li>`).join('')
+  }</ul>`)
+  .join('');
 
 /** Con la ventana escondida o sin foco, se espera: la emergente nunca pide que la enseñen. */
 function cuandoSeVea(hacer: () => void): void {
@@ -34,7 +38,6 @@ export function iniciarNovedades({ esTauri }: { esTauri: boolean }): void {
     </div>
     <div class="nov-cuerpo" tabindex="-1"></div>
     <div class="nov-botones">
-      <button type="button" class="btn-link nov-anteriores">${tx('Ver versiones anteriores')}</button>
       <button type="button" class="btn-primary nov-entendido">${tx('Entendido')}</button>
     </div>
   </div>`;
@@ -42,7 +45,6 @@ export function iniciarNovedades({ esTauri }: { esTauri: boolean }): void {
   const titulo = fondo.querySelector<HTMLElement>('#nov-titulo')!;
   const cuerpo = fondo.querySelector<HTMLElement>('.nov-cuerpo')!;
   const botones = fondo.querySelector<HTMLElement>('.nov-botones')!;
-  const anteriores = fondo.querySelector<HTMLButtonElement>('.nov-anteriores')!;
   const entendido = fondo.querySelector<HTMLButtonElement>('.nov-entendido')!;
   let volverA: HTMLElement | null = null;
 
@@ -81,14 +83,9 @@ export function iniciarNovedades({ esTauri }: { esTauri: boolean }): void {
   };
 
   const consultar = (version: string) => {
-    titulo.textContent = tx('Novedades');
-    cuerpo.innerHTML = versionesHasta(NOTAS, version)
-      .map((n) => {
-        const actual = n.version === version;
-        return `<details class="nov-version"${actual ? ' open' : ''}><summary><span>${n.version}</span>${
-          actual ? `<span class="nov-actual">${tx('instalada')}</span>` : ''}</summary>${lista(n)}</details>`;
-      })
-      .join('');
+    const ultima = versionesHasta(NOTAS, version)[0];
+    titulo.textContent = ultima ? tx`Novedades de la ${ultima.version}` : tx('Novedades');
+    cuerpo.innerHTML = ultima ? lista(ultima) : '';
     botones.hidden = true;
     abrir();
     cuerpo.scrollTop = 0;
@@ -96,11 +93,9 @@ export function iniciarNovedades({ esTauri }: { esTauri: boolean }): void {
   };
 
   const contar = (nuevas: readonly Novedad[], version: string) => {
-    titulo.textContent = tx`Novedades de la ${version}`;
-    cuerpo.innerHTML = nuevas.length === 1 && nuevas[0].version === version
-      ? lista(nuevas[0])
-      : nuevas.map((n) => `<h3 class="nov-subtitulo">${n.version}</h3>${lista(n)}`).join('');
-    anteriores.hidden = versionesHasta(NOTAS, version).length <= nuevas.length;
+    const ultima = nuevas[0];
+    titulo.textContent = tx`Novedades de la ${ultima?.version ?? version}`;
+    cuerpo.innerHTML = ultima ? lista(ultima) : '';
     botones.hidden = false;
     abrir();
     cuerpo.scrollTop = 0;
@@ -109,7 +104,6 @@ export function iniciarNovedades({ esTauri }: { esTauri: boolean }): void {
 
   fondo.querySelector('.nov-cerrar')!.addEventListener('click', cerrar);
   entendido.addEventListener('click', cerrar);
-  anteriores.addEventListener('click', () => void instalada.then(consultar));
   fondo.addEventListener('click', (e) => {
     e.stopPropagation();
     if (e.target === fondo) cerrar();
