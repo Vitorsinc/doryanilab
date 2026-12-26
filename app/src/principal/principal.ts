@@ -21,7 +21,7 @@ import { version as versionPaquete } from '../../package.json';
 import { emit, listen } from '@tauri-apps/api/event';
 import { iniciarBarraTitulo } from './barra-titulo';
 import { temploEnCaptura } from './templo-captura';
-import { aplicarArteRarezas, claseDeAscendencia, rarezaDeArte, urlArte } from '../arte';
+import { adornosDeArte, aplicarAdornosArte, aplicarArteRarezas, attrsAdornosArte, claseDeAscendencia, rarezaDeArte, urlArte } from '../arte';
 import {
   formatearRangos,
   gruposDisponibles,
@@ -102,7 +102,7 @@ import { guardarPlan, leerPlan } from "../planificador";
 import { modsDeBase, textoCopiado, textoDeBase } from '../bases';
 import { crearBuscarMejora } from './buscar-mejora-vista';
 import { crearCalculo, nombreEnemigo } from './calculo-vista';
-import { crearGuia } from './guia-vista';
+import { crearPersonaje } from './personaje-vista';
 import { crearMercado } from './mercado-vista';
 import { type EstadoPoesessid, reiniciarLimiteMejora } from '../buscar-mejora';
 import { crearExchange } from './exchange-vista';
@@ -917,7 +917,7 @@ traducirPagina();
   let vistoPendiente: PeticionVisto | null = null;
   let exchange = null;
   let buscarMejora = null;
-  let compararGuia = null;
+  let personajeVista = null;
   let huecoMejora = ""; // el hueco elegido en la tabla de Upgrade
   let itemEnBuscarMejora = ""; // el item cuya pieza ya se puso en «Buscar mejora»
   let huecoPedido: { texto: string; hueco: string; oferta: import('../trade').Oferta; similares: string } | null = null; // una oferta copiada se compara con la pieza que se buscaba
@@ -1033,7 +1033,7 @@ traducirPagina();
       const { vista, t, visto } = JSON.parse(valor);
       // Al abrir la ventana desde cero solo vale una petición reciente (no una antigua que quedó guardada).
       if (typeof t === "number" && Date.now() - t > 10_000) return;
-      if (typeof vista === "string" && document.getElementById(`view-${vista}`)) switchView(vista);
+      if (typeof vista === "string" && (vista === "mejora" || vista === "guia" || document.getElementById(`view-${vista}`))) switchView(vista);
       if (visto && typeof visto.texto === "string") void craftearVisto(visto);
     } catch {
       /* valor no válido: se ignora */
@@ -1045,6 +1045,14 @@ traducirPagina();
   irA(localStorage.getItem("onmypath.irA"));
 
   function switchView(viewName) {
+    let subtabPersonaje = null;
+    if (viewName === "mejora") {
+      viewName = "personaje";
+      subtabPersonaje = "equipo";
+    } else if (viewName === "guia") {
+      viewName = "personaje";
+      subtabPersonaje = "guia";
+    }
     activeView = viewName;
     navButtons.forEach((btn) => {
       const isMatch = btn.dataset.view === viewName;
@@ -1057,6 +1065,7 @@ traducirPagina();
     viewSections.forEach((sec) => {
       sec.classList.toggle("is-visible", sec.id === "view-" + viewName);
     });
+    if (subtabPersonaje) uiModerna?.activarSubtabPersonaje(subtabPersonaje);
     // El inspector lateral es bajo demanda (píldora superior o clic en el historial).
     if (uiModerna) uiModerna.alCambiarVista(viewName);
     else workspaceEl.classList.add("hide-inspector");
@@ -1080,7 +1089,10 @@ traducirPagina();
       renderAjustesMapas();
       void cargarLigas();
     }
-    if (viewName === "guia") void compararGuia?.actualizar();
+    if (viewName === "personaje") {
+      void personajeVista?.actualizar();
+      if (esTauri) renderMejoraReal();
+    }
     if (viewName === "mercado") void mercado?.mostrar();
   }
 
@@ -1114,6 +1126,11 @@ traducirPagina();
 
   uiModerna = iniciarUiModerna({
     irAVista: switchView,
+    alCambiarSubtabPersonaje: (tab) => {
+      personajeVista?.setSubtab(tab);
+      if (tab === "calculo") void calculoBuild?.actualizar();
+      if (tab === "equipo" && esTauri) renderMejoraReal();
+    },
     obtenerTasaDivEx: () => (tasaExLista ? DIV_TO_EX : 0),
     obtenerTasaDivChaos: () => (tasaChaosLista ? DIV_TO_CHAOS : 0),
   });
@@ -1515,6 +1532,7 @@ traducirPagina();
 
     const arte = rarezaDeArte(item.rareza);
     box.dataset.arte = arte;
+    aplicarAdornosArte(box, adornosDeArte(item));
     const headerHtml = renderCabeceraItem(item.nombre, item.base, item.ilvl, item.rarityCss, arte, true, false);
     const iconHtml = iconoItemReal(item, 64);
     const modsPreview = item.mods.length
@@ -1663,6 +1681,7 @@ traducirPagina();
     const arte = rarezaDeArte(item.rareza);
 
     cardEl.dataset.arte = arte;
+    aplicarAdornosArte(cardEl, adornosDeArte(item));
     cardEl.innerHTML = `
       ${renderCabeceraItem(item.nombre, item.base, item.ilvl, item.rarityCss, arte, false, false)}
       <div class="item-body">
@@ -1824,6 +1843,7 @@ traducirPagina();
 
     if (card) {
       card.dataset.arte = arte;
+      aplicarAdornosArte(card, adornosDeArte(item));
       card.innerHTML = `
         ${filtrosEnItem
           ? `<div id="price-item-head">${renderCabeceraItemTrade(opcionesFiltrosTrade(), item.rarityCss)}</div>`
@@ -2976,31 +2996,12 @@ traducirPagina();
 
     const ficha = document.getElementById("mejora-ficha");
     const grid = document.getElementById("compare-columns");
-    const buildNote = document.getElementById("pob-build-note");
-    const buildMeta = document.getElementById("pob-build-meta");
-
-    const nombreBuildActivo =
-      realInfoBuild?.nombre ||
-      nombreBuildDesdeRuta(realBuildPob, realEstadoPob?.builds) ||
-      tx("Ninguna");
-    if (buildNote) buildNote.textContent = nombreBuildActivo;
-    if (buildMeta) {
-      const partesMeta = [
-        realInfoBuild?.ascendencia || realInfoBuild?.clase || "",
-        realInfoBuild?.nivel ? tx`Nivel ${realInfoBuild.nivel}` : "",
-        realInfoBuild?.habilidad ?? "",
-        nombreEnemigo(realInfoBuild?.enemigo),
-      ].filter(Boolean);
-      buildMeta.innerHTML = `${escHtml(partesMeta.join(" · "))}${realInfoBuild ? ` <button type="button" class="btn-link" id="mejora-ir-calculo">${tx`Cambiar cálculo`}</button>` : ""}`;
-      document.getElementById("mejora-ir-calculo")?.addEventListener("click", () => {
-        switchView("ajustes");
-        uiModerna?.activarSubtabAjustes("pob");
-        document.getElementById("calculo-panel")?.scrollIntoView({ block: "nearest" });
-      });
-    }
+    const cabeceraUpg = document.querySelector("#view-mejora .pj-upgrade-head");
+    if (cabeceraUpg) cabeceraUpg.hidden = true;
 
     renderEquipoGuardado();
     const m = realMejora;
+    const botonLimpiar = `<button type="button" class="btn-icon-clear" data-upg-limpiar title="${tx`Quita el item de la comparación`}" aria-label="${tx`Limpiar`}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg></button>`;
     const botonTrade = (item) => {
       const ayuda = huecoPedido?.texto === item.texto && huecoPedido.oferta.enlace ? tx`Abrir esta oferta en el trade` : tx`Buscar este item en la web del trade`;
       return `<button type="button" class="trade-whisper-btn btn-trade" data-upg-trade title="${ayuda}" aria-label="${ayuda}">${ICO_BALANZA}</button>`;
@@ -3008,17 +3009,26 @@ traducirPagina();
     const pintarFicha = (item, cuerpo = "") => {
       if (!ficha) return;
       ficha.hidden = !item;
-      ficha.innerHTML = item ? `<div class="upg-rotulo">${tx`Item copiado`}${botonTrade(item)}</div>${fichaMejoraHtml(item, "", cuerpo)}` : "";
-      if (item) ficha.dataset.arte = arteDeFicha(item);
+      ficha.innerHTML = item ? `<div class="upg-rotulo">${botonLimpiar}${tx`Item copiado`}${botonTrade(item)}</div>${fichaMejoraHtml(item, "", cuerpo)}` : "";
+      if (item) {
+        ficha.dataset.arte = arteDeFicha(item);
+        aplicarAdornosArte(ficha, adornosDeArte(item));
+      } else {
+        aplicarAdornosArte(ficha, null);
+      }
     };
     grid.classList.add("single-col");
 
     const aviso = avisoMejoraHtml(m, teclaAnalizar());
     if (aviso !== undefined) {
+      personajeVista?.mostrarComparacion(null);
       // Sin build también se sabe qué item se ha copiado.
       pintarFicha(m?.item ?? (m?.estado === "sin-build" && realCurrentItem?.texto ? parsearItem(realCurrentItem.texto) : null));
       if (m?.estado !== "cargando") buscarMejora?.comparar(null);
-      grid.innerHTML = aviso;
+      // Si hay PoB2 + build activa y no hay item copiado, ocultamos la caja vacía para que Buscar mejora suba arriba.
+      const ocultarVacio = m?.estado === "sin-item" && Boolean(realEstadoPob?.instalado && realBuildPob);
+      grid.hidden = ocultarVacio;
+      grid.innerHTML = ocultarVacio ? "" : aviso;
       document.getElementById("mejora-btn-ir-ajustes")?.addEventListener("click", () => { switchView("ajustes"); uiModerna?.activarSubtabAjustes("pob"); });
       return;
     }
@@ -3040,8 +3050,27 @@ traducirPagina();
       : itemFrenteAEquipadoHtml(m.item, activo);
     const nota = huecos.length > 1 ? `<div class="ficha-nota">${tx`Frente a ${escHtml(nombreHuecoComparado(activo, todosHuecos))}`}</div>` : "";
     pintarFicha(m.item, nota + cuerpo);
-    grid.innerHTML = tablaCambioHtml(huecos, activo, basica ? undefined : formatearDespuesLinea);
+    if (!basica && personajeVista) {
+      // Los deltas de «Cambio en tu build» van integrados en la columna izquierda de Stats.
+      personajeVista.mostrarComparacion({
+        itemNombre: m.item.nombre || m.item.base || "Item",
+        huecos,
+        activo,
+      });
+      grid.hidden = true;
+      grid.innerHTML = "";
+    } else {
+      personajeVista?.mostrarComparacion(null);
+      grid.hidden = false;
+      grid.innerHTML = tablaCambioHtml(huecos, activo, basica ? undefined : formatearDespuesLinea);
+    }
   }
+
+  document.getElementById("mejora-ficha")?.addEventListener("click", (e) => {
+    if (e.target instanceof Element && e.target.closest("[data-upg-limpiar]")) {
+      controladorReal?.limpiarMejora();
+    }
+  });
 
   document.getElementById("compare-columns")?.addEventListener("click", (e) => {
     const hueco = e.target instanceof Element && e.target.closest("[data-mejora-hueco]")?.getAttribute("data-mejora-hueco");
@@ -4737,7 +4766,7 @@ traducirPagina();
       : `<div class="empty-item-box" style="padding: 12px;">${itemMapa.sinIdentificar ? tx("Identifica el mapa para ver sus mods.") : tx("Sin mods de mapa.")}</div>`;
 
     bodyEl.innerHTML = `
-      <article class="item-card mapas-ficha" data-arte="${arteDeFicha(itemMapa)}">${fichaMejoraHtml(itemMapa, linea)}</article>
+      <article class="item-card mapas-ficha" data-arte="${arteDeFicha(itemMapa)}"${attrsAdornosArte(adornosDeArte(itemMapa))}>${fichaMejoraHtml(itemMapa, linea)}</article>
       ${cifrasHtml}
       ${modsHtml}
     `;
@@ -5568,6 +5597,7 @@ traducirPagina();
     leerOpacidad();
     pintarLecturaLibro();
     pintarLecturaRitual();
+    pintarLecturaVendedor();
     pintarLecturaPozo();
     pintarLecturaStash();
   });
@@ -5617,6 +5647,7 @@ traducirPagina();
   document.getElementById("ajustes-subnav")?.addEventListener("click", () => {
     pintarLecturaLibro();
     pintarLecturaRitual();
+    pintarLecturaVendedor();
     pintarLecturaPozo();
     pintarLecturaStash();
   });
@@ -5634,6 +5665,21 @@ traducirPagina();
     a.lecturaRitualAutomatica = automatica;
     localStorage.setItem("ajustes", JSON.stringify(a));
     if (esTauri) void invoke("configurar_lectura_ritual", { automatica }).catch(() => {});
+  });
+
+  // Lectura automática del vendedor de Moment of Zen (Nameless Seer, compartida con el overlay en localStorage 'ajustes').
+  const chkLecturaVendedor = document.getElementById("setting-lectura-vendedor");
+  const pintarLecturaVendedor = () => {
+    if (chkLecturaVendedor) chkLecturaVendedor.checked = leerAjustesOverlay().lecturaVendedorAutomatica === true;
+  };
+  pintarLecturaVendedor();
+  chkLecturaVendedor?.addEventListener("change", () => {
+    const automatica = chkLecturaVendedor.checked;
+    const raw = leerAjustesOverlay();
+    const a = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    a.lecturaVendedorAutomatica = automatica;
+    localStorage.setItem("ajustes", JSON.stringify(a));
+    if (esTauri) void invoke("configurar_lectura_vendedor", { automatica }).catch(() => {});
   });
 
   // Lectura automática del Well of Souls (compartida con el overlay en localStorage 'ajustes').
@@ -6083,6 +6129,8 @@ traducirPagina();
     });
     buscarMejora = crearBuscarMejora(document.getElementById("buscar-mejora"), {
       ficha: document.getElementById("mejora-puesta"),
+      selectorExterno: true,
+      alElegirHueco: (hueco) => personajeVista?.marcarHueco(hueco),
       huecos: async () => {
         void controladorReal?.obtenerNinja()?.cargarUnicos().catch(() => {});
         return (await controladorReal?.huecosMejora()) ?? null;
@@ -6122,31 +6170,76 @@ traducirPagina();
       leer: async () => (await controladorReal?.leerCalculo()) ?? null,
       guardar: (ajustes) => controladorReal.guardarCalculo(ajustes),
     });
-    compararGuia = crearGuia(document.getElementById("comparar-guia"), {
-      guias: async () => {
-        void controladorReal?.obtenerNinja()?.cargarUnicos().catch(() => {}); // para los iconos de los únicos
-        return (await controladorReal?.guias()) ?? null;
+    personajeVista = crearPersonaje(
+      document.getElementById("personaje-cabecera"),
+      document.getElementById("personaje-stats"),
+      document.getElementById("personaje-equipo"),
+      document.getElementById("personaje-skills"),
+      document.getElementById("personaje-arbol"),
+      document.getElementById("personaje-guia"),
+      {
+        estadoBuilds: () => ({
+          instalado: Boolean(realEstadoPob?.instalado),
+          builds: realEstadoPob?.builds ?? [],
+          buildActiva: realBuildPob,
+          infoBuild: realInfoBuild,
+        }),
+        leer: async () => {
+          const ninja = controladorReal?.obtenerNinja();
+          if (ninja) {
+            void Promise.all([ninja.cargarUnicos(), ninja.cargarExchange()])
+              .then(() => personajeVista?.refrescarIconos())
+              .catch(() => {});
+          }
+          return (await controladorReal?.leerPersonaje()) ?? null;
+        },
+        seleccionarBuild: (ruta) => controladorReal.seleccionarBuildPob(ruta),
+        borrarBuild: (ruta) => controladorReal.borrarBuildPegada(ruta),
+        pegarCodigo: async (nombre, codigo, mantenerCalculo) => {
+          const build = await controladorReal.pegarCodigoPob(nombre, codigo, mantenerCalculo);
+          return `${tx`«${build.nombre}» guardada y activa.`} ${textoPiezasCambiadas(build)}`.trim();
+        },
+        cargarPlanificador: async (contenido, archivo) => {
+          const base = nombreBuildDesdeRuta(realBuildPob, realEstadoPob?.builds);
+          const { nombre, resumen: r } = await controladorReal.cargarPlanificador(contenido, archivo);
+          return [
+            tx`«${nombre}» guardada y elegida. Del .build: ${r.pasivas} pasivas y ${r.skills} skills. De «${base}»: items, nivel y niveles de las gemas.`,
+            r.desconocidas + r.sueltas ? tx`Sin cargar: ${r.desconocidas + r.sueltas} pasivas o gemas que PoB2 no reconoce o no puede conectar.` : "",
+            r.gemas ? tx`${r.gemas} skills no estaban en «${base}»: su nivel es el que pone PoB2, no el tuyo.` : "",
+            r.atributos ? tx`${r.atributos} nodos de atributo sin elegir en el archivo: PoB2 los cuenta como Fuerza.` : "",
+          ].filter(Boolean).join(" ");
+        },
+        releer: async () => {
+          const fecha = () => realEstadoPob?.builds.find((b) => b.ruta === realBuildPob)?.modificada;
+          const antes = fecha();
+          await controladorReal.actualizarPob();
+          return fecha() === antes ? tx`Leída de nuevo, sin cambios. Si la acabas de cambiar en PoB2, guárdala allí primero.` : tx`Build actualizada.`;
+        },
+        guias: async () => {
+          void controladorReal?.obtenerNinja()?.cargarUnicos().catch(() => {});
+          return (await controladorReal?.guias()) ?? null;
+        },
+        compararGuia: (archivo) => controladorReal.compararConGuia(archivo),
+        calcularCambiosGuia: (cambios) => controladorReal.calcularCambiosGuia(cambios),
+        buscarPiezaGuia: (pieza) => controladorReal.buscarPiezaGuia(pieza).catch((e) => showToast(e instanceof Error ? e.message : String(e))),
+        leerImpactoEquipo: async () => (await controladorReal?.leerImpactoEquipo()) ?? null,
+        leerImpactoGema: async (grupo, gema) => (await controladorReal?.leerImpactoGema(grupo, gema)) ?? null,
+        leerOptimizador: async (prioridad) => (await controladorReal?.leerOptimizador(prioridad)) ?? null,
+        cambiarHabilidadRapida: async (habilidad, nombre, parte) => {
+          await controladorReal.cambiarHabilidadRapida(habilidad, nombre, parte);
+          void vistaCalculo?.actualizar();
+        },
+        irASubtab: (tab) => uiModerna?.activarSubtabPersonaje(tab),
+        buscarMejoraEnHueco: (hueco) => {
+          buscarMejora?.elegirHueco(hueco, true);
+        },
+        elegirHuecoComparado: (hueco) => {
+          huecoMejora = hueco;
+          renderMejoraReal();
+        },
+        icono: (nombre, rareza) => controladorReal?.obtenerIcono({ rareza, nombre, base: nombre }),
       },
-      comparar: (archivo) => controladorReal.compararConGuia(archivo),
-      calcular: (cambios) => controladorReal.calcularCambiosGuia(cambios),
-      buscarEnTrade: (pieza) => controladorReal.buscarPiezaGuia(pieza).catch((e) => showToast(e instanceof Error ? e.message : String(e))),
-      build: () => {
-        const b = realEstadoPob?.builds.find((x) => x.ruta === realBuildPob);
-        return realBuildPob ? { nombre: b?.nombre ?? nombreBuildDesdeRuta(realBuildPob), deCodigo: esBuildDeCodigo(b) } : null;
-      },
-      releer: async () => {
-        const fecha = () => realEstadoPob?.builds.find((b) => b.ruta === realBuildPob)?.modificada;
-        const antes = fecha();
-        await controladorReal.actualizarPob();
-        return fecha() === antes ? tx`Leída de nuevo, sin cambios. Si la acabas de cambiar en PoB2, guárdala allí primero.` : tx`Build actualizada.`;
-      },
-      pegarCodigo: async (codigo) => {
-        const actual = realEstadoPob?.builds.find((b) => b.ruta === realBuildPob);
-        const build = await controladorReal.pegarCodigoPob(actual?.nombre ?? "", codigo);
-        return `${tx`Build actualizada.`} ${textoPiezasCambiadas(build)}`.trim();
-      },
-      icono: (nombre, rareza) => controladorReal?.obtenerNinja()?.icono({ rareza, nombre, base: '' }),
-    });
+    );
     const depCraft = {
       ninja: async () => {
         await controladorReal?.asegurarPreciosCrafteo();
@@ -6397,7 +6490,7 @@ traducirPagina();
           buscarMejoraPob = clave;
           void calculoBuild?.actualizar();
           void buscarMejora?.actualizar();
-          void compararGuia?.actualizar();
+          personajeVista?.refrescarCabecera();
         }
       },
       alCambiarMejora(mejora) {
@@ -6510,7 +6603,7 @@ traducirPagina();
       if (vistoPendiente) void craftearVisto(vistoPendiente);
       void calculoBuild?.actualizar();
       void buscarMejora?.actualizar(); // el estado de PoB2 pudo llegar antes que el controlador
-      void compararGuia?.actualizar();
+      personajeVista?.refrescarCabecera();
     }).catch((err) => {
       console.error(tx("Error al iniciar datos reales:"), err);
       const rs = document.getElementById("home-rates-status");

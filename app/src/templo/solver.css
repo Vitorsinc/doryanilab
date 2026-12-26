@@ -1,4 +1,4 @@
-/* Adaptado de style.css de Temple Solver (https://github.com/HonorCodes/a-temple-solver, commit 02f56f1), de HonorCodes.
+/* Adaptado de style.css de Temple Solver (https://github.com/HonorCodes/a-temple-solver, commit 4542265), de HonorCodes.
    This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not
    distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
    Cambios: colores, letra, alturas y radios con las variables de la app; sin cabecera ni pie. El tablero conserva sus
@@ -15,7 +15,7 @@
   @media (hover: hover) {
     button:where(:enabled:hover) { background-color: var(--bg-control-hover); border-color: var(--border-bronze-hover); filter: brightness(1.16); }
     .primary:hover:not(:disabled) { filter: brightness(1.08); border-color: var(--border-bronze-hover); }
-    .tools [data-act='reset']:hover { background: color-mix(in srgb, var(--bad) 16%, var(--bg-panel)); border-color: var(--bad); color: var(--text-strong); }
+    .tools [data-act='reset']:hover, .tools [data-build='reset']:enabled:hover { background: color-mix(in srgb, var(--bad) 16%, var(--bg-panel)); border-color: var(--bad); color: var(--text-strong); }
     .grid .cell:enabled:hover:not(.filled, .lost, .marked, .bossRoute, .check, .unseen):after { content: '+'; color: var(--gold); transform: var(--upright); border: 0; font: 24px/1 var(--serif); width: auto; height: auto; }
     .picker button:enabled:hover:not(.active), .pathlist button:enabled:hover:not(.active) { border-color: var(--border-bronze-hover); }
   }
@@ -68,7 +68,7 @@
   .maptop h2 { font-size: 24px; display: flex; align-items: center; gap: 8px; }
   .maptop .icon { width: 18px; height: 18px; }
   .tools { gap: 2px; }
-  .tools [data-act='reset'] { color: var(--bad); background: color-mix(in srgb, var(--bad) 16%, var(--bg-panel)); border-color: color-mix(in srgb, var(--bad) 50%, transparent); }
+  .tools [data-act='reset'], .tools [data-build='reset'] { color: var(--bad); background: color-mix(in srgb, var(--bad) 16%, var(--bg-panel)); border-color: color-mix(in srgb, var(--bad) 50%, transparent); }
   .tools button:nth-child(3) { margin-left: 8px; }
   .small { font-size: var(--fs-sm); color: var(--gold); min-height: var(--alto-control); padding: 6px 8px; gap: 6px; }
   .small .icon { width: 16px; height: 16px; }
@@ -361,23 +361,25 @@
   #strategyLabel { font-size: 12px; font-weight: 600; color: var(--muted); }
   .strategyHeading .snakeStatus { margin: -5px 0 -3px; min-height: 26px; padding: 2px 6px; font-size: 12px; }
   .snakeStatus .icon { width: 14px; height: 14px; }
-  #snakeBanner { max-width: 1500px; margin-bottom: 10px; padding: 2px 4px 2px 12px; font-size: var(--fs-sm); background: var(--bg-control); border: 1px solid var(--omp-line-mid); border-radius: var(--redondeo); }
-  #snakeBanner p { margin: 5px 0; color: var(--ink); }
-  #snakeBanner strong, #snakeBanner [data-act='bannerSettings'] { color: var(--bright); }
-  #snakeBanner [data-act='bannerSettings'] { display: inline; min-height: 0; padding: 0; border: 0; background: none; text-decoration: underline; text-underline-offset: 3px; }
-  #snakeBanner .tool { flex: none; align-self: center; }
+  .banner { max-width: 1500px; margin: 0 auto 10px; padding: 2px 4px 2px 12px; font-size: var(--fs-sm); background: var(--bg-control); border: 1px solid var(--omp-line-mid); border-radius: var(--redondeo); }
+  .banner p { margin: 5px 0; color: var(--ink); }
+  .banner strong, .banner a, .banner [data-act='bannerSettings'] { color: var(--bright); }
+  .banner [data-act='bannerSettings'] { display: inline; min-height: 0; padding: 0; border: 0; background: none; text-decoration: underline; text-underline-offset: 3px; }
+  .banner .tool { flex: none; align-self: center; }
+  #updateBanner { background: color-mix(in srgb, var(--warn) 14%, var(--bg-panel)); border-color: color-mix(in srgb, var(--warn) 45%, transparent); border-left: 3px solid var(--warn); }
   #snakeDetail { margin: 8px 0 0; color: var(--muted); }
-  .content .strategy { display: grid; grid-template-columns: minmax(min-content, 1.1fr) minmax(min-content, 0.9fr) minmax(min-content, 1.1fr); container-type: inline-size; margin-bottom: 12px; }
+  .content .strategy { display: grid; grid-template-columns: repeat(4, auto); container-type: inline-size; margin-bottom: 12px; }
   .strategy button { min-height: var(--alto-control); white-space: nowrap; gap: 5px; }
   .strategy button span { text-decoration: underline dotted var(--gold) 1.5px; text-underline-offset: 0.25em; }
   .strategy .glyph { width: 23px; height: 23px; }
+  .strategy .icon { width: 18px; height: 18px; color: var(--gold); }
   .strategy [data-act='rush'].active { background: color-mix(in srgb, var(--good) 14%, var(--bg-panel)); color: color-mix(in srgb, var(--good) 45%, var(--text-strong)); border-color: color-mix(in srgb, var(--good) 45%, transparent); }
   @container (max-width: 370px) {
     .strategy button { font-size: 13px; gap: 3px; }
     .strategy .glyph { width: 19px; height: 19px; }
   }
-  @container (max-width: 335px) {
-    .strategy .glyph { display: none; }
+  @media (max-width: 500px), (min-width: 801px) and (max-width: 1240px) {
+    .content .strategy { grid-template-columns: repeat(2, 1fr); }
   }
   .rushSwitch { width: 100%; justify-content: flex-start; margin: 0 0 17px; min-height: var(--alto-control); padding: 6px 12px; font-size: var(--fs-sm); font-weight: 600; color: var(--text-main); background: var(--bg-control); border-color: var(--omp-line-mid); }
   .rushSwitch.snakeSwitch { margin: 14px 0 0; }
@@ -444,9 +446,6 @@
     .maphead .switch button { min-height: var(--alto-control); font-size: 12px; }
   }
   button.instructionHint { display: inline; min-height: 24px; padding: 0; border: 0; border-radius: 3px; cursor: help; font: inherit; color: inherit; text-align: inherit; text-decoration: underline dotted var(--gold) 1.5px; text-underline-offset: 0.23em; }
-  @container (max-width: 283px) {
-    .content .strategy button { font-size: 12px; padding-inline: 1px; }
-  }
   @media (max-width: 355px) {
     #strategyLabel { font-size: 11px; }
   }
@@ -491,5 +490,46 @@
     .capture-actions .primary { flex: 1 0 104px; }
     .capture-actions button { padding: 7px; font-size: 13px; }
     .capture-options section + section { margin-top: 8px; }
+  }
+  #nav .leave, .building #nav > :not(.leave), .building .banner { display: none; }
+  .building #nav > .leave { display: inline-flex; }
+  .navbtn.leave { width: auto; gap: 5px; }
+  .cell.planned .glyph { opacity: 0.42; }
+  .cell.planned:after { content: none; }
+  .cell.open { background: #184039; box-shadow: inset 0 0 0 clamp(1px, 0.3cqw, 2px) #8bedd5; }
+  .cell.open:after { width: 22%; height: 22%; background: #8bedd5; border: 0; }
+  .layoutProgress { display: flex; align-items: center; border-top: 1px solid var(--line); min-height: 34px; font-size: var(--fs-sm); }
+  .layoutProgress progress { flex: 1; height: 6px; margin: 0 12px; border: 0; border-radius: 3px; overflow: hidden; appearance: none; background: var(--omp-sunken); }
+  .layoutProgress progress::-webkit-progress-bar { background: var(--omp-sunken); }
+  .layoutProgress progress::-webkit-progress-value { background: var(--gold); }
+  .layoutProgress strong { margin-left: 0; color: var(--gold); }
+  .layoutForm label { font-size: var(--fs-sm); font-weight: 600; }
+  .layoutForm .row { margin: 7px 0; }
+  .layoutForm input { flex: 1; min-width: 0; height: 32px; padding: 0 8px; font: var(--fs-sm) ui-monospace, monospace; color: var(--ink); background: var(--omp-sunken); border: 1px solid var(--omp-line-mid); border-radius: var(--redondeo); }
+  .layoutForm input:focus-visible { outline: 1px solid var(--border-bronze-hover); }
+  .layoutForm .primary { width: auto; margin: 0; }
+  .layoutForm .warning { margin: 0 0 8px; }
+  .layoutForm .warning:empty { display: none; }
+  #builder .picker { grid-template-columns: repeat(4, minmax(0, 1fr)); max-height: none; }
+  .palette { margin-top: 8px; }
+  .palette .row { min-height: 30px; font-size: var(--fs-sm); }
+  .palette .row span { color: var(--muted); }
+  .picker .unavailable:not(.active) { opacity: 0.45; }
+  .layoutCode { margin-top: 12px; }
+  .layoutCode code { display: block; margin-top: 6px; padding: 8px 10px; font: var(--fs-sm) / 1.5 ui-monospace, monospace; color: var(--bright); background: var(--omp-sunken); border: 1px solid var(--line); border-radius: var(--redondeo); overflow-wrap: anywhere; user-select: all; }
+  .layoutCode code.empty { color: var(--muted); font-family: inherit; user-select: none; }
+  @media (min-width: 801px) and (max-height: 800px) {
+    #builder .picker button { min-height: 52px; padding: 4px; gap: 3px; }
+    #builder .picker .glyph:not(.passage) { width: 24px; height: 24px; }
+  }
+  @media (max-width: 800px) {
+    #builder .content { padding-top: 6px; }
+    #builder .content > h2 { display: none; }
+    .palette { position: sticky; bottom: 0; z-index: 4; margin: 0 -8px; padding: 4px 8px 8px; background: var(--omp-sunken); }
+    #builder .picker { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; padding: 3px 0; margin: 0; overflow: visible; }
+    #builder .picker button { min-height: 46px; padding: 4px; }
+    #builder .picker b { min-width: 14px; padding: 2px; font-size: 10px; }
+    #builder .picker button span:not(.glyph) { display: none; }
+    .building #notice { top: 12px; bottom: auto; }
   }
 }

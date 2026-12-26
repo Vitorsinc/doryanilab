@@ -23,6 +23,7 @@ export interface ComandoPaleta {
 
 export interface OpcionesUiModerna {
   irAVista: (vista: string) => void;
+  alCambiarSubtabPersonaje?: (tab: string) => void;
   obtenerTasaDivEx: () => number;
   obtenerTasaDivChaos?: () => number;
 }
@@ -32,6 +33,7 @@ export interface ControladorUiModerna {
   cerrarInspector: () => void;
   alternarInspector: () => void;
   alternarSidebar: () => void;
+  activarSubtabPersonaje: (tab: string) => void;
   activarSubtabCrafteo: (tab: string) => void;
   activarSubtabMapas: (tab: string) => void;
   activarSubtabAjustes: (tab: string) => void;
@@ -291,10 +293,24 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     }
   });
 
-  // 3. Submenús de Crafteo, Mapas y Ajustes
+  // 3. Submenús de Personaje, Crafteo, Mapas y Ajustes
+  let tabPersonajeActual = 'equipo';
   let tabCrafteoElegida = 'afijos'; // la que eligió el usuario: se recupera cuando vuelve a estar disponible
   let tabMapasActual = 'sesion';
   let tabAjustesActual = 'overlay';
+
+  const activarSubtabPersonaje = (pedida: string) => {
+    const tab = pedida === 'upgrade' ? 'equipo' : pedida;
+    tabPersonajeActual = tab;
+    aplicarGrupoSubtabs(
+      '#personaje-subtabs [data-personaje-tab]',
+      '#view-personaje [data-personaje-panel]',
+      'data-personaje-tab',
+      'data-personaje-panel',
+      tab,
+    );
+    opciones.alCambiarSubtabPersonaje?.(tab);
+  };
 
   /** Planificador y Emulador solo tienen pestaña con un item crafteable; mientras tanto se ve Afijos. El resto no necesita item. */
   const sincronizarTabsCrafteo = () => {
@@ -452,6 +468,18 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     inputBuscarAjustes?.focus();
   });
 
+  document.querySelectorAll<HTMLElement>('#personaje-subtabs [data-personaje-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tab = btn.dataset.personajeTab;
+      if (tab) activarSubtabPersonaje(tab);
+    });
+  });
+
+  document.addEventListener('click', (ev) => {
+    const tab = (ev.target as HTMLElement | null)?.closest?.<HTMLElement>('[data-personaje-ir]')?.dataset.personajeIr;
+    if (tab) activarSubtabPersonaje(tab);
+  }, true);
+
   document.querySelectorAll<HTMLElement>('#craft-subtabs [data-craft-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const tab = btn.dataset.craftTab;
@@ -480,6 +508,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
   });
 
 
+  activarSubtabPersonaje(tabPersonajeActual);
   activarSubtabCrafteo(tabCrafteoElegida);
   activarSubtabMapas(tabMapasActual);
   activarSubtabAjustes(tabAjustesActual);
@@ -566,8 +595,13 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
 
   const comandos: ComandoPaleta[] = [
     { id: 'v-inicio', titulo: tx('Ir a Inicio'), categoria: tx('Vista'), palabrasClave: tx('home resumen sesion'), ejecutar: () => opciones.irAVista('inicio') },
+    { id: 'v-pj-equipo', titulo: tx('Personaje › Equipo y Upgrade'), categoria: tx('Personaje'), palabrasClave: tx('build pob2 stats equipo gear resistencias dps ehp upgrade mejora buscar'), ejecutar: () => { opciones.irAVista('personaje'); activarSubtabPersonaje('equipo'); } },
+    { id: 'v-pj-skills', titulo: tx('Personaje › Skills'), categoria: tx('Personaje'), palabrasClave: tx('gemas habilidades supports dps pob2'), ejecutar: () => { opciones.irAVista('personaje'); activarSubtabPersonaje('skills'); } },
+    { id: 'v-pj-arbol', titulo: tx('Personaje › Árbol de pasivas'), categoria: tx('Personaje'), palabrasClave: tx('arbol pasivas notables ascendencia joyas tree'), ejecutar: () => { opciones.irAVista('personaje'); activarSubtabPersonaje('arbol'); } },
+    { id: 'v-pj-calculo', titulo: tx('Personaje › Cálculo (PoB2)'), categoria: tx('Personaje'), palabrasClave: tx('habilidad enemigo config cargas condiciones calculo pob2'), ejecutar: () => { opciones.irAVista('personaje'); activarSubtabPersonaje('calculo'); } },
+    { id: 'v-pj-opt', titulo: tx('Personaje › Optimizador'), categoria: tx('Personaje'), palabrasClave: tx('optimizador lab pasivas supports mejoras dps ehp'), ejecutar: () => { opciones.irAVista('personaje'); activarSubtabPersonaje('optimizador'); } },
+    { id: 'v-guia', titulo: tx('Personaje › Guía'), categoria: tx('Personaje'), palabrasClave: tx('comparar build planificador guia pasivas skills supports'), ejecutar: () => { opciones.irAVista('personaje'); activarSubtabPersonaje('guia'); } },
     { id: 'v-precio', titulo: tx('Ir a Price Check'), categoria: tx('Item activo'), palabrasClave: tx('trade ofertas mercado'), ejecutar: () => opciones.irAVista('precio') },
-    { id: 'v-mejora', titulo: tx('Ir a Upgrade (PoB2)'), categoria: tx('Item activo'), palabrasClave: 'pob build dps upgrade', ejecutar: () => opciones.irAVista('mejora') },
     { id: 'v-craft-afijos', titulo: tx('Craft › Afijos'), categoria: 'Craft', palabrasClave: 'tiers mods currency omen', ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('afijos'); } },
     { id: 'v-craft-plan', titulo: tx('Craft › Planificador'), categoria: 'Craft', palabrasClave: tx('plan pasos coste base'), ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('planificador'); } },
     { id: 'v-craft-copiar', titulo: tx('Craft › Copiar un item'), categoria: 'Craft', palabrasClave: tx('craftear igual visto trade fases receta'), ejecutar: () => { opciones.irAVista('crafteo'); document.querySelector<HTMLElement>('#craft-subtabs [data-craft-tab="copiar"]')?.click(); } },
@@ -575,7 +609,6 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     { id: 'v-mapas-chequeo', titulo: tx('Mapas › Chequeo de Waystones y filtros'), categoria: tx('Mapas'), palabrasClave: tx('waystone tablet peligro evitar'), ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('chequeo'); } },
     { id: 'v-mapas-historico', titulo: tx('Mapas › Histórico'), categoria: tx('Mapas'), palabrasClave: tx('neto coste beneficio nivel'), ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('historico'); } },
     { id: 'v-mapas-sesion', titulo: tx('Mapas › Sesión del Atlas'), categoria: tx('Mapas'), palabrasClave: tx('beneficio hora kpis tabla'), ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('sesion'); } },
-    { id: 'v-guia', titulo: tx('Ir a Guía'), categoria: 'PoB2', palabrasClave: tx('comparar build planificador guia pasivas skills supports'), ejecutar: () => opciones.irAVista('guia') },
     { id: 'v-templo', titulo: tx('Ir a Templo'), categoria: 'Atlas', palabrasClave: tx('templo vaal atziri salas medallones'), ejecutar: () => opciones.irAVista('templo') },
     { id: 'v-mercado', titulo: tx('Ir a Mercado'), categoria: tx('Economía'), palabrasClave: tx('precios poe.ninja favoritos alertas divisas unicos'), ejecutar: () => opciones.irAVista('mercado') },
     { id: 'v-stash', titulo: tx('Ir a Patrimonio'), categoria: tx('Economía'), palabrasClave: tx('stash pestanas valor riqueza capturas'), ejecutar: () => opciones.irAVista('stash') },
@@ -730,9 +763,9 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     ponerBadge('nav-badge-precio', '');
 
     // Badge ¿Me mejora? (símbolos ▲ / ▼ / ± / = con tooltip del veredicto)
-    // En el menú lateral y, junto al precio, en la píldora del item activo.
+    // En el menú lateral (Personaje), en la subpestaña Upgrade y junto al precio en la píldora del item activo.
     const veredicto = simboloVeredicto(railVerdict);
-    for (const id of ['nav-badge-mejora', 'topbar-item-veredicto']) {
+    for (const id of ['nav-badge-personaje', 'nav-badge-mejora', 'topbar-item-veredicto']) {
       ponerBadge(id, veredicto?.simbolo ?? '', veredicto?.tono, { titulo: railVerdict, simbolo: true });
     }
 
@@ -829,6 +862,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     cerrarInspector,
     alternarInspector,
     alternarSidebar,
+    activarSubtabPersonaje,
     activarSubtabCrafteo,
     activarSubtabMapas,
     activarSubtabAjustes,

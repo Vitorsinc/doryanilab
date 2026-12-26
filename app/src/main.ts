@@ -41,7 +41,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ACCIONES_ATAJO, enviarAtajos, formatearAtajo, leerAtajos, teclaAnalizar } from './atajos';
 import { aplicarModo, minimoSegunModo, type ModoPrecio } from './amplio';
 import { contarImplicitos, type Item, parsearItem, valorMod } from './item';
-import { aplicarArteRarezas, rarezaDeArte } from './arte';
+import { adornosDeArte, aplicarArteRarezas, attrsAdornosArte, rarezaDeArte } from './arte';
 import { formatearCambio, preciosDeSerie, svgSparkline, tendencia, textoDias, textoVentana } from './grafico';
 import { modsCoincidentes } from './comparar';
 import {
@@ -183,6 +183,8 @@ interface Ajustes {
   lecturaLibroAutomatica: boolean;
   /** Lectura automática del altar de Ritual («FAVOURS», apagada por defecto). */
   lecturaRitualAutomatica: boolean;
+  /** Lectura automática del vendedor de Moment of Zen (Nameless Seer, apagada por defecto). */
+  lecturaVendedorAutomatica: boolean;
   /** Lectura automática del Well of Souls (apagada por defecto). */
   lecturaPozoAutomatica: boolean;
   /** Lectura automática de las pestañas del stash con huecos fijos (apagada por defecto). */
@@ -194,7 +196,7 @@ interface Ajustes {
 const POR_DEFECTO: Ajustes = {
   ligaNinja: '', ligaTrade: '', opacidad: 0.94, soloJuego: true, tomarFoco: false, fijado: true,
   tolerancia: 0, estado: 'securable', mismaBase: false, modoPrecio: 'rapido', divisa: '', tiempo: '', buildPob: '',
-  mapasPeligro: idsPeligroPorDefecto(), lecturaLibroAutomatica: false, lecturaRitualAutomatica: false, lecturaPozoAutomatica: false, lecturaStashAutomatica: false,
+  mapasPeligro: idsPeligroPorDefecto(), lecturaLibroAutomatica: false, lecturaRitualAutomatica: false, lecturaVendedorAutomatica: false, lecturaPozoAutomatica: false, lecturaStashAutomatica: false,
   lecturaInventario: 'no',
 };
 
@@ -260,6 +262,7 @@ let ajustes: Ajustes = { ...POR_DEFECTO, ...guardados, fijadoMigrado: true, esta
 ajustes.mapasPeligro = normalizarMapasPeligro(ajustes.mapasPeligro);
 ajustes.lecturaLibroAutomatica = guardados.lecturaLibroAutomatica === true;
 ajustes.lecturaRitualAutomatica = guardados.lecturaRitualAutomatica === true;
+ajustes.lecturaVendedorAutomatica = guardados.lecturaVendedorAutomatica === true;
 ajustes.lecturaPozoAutomatica = guardados.lecturaPozoAutomatica === true;
 ajustes.lecturaStashAutomatica = guardados.lecturaStashAutomatica === true;
 ajustes.lecturaInventario = leerModoLoot(guardados.lecturaInventario);
@@ -1216,7 +1219,8 @@ function cabecera(): string {
     atributo: 'data-accion',
   });
   const arte = rarezaDeArte(item.rareza);
-  return `<div class="top ${clase} arte-${arte}" data-tauri-drag-region><div class="cab-banda"><h1>${partes.titulo}</h1>${partes.base ? `<div class="base">${partes.base}</div>` : ''}</div><div class="sub">${partes.sub}</div></div>`;
+  const adornos = attrsAdornosArte(adornosDeArte(item));
+  return `<div class="top ${clase} arte-${arte}"${adornos} data-tauri-drag-region><div class="cab-banda"><h1>${partes.titulo}</h1>${partes.base ? `<div class="base">${partes.base}</div>` : ''}</div><div class="sub">${partes.sub}</div></div>`;
 }
 
 /** Pestañas disponibles para el item actual y su barra compacta con badges en vivo. */
@@ -1764,7 +1768,8 @@ function mostrarTooltip(idx: number, forzar = false) {
     o.corrupto ? `<span class="is-corrupto">${esc(tx('Corrupto'))}</span>` : '',
     o.sinIdentificar ? esc(tx('Sin identificar')) : '',
   ].filter(Boolean).join(' <span class="cab-sub-sep">·</span> ');
-  ponerFicha(`<div class="top ${claseDeRareza(rareza)} arte-${rarezaDeArte(rareza)}"><div class="cab-banda"><h1>${esc(titulo.nombre)}</h1>${titulo.base ? `<div class="base">${esc(titulo.base)}</div>` : ''}</div>${datos ? `<div class="sub">${datos}</div>` : ''}</div>
+  const adornosOferta = attrsAdornosArte(adornosDeArte({ base: o.baseItem, tipos: o.tiposMods }));
+  ponerFicha(`<div class="top ${claseDeRareza(rareza)} arte-${rarezaDeArte(rareza)}"${adornosOferta}><div class="cab-banda"><h1>${esc(titulo.nombre)}</h1>${titulo.base ? `<div class="base">${esc(titulo.base)}</div>` : ''}</div>${datos ? `<div class="sub">${datos}</div>` : ''}</div>
     ${propiedadesOfertaHtml(o)}
     ${implicitos}${implicitos && explicitos ? '<div class="tip-sep"></div>' : ''}${explicitos}
     ${!implicitos && !explicitos ? `<div class="dim">${tx`Sin mods`}</div>` : ''}
@@ -1880,6 +1885,7 @@ function seccionAjustes(): string {
       <div class="nota mejora-nota ov-aj-nota">${tx`Se lee sola al abrir su ventana en el juego. Sin marcar, pulsa ${esc(teclaCaptura)} con ella abierta. Solo lee la pantalla.`}</div>
       ${check('lecturaLibroAutomatica', tx('Expedición'), tx('Precio de cada recompensa del libro de runas.'))}
       ${check('lecturaRitualAutomatica', 'Ritual', tx('Precio de cada recompensa del altar.'))}
+      ${check('lecturaVendedorAutomatica', 'Nameless Seer', tx('Precio de cada único del vendedor en Moment of Zen.'))}
       ${check('lecturaPozoAutomatica', 'Well of Souls', tx('Tier de cada mod que te da a elegir.'))}
       ${check('lecturaStashAutomatica', 'Stash', tx('Precio de cada hueco y total de la pestaña, en Currency y las especiales.'))}
       <label title="${tx`Compara tu inventario de antes y después: ábrelo en el escondite o la ciudad al volver y antes de salir.`}"><span>${tx`Loot por mapa`} <span class="ov-aj-det">${tx`Lo que has ganado en cada mapa y su precio.`}</span></span><select data-ajuste="lecturaInventario">
@@ -2368,6 +2374,10 @@ app.addEventListener('change', (e) => {
     void invoke('configurar_lectura_ritual', { automatica: ajustes.lecturaRitualAutomatica }).catch(() => {});
     if (ajustes.lecturaRitualAutomatica) void prepararIndiceRitual();
   }
+  if (k === 'lecturaVendedorAutomatica' && esTauri) {
+    void invoke('configurar_lectura_vendedor', { automatica: ajustes.lecturaVendedorAutomatica }).catch(() => {});
+    if (ajustes.lecturaVendedorAutomatica) void prepararIndiceRitual();
+  }
   if (k === 'lecturaPozoAutomatica' && esTauri) {
     void invoke('configurar_lectura_pozo', { automatica: ajustes.lecturaPozoAutomatica }).catch(() => {});
   }
@@ -2452,11 +2462,12 @@ async function arrancar() {
     // El núcleo arranca siempre con las lecturas automáticas apagadas: se aplican los valores guardados.
     void invoke('configurar_lectura_libro', { automatica: ajustes.lecturaLibroAutomatica }).catch(() => {});
     void invoke('configurar_lectura_ritual', { automatica: ajustes.lecturaRitualAutomatica }).catch(() => {});
+    void invoke('configurar_lectura_vendedor', { automatica: ajustes.lecturaVendedorAutomatica }).catch(() => {});
     void invoke('configurar_lectura_pozo', { automatica: ajustes.lecturaPozoAutomatica }).catch(() => {});
     void invoke('configurar_lectura_stash', { automatica: ajustes.lecturaStashAutomatica }).catch(() => {});
     setTimeout(aplicarModoLoot, 3000);
-    // Precalienta el motor nativo de Ritual en segundo plano si la lectura automática está activada.
-    if (ajustes.lecturaRitualAutomatica) {
+    // Precalienta el motor nativo de Ritual/Nameless Seer en segundo plano si alguna lectura automática está activada.
+    if (ajustes.lecturaRitualAutomatica || ajustes.lecturaVendedorAutomatica) {
       setTimeout(() => { void prepararIndiceRitual(); }, 2500);
     }
     // Precalienta PoB2 (~3 s la primera vez) para que el primer item no espere.
@@ -2489,6 +2500,9 @@ async function arrancar() {
         if (typeof nuevos.mismaBase === 'boolean') ajustes.mismaBase = nuevos.mismaBase;
         ajustes.lecturaLibroAutomatica = nuevos.lecturaLibroAutomatica === true;
         ajustes.lecturaRitualAutomatica = nuevos.lecturaRitualAutomatica === true;
+        const nuevoVendedor = nuevos.lecturaVendedorAutomatica === true;
+        if (nuevoVendedor && !ajustes.lecturaVendedorAutomatica) void prepararIndiceRitual();
+        ajustes.lecturaVendedorAutomatica = nuevoVendedor;
         ajustes.lecturaPozoAutomatica = nuevos.lecturaPozoAutomatica === true;
         ajustes.lecturaStashAutomatica = nuevos.lecturaStashAutomatica === true;
         const modoLoot = leerModoLoot(nuevos.lecturaInventario);

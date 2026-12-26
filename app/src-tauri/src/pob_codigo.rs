@@ -45,12 +45,53 @@ pub fn carpeta(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_data_dir().ok().map(|d| d.join("builds"))
 }
 
+fn id_valido(s: &str, max: usize) -> bool {
+    !s.is_empty() && s.len() <= max && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// Si el usuario pega un enlace de `pobb.in` o `pastebin.com`, devuelve la URL del código en bruto (`https://...`).
+/// Si pega otro enlace, devuelve un error claro; si no es un enlace, devuelve `Ok(None)` para leerlo como código.
+fn resolver_url_build(texto: &str) -> Result<Option<String>, String> {
+    let s = texto.trim_start_matches('\u{feff}').trim();
+    let lower = s.to_ascii_lowercase();
+    let sin_esquema = ["pobb.in/", "www.pobb.in/", "pastebin.com/", "www.pastebin.com/"].iter().any(|p| lower.starts_with(p));
+    let es_url = lower.starts_with("http://") || lower.starts_with("https://") || sin_esquema;
+    if !es_url {
+        return Ok(None);
+    }
+    let error_enlace = || {
+        tr!(
+            "Ese enlace no es de pobb.in ni pastebin.com. Copia el código de la build o un enlace de pobb.in / pastebin.com",
+            "That link isn't from pobb.in or pastebin.com. Copy the build code or a pobb.in / pastebin.com link"
+        )
+    };
+    let candidata = if sin_esquema { format!("https://{s}") } else { s.to_string() };
+    let url = reqwest::Url::parse(&candidata).map_err(|_| error_enlace())?;
+    if !matches!(url.scheme(), "http" | "https") || url.port().is_some() {
+        return Err(error_enlace());
+    }
+    let segs: Vec<&str> = url.path_segments().map(|it| it.filter(|p| !p.is_empty()).collect()).unwrap_or_default();
+    match url.host_str().map(|h| h.to_ascii_lowercase()).as_deref() {
+        Some("pobb.in" | "www.pobb.in") => match segs.as_slice() {
+            [id] | [id, "raw"] if id_valido(id, 64) && !id.eq_ignore_ascii_case("raw") => Ok(Some(format!("https://pobb.in/{id}/raw"))),
+            _ => Err(error_enlace()),
+        },
+        Some("pastebin.com" | "www.pastebin.com") => match segs.as_slice() {
+            [id] | ["raw", id] if id_valido(id, 32) && !matches!(id.to_ascii_lowercase().as_str(), "raw" | "api" | "u") => {
+                Ok(Some(format!("https://pastebin.com/raw/{id}")))
+            }
+            _ => Err(error_enlace()),
+        },
+        _ => Err(error_enlace()),
+    }
+}
+
 fn descodificar(texto: &str) -> Result<String, String> {
     let codigo: String = texto.trim_start_matches('\u{feff}').split_whitespace().collect();
     if codigo.starts_with("http://") || codigo.starts_with("https://") {
         return Err(tr!(
-            "Has copiado un enlace. Copia el código de la build, que es un texto largo sin espacios",
-            "You copied a link. Copy the build code itself, a long text with no spaces"
+            "Ese enlace no es de pobb.in ni pastebin.com. Copia el código de la build o un enlace de pobb.in / pastebin.com",
+            "That link isn't from pobb.in or pastebin.com. Copy the build code or a pobb.in / pastebin.com link"
         ));
     }
     let no_es_codigo = || {
@@ -97,10 +138,11 @@ fn nombre_por_defecto(xml: &str) -> String {
     format!("{clase} {nivel}")
 }
 
-/// ¿Es (parte de) un código y no un nombre? La casilla del nombre está al lado del botón y es fácil pegarlo ahí.
+/// ¿Es (parte de) un código o enlace de build y no un nombre? La casilla del nombre está al lado del botón y es fácil pegarlo ahí.
 fn parece_codigo(nombre: &str) -> bool {
     let n = nombre.trim();
-    n.len() >= 40 && n.starts_with('e') && n.chars().all(|c| c.is_ascii_alphanumeric() || "-_+/=".contains(c))
+    resolver_url_build(n).is_ok_and(|u| u.is_some())
+        || (n.len() >= 40 && n.starts_with('e') && n.chars().all(|c| c.is_ascii_alphanumeric() || "-_+/=".contains(c)))
 }
 
 /// Nombre válido como archivo de Windows. Solo ASCII: PoB2 abre la build con la API ANSI de Lua.
@@ -160,10 +202,20 @@ fn guardar(dir: &Path, nombre: &str, xml: &str) -> Result<(String, PathBuf), Str
     Ok((nombre, ruta))
 }
 
-/// Guarda la build de un código pegado. `anterior`: ruta de la build elegida hasta ahora.
+/// Guarda la build de un código pegado o un enlace de `pobb.in` / `pastebin.com`. `anterior`: ruta de la build elegida hasta ahora.
 #[tauri::command]
-pub async fn pob_pegar_codigo(app: AppHandle, nombre: String, codigo: String, anterior: Option<String>) -> Result<BuildPegada, String> {
-    let xml = descodificar(&codigo)?;
+pub async fn pob_pegar_codigo(
+    app: AppHandle,
+    red: tauri::State<'_, crate::red::Red>,
+    nombre: String,
+    codigo: String,
+    anterior: Option<String>,
+) -> Result<BuildPegada, String> {
+    let bruto = match resolver_url_build(&codigo)? {
+        Some(url) => red.descargar_texto(&url, MAX_CODIGO).await?,
+        None => codigo,
+    };
+    let xml = descodificar(&bruto)?;
     // Se lee antes de guardar: con el mismo nombre, la nueva la sustituye.
     let anterior = anterior.and_then(|r| ruta_valida(&app, &r).ok()).and_then(|r| std::fs::read_to_string(r).ok());
     let dir = carpeta(&app).ok_or_else(|| tr!("No se encuentra la carpeta de datos de la app", "Couldn't find the app data folder"))?;
@@ -292,6 +344,28 @@ mod pruebas {
         // Un código en la casilla del nombre no es un nombre.
         assert_eq!(guardar(&d, &codigo(XML).chars().take(MAX_NOMBRE).collect::<String>(), XML).unwrap().0, "Deadeye 92");
         let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn resuelve_enlaces_de_pobbin_y_pastebin() {
+        assert_eq!(resolver_url_build("https://pobb.in/AbC123_-xyz").unwrap(), Some("https://pobb.in/AbC123_-xyz/raw".into()));
+        assert_eq!(resolver_url_build("https://pobb.in/AbC123/raw").unwrap(), Some("https://pobb.in/AbC123/raw".into()));
+        assert_eq!(resolver_url_build("pobb.in/AbC123/").unwrap(), Some("https://pobb.in/AbC123/raw".into()));
+        assert_eq!(resolver_url_build("https://pastebin.com/xYz7890a").unwrap(), Some("https://pastebin.com/raw/xYz7890a".into()));
+        assert_eq!(resolver_url_build("https://pastebin.com/raw/xYz7890a").unwrap(), Some("https://pastebin.com/raw/xYz7890a".into()));
+        assert_eq!(resolver_url_build("pastebin.com/xYz7890a").unwrap(), Some("https://pastebin.com/raw/xYz7890a".into()));
+        assert_eq!(resolver_url_build("eNrtAAA").unwrap(), None);
+        for malo in [
+            "https://poe.ninja/poe2/builds/char",
+            "https://pobb.in/",
+            "https://pobb.in/raw",
+            "https://pobb.in/a/b/c",
+            "https://pastebin.com/raw",
+            "https://pobb.in.evil.com/abc",
+            "https://pobb.in:8080/abc",
+        ] {
+            assert!(resolver_url_build(malo).is_err(), "{malo}");
+        }
     }
 
     #[test]

@@ -152,8 +152,11 @@ describe('pegar otra vez la build', () => {
     expect(huecosCambiados(build('Uno', 'Aro').replace('itemId="2"', 'itemId="0"'), build('Uno', 'Aro'))).toEqual(['Ring 1']);
   });
 
-  it('distingue un código de un nombre', () => {
+  it('distingue un código o enlace de pobb.in/pastebin de un nombre', () => {
     expect(pareceCodigo(`eNrt${'aB3_-'.repeat(60)}\n`)).toBe(true);
+    expect(pareceCodigo('https://pobb.in/AbC123_-xyz')).toBe(true);
+    expect(pareceCodigo('https://pastebin.com/raw/xYz7890a')).toBe(true);
+    expect(pareceCodigo('pobb.in/AbC123')).toBe(true);
     expect(pareceCodigo('Mi arquera')).toBe(false);
     expect(pareceCodigo('https://poe.ninja/poe2/builds')).toBe(false);
   });

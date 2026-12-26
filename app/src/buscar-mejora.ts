@@ -1,5 +1,6 @@
 // «Buscar mejora»: PoB2 dice cuánto vale cada mod para la build en un hueco (trabajador.lua, orden «pesos») y con eso se
 // monta una búsqueda ponderada en el trade, que devuelve primero los items con más puntos.
+import type { DetalleModItem } from './comparar-guia';
 import { tx } from './i18n';
 import type { Prioridad } from './ofertas-mejora';
 import type { LineaPropiedad } from './propiedades';
@@ -33,10 +34,12 @@ export interface PiezaPuesta {
   nImplicitos?: number;
   /** Tipo de cada línea de `mods` («fractured»…), para su color. */
   tipos?: string[];
+  /** Prefijo/sufijo, tier y rango de roll por línea de `mods`. */
+  detallesMods?: Array<DetalleModItem | false | null>;
   propiedades?: LineaPropiedad[];
 }
 
-export interface HuecoMejora { hueco: string; actual?: string; pieza?: PiezaPuesta }
+export interface HuecoMejora { hueco: string; indice?: number; actual?: string; pieza?: PiezaPuesta }
 
 export interface OpcionesMejora {
   hueco: string;

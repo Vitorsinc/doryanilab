@@ -45,6 +45,25 @@ body {
   pointer-events: none;
 }
 
+/* Tonalidades dentro de la gama amarilla según la divisa predominante (sin pisar .mejor). */
+.etiqueta.divisa-exalted:not(.mejor) {
+  background: rgba(16, 12, 5, 0.9);
+  border-color: #d2ae5a;
+  color: #f6df94;
+}
+
+.etiqueta.divisa-chaos:not(.mejor) {
+  background: rgba(14, 13, 8, 0.9);
+  border-color: #9b9366;
+  color: #d9d0a1;
+}
+
+.etiqueta.divisa-divine:not(.mejor) {
+  background: rgba(20, 11, 5, 0.91);
+  border-color: #cd8f48;
+  color: #f7cd8b;
+}
+
 .etiqueta.mejor {
   background: rgba(10, 22, 12, 0.92);
   border-color: #79d47c;
@@ -96,7 +115,9 @@ body {
 
 .etiqueta.celda {
   transform: translateX(-50%);
-  padding: 1px 0.35em;
+  justify-content: center;
+  padding: 1px 0.2em;
+  overflow: hidden;
 }
 
 /* Libro de Expedición: ocupa desde el fin del texto del premio hasta el borde derecho del libro. */

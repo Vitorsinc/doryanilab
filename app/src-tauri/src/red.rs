@@ -84,6 +84,34 @@ impl Red {
         }
     }
 
+    /// Descarga texto plano de una URL ya validada (p. ej. `pobb.in/<id>/raw` o `pastebin.com/raw/<id>`), sin cookies
+    /// y con tope de tamaño.
+    pub async fn descargar_texto(&self, url: &str, max_bytes: usize) -> Result<String, String> {
+        let resp = self
+            .cliente
+            .get(url)
+            .header("Accept", "text/plain")
+            .send()
+            .await
+            .map_err(|e| tr!("No se pudo descargar el enlace: {e}", "Couldn't download the link: {e}"))?;
+        let estado = resp.status();
+        if !estado.is_success() {
+            return Err(tr!(
+                "El enlace devolvió un error ({}) — comprueba que existe y es público",
+                "The link returned an error ({}) — check that it exists and is public",
+                estado.as_u16()
+            ));
+        }
+        if resp.content_length().is_some_and(|n| n as usize > max_bytes) {
+            return Err(tr!("El archivo del enlace es demasiado grande", "The file at that link is too large"));
+        }
+        let bytes = resp.bytes().await.map_err(|e| tr!("Error leyendo el enlace: {e}", "Error reading the link: {e}"))?;
+        if bytes.len() > max_bytes {
+            return Err(tr!("El archivo del enlace es demasiado grande", "The file at that link is too large"));
+        }
+        String::from_utf8(bytes.to_vec()).map_err(|_| tr!("El enlace no contiene un código de PoB2 válido", "The link doesn't contain a valid PoB2 code"))
+    }
+
     /// Espera el turno de una petición al trade. Si falta mucho, da error en vez de dejar la búsqueda colgada.
     async fn esperar_turno(&self, grupo: &str, sesion: bool) -> Result<(), String> {
         let tope = Instant::now() + ESPERA_MAXIMA;

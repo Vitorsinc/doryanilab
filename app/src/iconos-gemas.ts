@@ -1,12 +1,14 @@
-// Iconos de gemas y pasivas del CDN de poe2db, como los de las bases (iconos-bases.ts). Las rutas de las gemas las saca
-// herramientas/generar-iconos-gemas.py; las de las pasivas vienen con el árbol de PoB2. Iconos © Grinding Gear Games.
+// Iconos de gemas y pasivas del CDN de poe2db, como los de las bases (iconos-bases.ts), con respaldo offline
+// desde la hoja local de PoB2 (arte-gemas.ts). Iconos © Grinding Gear Games.
+import { iconoGemaLocal } from './arte-gemas';
 import RUTAS from './datos-iconos-gemas.json';
 
 const CDN = 'https://cdn.poe2db.tw/image/Art/2DArt/SkillIcons';
 const rutas = RUTAS as Record<string, string>;
 
-export function iconoGema(nombre: string): string | undefined {
-  return Object.hasOwn(rutas, nombre) ? `${CDN}/${rutas[nombre]}.webp` : undefined;
+export function iconoGema(nombre: string, rutaLocal?: string): string | undefined {
+  if (Object.hasOwn(rutas, nombre)) return `${CDN}/${rutas[nombre]}.webp`;
+  return iconoGemaLocal(rutaLocal);
 }
 
 /** `ruta`: la del archivo del juego, «Art/2DArt/SkillIcons/passives/….dds». */

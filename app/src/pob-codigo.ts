@@ -28,8 +28,14 @@ export interface BuildPlanificador {
   };
 }
 
-/** ¿Lo que se pega en la casilla es un código entero y no un nombre? */
-export const pareceCodigo = (texto: string): boolean => /^e[\w\-+/=]{200,}$/.test(texto.replace(/\s/g, ''));
+/** ¿Lo que se pega es un enlace de pobb.in o pastebin.com? */
+export const esEnlaceBuild = (texto: string): boolean => {
+  const s = texto.trim();
+  return /^(?:https?:\/\/)?(?:www\.)?(?:pobb\.in\/[A-Za-z0-9_-]+(?:\/raw)?\/?|pastebin\.com\/(?:raw\/)?[A-Za-z0-9_-]+\/?)$/i.test(s);
+};
+
+/** ¿Lo que se pega en la casilla es un código entero o un enlace de pobb.in/pastebin y no un nombre? */
+export const pareceCodigo = (texto: string): boolean => esEnlaceBuild(texto) || /^e[\w\-+/=]{200,}$/.test(texto.replace(/\s/g, ''));
 
 /**
  * Marca del texto de una pieza sacada de un código. PoB2 no guarda el daño, el crítico ni el bloqueo del item (los

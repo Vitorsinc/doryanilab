@@ -69,7 +69,7 @@ function bloque(clave: string, titulo: string, n: number, cuerpo: string): strin
 const cuenta = (iguales: number, total: number): string => (total
   ? `<span class="guia-cuenta${iguales === total ? ' is-todo' : ''}" title="${tx`Coinciden ${iguales} de ${total}`}">${iguales} / ${total}</span>` : '');
 
-function pasivasListas(c: ComparacionGuia): string {
+export function pasivasListas(c: ComparacionGuia): string {
   const { total, iguales, faltan, sobran, otroSet, masAdelante } = c.pasivas;
   return `<h3>${tx`Pasivas`}${cuenta(iguales, total)}</h3>
     ${bloque('p-faltan', tx('Te faltan'), faltan.length, pasivasHtml(faltan, 'poner'))}
@@ -87,7 +87,7 @@ const verPieza = (i: number, dentro: string, clase = ''): string => `<button typ
 const gemaHtml = (g: Pick<Gema, 'nombre'>, icono: Icono): string => verGema(g.nombre, `${img(urlGema(g.nombre, icono))}<span>${esc(g.nombre)}</span>`);
 
 /** Lo que hay que hacer con los supports: primero los cambios, juntando los que sobran con los que faltan. */
-function supportsHtml(s: ComparacionSkill, icono: Icono): string {
+export function supportsHtml(s: ComparacionSkill, icono: Icono): string {
   const pares = Math.min(s.faltan.length, s.sobran.length);
   const cambios = [...s.cambian.map(({ mio, guia }) => [mio, guia]), ...s.faltan.slice(0, pares).map((g, i) => [s.sobran[i], g])];
   // Cada support por separado, si la skill ya se tiene y hay más de uno que cambiar: si no, ya lo dice la skill.
@@ -100,10 +100,10 @@ function supportsHtml(s: ComparacionSkill, icono: Icono): string {
   ].join('');
 }
 
-const deltaSkill = (s: ComparacionSkill): string => (s.estado === 'falta' || s.estado === 'distinta' ? huecoCambio(cambioSkill(s), tx('Con todos los supports de la guía')) : '');
-const deltaPieza = (p: ComparacionPieza): string => huecoCambio(cambioPieza(p), p.unico ? tx('Con rolls medios, frente a lo que llevas') : tx('Una pieza con los mods que pone la guía y tus runas, frente a lo que llevas'));
+export const deltaSkill = (s: ComparacionSkill): string => (s.estado === 'falta' || s.estado === 'distinta' ? huecoCambio(cambioSkill(s), tx('Con todos los supports de la guía')) : '');
+export const deltaPieza = (p: ComparacionPieza): string => huecoCambio(cambioPieza(p), p.unico ? tx('Con rolls medios, frente a lo que llevas') : tx('Una pieza con los mods que pone la guía y tus runas, frente a lo que llevas'));
 
-const ETIQUETA_SKILL: Record<ComparacionSkill['estado'], string> = { falta: tx('te falta'), distinta: tx('otros supports'), igual: tx('igual'), sobra: tx('te sobra') };
+export const ETIQUETA_SKILL: Record<ComparacionSkill['estado'], string> = { falta: tx('te falta'), distinta: tx('otros supports'), igual: tx('igual'), sobra: tx('te sobra') };
 
 function skillsHtml(c: ComparacionGuia, icono: Icono): string {
   const deGuia = c.skills.filter((s) => s.estado !== 'sobra');
@@ -145,13 +145,15 @@ function piezaHtml(p: ComparacionPieza, i: number, icono: Icono): string {
   return `<li class="guia-tarjeta"><div class="guia-cab">${verPieza(i, `${img(url, 'is-grande')}<span><span class="guia-hueco">${esc(traducirHueco(p.hueco))}</span><strong${p.unico ? ' class="guia-unico"' : ''}>${esc(titulo)}</strong></span>`)}${marca}${botonTrade(p, i)}</div>${deltaPieza(p)}<div data-guia-frente>${p.unico ? '' : frentePiezaHtml(p)}</div>${notas ? `<ul>${notas}</ul>` : ''}${llevas}</li>`;
 }
 
-function equipoHtml(c: ComparacionGuia, icono: Icono): string {
+export function equipoGuiaHtml(c: ComparacionGuia, icono: Icono): string {
   if (!c.equipo.length) return '';
   const unicos = c.equipo.filter((p) => p.unico);
   const mods = c.equipo.flatMap((p) => p.mods);
   const iguales = unicos.filter((p) => p.tengo).length + mods.filter((m) => m.estado === 'igual').length;
   return seccion('equipo', tx('Equipo'), iguales, unicos.length + mods.length, c.equipo.map((p, i) => piezaHtml(p, i, icono)).join(''));
 }
+
+const equipoHtml = equipoGuiaHtml;
 
 function seccion(clave: string, titulo: string, iguales: number, total: number, tarjetas: string): string {
   return `<details class="panel guia-seccion" data-guia-plegado="${clave}"><summary>${esc(titulo)}${cuenta(iguales, total)}</summary><ul class="guia-tarjetas">${tarjetas}</ul></details>`;
@@ -217,7 +219,7 @@ export function crearGuia(raiz: HTMLElement, op: OpcionesGuia) {
       <span class="guia-autor" data-guia="autor"></span>
       <span class="guia-mia"><span data-guia="mia"></span> <button type="button" data-guia="actualizar"><span aria-hidden="true">↻</span> ${tx`Actualizar build`}</button></span>
       <form class="guia-codigo" data-guia="codigo" hidden>
-        <label>${tx`Código nuevo de poe.ninja o PoB2`} <input type="text" placeholder="${tx`Pega aquí el código`}" autocomplete="off" spellcheck="false"></label>
+        <label>${tx`Código nuevo de poe.ninja, PoB2 o enlace pobb.in/pastebin`} <input type="text" placeholder="${tx`Pega aquí el código o enlace`}" autocomplete="off" spellcheck="false"></label>
         <button type="button" data-guia="cancelar">${tx`Cancelar`}</button>
       </form>
       <p class="guia-nota" data-guia="aviso" role="status" hidden></p>
@@ -281,7 +283,7 @@ export function crearGuia(raiz: HTMLElement, op: OpcionesGuia) {
     }
     raiz.querySelectorAll<HTMLDetailsElement>('[data-guia-plegado]').forEach((d) => { d.open = abiertos.has(d.dataset.guiaPlegado!); });
   };
-  const visible = () => raiz.closest('.view-section')?.classList.contains('is-visible') ?? true;
+  const visible = () => (raiz.closest('.view-section')?.classList.contains('is-visible') ?? true) && !raiz.closest('.is-subtab-hidden');
 
   async function comparar(alElegir = false): Promise<void> {
     const mio = ++seq;

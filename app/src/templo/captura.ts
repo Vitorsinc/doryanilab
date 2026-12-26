@@ -42,6 +42,12 @@ export function iniciarCaptura(listo: Promise<unknown>): void {
 
   window.recibirCaptura = async (png) => {
     await listo;
+    if (document.body.classList.contains('building')) {
+      // En el creador de distribuciones no hay dónde leer la captura: se vuelve al planificador y sigue.
+      const vuelta = new Promise((listo) => window.addEventListener('popstate', listo, { once: true }));
+      document.querySelector<HTMLElement>('#nav [data-act="leaveBuild"]')?.click();
+      await vuelta;
+    }
     if (document.querySelector<HTMLElement>('#nav [data-act="capture"]')?.hidden) {
       const aviso = document.getElementById('notice')!;
       aviso.textContent = tx('Termina este paso del turno para leer otra captura');

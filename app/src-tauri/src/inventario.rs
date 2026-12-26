@@ -182,7 +182,7 @@ pub fn ha_cambiado(a: &[u8], b: &[u8]) -> bool {
 }
 
 fn cuadricula(ancho: usize) -> Cuadricula {
-    Cuadricula { x0: 0.0, y0: 0.0, celda: ancho as f32 / COLUMNAS as f32 }
+    Cuadricula { x0: 0.0, y0: 0.0, celda: ancho as f32 / COLUMNAS as f32, filas: ritual::FILAS }
 }
 
 fn ocupadas(rgb: &[u8], ancho: usize, alto: usize) -> Vec<bool> {
@@ -408,7 +408,7 @@ impl Reconocedor {
         let Some(posibles) = self.mejor(t, &img, 0.0, 0.0, lado as f32).map(|m| m.1).or_else(|| self.sin_lo_escrito(t, &img)) else {
             return Vec::new();
         };
-        let nivel = nivel(rgb, lado, lado, Cuadricula { x0: 0.0, y0: 0.0, celda: lado as f32 }, 0, 0);
+        let nivel = nivel(rgb, lado, lado, Cuadricula { x0: 0.0, y0: 0.0, celda: lado as f32, filas: 1 }, 0, 0);
         let nombres: Vec<&str> = posibles.iter().map(|&i| self.objetos[i].nombre.as_str()).collect();
         let del_nivel: Vec<&str> = nombres.iter().copied().filter(|n| nivel_de(n) == nivel).collect();
         let mut quedan: Vec<String> = if del_nivel.is_empty() { nombres } else { del_nivel }.into_iter().map(str::to_string).collect();

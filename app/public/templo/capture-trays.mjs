@@ -289,11 +289,12 @@ function tray(items, positions, partial) {
 export function readTrays(image, geometry, templates, bestMatch) {
   const rooms = templates.filter((t) => t.kind === 'room').map((t) => ({ ...t, pts: t.smoothed ?? t.pts }))
   const medals = templates.filter((t) => t.kind === 'medal')
+  const uromoti = rooms.filter((t) => medallionRooms.includes(t.id))
   const ids = new Map(templates.map((t) => [t.name, t.id]))
-  function roomIcon(x, y, dx) {
+  function roomIcon(x, y, dx, types = rooms) {
     const sizes = [0.74, 0.8, 0.86, 0.92, 0.98].map((r) => r * dx)
-    const [name, score] = bestMatch(image, rooms, x, y, sizes, Math.ceil(dx * 0.1))
-    return [ids.get(name), score]
+    const [name, score, , , , , next] = bestMatch(image, types, x, y, sizes, Math.ceil(dx * 0.1))
+    return [ids.get(name), score, score - next]
   }
   const cardSlots = cardFrames(image, geometry)
   const partialHand =
@@ -307,7 +308,7 @@ export function readTrays(image, geometry, templates, bestMatch) {
       : cardSlots.map((position) => {
           const { x, y, size } = position
           const [id, score] = roomIcon(x, y, size / 2.2)
-          if (score > 0.6) return offered.includes(id) ? tile(id) : null
+          if (score > 0.6) return offered.includes(id) || id === 'sacrificial' ? tile(id) : null
           if (score > 0.54) return null
           const mask = pathMask(image, position)
           return mask ? tile('path', 1, mask) : null
@@ -318,9 +319,11 @@ export function readTrays(image, geometry, templates, bestMatch) {
     const [name, score] = bestMatch(image, medals, x, y + 0.17 * dx, sizes, Math.ceil(dx * 0.1))
     if (score < 0.52) return null
     const medal = ids.get(name)
-    if (medal === 'add' || ((medal === 'lock' || medal === 'upgrade') && !brightCenter(image, x, y, dx))) {
-      const [id, strength] = roomIcon(x, y, dx)
-      return strength > 0.58 && medallionRooms.includes(id) ? 'add:' + id : null
+    if (medal === 'add' || medal === 'lock' || medal === 'upgrade') {
+      const [id, strength, lead] = roomIcon(x, y, dx, uromoti)
+      if (medal === 'add' || !brightCenter(image, x, y, dx))
+        return strength > 0.58 && !(lead < 0.04) ? 'add:' + id : null
+      if (strength > 0.72 && lead > 0.08) return 'add:' + id
     }
     return score > 0.61 ? medal : null
   }

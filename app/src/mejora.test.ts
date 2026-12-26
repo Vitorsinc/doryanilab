@@ -68,6 +68,8 @@ describe('traducirHueco', () => {
     expect(traducirHueco('Belt')).toBe('Cinturón');
     expect(traducirHueco('Main Hand')).toBe('Mano derecha');
     expect(traducirHueco('Off Hand')).toBe('Mano izquierda');
+    expect(traducirHueco('Jewel 26725')).toBe('Joya');
+    expect(traducirHueco('Jewel 26725', 2)).toBe('Joya 2');
     expect(traducirHueco('Custom Slot')).toBe('Custom Slot');
   });
 });

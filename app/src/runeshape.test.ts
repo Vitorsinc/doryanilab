@@ -120,6 +120,43 @@ describe('runeshape — lectura y corrección de OCR', () => {
     for (const f of filas) expect(Math.abs(f.x + f.ancho - 715)).toBeLessThan(25);
   });
 
+  it("limpia restos con puntuación del borde del libro (p. ej. «1x Chilling Flux 'Q.»)", () => {
+    const l = (y: number, x: number, ancho: number, alto: number, texto: string) => ({ texto, x, y, ancho, alto });
+    const filas = leerFilas({
+      ancho: 2560,
+      alto: 1440,
+      lineas: [
+        l(160, 275, 224, 29, 'RuEhape Covwbiwaüows'),
+        l(264, 547, 216, 29, "1x Chilling Flux 'Q."),
+        l(325, 482, 233, 26, '1x Lesser Adept Rune'),
+        l(388, 471, 243, 20, '1x Lesser Glacial Rune'),
+        l(451, 491, 224, 26, "2x Armourer's Scrap"),
+      ],
+    });
+    expect(filas.map((f) => f.premio)).toEqual([
+      { tipo: 'moneda', nombre: 'Chilling Flux', cantidad: 1 },
+      { tipo: 'moneda', nombre: 'Lesser Adept Rune', cantidad: 1 },
+      { tipo: 'moneda', nombre: 'Lesser Glacial Rune', cantidad: 1 },
+      { tipo: 'moneda', nombre: "Armourer's Scrap", cantidad: 2 },
+    ]);
+  });
+
+  it('lee un libro con Masterwork Rune y una fila Undiscovered (título mal leído por OCR)', () => {
+    const l = (y: number, x: number, ancho: number, alto: number, texto: string) => ({ texto, x, y, ancho, alto });
+    const filas = leerFilas({
+      ancho: 1091,
+      alto: 1196,
+      lineas: [
+        l(154, 275, 258, 35, "Ruweshape CoJiwaüows '"),
+        l(218, 484, 230, 20, '1x Masterwork Rune'),
+        l(278, 594, 120, 24, 'Udiscovered'),
+      ],
+    });
+    expect(filas).toHaveLength(2);
+    expect(filas[0].premio).toEqual({ tipo: 'moneda', nombre: 'Masterwork Rune', cantidad: 1 });
+    expect(filas[1].premio).toEqual({ tipo: 'desconocido' });
+  });
+
   it('reconoce gemas con nivel («Skill Level 20: …») y tolera errores de OCR y trozos partidos', () => {
     expect(parsearPremio('Skill Level 20: Conductive Runes')).toEqual({
       tipo: 'gema',
