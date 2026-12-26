@@ -23,6 +23,7 @@ use crate::ocr::{self, Linea};
 
 pub const COLUMNAS: usize = 12;
 pub const FILAS: usize = 10;
+pub const FILAS_VENDEDOR: usize = 11;
 pub const RES_CELDA: usize = 24;
 
 /// Tamaño de cada celda en proporción al alto de la ventana del juego (calibrado en 1080p y 1440p).
@@ -33,6 +34,8 @@ const OFFSET_Y_TITULO: f32 = 0.1033;
 const OFFSET_Y_TRIBUTE: f32 = 0.03475;
 /// Desplazamiento horizontal del texto «N TRIBUTE» respecto al centro del altar (por el icono a su izquierda).
 const OFFSET_X_TRIBUTE: f32 = 0.0297;
+/// Distancia vertical desde el centro de «BUY OR SELL» (Nameless Seer) hasta el borde superior de la cuadrícula 12×11.
+const OFFSET_Y_VENDEDOR: f32 = 0.0686;
 
 const PESO_GRIS: f32 = 0.70;
 const PESO_BORDES: f32 = 0.30;
@@ -78,12 +81,14 @@ pub struct Cuadricula {
     pub x0: f32,
     pub y0: f32,
     pub celda: f32,
+    pub filas: usize,
 }
 
 #[derive(Clone, Debug)]
 pub enum AnclaRitual<'a> {
     Favours(&'a Linea),
     Tribute(&'a Linea),
+    Vendedor(&'a Linea),
 }
 
 /// Entrada del catálogo enviada una vez desde la interfaz (iconos ya decodificados a 24×24/celda con FitToSlot).
@@ -235,10 +240,8 @@ impl MotorRitual {
         !self.items.is_empty()
     }
 
-    pub fn ultima_cuadricula(&self) -> Option<(f32, f32, f32, Vec<bool>)> {
-        self.ultima
-            .as_ref()
-            .map(|u| (u.cuadricula.x0, u.cuadricula.y0, u.cuadricula.celda, u.ocupadas.clone()))
+    pub fn ultima_cuadricula(&self) -> Option<(Cuadricula, Vec<bool>)> {
+        self.ultima.as_ref().map(|u| (u.cuadricula, u.ocupadas.clone()))
     }
 
     /// true si la celda `(col, fila)` está ocupada y aún es incierta (`?`) o no se ha identificado.
@@ -440,7 +443,9 @@ impl MotorRitual {
             (ya_igual, nuevo)
         } else if let Some(caja) = escena.cajas_marco.iter().copied().find(|c| c.contiene(col, fila)) {
             let solapa = escena.items.iter().any(|it| caja.solapa(it.col, it.fila, it.cw, it.ch));
-            if solapa || info.cw != caja.cw || info.ch != caja.ch {
+            let mismo_tipo_tamano = (caja.cw == info.cw && caja.ch == info.ch)
+                || (caja.cw * caja.ch > 1 && info.cw * info.ch > 1);
+            if solapa || !mismo_tipo_tamano {
                 return None;
             }
             let idx_celda = caja.fila * COLUMNAS + caja.col;
@@ -513,7 +518,9 @@ impl MotorRitual {
             && celda_es_gris(&escena.mini_rgb, COLUMNAS * RES_CELDA, resuelto.col, resuelto.fila);
 
         // Los Omens de grupo vistos en gris se guardan aparte, para no contaminar otros colores del grupo.
-        if resuelto.cw == info.cw && resuelto.ch == info.ch {
+        // En cajas multi-celda confirmadas (p. ej. un quarterstaff 2×4 cuyo icono de poe.ninja vino como 1×4),
+        // se guarda el prototipo con el tamaño real del marco en el juego para reconocerlo solo la próxima vez.
+        if (resuelto.cw == info.cw && resuelto.ch == info.ch) || (resuelto.cw * resuelto.ch > 1 && info.cw * info.ch > 1) {
             let rgb_b64 = codificar_base64(&recorte_rgb);
             let existentes = self
                 .prototipos
@@ -596,9 +603,10 @@ impl MotorRitual {
     }
 
     fn identificar(&self, escena: &EscenaRitual) -> Vec<ItemDetectado> {
+        let filas = escena.cuadricula.filas;
         let grid_w = COLUMNAS * RES_CELDA;
         let todas_ocupadas = |c0: usize, f0: usize, cw: usize, ch: usize| -> bool {
-            if c0 + cw > COLUMNAS || f0 + ch > FILAS {
+            if c0 + cw > COLUMNAS || f0 + ch > filas {
                 return false;
             }
             for dy in 0..ch {
@@ -613,7 +621,7 @@ impl MotorRitual {
 
         // Prepara todas las tareas independientes (col, fila, idx_tamano, en_caja).
         let mut tareas: Vec<(usize, usize, usize, bool)> = Vec::new();
-        for fila in 0..FILAS {
+        for fila in 0..filas {
             for col in 0..COLUMNAS {
                 if !escena.ocupadas[fila * COLUMNAS + col] {
                     continue;
@@ -675,7 +683,7 @@ impl MotorRitual {
                 .then_with(|| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal))
         });
 
-        let mut usadas = [false; COLUMNAS * FILAS];
+        let mut usadas = vec![false; COLUMNAS * filas];
         let mut elegidas: Vec<Propuesta> = Vec::new();
         for p in propuestas {
             let mut libre = true;
@@ -1303,6 +1311,25 @@ pub fn es_ventana_ritual(lineas: &[Linea]) -> Option<AnclaRitual<'_>> {
     }
 }
 
+/// ¿Las líneas de OCR de la cabecera corresponden a la ventana «BUY OR SELL» del vendedor (Nameless Seer)?
+pub fn es_ventana_vendedor(lineas: &[Linea]) -> Option<AnclaRitual<'_>> {
+    lineas.iter().find(|l| parece_vendedor(&l.texto)).map(AnclaRitual::Vendedor)
+}
+
+fn parece_vendedor(texto: &str) -> bool {
+    let solo: String = texto
+        .chars()
+        .filter(|c| c.is_ascii_alphabetic())
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    if solo.is_empty() {
+        return false;
+    }
+    solo.contains("buyorsell")
+        || solo.contains("buyorsel")
+        || (solo.len() >= 7 && solo.len() <= 11 && distancia(&solo, "buyorsell") <= 2)
+}
+
 fn parece_favours(texto: &str) -> bool {
     let solo: String = texto.chars().filter(|c| c.is_ascii_alphabetic()).map(|c| c.to_ascii_lowercase()).collect();
     if solo.is_empty() {
@@ -1352,25 +1379,32 @@ fn distancia(a: &str, b: &str) -> usize {
     prev[b.len()]
 }
 
-/// Calcula la posición exacta de la cuadrícula 12×10 a partir del ancla y la afina contra las
-/// líneas reales de la cuadrícula en un rango proporcional a la celda (±48 % de celda: nunca salta
-/// a una columna contigua pero absorbe cualquier desvío de OCR en 1080p, 1440p o 4K).
+/// Calcula la posición exacta de la cuadrícula (12×10 en Ritual, 12×11 en vendedor) a partir del
+/// ancla y la afina contra las líneas reales en un rango proporcional a la celda (±48 % de celda:
+/// nunca salta a una columna contigua pero absorbe cualquier desvío de OCR en 1080p, 1440p o 4K).
 pub fn detectar_cuadricula(rgb: &[u8], ancho: usize, alto: usize, ancla: &AnclaRitual<'_>) -> Cuadricula {
     let celda = CELDA_POR_ALTO * alto as f32;
-    let (cx, y0_est) = match ancla {
+    let (cx, y0_est, filas) = match ancla {
         AnclaRitual::Favours(l) => (
             l.x as f32 + l.ancho as f32 * 0.5,
             l.y as f32 + l.alto as f32 * 0.5 + OFFSET_Y_TITULO * alto as f32,
+            FILAS,
         ),
         AnclaRitual::Tribute(l) => (
             l.x as f32 + l.ancho as f32 * 0.5 - OFFSET_X_TRIBUTE * alto as f32,
             l.y as f32 + l.alto as f32 * 0.5 + OFFSET_Y_TRIBUTE * alto as f32,
+            FILAS,
+        ),
+        AnclaRitual::Vendedor(l) => (
+            l.x as f32 + l.ancho as f32 * 0.5,
+            l.y as f32 + l.alto as f32 * 0.5 + OFFSET_Y_VENDEDOR * alto as f32,
+            FILAS_VENDEDOR,
         ),
     };
     let x0_est = cx - (COLUMNAS as f32 * 0.5) * celda;
 
     if rgb.len() != ancho * alto * 3 || ancho < 64 || alto < 64 {
-        return Cuadricula { x0: x0_est, y0: y0_est, celda };
+        return Cuadricula { x0: x0_est, y0: y0_est, celda, filas };
     }
 
     let lum = |x: i32, y: i32| -> f32 {
@@ -1393,7 +1427,7 @@ pub fn detectar_cuadricula(rgb: &[u8], ancho: usize, alto: usize, ancla: &AnclaR
             let mut score = 0.0f32;
             for col in 0..=COLUMNAS {
                 let x = (x_base + col as f32 * celda).round() as i32 + dx;
-                for fila in 0..FILAS {
+                for fila in 0..filas {
                     for &frac in &FRACS {
                         let y = (y_base + (fila as f32 + frac) * celda).round() as i32;
                         let diff = lum(x, y) - 0.5 * (lum(x - delta, y) + lum(x + delta, y));
@@ -1415,7 +1449,7 @@ pub fn detectar_cuadricula(rgb: &[u8], ancho: usize, alto: usize, ancla: &AnclaR
         let mut mejor_py = f32::NEG_INFINITY;
         for dy in -rango..=rango {
             let mut score = 0.0f32;
-            for fila in 0..=FILAS {
+            for fila in 0..=filas {
                 let y = (y_base + fila as f32 * celda).round() as i32 + dy;
                 for col in 0..COLUMNAS {
                     for &frac in &FRACS {
@@ -1440,16 +1474,16 @@ pub fn detectar_cuadricula(rgb: &[u8], ancho: usize, alto: usize, ancla: &AnclaR
     // Segunda pasada corta en X ya con Y exacto para eliminar cualquier cruce accidental con líneas horizontales.
     let dx2 = buscar_x(x1, y1, delta + 2);
 
-    Cuadricula { x0: x1 + dx2 as f32, y0: y1, celda }
+    Cuadricula { x0: x1 + dx2 as f32, y0: y1, celda, filas }
 }
 
 pub fn celdas_ocupadas(rgb: &[u8], ancho: usize, alto: usize, q: Cuadricula) -> Vec<bool> {
-    let mut ocupadas = vec![false; COLUMNAS * FILAS];
+    let mut ocupadas = vec![false; COLUMNAS * q.filas];
     if rgb.len() != ancho * alto * 3 || q.celda < 8.0 {
         return ocupadas;
     }
     let margen = (q.celda * 0.12).max(2.0);
-    for fila in 0..FILAS {
+    for fila in 0..q.filas {
         for col in 0..COLUMNAS {
             let x0 = ((q.x0 + col as f32 * q.celda + margen).round() as isize).clamp(0, ancho as isize) as usize;
             let y0 = ((q.y0 + fila as f32 * q.celda + margen).round() as isize).clamp(0, alto as isize) as usize;
@@ -1487,7 +1521,7 @@ pub fn celdas_ocupadas(rgb: &[u8], ancho: usize, alto: usize, q: Cuadricula) -> 
 
 pub fn remuestrear_cuadricula(rgb: &[u8], ancho: usize, alto: usize, q: Cuadricula) -> Vec<u8> {
     let out_w = COLUMNAS * RES_CELDA;
-    let out_h = FILAS * RES_CELDA;
+    let out_h = q.filas * RES_CELDA;
     let mut salida = vec![0u8; out_w * out_h * 3];
     if rgb.len() != ancho * alto * 3 || ancho == 0 || alto == 0 || q.celda <= 0.0 {
         return salida;
@@ -1519,7 +1553,7 @@ pub fn remuestrear_cuadricula(rgb: &[u8], ancho: usize, alto: usize, q: Cuadricu
 }
 
 pub fn asignar_pilas(lineas: &[Linea], q: Cuadricula, ocupadas: &[bool]) -> Vec<u32> {
-    let mut pilas = vec![0u32; COLUMNAS * FILAS];
+    let mut pilas = vec![0u32; COLUMNAS * q.filas];
     if q.celda <= 0.0 {
         return pilas;
     }
@@ -1527,7 +1561,7 @@ pub fn asignar_pilas(lineas: &[Linea], q: Cuadricula, ocupadas: &[bool]) -> Vec<
         let Some(n) = parsear_pila(&l.texto) else { continue };
         let col = ((l.x as f32 - q.x0) / q.celda).floor() as isize;
         let fila = ((l.y as f32 - q.y0) / q.celda).floor() as isize;
-        if col < 0 || fila < 0 || col as usize >= COLUMNAS || fila as usize >= FILAS {
+        if col < 0 || fila < 0 || col as usize >= COLUMNAS || fila as usize >= q.filas {
             continue;
         }
         let idx = fila as usize * COLUMNAS + col as usize;
@@ -1568,8 +1602,8 @@ pub fn firma_rejilla_ritual(rgb: &[u8], ancho: usize, alto: usize, q: Cuadricula
     if rgb.len() != ancho * alto * 3 || q.celda < 8.0 {
         return Vec::new();
     }
-    let mut firma = Vec::with_capacity(COLUMNAS * FILAS);
-    for fila in 0..FILAS {
+    let mut firma = Vec::with_capacity(COLUMNAS * q.filas);
+    for fila in 0..q.filas {
         let y0 = ((q.y0 + (fila as f32 + 0.18) * q.celda).round() as isize).clamp(0, alto as isize) as usize;
         let y1 = ((q.y0 + (fila as f32 + 0.52) * q.celda).round() as isize).clamp(0, alto as isize) as usize;
         for col in 0..COLUMNAS {
@@ -1617,17 +1651,19 @@ pub fn cambio_rejilla_ritual(a: &[u8], b: &[u8]) -> bool {
 
 /// Detecta los marcos reales de objetos únicos/raros a partir de sus esquinas cálidas (`TL` y `BR`).
 pub fn detectar_cajas_marco(rgb: &[u8], ancho: usize, alto: usize, q: Cuadricula, ocupadas: &[bool]) -> Vec<CajaMarco> {
-    if rgb.len() != ancho * alto * 3 || q.celda < 16.0 || ocupadas.len() != COLUMNAS * FILAS {
+    let filas = q.filas;
+    let total = COLUMNAS * filas;
+    if rgb.len() != ancho * alto * 3 || q.celda < 16.0 || ocupadas.len() != total {
         return Vec::new();
     }
     let d_min = (q.celda * 0.03).round().max(2.0) as i32;
     let d_max = (q.celda * 0.13).round().max(5.0) as i32;
     let d_sum_max = (q.celda * 0.17).round().max(7.0) as i32;
 
-    let mut tl = [false; COLUMNAS * FILAS];
-    let mut br = [false; COLUMNAS * FILAS];
+    let mut tl = vec![false; total];
+    let mut br = vec![false; total];
 
-    for fila in 0..FILAS {
+    for fila in 0..filas {
         for col in 0..COLUMNAS {
             let idx = fila * COLUMNAS + col;
             if !ocupadas[idx] {
@@ -1659,24 +1695,24 @@ pub fn detectar_cajas_marco(rgb: &[u8], ancho: usize, alto: usize, q: Cuadricula
                         let i = (by as usize * ancho + bx as usize) * 3;
                         let (r, g, b) = (rgb[i], rgb[i + 1], rgb[i + 2]);
                         total_br += 1;
-                        if r >= 45 && r >= b.saturating_add(25) && (r as f32) >= (g as f32) * 0.85 {
+                        if r >= 45 && r >= b.saturating_add(38) && (r as f32) >= (g as f32) * 0.85 {
                             warm_br += 1;
                         }
                     }
                 }
             }
             tl[idx] = total_tl >= 6 && warm_tl * 100 >= total_tl * 65;
-            br[idx] = total_br >= 6 && warm_br * 100 >= total_br * 45;
+            br[idx] = total_br >= 6 && warm_br * 100 >= total_br * 58;
         }
     }
 
-    let mut tl_libre = tl;
-    let mut br_libre = br;
-    let mut usadas = [false; COLUMNAS * FILAS];
+    let mut tl_libre = tl.clone();
+    let mut br_libre = br.clone();
+    let mut usadas = vec![false; total];
     let mut cajas = Vec::new();
 
     // 1. Cajas 1×1 con ambas esquinas en la misma celda.
-    for fila in 0..FILAS {
+    for fila in 0..filas {
         for col in 0..COLUMNAS {
             let idx = fila * COLUMNAS + col;
             if tl[idx] && br[idx] {
@@ -1691,13 +1727,13 @@ pub fn detectar_cajas_marco(rgb: &[u8], ancho: usize, alto: usize, q: Cuadricula
     // 2. Empareja esquinas TL/BR restantes en cajas multi-celda sin solapes.
     loop {
         let mut pares: Vec<(usize, usize, usize, usize)> = Vec::new();
-        for f1 in 0..FILAS {
+        for f1 in 0..filas {
             for c1 in 0..COLUMNAS {
                 if !tl_libre[f1 * COLUMNAS + c1] {
                     continue;
                 }
-                for f2 in f1..FILAS.min(f1 + 4) {
-                    for c2 in c1..COLUMNAS.min(c1 + 4) {
+                for f2 in f1..filas.min(f1 + 4) {
+                    for c2 in c1..COLUMNAS.min(c1 + 2) {
                         if !br_libre[f2 * COLUMNAS + c2] {
                             continue;
                         }
@@ -1727,8 +1763,8 @@ pub fn detectar_cajas_marco(rgb: &[u8], ancho: usize, alto: usize, q: Cuadricula
             break;
         }
 
-        let mut cuenta_tl = [0usize; COLUMNAS * FILAS];
-        let mut cuenta_br = [0usize; COLUMNAS * FILAS];
+        let mut cuenta_tl = vec![0usize; total];
+        let mut cuenta_br = vec![0usize; total];
         for &(c1, f1, c2, f2) in &pares {
             cuenta_tl[f1 * COLUMNAS + c1] += 1;
             cuenta_br[f2 * COLUMNAS + c2] += 1;
@@ -1760,11 +1796,23 @@ pub fn detectar_cajas_marco(rgb: &[u8], ancho: usize, alto: usize, q: Cuadricula
     cajas
 }
 
-/// Captura y prepara la escena de Ritual (cuadrícula, ocupadas, pilas, recorte 24×24/celda y firma).
+/// Captura y prepara la escena de Ritual (cuadrícula 12×10, ocupadas, pilas, recorte 24×24/celda y firma).
 pub fn extraer_escena(rgb: &[u8], ancho: usize, alto: usize) -> Option<(EscenaRitual, Vec<u8>)> {
     let lineas_cab = ocr::leer(rgb, ancho, alto, zona_cabecera(ancho, alto)).ok()?;
     let ancla = es_ventana_ritual(&lineas_cab)?;
-    let q = detectar_cuadricula(rgb, ancho, alto, &ancla);
+    extraer_escena_con_ancla(rgb, ancho, alto, &ancla)
+}
+
+/// Captura y prepara la escena del vendedor Nameless Seer («BUY OR SELL», cuadrícula 12×11).
+pub fn extraer_escena_vendedor(rgb: &[u8], ancho: usize, alto: usize) -> Option<(EscenaRitual, Vec<u8>)> {
+    let zona = zona_cabecera(ancho, alto);
+    let lineas_cab = ocr::leer_claro(rgb, ancho, alto, zona).ok()?;
+    let ancla = es_ventana_vendedor(&lineas_cab)?;
+    extraer_escena_con_ancla(rgb, ancho, alto, &ancla)
+}
+
+fn extraer_escena_con_ancla(rgb: &[u8], ancho: usize, alto: usize, ancla: &AnclaRitual<'_>) -> Option<(EscenaRitual, Vec<u8>)> {
+    let q = detectar_cuadricula(rgb, ancho, alto, ancla);
     let ocupadas = celdas_ocupadas(rgb, ancho, alto, q);
     if !ocupadas.iter().any(|&o| o) {
         return None;
@@ -1780,8 +1828,8 @@ pub fn extraer_escena(rgb: &[u8], ancho: usize, alto: usize) -> Option<(EscenaRi
 }
 
 fn leer_pilas_ocr(rgb: &[u8], ancho: usize, alto: usize, q: Cuadricula, ocupadas: &[bool]) -> Vec<u32> {
-    let (mut c_min, mut c_max, mut f_min, mut f_max) = (COLUMNAS, 0usize, FILAS, 0usize);
-    for f in 0..FILAS {
+    let (mut c_min, mut c_max, mut f_min, mut f_max) = (COLUMNAS, 0usize, q.filas, 0usize);
+    for f in 0..q.filas {
         for c in 0..COLUMNAS {
             if ocupadas[f * COLUMNAS + c] {
                 c_min = c_min.min(c);
@@ -1792,7 +1840,7 @@ fn leer_pilas_ocr(rgb: &[u8], ancho: usize, alto: usize, q: Cuadricula, ocupadas
         }
     }
     if c_min > c_max || ancho == 0 || alto == 0 {
-        return vec![0; COLUMNAS * FILAS];
+        return vec![0; COLUMNAS * q.filas];
     }
     let x0 = ((q.x0 + c_min as f32 * q.celda) / ancho as f32).clamp(0.0, 1.0);
     let y0 = ((q.y0 + f_min as f32 * q.celda) / alto as f32).clamp(0.0, 1.0);
@@ -1800,7 +1848,7 @@ fn leer_pilas_ocr(rgb: &[u8], ancho: usize, alto: usize, q: Cuadricula, ocupadas
     let y1 = ((q.y0 + (f_max + 1) as f32 * q.celda) / alto as f32).clamp(0.0, 1.0);
     match ocr::leer(rgb, ancho, alto, (x0, y0, x1, y1)) {
         Ok(lineas) => asignar_pilas(&lineas, q, ocupadas),
-        Err(_) => vec![0; COLUMNAS * FILAS],
+        Err(_) => vec![0; COLUMNAS * q.filas],
     }
 }
 
@@ -2009,7 +2057,7 @@ mod tests {
 
     #[test]
     fn asigna_pilas_a_su_celda_ocupada() {
-        let q = Cuadricula { x0: 100.0, y0: 200.0, celda: 50.0 };
+        let q = Cuadricula { x0: 100.0, y0: 200.0, celda: 50.0, filas: FILAS };
         let mut ocupadas = vec![false; COLUMNAS * FILAS];
         ocupadas[0] = true;
         ocupadas[12] = true;
@@ -2097,7 +2145,7 @@ mod tests {
         let escena = EscenaRitual {
             ancho: 1920,
             alto: 1080,
-            cuadricula: Cuadricula { x0: 306.0, y0: 266.0, celda: 52.7 },
+            cuadricula: Cuadricula { x0: 306.0, y0: 266.0, celda: 52.7, filas: FILAS },
             ocupadas,
             pilas: vec![0; COLUMNAS * FILAS],
             mini_rgb,
@@ -2173,7 +2221,7 @@ mod tests {
         EscenaRitual {
             ancho: 1920,
             alto: 1080,
-            cuadricula: Cuadricula { x0: 306.0, y0: 266.0, celda: 52.7 },
+            cuadricula: Cuadricula { x0: 306.0, y0: 266.0, celda: 52.7, filas: FILAS },
             ocupadas,
             pilas: vec![0; COLUMNAS * FILAS],
             mini_rgb,
@@ -2405,7 +2453,7 @@ mod tests {
     #[test]
     fn detectar_cajas_marco_separa_objetos_con_esquinas_calidas() {
         let (ancho, alto) = (1232usize, 1048usize);
-        let q = Cuadricula { x0: 160.0, y0: 212.0, celda: 70.25 };
+        let q = Cuadricula { x0: 160.0, y0: 212.0, celda: 70.25, filas: FILAS };
         let mut rgb = vec![3u8; ancho * alto * 3];
         for px in rgb.chunks_exact_mut(3) {
             px[0] = 3;
@@ -2523,7 +2571,7 @@ mod tests {
         let escena = EscenaRitual {
             ancho: 1920,
             alto: 1080,
-            cuadricula: Cuadricula { x0: 306.0, y0: 266.0, celda: 52.7 },
+            cuadricula: Cuadricula { x0: 306.0, y0: 266.0, celda: 52.7, filas: FILAS },
             ocupadas,
             pilas: vec![0; COLUMNAS * FILAS],
             mini_rgb,
@@ -2599,7 +2647,7 @@ mod tests {
         let escena = EscenaRitual {
             ancho: 1920,
             alto: 1080,
-            cuadricula: Cuadricula { x0: 306.0, y0: 266.0, celda: 52.7 },
+            cuadricula: Cuadricula { x0: 306.0, y0: 266.0, celda: 52.7, filas: FILAS },
             ocupadas,
             pilas: vec![0; COLUMNAS * FILAS],
             mini_rgb,
@@ -2638,7 +2686,7 @@ mod tests {
         let escena = EscenaRitual {
             ancho: 1920,
             alto: 1080,
-            cuadricula: Cuadricula { x0: 306.0, y0: 266.0, celda: 52.7 },
+            cuadricula: Cuadricula { x0: 306.0, y0: 266.0, celda: 52.7, filas: FILAS },
             ocupadas,
             pilas: vec![0; COLUMNAS * FILAS],
             mini_rgb,
@@ -2656,5 +2704,114 @@ mod tests {
         let protos = protos.unwrap();
         assert_eq!(protos.len(), 1);
         assert_eq!((protos[0].cw, protos[0].ch), (1, 4));
+    }
+
+    #[test]
+    fn arte_marron_en_esquina_no_rompe_el_marco_de_la_armadura_contigua() {
+        let (ancho, alto) = (2000usize, 1123usize);
+        let q = Cuadricula { x0: 318.0, y0: 277.0, celda: 55.0, filas: FILAS };
+        let mut rgb = vec![0u8; ancho * alto * 3];
+        for px in rgb.chunks_exact_mut(3) {
+            px[0] = 3;
+            px[1] = 2;
+            px[2] = 28;
+        }
+        let mut ocupadas = vec![false; COLUMNAS * FILAS];
+        let marcar = |ocupadas: &mut [bool], col: usize, fila: usize, cw: usize, ch: usize| {
+            for dy in 0..ch {
+                for dx in 0..cw {
+                    ocupadas[(fila + dy) * COLUMNAS + (col + dx)] = true;
+                }
+            }
+        };
+        let pintar_esquinas = |rgb: &mut [u8], col: usize, fila: usize, cw: usize, ch: usize| {
+            let x_ini = (q.x0 + col as f32 * q.celda).round() as usize;
+            let y_ini = (q.y0 + fila as f32 * q.celda).round() as usize;
+            let x_fin = (q.x0 + (col + cw) as f32 * q.celda).round() as usize;
+            let y_fin = (q.y0 + (fila + ch) as f32 * q.celda).round() as usize;
+            for d1 in 1..=10 {
+                for d2 in 1..=10 {
+                    if d1 + d2 <= 13 {
+                        let itl = ((y_ini + d2) * ancho + (x_ini + d1)) * 3;
+                        rgb[itl..itl + 3].copy_from_slice(&[180, 104, 50]);
+                        let ibr = ((y_fin - d2) * ancho + (x_fin - d1)) * 3;
+                        rgb[ibr..ibr + 3].copy_from_slice(&[66, 28, 12]);
+                    }
+                }
+            }
+        };
+
+        // Armadura 2×3 en (0,5..7) junto a bastón 2×4 en (2,3..6).
+        marcar(&mut ocupadas, 0, 5, 2, 3);
+        pintar_esquinas(&mut rgb, 0, 5, 2, 3);
+        marcar(&mut ocupadas, 2, 3, 2, 4);
+        pintar_esquinas(&mut rgb, 2, 3, 2, 4);
+
+        // Arte marrón del bastón cruzando la esquina BR de su propia celda (2,3) (RGB ≈ 80,66,52).
+        let x_fin = (q.x0 + 3.0 * q.celda).round() as usize;
+        let y_fin = (q.y0 + 4.0 * q.celda).round() as usize;
+        for d1 in 2..=7 {
+            for d2 in 2..=7 {
+                if d1 + d2 <= 9 {
+                    let i = ((y_fin - d2) * ancho + (x_fin - d1)) * 3;
+                    rgb[i..i + 3].copy_from_slice(&[80, 66, 52]);
+                }
+            }
+        }
+
+        let cajas = detectar_cajas_marco(&rgb, ancho, alto, q, &ocupadas);
+        assert_eq!(
+            cajas,
+            vec![
+                CajaMarco { col: 2, fila: 3, cw: 2, ch: 4 },
+                CajaMarco { col: 0, fila: 5, cw: 2, ch: 3 },
+            ]
+        );
+    }
+
+    #[test]
+    fn detecta_cabecera_vendedor_buy_or_sell() {
+        let ok = vec![l("BUY OR SELL", 560, 189, 200, 44)];
+        assert!(matches!(es_ventana_vendedor(&ok), Some(AnclaRitual::Vendedor(_))));
+
+        let con_error_ocr = vec![l("BUY 0R SEIL", 560, 189, 200, 44)];
+        assert!(matches!(es_ventana_vendedor(&con_error_ocr), Some(AnclaRitual::Vendedor(_))));
+
+        let otra = vec![l("FAVOURS", 520, 140, 200, 34), l("INVENTORY", 1500, 60, 200, 30)];
+        assert!(es_ventana_vendedor(&otra).is_none());
+    }
+
+    #[test]
+    fn detectar_cuadricula_vendedor_afina_12x11() {
+        let (ancho, alto) = (2000usize, 1123usize);
+        let celda = CELDA_POR_ALTO * alto as f32;
+        let x0_real = 325.0f32;
+        let y0_real = 288.0f32;
+        let mut rgb = vec![12u8; ancho * alto * 3];
+
+        for col in 0..=COLUMNAS {
+            let x = (x0_real + col as f32 * celda).round() as usize;
+            let y_ini = y0_real.round() as usize;
+            let y_fin = (y0_real + FILAS_VENDEDOR as f32 * celda).round() as usize;
+            for y in y_ini..=y_fin {
+                let i = (y * ancho + x) * 3;
+                rgb[i..i + 3].copy_from_slice(&[80, 80, 80]);
+            }
+        }
+        for fila in 0..=FILAS_VENDEDOR {
+            let y = (y0_real + fila as f32 * celda).round() as usize;
+            let x_ini = x0_real.round() as usize;
+            let x_fin = (x0_real + COLUMNAS as f32 * celda).round() as usize;
+            for x in x_ini..=x_fin {
+                let i = (y * ancho + x) * 3;
+                rgb[i..i + 3].copy_from_slice(&[80, 80, 80]);
+            }
+        }
+
+        let linea = l("BUY OR SELL", 560, 189, 200, 44);
+        let q = detectar_cuadricula(&rgb, ancho, alto, &AnclaRitual::Vendedor(&linea));
+        assert_eq!(q.filas, FILAS_VENDEDOR);
+        assert!((q.x0 - x0_real).abs() <= 1.5, "x0={} esperado={}", q.x0, x0_real);
+        assert!((q.y0 - y0_real).abs() <= 1.5, "y0={} esperado={}", q.y0, y0_real);
     }
 }

@@ -6,6 +6,21 @@ Versión de prueba de DoryaniLab: overlay de precios para Path of Exile 2 (Windo
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/doryanilab/blob/main/docs/instalacion.md).
 
+Novedades de la 0.12.0:
+- Personaje: menú nuevo con columna fija de Stats en vivo (favoritos, desglose, requisitos y reservas), integrando Equipo y Upgrade, Skills, Árbol, Optimizador, Guía y Cálculo.
+- Personaje: inventario real de PoE2 con sockets y runas engarzadas, alternador a vista Lista con `% DPS / % EHP`, «Pieza más floja» y etiquetas de prefijo/sufijo, tier y rango.
+- Personaje: subpestaña Optimizador automática sin guía que evalúa próximos nodos del árbol (1–3 puntos) y supports alternativos según prioridad (Equilibrado, Daño o Supervivencia).
+- Personaje: Skills con Espíritu disponible/total, habilidades del equipo y ascendencia aparte, e impacto «Si la desactivas» en el tooltip de cada gema.
+- Personaje: Árbol interactivo con anillos de radio de joyas y marcos oficiales de pasivas, más búsqueda de joyas del árbol (ocupadas y vacías) en Buscar mejora.
+- Personaje: importa builds desde enlaces de `pobb.in` y `pastebin.com`, con opción para mantener tus ajustes de Cálculo al actualizar.
+- Nameless Seer: lectura de precios en pantalla (`F8` o automática opcional) para el vendedor de Moment of Zen.
+- Templo: actualizado a la última versión de Temple Solver con estrategia Propia y creador de distribución.
+- Price Check: empareja mods garantizados que omiten «100% chance to …» en el texto del objeto.
+- Expedición: arreglado: reconocimiento del libro con 1–2 filas cuando el OCR falla en el título y limpieza de restos del borde del libro.
+- Ritual: arreglado: mejor detección de objetos grandes junto a armas marrones para no partir sus marcos.
+- Stash: arreglado: alineación de la columna de Greater Essence en la pestaña Essences y centrado de las etiquetas de celda.
+- General: arte oficial de PoE2 en tarjetas y tooltips (adornos Abyss/Desecrated, Vaal/Mutated, Fractured, cabeceras Runeforged e ilustraciones/iconos de gemas offline) y colores por divisa en las lecturas de pantalla.
+
 Novedades de la 0.11.3:
 - Price Check: filtro por nivel de habilidad otorgada (`Grants Skill: Level …`) en cetros, bastones y varitas.
 - Price Check: «Corrupto» con mayúscula y pulsable en la cabecera para filtrar solo objetos corruptos.

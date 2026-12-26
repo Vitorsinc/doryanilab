@@ -12,6 +12,8 @@ export interface AjustesCalculo {
   habilidad?: string;
   /** Su nombre, para decir cuál era si la build deja de tenerla. */
   nombre?: string;
+  /** Variante / parte de la habilidad principal (1-indexed). */
+  parte?: number;
   config?: Record<string, ValorConfig>;
 }
 
@@ -93,7 +95,7 @@ export function conHabilidad(o: OpcionesCalculo, clave: string): AjustesCalculo 
   return { ...resto, habilidad: clave, nombre: o.habilidades.find((h) => h.clave === clave)?.nombre };
 }
 
-export const hayCambios = (a: AjustesCalculo): boolean => Boolean(a.habilidad) || Object.keys(a.config ?? {}).length > 0;
+export const hayCambios = (a: AjustesCalculo): boolean => Boolean(a.habilidad) || Boolean(a.parte) || Object.keys(a.config ?? {}).length > 0;
 
 /** `calculando`: se está rehaciendo el cálculo con el último cambio; las cifras son las de antes. */
 export function renderCalculo(o: OpcionesCalculo, estado: { calculando?: boolean; error?: string } = {}): string {

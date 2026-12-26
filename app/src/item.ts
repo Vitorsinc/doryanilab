@@ -34,6 +34,8 @@ export interface Item {
   sinIdentificar: boolean;
   /** Lleva la marca "Fractured Item" al final del texto copiado. */
   fracturado?: boolean;
+  /** Lleva la marca "Desecrated" (Abyss) en el texto copiado. */
+  desecrated?: boolean;
   mods: Mod[];
   texto: string;
 }
@@ -101,6 +103,7 @@ export function parsearItem(textoCrudo: string): Item | null {
       if (l === 'Corrupted' || l === 'Twice Corrupted') item.corrupto = true;
       if (l === 'Unidentified') item.sinIdentificar = true;
       if (l === 'Fractured Item') item.fracturado = true;
+      if (l === 'Desecrated') item.desecrated = true;
       const nivel = /^Item Level:\s*(\d+)/.exec(l);
       if (nivel) item.nivelItem = Number(nivel[1]);
       if (!esRequisitos && nivelGema === undefined) {

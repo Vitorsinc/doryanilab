@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { posicionarEtiqueta, type EtiquetaRune } from './etiquetas-pos';
+import { divisaDeTexto, posicionarEtiqueta, type EtiquetaRune } from './etiquetas-pos';
 
 const BASE: EtiquetaRune = {
   x: 524,
@@ -91,12 +91,21 @@ describe('etiquetas-pos — posicionamiento sobre el juego', () => {
     };
     const pos = posicionarEtiqueta(celda, 1, 1920, 1080);
     expect(pos.centrado).toBe(true);
-    expect(pos.left).toBeCloseTo(306 + 105 / 2, 5);
+    expect(pos.left).toBeCloseTo(306 + (105 - 2) / 2, 5);
+    expect(pos.ancho).toBeCloseTo(107, 5);
     expect(pos.top).toBeGreaterThan(266 + 180);
     expect(pos.top + pos.alturaMinima).toBeLessThanOrEqual(266 + 210);
 
     const conDy = posicionarEtiqueta({ ...celda, dy: 2 }, 1, 1920, 1080);
-    expect(conDy.top).toBeCloseTo(pos.top + 2, 5);
+    expect(conDy.top).toBe(pos.top + 2);
+
+    const ex = posicionarEtiqueta({ ...celda, texto: '17,4 ex' }, 1, 1920, 1080);
+    const div = posicionarEtiqueta({ ...celda, texto: '5,93 div' }, 1, 1920, 1080);
+    const chaos = posicionarEtiqueta({ ...celda, texto: '12,5 chaos' }, 1, 1920, 1080);
+    const corto = posicionarEtiqueta({ ...celda, texto: '3 div' }, 1, 1920, 1080);
+    expect(div.fontSize).toBeCloseTo(ex.fontSize, 5);
+    expect(chaos.fontSize).toBeCloseTo(ex.fontSize, 5);
+    expect(corto.ancho).toBe(ex.ancho);
   });
 
   it('en modo libro (Expedición) ocupa desde el fin del texto hasta el borde derecho del libro y encoge textos largos', () => {
@@ -143,5 +152,18 @@ describe('etiquetas-pos — posicionamiento sobre el juego', () => {
     expect(posDpr.left).toBeCloseTo(786 / 1.5 + 287 / 1.5 + 1440 * 0.003, 5);
     expect(posDpr.left + posDpr.ancho!).toBeCloseTo(1440 * 0.543, 5);
     expect(posDpr.top + posDpr.alturaMinima / 2).toBeCloseTo(402 / 1.5 + 30 / 1.5 / 2, 5);
+  });
+});
+
+describe('divisaDeTexto', () => {
+  it('detecta exalted, chaos y divine en precios simples y rangos', () => {
+    expect(divisaDeTexto('40 ex')).toBe('exalted');
+    expect(divisaDeTexto('0,3–12 ex')).toBe('exalted');
+    expect(divisaDeTexto('15 chaos')).toBe('chaos');
+    expect(divisaDeTexto('12 c')).toBe('chaos');
+    expect(divisaDeTexto('≈ 1,2 div')).toBe('divine');
+    expect(divisaDeTexto('3 ex–2 div')).toBe('divine');
+    expect(divisaDeTexto('sin precio')).toBeUndefined();
+    expect(divisaDeTexto('?')).toBeUndefined();
   });
 });

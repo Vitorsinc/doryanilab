@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import retratosClase from './datos-retratos-clase.json';
-import { RAREZAS_ARTE, claseDeAscendencia, limpiarUrlArte, rarezaDeArte, urlArte } from './arte';
+import {
+  RAREZAS_ARTE,
+  adornosDeArte,
+  attrsAdornosArte,
+  claseDeAscendencia,
+  esBaseRunica,
+  limpiarUrlArte,
+  rarezaDeArte,
+  urlArte,
+} from './arte';
 import retratos from './datos-retratos-clase.json';
 
 describe('claseDeAscendencia', () => {
@@ -97,6 +106,54 @@ describe('arte incluido en la app', () => {
       expect(u, String(lamina)).not.toContain('?import');
     }
     expect(urlArte('no-existe')).toBeNull();
+  });
+
+  it('trae los símbolos de influencia, fondo Abyss, marcos rúnicos y arte de tooltips de gemas', () => {
+    for (const n of [
+      'veileditemsymbol',
+      'vaalitemicon',
+      'fractureditemsymbol',
+      'hovermodbgabyss',
+      'gemhovertitle',
+      'gemhovertitleunique',
+      'gemhoverimageempty',
+      'gemhovermodbg',
+      'skillpanelskilliconframe',
+    ]) {
+      expect(urlArte(n), n).toBeTruthy();
+    }
+    for (const r of ['white', 'magic', 'rare', 'unique', 'foil']) {
+      for (const p of ['left', 'middle', 'right']) {
+        expect(urlArte(`runicitemsheader${r}${p}`), `runicitemsheader${r}${p}`).toBeTruthy();
+      }
+    }
+    for (const t of ['normal', 'notable', 'keystone', 'ascendancy', 'jewel', 'oraclenormal', 'oraclenotable', 'oraclekeystone']) {
+      for (const p of ['left', 'middle', 'right']) {
+        expect(urlArte(`${t}passiveheader${p}`), `${t}passiveheader${p}`).toBeTruthy();
+      }
+    }
+    for (const s of ['icon_helmet', 'icon_weapon', 'icon_body_armour', 'icon_jewel', 'ShadedOuterRing', 'ShadedInnerRing']) {
+      expect(urlArte(s), s).toBeTruthy();
+    }
+  });
+
+  it('detecta adornos de cabecera Abyss/Desecrated, Vaal/Mutated, Fractured y Runic', () => {
+    expect(esBaseRunica('Runeforged Greatsword')).toBe(true);
+    expect(esBaseRunica('Runemastered Plate')).toBe(true);
+    expect(esBaseRunica("Runefather's Helm")).toBe(true);
+    expect(esBaseRunica('Heavy Belt')).toBe(false);
+
+    expect(adornosDeArte({ mods: [{ tipo: 'desecrated' }] })).toEqual({ infL: 'desecrated', infR: 'desecrated' });
+    expect(adornosDeArte({ tipos: ['mutated'] })).toEqual({ infL: 'mutated', infR: 'mutated' });
+    expect(adornosDeArte({ fracturado: true })).toEqual({ infL: 'fractured', infR: 'fractured' });
+    expect(adornosDeArte({ base: 'Runeforged Bow', tipos: ['desecrated', 'fractured'] })).toEqual({
+      infL: 'desecrated',
+      infR: 'fractured',
+      runic: true,
+    });
+    expect(attrsAdornosArte({ infL: 'desecrated', infR: 'desecrated', runic: true })).toBe(
+      ' data-inf-l="desecrated" data-inf-r="desecrated" data-runic="1"',
+    );
   });
 
   it('limpiarUrlArte quita ?import en URLs normales y respeta data: URIs', () => {

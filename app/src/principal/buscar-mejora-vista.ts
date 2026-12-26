@@ -3,7 +3,7 @@ import { medidaHtml } from '../desplegables';
 import './buscar-mejora-vista.css';
 import { type HuecoMejora, maximoEnExalted, type ModPedido, type OpcionesMejora, type PiezaPuesta } from '../buscar-mejora';
 import { iconoBase } from '../iconos-bases';
-import { rarezaDeArte } from '../arte';
+import { adornosDeArte, aplicarAdornosArte, rarezaDeArte } from '../arte';
 import { claseDeRareza } from '../cabecera-item';
 import { claseTipo } from '../mods-tipo';
 import { LOCAL, tx } from '../i18n';
@@ -56,6 +56,10 @@ export interface OpcionesBuscarMejora {
   craftear: (o: Oferta) => void;
   /** Copia la oferta y la carga arriba como item copiado, frente a la pieza de ese hueco. Devuelve false si no se puede. */
   copiar: (o: Oferta, hueco: string, similares: string) => Promise<boolean>;
+  /** Oculta el desplegable «Pieza» cuando el hueco se elige desde el inventario visual de Personaje. */
+  selectorExterno?: boolean;
+  /** Avisa del hueco activo (al elegirlo o al recargar la build) para sincronizarlo con el inventario. */
+  alElegirHueco?: (hueco: string) => void;
 }
 
 /** URL de imagen de la pieza equipada en un hueco: arte de único si coincide, si no el de su base. */
@@ -179,19 +183,28 @@ export const rarezaPuesta = (p: PiezaPuesta): string => RAREZAS[p.rareza ?? ''] 
 const lista = <T>(v: T[] | undefined): T[] => (Array.isArray(v) ? v : []); // Lua manda las listas vacías como objeto
 
 /** La pieza que llevas, entera. Con `elegidos`, cada mod se puede pedir o evitar desde aquí, y se ve cuál lo está. */
-export function piezaPuestaHtml(p: PiezaPuesta, hueco: string, elegidos?: ModsHueco): string {
+export function piezaPuestaHtml(p: PiezaPuesta, hueco: string, elegidos?: ModsHueco, indice?: number): string {
   const conBase = Boolean(p.base && p.base !== p.nombre);
-  const sub = [tx`Equipado en ${traducirHueco(hueco)}`, p.nivel ? tx`iLvl ${p.nivel}` : '', p.corrupto ? tx('corrupto') : ''].filter(Boolean).map(esc).join(' <span class="cab-sub-sep">·</span> ');
+  const sub = [tx`Equipado en ${traducirHueco(hueco, indice)}`, p.nivel ? tx`iLvl ${p.nivel}` : '', p.corrupto ? tx('corrupto') : ''].filter(Boolean).map(esc).join(' <span class="cab-sub-sep">·</span> ');
   const props = lista(p.propiedades).map((l) => `<div class="frente-prop"><span>${esc(l.etiqueta)}:</span> ${esc(l.valor)}</div>`).join('');
   const tipos = lista(p.tipos);
+  const detalles = Array.isArray(p.detallesMods) ? p.detallesMods : [];
   const mods = lista(p.mods).map((m, i) => {
     const corte = i === p.nImplicitos && i > 0 ? ' bm-pm-corte' : '';
-    if (!elegidos) return `<div class="bm-pm is-fijo${corte}"><span class="bm-pm-txt${claseTipo(tipos[i])}">${esc(m)}</span></div>`;
+    const d = detalles[i] && typeof detalles[i] === 'object' ? detalles[i] : undefined;
+    const tagAfijo = d?.afijo ? `<span class="bm-pm-tag is-${d.afijo.toLowerCase()}" title="${esc(
+      d.afijo === 'P' ? tx('Prefijo') : d.afijo === 'S' ? tx('Sufijo') : d.afijo === 'I' ? tx('Implícito') : d.afijo === 'R' ? tx('Runa') : tx('Encantamiento'),
+    )}">${d.afijo}</span>` : '';
+    const tagTier = d?.tier ? `<span class="bm-pm-tier${d.tier <= 2 ? ' is-alto' : ''}">T${d.tier}</span>` : '';
+    const rangoTip = d?.rango && d.rango !== m ? ` title="${esc(tx`Rango: ${d.rango}`)}"` : '';
+    if (!elegidos) {
+      return `<div class="bm-pm is-fijo${corte}"><span class="bm-pm-txt${claseTipo(tipos[i])}"${rangoTip}>${tagAfijo}${esc(m)}${tagTier}</span></div>`;
+    }
     const esta = (id: ListaMods) => elegidos[id].some((x) => esDeMod(x.texto, m));
     const boton = (id: ListaMods, signo: string, ayuda: string) =>
       `<button type="button" class="bm-pm-btn bm-pm-${id}" data-bm-de-pieza="${id}" data-bm-linea="${esc(m)}" aria-pressed="${esta(id)}" title="${ayuda}" aria-label="${ayuda}">${signo}</button>`;
     const color = esta('sin') ? '' : claseTipo(tipos[i]);
-    return `<div class="bm-pm${corte}${esta('sin') ? ' is-sin' : ''}">${boton('sin', '−', tx`Evitar este mod`)}<span class="bm-pm-txt${color}">${esc(m)}</span>${boton('con', '+', tx`Tener en cuenta este mod`)}</div>`;
+    return `<div class="bm-pm${corte}${esta('sin') ? ' is-sin' : ''}">${boton('sin', '−', tx`Evitar este mod`)}<span class="bm-pm-txt${color}"${rangoTip}>${tagAfijo}${esc(m)}${tagTier}</span>${boton('con', '+', tx`Tener en cuenta este mod`)}</div>`;
   }).join('');
   return `<div class="item-header rarity-${claseDeRareza(rarezaPuesta(p)) || 'normal'}"><h2 class="item-name">${esc(p.nombre ?? p.base ?? '')}</h2>${conBase ? `<div class="item-base">${esc(p.base)}</div>` : ''}</div>
     <div class="item-sub">${sub}</div>
@@ -245,10 +258,12 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
   let divisaAbierta = false;
 
   raiz.hidden = true;
-  raiz.innerHTML = `<div class="panel-title">${tx`Buscar mejora en el trade`}</div>
-    <div class="bm-cuerpo"><article class="item-card" data-bm="ficha" aria-label="${tx`Pieza equipada`}" hidden></article><div class="bm-lado">
+  raiz.classList.toggle('is-externo', Boolean(op.selectorExterno));
+  raiz.innerHTML = `<div class="panel-title"><span data-bm="titulo">${tx`Buscar mejora en el trade`}</span>${op.selectorExterno ? `<button type="button" class="btn-link bm-deseleccionar" data-bm="deseleccionar" hidden>${tx`Quitar selección`}</button>` : ''}</div>
+    <p class="bm-vacio c-muted" data-bm="vacio" hidden>${tx`Pulsa cualquier pieza o joya de tu equipo para ver sus mods y buscar mejoras en el trade.`}</p>
+    <div class="bm-cuerpo" data-bm="cuerpo"><article class="item-card" data-bm="ficha" aria-label="${tx`Pieza equipada`}" hidden></article><div class="bm-lado">
     <form class="bm-form">
-      <div class="desp bm-pieza">
+      <div class="desp bm-pieza"${op.selectorExterno ? ' hidden' : ''}>
         <span class="desp-etq">${tx`Pieza`}</span>
         <div class="bm-desp" data-bm="desp"></div>
       </div>
@@ -270,6 +285,10 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
       <div class="bm-mods-lista" data-bm="elegidos"></div>
     </form><div data-bm="salida" aria-live="polite"></div></div></div>`;
   const campo = <T extends HTMLElement = HTMLSelectElement>(n: string) => raiz.querySelector<T>(`[name="${n}"]`)!;
+  const tituloEl = raiz.querySelector<HTMLElement>('[data-bm="titulo"]')!;
+  const btnDeseleccionar = raiz.querySelector<HTMLButtonElement>('[data-bm="deseleccionar"]');
+  const vacioEl = raiz.querySelector<HTMLElement>('[data-bm="vacio"]')!;
+  const cuerpoEl = raiz.querySelector<HTMLElement>('[data-bm="cuerpo"]')!;
   const cajaFicha = raiz.querySelector<HTMLElement>('[data-bm="ficha"]')!;
   const cajaDesp = raiz.querySelector<HTMLElement>('[data-bm="desp"]')!;
   const maximo = campo<HTMLInputElement>('maximo');
@@ -318,8 +337,13 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
     const poner = (caja: HTMLElement, hueco: string | null, elegidos?: ModsHueco) => {
       const h = huecosLista.find((x) => x.hueco === hueco);
       caja.hidden = !h?.pieza;
-      caja.innerHTML = h?.pieza ? piezaPuestaHtml(h.pieza, h.hueco, elegidos) : '';
-      if (h?.pieza) caja.dataset.arte = rarezaDeArte(rarezaPuesta(h.pieza));
+      caja.innerHTML = h?.pieza ? piezaPuestaHtml(h.pieza, h.hueco, elegidos, h.indice) : '';
+      if (h?.pieza) {
+        caja.dataset.arte = rarezaDeArte(rarezaPuesta(h.pieza));
+        aplicarAdornosArte(caja, adornosDeArte(h.pieza));
+      } else {
+        aplicarAdornosArte(caja, null);
+      }
     };
     poner(op.ficha, huecoComparado);
     if (!op.ficha.hidden) op.ficha.insertAdjacentHTML('afterbegin', `<div class="upg-rotulo">${tx`Pieza equipada`}</div>`);
@@ -392,15 +416,24 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
     pintarMods(fallo || tx`El trade no permite buscar por «${linea}».`);
   }
 
-  const etiquetaHueco = (h: HuecoMejora): string => `${traducirHueco(h.hueco)}: ${h.actual ?? tx('vacío')}`;
+  const etiquetaHueco = (h: HuecoMejora): string => `${traducirHueco(h.hueco, h.indice)}: ${h.actual ?? tx('vacío')}`;
   const imgHueco = (h: HuecoMejora | undefined): string => {
     const url = iconoPieza(h?.actual, op.icono);
     return url ? `<img src="${esc(url)}" alt="" draggable="false">` : '';
   };
 
   function pintarSelectorHuecos(): void {
-    const actual = huecosLista.find((h) => h.hueco === huecoElegido) ?? huecosLista[0];
+    const sinSeleccion = Boolean(op.selectorExterno && !huecoElegido);
+    const actual = sinSeleccion ? undefined : (huecosLista.find((h) => h.hueco === huecoElegido) ?? huecosLista[0]);
     huecoElegido = actual?.hueco ?? '';
+    tituloEl.textContent = op.selectorExterno && actual
+      ? tx`Buscar mejora · ${traducirHueco(actual.hueco, actual.indice)}`
+      : tx('Buscar mejora en el trade');
+    if (btnDeseleccionar) btnDeseleccionar.hidden = !actual;
+    vacioEl.hidden = !sinSeleccion;
+    cuerpoEl.hidden = sinSeleccion;
+    op.alElegirHueco?.(huecoElegido);
+    if (op.selectorExterno) return;
     cajaDesp.classList.toggle('is-abierto', menuAbierto);
     const menuHtml = menuAbierto
       ? `<div class="bm-desp-menu" role="listbox" aria-label="${tx`Pieza`}">
@@ -417,9 +450,9 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
       : '';
     cajaDesp.innerHTML = `<button type="button" class="bm-desp-btn" data-bm-abrir="1" aria-haspopup="listbox" aria-expanded="${menuAbierto}">
         <span class="bm-desp-ico">${imgHueco(actual)}</span>
-        <span class="bm-desp-texto">${esc(actual ? traducirHueco(actual.hueco) : '')}</span>
+        <span class="bm-desp-texto">${esc(actual ? traducirHueco(actual.hueco, actual.indice) : '')}</span>
         <span class="bm-desp-flecha" aria-hidden="true">${menuAbierto ? '˄' : '˅'}</span>
-      </button>${medidaHtml(huecosLista.map((h) => traducirHueco(h.hueco)), true)}${menuHtml}`;
+      </button>${medidaHtml(huecosLista.map((h) => traducirHueco(h.hueco, h.indice)), true)}${menuHtml}`;
     if (menuAbierto && typeof window !== 'undefined') {
       const btn = cajaDesp.querySelector<HTMLElement>('.bm-desp-btn');
       const menu = cajaDesp.querySelector<HTMLElement>('.bm-desp-menu');
@@ -559,6 +592,10 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
       if (modEscogido) elegirMod(anadir, modEscogido);
       return buscador.focus();
     }
+    if (el.closest('[data-bm="deseleccionar"]')) {
+      elegirHueco('', true);
+      return;
+    }
     if (el.closest('[data-bm-limpiar]')) {
       delete pref.mods[huecoElegido];
       cerrarSugerencias();
@@ -664,11 +701,13 @@ export function crearBuscarMejora(raiz: HTMLElement, op: OpcionesBuscarMejora) {
   }
 
   /** Pone la pieza del item que se está comparando. Con una búsqueda en marcha o hecha no se toca, salvo que la haya
-   * pulsado el usuario (`aMano`): entonces se quitan las ofertas, que eran de la otra pieza. */
+   * pulsado el usuario (`aMano`): entonces se quitan las ofertas, que eran de la otra pieza. Con `selectorExterno`,
+   * `hueco === ''` deselecciona la pieza activa. */
   function elegirHueco(hueco: string, aMano = false): void {
     if (buscando || (resultado && !aMano) || hueco === huecoElegido) return;
+    if (hueco === '' && !op.selectorExterno) return;
     // Antes de leer los huecos se guarda: `actualizar` la respeta si existe.
-    if (huecosLista.length && !huecosLista.some((h) => h.hueco === hueco)) return;
+    if (hueco && huecosLista.length && !huecosLista.some((h) => h.hueco === hueco)) return;
     huecoElegido = hueco;
     if (!huecosLista.length) return;
     resultado = null;

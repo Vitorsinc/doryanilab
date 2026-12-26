@@ -82,6 +82,46 @@ pub fn leer(rgb: &[u8], ancho: usize, alto: usize, zona: (f32, f32, f32, f32)) -
     Ok(lineas)
 }
 
+/// Convierte texto oscuro sobre fondo claro/dorado (p. ej. la cabecera «BUY OR SELL» del vendedor) a texto negro
+/// de alto contraste sobre fondo blanco para que Windows.Media.Ocr no lo omita al leer la franja superior.
+pub fn estirar_contraste_claro(rgb: &[u8]) -> Vec<u8> {
+    let mut salida = Vec::with_capacity(rgb.len());
+    for p in rgb.chunks_exact(3) {
+        let lum = (p[0] as f32 + p[1] as f32 + p[2] as f32) / 3.0;
+        let v = (((lum - 55.0) / 85.0).clamp(0.0, 1.0) * 255.0).round() as u8;
+        salida.extend_from_slice(&[v, v, v]);
+    }
+    salida
+}
+
+/// Lee texto oscuro sobre fondo claro en un recorte ya hecho.
+#[cfg(windows)]
+pub fn leer_recorte_claro(rgb: &[u8], w: usize, h: usize) -> Result<Vec<Linea>, String> {
+    leer_recorte(&estirar_contraste_claro(rgb), w, h)
+}
+
+#[cfg(not(windows))]
+pub fn leer_recorte_claro(_rgb: &[u8], _w: usize, _h: usize) -> Result<Vec<Linea>, String> {
+    Err(tr!("La lectura de texto solo existe en Windows", "Text reading only exists on Windows"))
+}
+
+/// Lee texto oscuro sobre fondo claro en una zona (en fracciones) de la captura completa.
+#[cfg(windows)]
+pub fn leer_claro(rgb: &[u8], ancho: usize, alto: usize, zona: (f32, f32, f32, f32)) -> Result<Vec<Linea>, String> {
+    let (recorte, ox, oy, w, h) = recortar(rgb, ancho, alto, zona).ok_or_else(|| tr!("Zona de lectura no válida", "Invalid reading area"))?;
+    let mut lineas = leer_recorte_claro(&recorte, w, h)?;
+    for l in &mut lineas {
+        l.x += ox as i32;
+        l.y += oy as i32;
+    }
+    Ok(lineas)
+}
+
+#[cfg(not(windows))]
+pub fn leer_claro(_rgb: &[u8], _ancho: usize, _alto: usize, _zona: (f32, f32, f32, f32)) -> Result<Vec<Linea>, String> {
+    Err(tr!("La lectura de texto solo existe en Windows", "Text reading only exists on Windows"))
+}
+
 /// Convierte texto claro sobre fondo oscuro (tooltips de PoE2) a texto negro de alto contraste sobre fondo blanco,
 /// formato con el que Windows.Media.Ocr lee con mucha mayor precisión la fuente Fontin.
 pub fn invertir_alto_contraste(rgb: &[u8]) -> Vec<u8> {
@@ -314,19 +354,19 @@ fn hay_titulo_encima(lineas: &[Linea], premio: &Linea) -> bool {
         let base = t.y + t.alto;
         let hueco = premio.y - base;
         let solape = (t.x + t.ancho).min(premio.x + premio.ancho) - t.x.max(premio.x);
-        hueco >= 0 && hueco <= premio.alto * 6 && solape >= t.ancho.min(premio.ancho) / 3
+        hueco >= 0 && hueco <= premio.alto * 6 && solape > 0
     })
 }
 
 /// ¿Es el libro «Runeshape Combinations» de Expedición? Se reconoce por el título (el OCR lo lee a veces torcido:
-/// «ZuweshapeCombiwat10W6», «QuEhape Combiwat10W6»), por varias líneas de premios («Unique Boots», «2x Orb of Chance»,
+/// «ZuweshapeCombiwat10W6», «QuEhape Combiwat10W6», «Ruweshape CoJiwaüows '»), por varias líneas de premios («Unique Boots», «2x Orb of Chance»,
 /// «Skill: Repulsion»…) o, en un libro con una sola combinación, por un premio con una línea de texto ilegible encima
 /// (el título que el OCR no leyó). Con `permisivo` (el usuario acaba de pulsar su atajo) basta un premio suelto; la
 /// lectura automática pide una de las señales anteriores para no confundirlo con otro texto de la pantalla.
 pub fn es_libro_de_runas(lineas: &[Linea], permisivo: bool) -> bool {
     let titulo = lineas.iter().any(|l| {
         let t = l.texto.to_lowercase();
-        (t.contains("hape") && t.contains("omb")) || t.contains("runeshape")
+        (t.contains("hape") && (t.contains("omb") || t.contains(" co"))) || t.contains("runeshape")
     });
     let premios: Vec<&Linea> = lineas.iter().filter(|l| parece_premio(&l.texto)).collect();
     titulo
@@ -347,6 +387,7 @@ mod tests {
     fn reconoce_el_libro_por_el_titulo_aunque_el_ocr_lo_lea_mal() {
         assert!(es_libro_de_runas(&[l("ZuweshapeCombiwat10W6"), l("Life")], false));
         assert!(es_libro_de_runas(&[l("QuEhape Combiwat10W6"), l("Verisium Pile")], false));
+        assert!(es_libro_de_runas(&[l("Ruweshape CoJiwaüows '"), l("1x Masterwork Rune")], false));
         assert!(es_libro_de_runas(&[l("Runeshape Combinations")], false));
     }
 
@@ -376,6 +417,10 @@ mod tests {
         // Un premio solo, sin nada encima: solo con el atajo pulsado.
         assert!(!es_libro_de_runas(&[premio.clone()], false));
         assert!(es_libro_de_runas(&[premio], true));
+        // Caso real con Masterwork Rune + Undiscovered: el título centrado solo solapa 49 px con el premio a la derecha.
+        let masterwork = en("1x Masterwork Rune", 484, 218, 230, 20);
+        let titulo_mw = en("Xxxx Yyyy", 275, 154, 258, 35);
+        assert!(es_libro_de_runas(&[titulo_mw, masterwork], false));
     }
 
     #[test]

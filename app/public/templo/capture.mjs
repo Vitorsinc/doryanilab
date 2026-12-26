@@ -3,7 +3,7 @@ import { medallions, runLayout } from './state.mjs'
 import { coord, minimum, paths, pathName, tile } from './engine.mjs'
 import { icon, glyph, medal } from './icons.mjs'
 import { bossRoute } from './rush.mjs'
-import { applyCapture } from './capture-state.mjs'
+import { applyCapture, confirmedTurn } from './capture-state.mjs'
 
 const action = (value, label, cls = '', attr = '') =>
   `<button type="button" class="${cls}" data-shot="${value}" ${attr}>${label}</button>`
@@ -13,11 +13,13 @@ const formats = ['image/png', 'image/jpeg', 'image/webp', 'image/avif', 'image/b
 const accepted = formats.join(',')
 let dispose
 
-export function openCapture({ state, file, modal, dialog, name, titleOf, roman, apply }) {
+export function openCapture({ state, plan, file, modal, dialog, name, titleOf, roman, apply }) {
   dispose?.()
   const session = new AbortController()
   const { signal } = session
-  const saved = state.run ? runLayout(state).board : state.board
+  const finished = confirmedTurn(state, plan)
+  let base = state
+  let saved = state.run ? runLayout(state).board : state.board
   let worker,
     result,
     source,
@@ -101,6 +103,12 @@ export function openCapture({ state, file, modal, dialog, name, titleOf, roman, 
           return start('No temple found. Include more of the board and try again.')
         source = URL.createObjectURL(blob)
         result = data
+        for (const slot of Object.keys(data.conflicts ?? {})) {
+          const i = Number(slot)
+          const previous = saved[i]
+          if (previous && (previous.id !== 'path' || previous.converted)) delete data.conflicts[slot]
+          else if (!result.uncertain.includes(i)) result.uncertain.push(i)
+        }
         for (const key of keys) {
           if (data[key] && !data[key].partial) selected.add(key)
         }
@@ -173,6 +181,15 @@ export function openCapture({ state, file, modal, dialog, name, titleOf, roman, 
       <div class="capture-slots">${slots.join('')}</div>
       ${group.partial ? '<p class="capture-note">Cropped list. Select to replace the saved list.</p>' : ''}</section>`
   }
+  function turnChoice() {
+    if (state.phase !== 'review' || !plan) return ''
+    if (!finished) return '<p class="capture-note">For the next turn, finish the boss steps first.</p>'
+    const label = plan.reroll ? 'I rerolled in game' : 'I followed the plan and finished turn ' + state.turn
+    return `<label class="capture-label"><input type="checkbox" id="shotFinished" ${base === finished ? 'checked' : ''}>${label}</label>`
+  }
+  function cardsOnBoard(seen = {}) {
+    return saved.map((prior, i) => (Object.hasOwn(seen, i) ? seen[i] : prior))
+  }
   function preview() {
     check = []
     const patch = {}
@@ -187,26 +204,35 @@ export function openCapture({ state, file, modal, dialog, name, titleOf, roman, 
         })
       }
     }
-    next = check.length ? null : applyCapture(state, patch)
+    next = check.length ? null : applyCapture(base, patch)
     const solve =
       next &&
-      next !== state &&
+      next !== base &&
       !next.run &&
       next.phase === 'plan' &&
+      !next.encounter &&
       next.hand.length &&
       (!next.rush || bossRoute(next.board).tiles.length)
     const missing = keys
       .filter((k) => !result[k])
       .map((k) => headings[k])
       .join(' · ')
-    const issue = next === state && selected.size ? 'Check for duplicate chambers or invalid cards.' : ''
+    const twoChambers =
+      patch.hand?.some((c) => c?.id === 'sacrifice') &&
+      cardsOnBoard(patch.board).some((c) => c?.id === 'sacrifice')
+    const issue =
+      next !== base || !selected.size
+        ? ''
+        : twoChambers
+          ? 'You already have a Sacrificial Chamber. For the red card, choose Sacrifice Room.'
+          : 'Check for duplicate chambers or invalid cards.'
     const cta = check.length
       ? action('check', 'Check ' + check.length + (check.length === 1 ? ' slot' : ' slots'), 'primary')
       : action(
           'apply',
-          solve ? 'Apply &amp; solve' : state.run ? 'Review changes' : 'Apply screenshot',
+          solve ? 'Apply &amp; solve' : base.run ? 'Review changes' : 'Apply screenshot',
           'primary',
-          next === state ? 'disabled' : solve ? 'data-solve' : '',
+          next === base ? 'disabled' : solve ? 'data-solve' : '',
         )
     show(
       'Check screenshot',
@@ -214,6 +240,7 @@ export function openCapture({ state, file, modal, dialog, name, titleOf, roman, 
       <div class="capture-preview">
         ${boardView()}
         <div class="capture-options">
+          ${turnChoice()}
           ${tray('hand')}${tray('inventory')}
           ${missing ? '<p class="capture-note">' + missing + ' unchanged</p>' : ''}
           ${issue ? '<p class="warning">' + issue + '</p>' : ''}
@@ -246,7 +273,7 @@ export function openCapture({ state, file, modal, dialog, name, titleOf, roman, 
         ? i === 76
           ? ['path']
           : Object.keys(rooms).filter((k) => k !== 'sacrificial')
-        : offered
+        : [...offered, 'sacrificial']
     const choices =
       key === 'inventory'
         ? [...Object.keys(medallions).filter((k) => k !== 'add'), ...medallionRooms.map((id) => 'add:' + id)]
@@ -286,6 +313,11 @@ export function openCapture({ state, file, modal, dialog, name, titleOf, roman, 
     modal.querySelector('#shotType').value = id || ''
     details(card)
   }
+  function checkPath() {
+    const source = modal.querySelector('#shotSource')
+    modal.querySelector('[data-shot="save"]').disabled =
+      !modal.querySelector('.pathlist .active') || source?.value === ''
+  }
   function details(card) {
     const { key, i } = current
     const id = modal.querySelector('#shotType').value
@@ -307,7 +339,25 @@ export function openCapture({ state, file, modal, dialog, name, titleOf, roman, 
           )
           .join('') +
         '</div>'
-      modal.querySelector('[data-shot="save"]').disabled = !masks.includes(card?.mask)
+      if (key === 'board' && i !== 76) {
+        const conflict = result.conflicts?.[i]
+        const previous = saved[i]
+        const converted = card?.converted ?? (previous && (previous.id !== 'path' || previous.converted))
+        const row = document.createElement('div')
+        row.className = 'capture-edit'
+        const label = document.createElement('label')
+        label.textContent = conflict == null ? 'Path type' : coord(conflict) + ' isn’t green. Check this Path.'
+        const source = document.createElement('select')
+        source.id = 'shotSource'
+        if (conflict != null) source.add(new Option('Choose Path type…', ''))
+        source.add(new Option('Path card', 'original'))
+        source.add(new Option('Used to be a room', 'converted'))
+        if (converted) source.value = 'converted'
+        label.append(source)
+        row.append(label)
+        detail.append(row)
+      }
+      checkPath()
     } else if (key === 'board' && rooms[id].max > 1) {
       const levels = [1, 2, 3, 4].filter((t) => t >= minimum(id) && t <= rooms[id].max)
       detail.innerHTML =
@@ -329,6 +379,9 @@ export function openCapture({ state, file, modal, dialog, name, titleOf, roman, 
     const item =
       mode === 'clear' ? null : key === 'inventory' ? id : tile(id, t, id === 'path' ? Number(value) : 15)
     if (key === 'board') {
+      if (item?.id === 'path' && i !== 76)
+        item.converted = modal.querySelector('#shotSource').value === 'converted'
+      if (result.conflicts) delete result.conflicts[i]
       if (mode === 'keep') delete result.board[i]
       else result.board[i] = item
       result.uncertain = result.uncertain.filter((j) => j !== i)
@@ -344,7 +397,14 @@ export function openCapture({ state, file, modal, dialog, name, titleOf, roman, 
     (event) => {
       const input = event.target
       if (input.type === 'file' && input.files[0]) read(input.files[0])
+      else if (input.id === 'shotFinished' && finished) {
+        base = input.checked ? finished : state
+        saved = base.run ? runLayout(base).board : base.board
+        preview()
+        modal.querySelector('#shotFinished').focus()
+      }
       else if (input.id === 'shotType') details()
+      else if (input.id === 'shotSource') checkPath()
       else if (input.dataset.section) {
         if (input.checked) selected.add(input.dataset.section)
         else selected.delete(input.dataset.section)
@@ -366,7 +426,7 @@ export function openCapture({ state, file, modal, dialog, name, titleOf, roman, 
         case 'clipboard':
           return clipboard()
         case 'restart':
-          return openCapture({ state, modal, dialog, name, titleOf, roman, apply })
+          return openCapture({ state, plan, modal, dialog, name, titleOf, roman, apply })
         case 'check':
           return edit(...check[0])
         case 'board':
@@ -379,7 +439,8 @@ export function openCapture({ state, file, modal, dialog, name, titleOf, roman, 
             choice.classList.toggle('active', choice === hit)
             choice.setAttribute('aria-pressed', String(choice === hit))
           }
-          modal.querySelector('[data-shot="save"]').disabled = false
+          if (cmd === 'mask') checkPath()
+          else modal.querySelector('[data-shot="save"]').disabled = false
           return
         case 'save':
         case 'keep':
@@ -389,7 +450,7 @@ export function openCapture({ state, file, modal, dialog, name, titleOf, roman, 
           return preview()
         case 'only':
         case 'apply':
-          if (!next || next === state) return
+          if (!next || next === base) return
           modal.close()
           apply(hit.hasAttribute('data-solve') ? { ...next, phase: 'review', redraw: 0 } : next)
       }
@@ -402,7 +463,7 @@ export function openCapture({ state, file, modal, dialog, name, titleOf, roman, 
     (event) => {
       event.preventDefault()
       const image = event.dataTransfer.files[0]
-      if (image) openCapture({ state, file: image, modal, dialog, name, titleOf, roman, apply })
+      if (image) openCapture({ state, plan, file: image, modal, dialog, name, titleOf, roman, apply })
     },
     { signal },
   )

@@ -65,8 +65,8 @@ export interface MapaBasesRuneshape {
 /** Tolerancia horizontal para considerar que dos líneas comparten el mismo borde derecho (1,5 % del ancho en 16:9). */
 const TOLERANCIA_BORDE_DERECHO = 0.015;
 const MIN_FILAS_COLUMNA = 2;
-/** Título del libro, que el OCR lee torcido («QuEhape Combiwat10W6»). */
-const TITULO = /hape.*omb/i;
+/** Título del libro, que el OCR lee torcido («QuEhape Combiwat10W6», «Ruweshape CoJiwaüows '»). */
+const TITULO = /hape.*(?:omb|\bco)/i;
 const MIN_UNICOS_MEDIANA = 3;
 const MAX_DISTANCIA_NOMBRE = 2;
 
@@ -172,10 +172,10 @@ function unirTrozos(lineas: readonly LineaOcr[]): LineaOcr[] {
   return salida;
 }
 
-/** Quita la letra suelta que deja el borde del libro al final («Verisium Pile B:») y encoge la caja en proporción. */
+/** Quita la letra suelta o puntuación que deja el borde del libro al final («Verisium Pile B:», «1x Chilling Flux 'Q.») y encoge la caja en proporción. */
 function sinRestoFinal(l: LineaOcr): LineaOcr {
-  // I, V, X y l pueden ser un número romano («Close Combat II»).
-  const texto = l.texto.replace(/(?<=[a-z])\s+(?:[A-HJ-UWYZ]:?|[^A-Za-z0-9)]+)$/, '');
+  // I, V, X pueden ser un número romano («Close Combat II»).
+  const texto = l.texto.replace(/(?<=[a-z])\s+(?:[^A-Za-z0-9)]*[A-HJ-UWYZa-z][^A-Za-z0-9)]*|[^A-Za-z0-9)]+)$/, '');
   return texto === l.texto ? l : { ...l, texto, ancho: Math.round((l.ancho * texto.length) / l.texto.length) };
 }
 

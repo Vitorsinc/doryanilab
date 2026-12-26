@@ -118,6 +118,17 @@
               </svg>
               <span class="nav-label">Inicio</span>
             </button>
+
+            <button type="button" class="nav-btn" data-view="personaje" title="Personaje">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 1.8L15.4 5.2L14.2 9.4H9.8L8.6 5.2Z"/>
+                <path opacity=".55" d="M12 3.8L13.7 5.5L12 7.2L10.3 5.5Z"/>
+                <path d="M4.2 12.2L8.4 10.6H15.6L19.8 12.2L18.4 19.6L12 22.5L5.6 19.6Z"/>
+                <path opacity=".55" d="M12 12.2L14.4 15.2L12 19.2L9.6 15.2Z"/>
+              </svg>
+              <span class="nav-label">Personaje</span>
+              <span class="nav-badge" id="nav-badge-personaje" hidden></span>
+            </button>
           </div>
 
           <div class="nav-group">
@@ -130,25 +141,6 @@
               </svg>
               <span class="nav-label">Price Check</span>
               <span class="nav-badge num" id="nav-badge-precio" hidden></span>
-            </button>
-
-            <button type="button" class="nav-btn" data-view="mejora" title="Upgrade">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M7.5 1.2L11.2 5.6L9.2 10.2H7.5ZM5.8 10.2H9.2V12.2H12.8L11.4 14.4H9V19L10.6 20.8L7.5 23L4.4 20.8L6 19V14.4H3.6L2.2 12.2H5.8Z"/>
-                <path opacity=".55" d="M7.5 1.2L3.8 5.6L5.8 10.2H7.5ZM7.5 3.8L9.1 5.8L7.5 7.8L5.9 5.8Z"/>
-                <path d="M18.6 3L22.8 7.6V10.8L18.6 6.2L14.4 10.8V7.6ZM18.6 9.4L22.8 14V17.2L18.6 12.6L14.4 17.2V14Z"/>
-              </svg>
-              <span class="nav-label">Upgrade</span>
-              <span class="nav-badge" id="nav-badge-mejora" hidden></span>
-            </button>
-
-            <button type="button" class="nav-btn" data-view="guia" title="Guía">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M1.5 4.5L4 2.5H9L11.2 4.8V20.5L9 18.5H1.5Z"/>
-                <path opacity=".55" d="M22.5 4.5L20 2.5H15L12.8 4.8V20.5L15 18.5H22.5ZM4 20.2H8.4L11.2 22.5H12.8L15.6 20.2H20V21.8H16.4L13.6 24H10.4L7.6 21.8H4Z"/>
-                <path d="M17.6 6.4L20.4 10.2L17.6 14L14.8 10.2Z"/>
-              </svg>
-              <span class="nav-label">Guía</span>
             </button>
 
             <button type="button" class="nav-btn" data-view="crafteo" title="Craft">
@@ -633,60 +625,112 @@
         </section>
 
         <!-- ===============================================================
-             VISTA 2: ¿ME MEJORA?
+             VISTA 2: PERSONAJE (STATS, EQUIPO, SKILLS, ÁRBOL, UPGRADE, GUÍA)
              =============================================================== -->
-        <section class="view-section" id="view-mejora" aria-labelledby="heading-mejora">
-          <div class="view-header">
-            <div class="view-title-group">
-              <h1 class="view-title" id="heading-mejora">Upgrade</h1>
-              <span class="tag tag-est" id="mejora-demo-tag">Datos de ejemplo</span>
-              <button type="button" class="btn-icon-clear" id="btn-limpiar-mejora" title="Quita el item de la comparación" aria-label="Limpiar" hidden>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/>
-                </svg>
-              </button>
-            </div>
-            <p class="view-sub" id="mejora-view-sub" hidden></p>
-            <p class="view-sub" id="mejora-pob-note"><strong style="color: var(--text-main);" id="pob-build-note">Ranger Deadeye (archivo builds/Deadeye.xml)</strong><span id="pob-build-meta">Configuración activa: Jefe de mapa (Pináculo) · Cargas de frenesí activas · PoB2 0.26.0</span></p>
+        <section class="view-section" id="view-personaje" aria-labelledby="heading-personaje">
+          <div id="personaje-cabecera"></div>
+
+          <div class="omp-subtabs" id="personaje-subtabs" role="tablist" aria-label="Secciones de Personaje">
+            <button type="button" class="omp-subtab is-active" role="tab" aria-selected="true" data-personaje-tab="equipo">Equipo y Upgrade <span class="nav-badge" id="nav-badge-mejora" hidden></span></button>
+            <button type="button" class="omp-subtab" role="tab" aria-selected="false" data-personaje-tab="skills">Skills</button>
+            <button type="button" class="omp-subtab" role="tab" aria-selected="false" data-personaje-tab="arbol">Árbol</button>
+            <button type="button" class="omp-subtab" role="tab" aria-selected="false" data-personaje-tab="guia">Guía</button>
+            <button type="button" class="omp-subtab" role="tab" aria-selected="false" data-personaje-tab="optimizador">Optimizador</button>
+            <button type="button" class="omp-subtab" role="tab" aria-selected="false" data-personaje-tab="calculo">Cálculo</button>
           </div>
 
-          <!-- Selector rápido para probar los 4 niveles de veredicto y huecos dobles -->
-          <div class="preset-bar" id="mejora-preset-bar" role="group" aria-label="Items de ejemplo para comparación">
-            <button type="button" class="is-active" data-compare-preset="ring_upgrade" data-preset-icon="Amethyst Ring">Sol Band · Amethyst Ring (2 huecos · Mejora)</button>
-            <button type="button" data-compare-preset="gloves_sidegrade" data-preset-icon="Vaal Mitts">Doom Grip · Vaal Mitts (1 hueco · Lateral)</button>
-            <button type="button" data-compare-preset="boots_downgrade" data-preset-icon="Sekhema Sandals">Dread Treads · Sekhema Sandals (1 hueco · Empeora)</button>
-            <button type="button" data-compare-preset="ring_uncertain" data-preset-icon="Prismatic Ring">Mire Loop · Prismatic Ring (2 huecos · Incierto)</button>
-          </div>
+          <div class="pj-layout" id="personaje-cuerpo">
+            <!-- Columna fija izquierda de stats estilo PoB2 (siempre visible en Personaje) -->
+            <aside class="pj-stats-col" id="personaje-stats" aria-label="Estadísticas del personaje"></aside>
 
-          <!-- Veredicto grande (solo en la vista de ejemplo) -->
-          <div class="panel verdict-banner">
-            <div class="verdict-left">
-              <div id="verdict-item-icon"></div>
-              <div class="verdict-word v-mejora" id="verdict-badge">Mejora</div>
-              <div>
-                <div style="color: var(--text-strong); font-weight: 600;" id="verdict-headline">Sol Band / Amethyst Ring — sustituye al Anillo derecho</div>
-                <div class="c-muted" style="font-size: var(--fs-sm);" id="verdict-summary">Sube tu DPS efectivo un +8,4%, añade +64 vida y cubre el cap de resistencia al caos sin romper fuego ni rayo.</div>
+            <div class="pj-main-col">
+              <!-- Subpestaña Equipo y Upgrade: inventario compacto de PoE2 a la izquierda; mejoras a la derecha -->
+              <div class="pj-equipo-split" data-personaje-panel="equipo">
+                <div class="pj-equipo-col">
+                  <div id="personaje-equipo"></div>
+                </div>
+
+                <!-- Gestión de mejoras (mantiene id="view-mejora" para compatibilidad de estilos y lógica) -->
+                <div class="pj-upgrade-col" id="view-mejora" aria-labelledby="heading-mejora">
+                  <div class="view-header pj-upgrade-head">
+                    <div class="view-title-group">
+                      <h2 class="view-title" id="heading-mejora">Upgrade</h2>
+                      <span class="tag tag-est" id="mejora-demo-tag">Datos de ejemplo</span>
+                      <button type="button" class="btn-icon-clear" id="btn-limpiar-mejora" title="Quita el item de la comparación" aria-label="Limpiar" hidden>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/>
+                        </svg>
+                      </button>
+                    </div>
+                    <p class="view-sub" id="mejora-view-sub" hidden></p>
+                    <p class="view-sub" id="mejora-pob-note"><strong style="color: var(--text-main);" id="pob-build-note">Ranger Deadeye (archivo builds/Deadeye.xml)</strong><span id="pob-build-meta">Configuración activa: Jefe de mapa (Pináculo) · Cargas de frenesí activas · PoB2 0.26.0</span></p>
+                  </div>
+
+                  <!-- Selector rápido para probar los 4 niveles de veredicto y huecos dobles -->
+                  <div class="preset-bar" id="mejora-preset-bar" role="group" aria-label="Items de ejemplo para comparación">
+                    <button type="button" class="is-active" data-compare-preset="ring_upgrade" data-preset-icon="Amethyst Ring">Sol Band · Amethyst Ring (2 huecos · Mejora)</button>
+                    <button type="button" data-compare-preset="gloves_sidegrade" data-preset-icon="Vaal Mitts">Doom Grip · Vaal Mitts (1 hueco · Lateral)</button>
+                    <button type="button" data-compare-preset="boots_downgrade" data-preset-icon="Sekhema Sandals">Dread Treads · Sekhema Sandals (1 hueco · Empeora)</button>
+                    <button type="button" data-compare-preset="ring_uncertain" data-preset-icon="Prismatic Ring">Mire Loop · Prismatic Ring (2 huecos · Incierto)</button>
+                  </div>
+
+                  <!-- Veredicto grande (solo en la vista de ejemplo) -->
+                  <div class="panel verdict-banner">
+                    <div class="verdict-left">
+                      <div id="verdict-item-icon"></div>
+                      <div class="verdict-word v-mejora" id="verdict-badge">Mejora</div>
+                      <div>
+                        <div style="color: var(--text-strong); font-weight: 600;" id="verdict-headline">Sol Band / Amethyst Ring — sustituye al Anillo derecho</div>
+                        <div class="c-muted" style="font-size: var(--fs-sm);" id="verdict-summary">Sube tu DPS efectivo un +8,4%, añade +64 vida y cubre el cap de resistencia al caos sin romper fuego ni rayo.</div>
+                      </div>
+                    </div>
+
+                    <div class="verdict-scale" id="verdict-scale" aria-label="Escala de cuatro niveles de veredicto">
+                      <span class="verdict-pip is-current" data-vlevel="Mejora">Mejora</span>
+                      <span class="verdict-pip" data-vlevel="Lateral">Lateral</span>
+                      <span class="verdict-pip" data-vlevel="Incierto">Incierto</span>
+                      <span class="verdict-pip" data-vlevel="Empeora">Empeora</span>
+                    </div>
+                  </div>
+
+                  <!-- El item, la pieza puesta y lo que cambia, lado a lado; la búsqueda, debajo -->
+                  <div class="upg-grid">
+                    <article class="item-card" id="mejora-ficha" aria-label="Item comparado" hidden></article>
+                    <article class="item-card" id="mejora-puesta" aria-label="Pieza equipada" hidden></article>
+                    <!-- Una tabla con una columna por hueco. Rellenado por JS -->
+                    <div class="compare-grid" id="compare-columns"></div>
+                    <!-- Buscar en el trade lo que más mejora un hueco (buscar-mejora-vista.ts) -->
+                    <div class="panel" id="buscar-mejora" hidden></div>
+                    <!-- Sin PoB2: piezas guardadas con «Lo llevo puesto» -->
+                    <div class="panel" id="equipo-guardado" hidden></div>
+                  </div>
+                </div>
               </div>
-            </div>
 
-            <div class="verdict-scale" id="verdict-scale" aria-label="Escala de cuatro niveles de veredicto">
-              <span class="verdict-pip is-current" data-vlevel="Mejora">Mejora</span>
-              <span class="verdict-pip" data-vlevel="Lateral">Lateral</span>
-              <span class="verdict-pip" data-vlevel="Incierto">Incierto</span>
-              <span class="verdict-pip" data-vlevel="Empeora">Empeora</span>
-            </div>
-          </div>
+              <div id="personaje-skills" data-personaje-panel="skills" class="is-subtab-hidden"></div>
+              <div id="personaje-arbol" data-personaje-panel="arbol" class="is-subtab-hidden"></div>
 
-          <!-- El item, la pieza puesta y lo que cambia, lado a lado; la búsqueda, debajo -->
-          <div class="upg-grid">
-            <article class="item-card" id="mejora-ficha" aria-label="Item comparado" hidden></article>
-            <article class="item-card" id="mejora-puesta" aria-label="Pieza equipada" hidden></article>
-            <!-- Una tabla con una columna por hueco. Rellenado por JS -->
-            <div class="compare-grid" id="compare-columns"></div>
-            <!-- Buscar en el trade lo que más mejora un hueco (buscar-mejora-vista.ts) -->
-            <div class="panel" id="buscar-mejora" hidden></div>
-            <!-- Sin PoB2: piezas guardadas con «Lo llevo puesto» -->
-            <div class="panel" id="equipo-guardado" hidden></div>
+              <!-- Subpestaña Cálculo: configuración de PoB2 (habilidad, enemigo, cargas y condiciones) -->
+              <div id="personaje-calculo" data-personaje-panel="calculo" class="is-subtab-hidden">
+                <!-- Lo rellena calculo-vista.ts -->
+                <div class="panel" id="calculo-panel" hidden>
+                  <div class="panel-title">
+                    <span>Cómo se calcula</span>
+                    <span class="panel-title-right setting-desc">Se aplica a tus stats, Upgrade y Guía</span>
+                  </div>
+                  <div id="calculo-cuerpo"></div>
+                </div>
+                <div class="panel pj-empty" id="calculo-vacio">
+                  <p>Carga una build con Path of Building 2 para ajustar la habilidad, el enemigo y las condiciones de cálculo.</p>
+                  <button type="button" class="btn-primary" data-pj-abrir-importar>Importar código o enlace</button>
+                </div>
+              </div>
+
+              <!-- Subpestaña Guía: resumen de progreso y «Qué hacer ahora» (personaje-vista.ts) -->
+              <div id="personaje-guia" data-personaje-panel="guia" class="is-subtab-hidden"></div>
+              <!-- Subpestaña Optimizador automático sin guía: próximos nodos y supports (personaje-vista.ts) -->
+              <div id="personaje-optimizador" data-personaje-panel="optimizador" class="is-subtab-hidden"></div>
+            </div>
           </div>
         </section>
 
@@ -1246,14 +1290,6 @@
           </div>
         </section>
 
-        <!-- Guía: la build de PoB2 frente a una del planificador del juego (guia-vista.ts) -->
-        <section class="view-section" id="view-guia" aria-labelledby="heading-guia">
-          <div class="view-header">
-            <h1 class="view-title" id="heading-guia">Guía</h1>
-          </div>
-          <div id="comparar-guia"></div>
-        </section>
-
         <!-- Templo: el planificador (templo.html) se carga la primera vez que se abre la vista -->
         <section class="view-section" id="view-templo" aria-labelledby="heading-templo">
           <div class="view-header">
@@ -1442,6 +1478,10 @@
                   <input type="checkbox" id="setting-lectura-ritual">
                 </label>
                 <label class="setting-row">
+                  <span>Nameless Seer <span class="setting-desc aj-linea">Precio de cada único del vendedor en Moment of Zen.</span></span>
+                  <input type="checkbox" id="setting-lectura-vendedor">
+                </label>
+                <label class="setting-row">
                   <span>Well of Souls <span class="setting-desc aj-linea">Tier de cada mod que te da a elegir.</span></span>
                   <input type="checkbox" id="setting-lectura-pozo">
                 </label>
@@ -1487,18 +1527,6 @@
                     </div>
                   </div>
                   <p class="setting-desc aj-nota" id="pob-cargadas-vacia" hidden>Aún no has cargado ninguna. Sigue los pasos de «Cargar mi personaje».</p>
-                  <dl class="aj-leyenda">
-                    <div><dt>Activa</dt><dd>La que se usa para calcular tus mejoras en «Upgrade». Pulsa otra para cambiarla.</dd></div>
-                    <div><dt>Actualizar</dt><dd>Cuando cambies de equipo: cambia esa build por el código nuevo.</dd></div>
-                    <div><dt>Borrar</dt><dd>La quita de la app.</dd></div>
-                    <div><dt>De PoB2</dt><dd>Guardada en Path of Building 2. Se actualiza sola al guardarla allí, y se borra allí.</dd></div>
-                  </dl>
-                </div>
-
-                <!-- Lo rellena calculo-vista.ts -->
-                <div class="panel" id="calculo-panel" hidden>
-                  <div class="panel-title"><span>Cómo se calcula</span></div>
-                  <div id="calculo-cuerpo"></div>
                 </div>
 
                 <div class="panel">
@@ -1551,14 +1579,14 @@
                 <div class="panel">
                   <div class="panel-title"><span>Cargar mi personaje</span></div>
                   <ol class="aj-pasos">
-                    <li>En poe.ninja, abre tu personaje y copia «Import Code for Path of Building». También vale un código de PoB2.</li>
-                    <li>Pega el código y, si quieres, ponle un nombre.</li>
+                    <li>En poe.ninja, abre tu personaje y copia «Import Code for Path of Building». También vale un código de PoB2 o un enlace de pobb.in / pastebin.com.</li>
+                    <li>Pega el código o enlace y, si quieres, ponle un nombre.</li>
                     <li>Pulsa el botón. La build queda guardada y activa.</li>
                   </ol>
                   <form id="pob-codigo-form">
                     <div class="setting-row aj-pegar">
-                      <label for="pob-codigo">Código</label>
-                      <input type="text" id="pob-codigo" placeholder="Pega aquí el código" autocomplete="off" spellcheck="false">
+                      <label for="pob-codigo">Código o enlace</label>
+                      <input type="text" id="pob-codigo" placeholder="Pega aquí el código o enlace de pobb.in / pastebin.com" autocomplete="off" spellcheck="false">
                     </div>
                     <div class="setting-row aj-pegar">
                       <label for="pob-codigo-nombre">Nombre</label>

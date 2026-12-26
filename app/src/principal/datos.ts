@@ -55,6 +55,7 @@ import { enlaceTradeGuia } from '../trade-guia';
 import type { CambioGuia, ResultadoCambio } from './cambios-guia';
 import type { Guia } from './guia-vista';
 import type { RespuestaGuia } from '../comparar-guia';
+import type { DatosPersonaje, ImpactoEquipoPersonaje, ImpactoGemaPersonaje, ResultadoOptimizador } from './personaje-vista';
 import { calcularOfertas, type MejoraOferta, PESOS_PRIORIDAD } from '../ofertas-mejora';
 import { avisoUnicoSinPrecio, buscaRolls, resumirOfertas, type Valoracion, valorar } from '../precio';
 import { formatearPropiedades, leerPropiedades, type LineaPropiedad, type Propiedades } from '../propiedades';
@@ -309,7 +310,7 @@ export interface ControladorPrincipal {
   existenciasStash: () => Existencias | undefined;
   seleccionarBuildPob: (ruta: string) => Promise<void>;
   /** Guarda como build un código de PoB2 y la elige. Sin nombre se usa la clase y el nivel. */
-  pegarCodigoPob: (nombre: string, codigo: string) => Promise<BuildPegada>;
+  pegarCodigoPob: (nombre: string, codigo: string, mantenerCalculo?: boolean) => Promise<BuildPegada>;
   /** Carga un `.build` del planificador sobre la build elegida, de la que salen los items y los niveles. */
   cargarPlanificador: (contenido: string, archivo: string) => Promise<BuildPlanificador>;
   /** Borra una build pegada (las de PoB2 no se pueden borrar desde aquí). */
@@ -349,6 +350,16 @@ export interface ControladorPrincipal {
   buscarHistorialEnTrade: (indice: number) => Promise<void>;
   /** Huecos de la build de PoB2 para los que se puede buscar una mejora; null sin PoB2 o sin build. */
   huecosMejora: () => Promise<HuecoMejora[] | null>;
+  /** Ficha completa del personaje de la build activa; null sin PoB2 o sin build. */
+  leerPersonaje: () => Promise<DatosPersonaje | null>;
+  /** Aportación de cada pieza equipada («Si te quitas esta pieza») y pieza más floja. */
+  leerImpactoEquipo: () => Promise<ImpactoEquipoPersonaje | null>;
+  /** Impacto «Si desactivas esta gema» para un tooltip de gema. */
+  leerImpactoGema: (grupo: number, gema: number) => Promise<ImpactoGemaPersonaje | null>;
+  /** Optimizador automático sin guía: próximos nodos del árbol y supports alternativos. */
+  leerOptimizador: (prioridad: 'equilibrado' | 'dano' | 'defensa') => Promise<ResultadoOptimizador | null>;
+  /** Cambia habilidad principal y/o variante desde la barra rápida de Stats conservando Config. */
+  cambiarHabilidadRapida: (habilidad: string | undefined, nombre: string | undefined, parte?: number) => Promise<void>;
   /** Builds del planificador del juego; null sin PoB2 o sin build. */
   guias: () => Promise<Guia[] | null>;
   compararConGuia: (archivo: string) => Promise<RespuestaGuia>;
@@ -1326,6 +1337,39 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     return (await invoke<{ huecos: HuecoMejora[] }>('pob_huecos', { build: buildPob })).huecos;
   }
 
+  async function leerPersonaje(): Promise<DatosPersonaje | null> {
+    if (!hayBuildPob()) return null;
+    return invoke<DatosPersonaje>('pob_personaje', { build: buildPob });
+  }
+
+  async function leerImpactoEquipo(): Promise<ImpactoEquipoPersonaje | null> {
+    if (!hayBuildPob()) return null;
+    return invoke<ImpactoEquipoPersonaje>('pob_impacto_equipo', { build: buildPob });
+  }
+
+  async function leerImpactoGema(grupo: number, gema: number): Promise<ImpactoGemaPersonaje | null> {
+    if (!hayBuildPob()) return null;
+    return invoke<ImpactoGemaPersonaje>('pob_impacto_gema', { build: buildPob, grupo, gema });
+  }
+
+  async function leerOptimizador(prioridad: 'equilibrado' | 'dano' | 'defensa'): Promise<ResultadoOptimizador | null> {
+    if (!hayBuildPob()) return null;
+    return invoke<ResultadoOptimizador>('pob_optimizador', { build: buildPob, prioridad });
+  }
+
+  async function cambiarHabilidadRapida(habilidad: string | undefined, nombre: string | undefined, parte?: number): Promise<void> {
+    if (!hayBuildPob()) return;
+    const actual = await leerCalculo();
+    const prev = actual?.ajustes ?? {};
+    const siguiente: AjustesCalculo = {
+      ...prev,
+      ...(habilidad ? { habilidad, nombre } : {}),
+      ...(parte !== undefined ? { parte } : {}),
+    };
+    if (parte === undefined) delete siguiente.parte;
+    await guardarCalculo(siguiente);
+  }
+
   const guias = async (): Promise<Guia[] | null> => (hayBuildPob() ? invoke<Guia[]>('guias_listar') : null);
   const compararConGuia = (archivo: string): Promise<RespuestaGuia> => invoke<RespuestaGuia>('guia_comparar', { build: buildPob, archivo });
   const calcularCambiosGuia = async (cambios: CambioGuia[]): Promise<ResultadoCambio[]> =>
@@ -1973,8 +2017,12 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     await actualizarPob();
   }
 
-  async function pegarCodigoPob(nombre: string, codigo: string): Promise<BuildPegada> {
-    const pegada = await invoke<BuildPegada>('pob_pegar_codigo', { nombre, codigo, anterior: buildPob || null });
+  async function pegarCodigoPob(nombre: string, codigo: string, mantenerCalculo = false): Promise<BuildPegada> {
+    const origen = buildPob;
+    const pegada = await invoke<BuildPegada>('pob_pegar_codigo', { nombre, codigo, anterior: origen || null });
+    if (mantenerCalculo && origen && origen !== pegada.ruta) {
+      await invoke('pob_calculo_copiar', { origen, destino: pegada.ruta }).catch(() => {});
+    }
     await usarBuildNueva(pegada.ruta);
     return pegada;
   }
@@ -2509,6 +2557,11 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     elegirModoBase,
     buscarHistorialEnTrade,
     huecosMejora,
+    leerPersonaje,
+    leerImpactoEquipo,
+    leerImpactoGema,
+    leerOptimizador,
+    cambiarHabilidadRapida,
     guias,
     compararConGuia,
     calcularCambiosGuia,

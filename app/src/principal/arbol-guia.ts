@@ -1,4 +1,5 @@
 // Mapa del árbol de pasivas con el arte del juego, sobre <canvas>, para comparar la build con una guía.
+import { urlArte } from '../arte';
 import type { Arbol, Pasiva } from '../comparar-guia';
 import { archivoFondo, cargarArte, dibujarArte, imagenArte, posicionArte } from './arte-arbol';
 
@@ -9,6 +10,8 @@ export type NodoMapa = Pasiva & { nodo: number; estado: EstadoNodo };
 export interface MapaArbol {
   pintar(arbol: Arbol, nodos: readonly NodoMapa[]): void;
   destacar(ids: readonly string[]): void;
+  /** Centra y enseña la ficha de cualquier nodo del árbol (asignado o no) por su nombre visible. */
+  destacarNombre?(nombre: string): void;
 }
 
 interface Punto {
@@ -25,7 +28,32 @@ interface Nodo extends Punto {
   marcoCogido: number;
   /** Nombre y efectos, una línea cada uno. */
   texto: string;
+  /** Tipo de cabecera PoE2 para la ficha del nodo. */
+  tipoCabecera: string;
   pasiva?: NodoMapa;
+}
+
+const anillosCache = new Map<string, HTMLImageElement>();
+function imagenAnillo(nombre: string, alCargar: () => void): HTMLImageElement | undefined {
+  let img = anillosCache.get(nombre);
+  if (!img && typeof Image !== 'undefined') {
+    const src = urlArte(nombre);
+    if (!src) return undefined;
+    img = new Image();
+    img.addEventListener('load', alCargar);
+    img.src = src;
+    anillosCache.set(nombre, img);
+  }
+  return img?.complete && img.naturalWidth ? img : undefined;
+}
+
+function tipoCabeceraDePasiva(p?: Pasiva): string {
+  if (!p) return 'normal';
+  if (p.tipo === 'ascendencia') return 'ascendancy';
+  if (p.tipo === 'clave') return 'keystone';
+  if (p.tipo === 'notable') return 'notable';
+  if (p.tipo === 'joya') return 'jewel';
+  return 'normal';
 }
 
 /** Transformación mundo → pantalla: pantalla = mundo * escala + d. */
@@ -123,13 +151,20 @@ function leerNodos(arbol: Arbol, pasivas: readonly NodoMapa[]): Nodo[] {
   const [n, nombre] = [arbol.nodos, (i: number) => arbol.nombres[i - 1]];
   const nodos: Nodo[] = [];
   for (let i = 0; i + 6 < n.length; i += 7) {
+    const idx = i / 7;
     nodos.push({
       x: n[i], y: n[i + 1], rIcono: n[i + 2], rMarco: n[i + 3],
       icono: posicionArte('iconos', nombre(n[i + 4])), marco: posicionArte('marcos', nombre(n[i + 5])), marcoCogido: posicionArte('marcos', nombre(n[i + 6])),
-      texto: arbol.textos?.[(arbol.texto?.[i / 7] ?? 0) - 1] ?? '',
+      texto: arbol.textos?.[(arbol.texto?.[idx] ?? 0) - 1] ?? '',
+      tipoCabecera: arbol.tipos?.[idx] ?? 'normal',
     });
   }
-  for (const p of pasivas) if (nodos[p.nodo]) nodos[p.nodo].pasiva = p;
+  for (const p of pasivas) {
+    if (nodos[p.nodo]) {
+      nodos[p.nodo].pasiva = p;
+      if (!arbol.tipos?.[p.nodo]) nodos[p.nodo].tipoCabecera = tipoCabeceraDePasiva(p);
+    }
+  }
   return nodos;
 }
 
@@ -183,6 +218,7 @@ export function crearMapaArbol(
   let pendienteEncuadre = false;
   let rafId = 0;
   let nodoFicha: Nodo | undefined;
+  let nodoDestacadoExterno: Nodo | undefined;
   let arrastre: { id: number; x: number; y: number; movio: boolean } | null = null;
   const destacados = new Set<string>();
 
@@ -191,25 +227,29 @@ export function crearMapaArbol(
     nodoFicha = undefined;
   }
 
-  /** Junto al punto (cx, cy) del lienzo. */
+  /** Junto al punto (cx, cy) del lienzo, con la cabecera oficial de PoE2/PoB2 según tipo de nodo. */
   function mostrarFicha(n: Nodo, cx: number, cy: number): void {
     const p = n.pasiva;
     const [nombre, ...efectos] = p ? [p.nombre, ...(p.stats ?? '').split('\n')] : n.texto.split('\n');
     if (!nombre) return ocultarFicha();
     if (nodoFicha !== n) {
       nodoFicha = n;
-      const hijos: HTMLElement[] = [];
+      ficha.dataset.pasTipo = n.tipoCabecera || 'normal';
+      const cab = document.createElement('div');
+      cab.className = 'arbol-ficha-cab';
       const titulo = document.createElement('strong');
       titulo.className = 'arbol-ficha-nombre';
       titulo.textContent = nombre;
-      hijos.push(titulo);
+      cab.append(titulo);
 
+      const cuerpo = document.createElement('div');
+      cuerpo.className = 'arbol-ficha-cuerpo';
       const est = p && textoEstado(p);
       if (est) {
         const dEst = document.createElement('div');
         dEst.className = 'arbol-ficha-estado';
         dEst.textContent = est;
-        hijos.push(dEst);
+        cuerpo.append(dEst);
       }
       for (const linea of efectos) {
         const txt = linea.trim();
@@ -217,15 +257,15 @@ export function crearMapaArbol(
         const dStat = document.createElement('div');
         dStat.className = 'arbol-ficha-stat';
         dStat.textContent = txt;
-        hijos.push(dStat);
+        cuerpo.append(dStat);
       }
       if (p?.nota) {
         const dNota = document.createElement('div');
         dNota.className = 'arbol-ficha-estado';
         dNota.textContent = p.nota;
-        hijos.push(dNota);
+        cuerpo.append(dNota);
       }
-      ficha.replaceChildren(...hijos);
+      ficha.replaceChildren(cab, cuerpo);
     }
     ficha.hidden = false;
 
@@ -322,6 +362,41 @@ export function crearMapaArbol(
       ctx.stroke(trazos[estado]);
     }
 
+    // Radios de joyas equipadas (ShadedOuterRing / ShadedInnerRing oficiales de PoB2).
+    if (arbolActual.radios?.length) {
+      const outA = imagenAnillo('ShadedOuterRing', programarDibujo);
+      const outB = imagenAnillo('ShadedOuterRingFlipped', programarDibujo);
+      const inA = imagenAnillo('ShadedInnerRing', programarDibujo);
+      const inB = imagenAnillo('ShadedInnerRingFlipped', programarDibujo);
+      const dibujarAnillo = (img: HTMLImageElement | undefined, cx: number, cy: number, r: number, ang: number) => {
+        if (!img || r <= 0) return;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(ang);
+        ctx.drawImage(img, -r, -r, r * 2, r * 2);
+        ctx.restore();
+      };
+      ctx.save();
+      ctx.globalAlpha = 0.65;
+      for (const rad of arbolActual.radios) {
+        if (outA || outB) {
+          dibujarAnillo(outA, rad.x, rad.y, rad.outer, -0.7);
+          dibujarAnillo(outB, rad.x, rad.y, rad.outer, 0.7);
+        } else {
+          ctx.strokeStyle = 'rgba(200, 168, 92, 0.55)';
+          ctx.lineWidth = Math.max(14, 2 / escala);
+          ctx.beginPath();
+          ctx.arc(rad.x, rad.y, rad.outer, 0, TAU);
+          ctx.stroke();
+        }
+        if (rad.inner && rad.inner > 0) {
+          dibujarAnillo(inA, rad.x, rad.y, rad.inner, -0.7);
+          dibujarAnillo(inB, rad.x, rad.y, rad.inner, 0.7);
+        }
+      }
+      ctx.restore();
+    }
+
     // Los nodos, en píxeles.
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingQuality = 'low';
@@ -366,6 +441,16 @@ export function crearMapaArbol(
         ctx.arc(x, y, r + 7, 0, TAU);
         ctx.stroke();
       }
+    }
+    if (nodoDestacadoExterno && visible(nodoDestacadoExterno)) {
+      const n = nodoDestacadoExterno;
+      const [x, y] = [n.x * escala + dx, n.y * escala + dy];
+      const r = Math.max(n.rMarco * escala, RADIO_MINIMO[1]);
+      ctx.strokeStyle = '#e3c26e';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(x, y, r + 7, 0, TAU);
+      ctx.stroke();
     }
   }
 
@@ -584,6 +669,7 @@ export function crearMapaArbol(
     },
 
     destacar(ids) {
+      nodoDestacadoExterno = undefined;
       destacados.clear();
       for (const id of ids) if (mapaNodos.has(id)) destacados.add(id);
       aplicarEncuadre(nodosParaEncuadre());
@@ -592,6 +678,23 @@ export function crearMapaArbol(
       const n = mapaNodos.get([...destacados].at(-1) ?? '');
       ocultarFicha();
       if (n && !pendienteEncuadre) mostrarFicha(n, n.x * encuadre.escala + encuadre.dx, n.y * encuadre.escala + encuadre.dy);
+    },
+
+    destacarNombre(nombre) {
+      const buscado = nombre.trim().toLowerCase();
+      if (!buscado) return;
+      const encontrado = nodos.find((n) => (n.pasiva?.nombre ?? n.texto.split('\n')[0] ?? '').trim().toLowerCase() === buscado);
+      if (!encontrado) return;
+      destacados.clear();
+      nodoDestacadoExterno = encontrado;
+      encuadre = {
+        escala: Math.max(encuadre.escala, 0.14),
+        dx: ancho / 2 - encontrado.x * Math.max(encuadre.escala, 0.14),
+        dy: alto / 2 - encontrado.y * Math.max(encuadre.escala, 0.14),
+      };
+      programarDibujo();
+      ocultarFicha();
+      if (!pendienteEncuadre) mostrarFicha(encontrado, ancho / 2, alto / 2);
     },
   };
 }

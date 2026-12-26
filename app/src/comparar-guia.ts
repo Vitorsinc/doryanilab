@@ -48,6 +48,13 @@ export interface PiezaGuia {
   hasta?: number;
 }
 
+/** Metadatos de un mod de PoB2 (prefijo/sufijo/implícito, tier y texto con rangos). */
+export interface DetalleModItem {
+  afijo?: 'P' | 'S' | 'I' | 'R' | 'E';
+  tier?: number;
+  rango?: string;
+}
+
 /** Lo que enseña la ficha de un item. */
 export interface FichaItem {
   nombre?: string;
@@ -58,6 +65,8 @@ export interface FichaItem {
   implicitos?: number;
   /** Tipo de cada línea de `mods` («fractured»…), para su color. */
   tipos?: string[];
+  /** Prefijo/sufijo, tier y rango de roll por línea de `mods`. */
+  detallesMods?: Array<DetalleModItem | false | null>;
   propiedades?: Array<{ etiqueta: string; valor: string }>;
   requisitos?: string;
   corrupto?: boolean;
@@ -80,6 +89,15 @@ export interface RespuestaGuia {
   fichas?: { gemas: Record<string, string[]>; unicos: Record<string, FichaItem> };
 }
 
+/** Radio visual de una joya equipada en el árbol de pasivas (en coordenadas del árbol). */
+export interface RadioJoyaArbol {
+  x: number;
+  y: number;
+  outer: number;
+  inner?: number;
+  nombre?: string;
+}
+
 /** El árbol para dibujarlo; el formato de las listas, en `dibujoArbol` de trabajador.lua. */
 export interface Arbol {
   nombres: string[];
@@ -90,6 +108,10 @@ export interface Arbol {
   /** Nombre y efectos: `texto` dice, para cada nodo, cuál de `textos` es (desde 1). */
   textos?: string[];
   texto?: number[];
+  /** Tipo de cabecera PoE2 de cada nodo (normal, notable, keystone, ascendancy, jewel, oracle*). */
+  tipos?: string[];
+  /** Radios de las joyas equipadas con área de efecto. */
+  radios?: RadioJoyaArbol[];
   fondo?: { imagen: string; radio: number; anillo?: number; angulo?: number };
 }
 

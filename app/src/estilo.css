@@ -225,6 +225,17 @@ input[type='checkbox'] { accent-color: #b8925a; }
 .arte-item .top.arte-unique { --hdr-l: var(--hdr-unique-l); --hdr-m: var(--hdr-unique-m); --hdr-r: var(--hdr-unique-r); --sep-arte: var(--sep-unique); --hdr-h: 62px; --hdr-cap: 50px; }
 .arte-item .top.arte-gem { --hdr-l: var(--hdr-gem-l); --hdr-m: var(--hdr-gem-m); --hdr-r: var(--hdr-gem-r); --sep-arte: var(--sep-gem); --hdr-h: 44px; --hdr-cap: 38px; }
 .arte-item .top.arte-foil { --hdr-l: var(--hdr-foil-l); --hdr-m: var(--hdr-foil-m); --hdr-r: var(--hdr-foil-r); --sep-arte: var(--sep-foil); --hdr-h: 62px; --hdr-cap: 50px; }
+.arte-item .top.arte-white[data-runic] { --hdr-l: var(--hdr-runic-white-l); --hdr-m: var(--hdr-runic-white-m); --hdr-r: var(--hdr-runic-white-r); }
+.arte-item .top.arte-magic[data-runic] { --hdr-l: var(--hdr-runic-magic-l); --hdr-m: var(--hdr-runic-magic-m); --hdr-r: var(--hdr-runic-magic-r); }
+.arte-item .top.arte-rare[data-runic] { --hdr-l: var(--hdr-runic-rare-l); --hdr-m: var(--hdr-runic-rare-m); --hdr-r: var(--hdr-runic-rare-r); }
+.arte-item .top.arte-unique[data-runic] { --hdr-l: var(--hdr-runic-unique-l); --hdr-m: var(--hdr-runic-unique-m); --hdr-r: var(--hdr-runic-unique-r); }
+.arte-item .top.arte-foil[data-runic] { --hdr-l: var(--hdr-runic-foil-l); --hdr-m: var(--hdr-runic-foil-m); --hdr-r: var(--hdr-runic-foil-r); }
+.arte-item .top[data-inf-l="desecrated"] { --inf-l-img: var(--inf-desecrated); }
+.arte-item .top[data-inf-l="mutated"] { --inf-l-img: var(--inf-mutated); }
+.arte-item .top[data-inf-l="fractured"] { --inf-l-img: var(--inf-fractured); }
+.arte-item .top[data-inf-r="desecrated"] { --inf-r-img: var(--inf-desecrated); }
+.arte-item .top[data-inf-r="mutated"] { --inf-r-img: var(--inf-mutated); }
+.arte-item .top[data-inf-r="fractured"] { --inf-r-img: var(--inf-fractured); }
 .arte-item .top[class*="arte-"] { padding: 4px 4px 0; background: none; border-bottom: none; }
 .arte-item .top[class*="arte-"] .cab-banda {
   position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px;
@@ -239,6 +250,24 @@ input[type='checkbox'] { accent-color: #b8925a; }
 }
 .arte-item .top[class*="arte-"] .cab-banda::before { left: 0; background-image: var(--hdr-l); }
 .arte-item .top[class*="arte-"] .cab-banda::after { right: 0; background-image: var(--hdr-r); }
+.arte-item .top[class*="arte-"][data-inf-l] .cab-banda::before {
+  background-image: var(--inf-l-img), var(--hdr-l);
+  background-position: 4px center, left top;
+  background-size: calc(var(--hdr-h) * 0.46) calc(var(--hdr-h) * 0.46), 100% 100%;
+  background-repeat: no-repeat, no-repeat;
+}
+.arte-item .top[class*="arte-"][data-inf-r] .cab-banda::after {
+  background-image: var(--inf-r-img), var(--hdr-r);
+  background-position: calc(100% - 4px) center, right top;
+  background-size: calc(var(--hdr-h) * 0.46) calc(var(--hdr-h) * 0.46), 100% 100%;
+  background-repeat: no-repeat, no-repeat;
+}
+.arte-item .top[class*="arte-"][data-inf-l="desecrated"] .cab-banda {
+  box-shadow: inset 0 0 18px rgba(96, 192, 96, 0.16);
+}
+.arte-item .top[class*="arte-"][data-inf-l="mutated"] .cab-banda {
+  box-shadow: inset 0 0 18px rgba(229, 98, 111, 0.16);
+}
 .arte-item .top[class*="arte-"] .cab-banda > * { position: relative; z-index: 1; line-height: 1.15; transform: translateY(-2px); }
 .arte-item .top[class*="arte-"] .cab-banda > :first-child { margin-top: 0; }
 .arte-item .top[class*="arte-"] .cab-banda > :last-child { margin-bottom: 0; }

@@ -1,6 +1,7 @@
 import { minimum, paths, recordedRoom, tile } from './engine.mjs'
 import { rooms, offered, medallionRooms } from './rooms.mjs'
-import { medallions, runLayout } from './state.mjs'
+import { medallions, recordPlan, runLayout } from './state.mjs'
+import { chamber, newEncounter } from './encounters.mjs'
 
 const singleRooms = new Set(['architect', 'access', 'sacrifice'])
 const inventoryItems = new Set([
@@ -29,10 +30,12 @@ function readBoard(state, cells) {
     const i = Number(key)
     if (!Number.isInteger(i) || i < 0 || i >= board.length || key !== String(i)) return
     const old = state.board[i]
-    const previous = board[i]?.id !== card?.id && old?.id === card?.id ? old : board[i]
-    const next = readTile(card, previous)
+    const corrected =
+      old && old.id === card?.id && (board[i]?.id !== card.id || (card.t === old.t && board[i].t !== old.t))
+    const next = readTile(card, corrected ? old : board[i])
     if (i === 76 && !(next?.id === 'path' && next.mask & 4)) continue
     if (next === undefined) return
+    if (i !== 76 && next?.id === 'path' && typeof card.converted === 'boolean') next.converted = card.converted
     if (singleRooms.has(next?.id)) {
       if (seen.has(next.id)) return
       seen.add(next.id)
@@ -69,6 +72,13 @@ function updateRun(state, edits) {
   return run
 }
 
+export function confirmedTurn(state, plan) {
+  if (state.phase !== 'review' || !plan || state.run || state.encounter) return null
+  const turn = recordPlan(state, plan, plan.reroll)
+  if (!turn || (turn.run && turn.run.step !== 'update')) return null
+  return { ...state, ...turn }
+}
+
 export function applyCapture(state, capture) {
   if (state.encounter || (state.run && state.run.step !== 'update')) return state
   const { board, hand, inventory } = capture
@@ -91,7 +101,9 @@ export function applyCapture(state, capture) {
   }
   if (hand != null) {
     if (!Array.isArray(hand) || hand.length > 12) return state
-    const cards = Array.from(hand, (card) => readTile(card))
+    const cards = Array.from(hand)
+      .filter((card) => card?.id !== 'sacrificial')
+      .map((card) => readTile(card))
     if (!cards.every((card) => offered.includes(card?.id))) return state
     const sacrifices = cards.filter((card) => card.id === 'sacrifice').length
     if (
@@ -101,6 +113,8 @@ export function applyCapture(state, capture) {
       return state
     next.hand = cards
     next.redraw = 0
+    if (cards.length < hand.length && !next.run && next.phase === 'plan' && chamber(next.board) >= 0)
+      next.encounter = newEncounter('altar', next.atlasReady)
   }
   return next
 }

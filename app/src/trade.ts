@@ -432,7 +432,7 @@ export class Trade {
       'explicit',
     ];
     const plantilla = plantillaMod(mod.texto);
-    const variantes: Array<[string, 1 | -1, boolean]> = [
+    const variantes: Array<[string, 1 | -1, boolean, Variable[]?]> = [
       [plantilla, 1, false],
       [plantilla.replace(/^\+#/, '#'), 1, false],
       [plantilla.replace(/^#/, '+#'), 1, false],
@@ -449,6 +449,8 @@ export class Trade {
     if (/\bless\b/i.test(plantilla)) variantes.push([plantilla.replace(/\bless\b/gi, 'more'), -1, true]);
     if (/\bslower\b/i.test(plantilla)) variantes.push([plantilla.replace(/\bslower\b/gi, 'faster'), -1, true]);
     if (/\bshorter\b/i.test(plantilla)) variantes.push([plantilla.replace(/\bshorter\b/gi, 'longer'), -1, true]);
+    // Algunos mods garantizados omiten «100% chance to » en el item, pero el trade2 los guarda como «#% chance to …».
+    if (!/#/.test(plantilla)) variantes.push([`#% chance to ${plantilla}`, 1, false, [{ n: 0, valor: 100 }]]);
     const local = CLASES_LOCALES.test(clase);
     // El trade repite textos con ids distintos y no siempre marca cuál es la "(Local)" (p. ej. el crítico de las
     // armas), y hay piezas de armadura con la global (velocidad de ataque en guantes): se guardan todas.
@@ -462,12 +464,12 @@ export class Trade {
       return variables ? [{ stat, variables }] : [];
     });
     for (const cat of categorias) {
-      for (const [texto, signo, invertido] of variantes) {
+      for (const [texto, signo, invertido, vars] of variantes) {
         const lista = this.stats.get(`${cat}|${norm(texto)}`);
         if (!lista?.length) continue;
         // Homónimos: «an additional Strongbox» y «# additional Strongboxes» son dos estadísticas.
         const otras = /additional/i.test(mod.texto) ? laxas(cat, texto).map((l) => l.stat) : [];
-        return { ...elegir(lista, otras), signo, ...(invertido ? { invertido } : {}) };
+        return { ...elegir(lista, otras), signo, ...(invertido ? { invertido } : {}), ...(vars ? { variables: vars } : {}) };
       }
     }
     for (const cat of categorias) {
