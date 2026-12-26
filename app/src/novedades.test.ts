@@ -3,7 +3,7 @@ import notasEn from '../../docs/release.en.md?raw';
 import notasEs from '../../docs/release.md?raw';
 import { version } from '../package.json';
 import { CLAVE_IDIOMA, CLAVE_NOVEDADES, marcarInstalacionNueva } from './i18n';
-import { analizarNotas, compararVersiones, decidirArranque, lineaHtml, versionesHasta } from './novedades';
+import { agruparLineas, analizarNotas, compararVersiones, decidirArranque, lineaHtml, versionesHasta } from './novedades';
 
 const TEXTO = [
   'Presentación.', '- esto no es de ninguna versión', '',
@@ -41,6 +41,25 @@ describe('notas de versión', () => {
     );
     expect(lineaHtml('Sin zona. Luego: algo')).toBe('Sin zona. Luego: algo');
   });
+
+  it('lee encabezados ### Sección y agrupa líneas por menú sin repetir el prefijo', () => {
+    const conGrupos = analizarNotas([
+      'Novedades de la 0.12.0:',
+      '### Personaje',
+      '- Primero.',
+      '- Segundo.',
+      '',
+      '### Templo',
+      '- Tercero.',
+    ].join('\n'), 'es');
+    expect(conGrupos).toEqual([
+      { version: '0.12.0', lineas: ['Personaje: Primero.', 'Personaje: Segundo.', 'Templo: Tercero.'] },
+    ]);
+    expect(agruparLineas(conGrupos[0].lineas)).toEqual([
+      { titulo: 'Personaje', items: ['Primero.', 'Segundo.'] },
+      { titulo: 'Templo', items: ['Tercero.'] },
+    ]);
+  });
 });
 
 describe('qué se enseña al arrancar', () => {
@@ -54,8 +73,8 @@ describe('qué se enseña al arrancar', () => {
     expect(caso('0.11.0')).toEqual({ mostrar: [], guardar: null });
   });
 
-  it('todas las posteriores a la vista, hasta la actual', () => {
-    expect(caso('0.9.0')).toEqual({ mostrar: ['0.10.0', '0.9.1'], guardar: '0.10.0' });
+  it('solo la actual al actualizar desde una versión anterior', () => {
+    expect(caso('0.9.0')).toEqual({ mostrar: ['0.10.0'], guardar: '0.10.0' });
     expect(caso('0.9.0', '0.9.1')).toEqual({ mostrar: ['0.9.1'], guardar: '0.9.1' });
   });
 

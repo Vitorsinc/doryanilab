@@ -233,21 +233,33 @@ Shows the value of each reward right on top of the game UI with a single keypres
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/en/panel-precio.png" alt="Price Check view" width="100%" />
+      <img src="docs/imagenes/en/panel-personaje.png" alt="Character view: Gear and Upgrade" width="100%" />
       <br />
-      <sub><strong>Price Check:</strong> estimate, filters and listings compared with your item and your build.</sub>
+      <sub><strong>Character · Gear &amp; Upgrade:</strong> live Stats, real PoE2 inventory with sockets and runes, tree jewels and Find upgrade side by side.</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/en/panel-mejora.png" alt="Upgrade view" width="100%" />
+      <img src="docs/imagenes/en/panel-optimizador.png" alt="Character view: Automatic Optimizer" width="100%" />
       <br />
-      <sub><strong>Upgrade:</strong> copied item, equipped piece and changes in each slot, with the trade search for upgrades below.</sub>
+      <sub><strong>Character · Optimizer:</strong> calculates your next passive nodes (1–3 points) and best supports with PoB2, no guide required.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
+      <img src="docs/imagenes/en/panel-skills.png" alt="Character view: Skills" width="100%" />
+      <br />
+      <sub><strong>Character · Skills:</strong> active skills and supports colored by attribute, skill DPS and available/reserved Spirit.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
       <img src="docs/imagenes/en/panel-guia.png" alt="Guide view" width="100%" />
       <br />
       <sub><strong>Guide:</strong> what to change first, with the DPS and EHP of each change, and the compared tree.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/imagenes/en/panel-precio.png" alt="Price Check view" width="100%" />
+      <br />
+      <sub><strong>Price Check:</strong> estimate, filters and listings compared with your item and your build.</sub>
     </td>
     <td width="50%" align="center" valign="top">
       <img src="docs/imagenes/en/panel-crafteo.png" alt="Craft view" width="100%" />
@@ -271,7 +283,7 @@ Shows the value of each reward right on top of the game UI with a single keypres
     <td width="50%" align="center" valign="top">
       <img src="docs/imagenes/en/panel-templo.png" alt="Temple view" width="100%" />
       <br />
-      <sub><strong>Temple:</strong> copy your board, or read it with <code>F8</code>, and work out which rooms to place.</sub>
+      <sub><strong>Temple:</strong> copy your board, or read it with <code>F8</code>, with Custom strategy and layout builder.</sub>
     </td>
     <td width="50%" align="center" valign="top">
       <img src="docs/imagenes/en/panel-mapas.png" alt="Maps view" width="100%" />
@@ -281,7 +293,7 @@ Shows the value of each reward right on top of the game UI with a single keypres
   </tr>
 </table>
 
-> _Screenshots of the 0.9.0 interface with a sample build and listings. Currency prices are from poe.ninja on 24 December 2026._
+> _Screenshots of the interface with a sample build and sample listings (updated for 0.12.0)._
 
 ---
 
