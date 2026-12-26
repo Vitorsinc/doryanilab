@@ -6,6 +6,17 @@ Versión de prueba de DoryaniLab: overlay de precios para Path of Exile 2 (Windo
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/doryanilab/blob/main/docs/instalacion.md).
 
+Novedades de la 0.11.3:
+- Price Check: filtro por nivel de habilidad otorgada (`Grants Skill: Level …`) en cetros, bastones y varitas.
+- Price Check: «Corrupto» con mayúscula y pulsable en la cabecera para filtrar solo objetos corruptos.
+- Price Check: la ficha del ojo del trade adopta el estilo de tarjeta del item, centrada y con el detalle de mejora desplegable.
+- Price Check: mods centrados simétricamente en el overlay y en la ventana principal, y nuevos iconos en el pie del overlay.
+- Price Check: arreglado: las reliquias (`Relics`) emparejan sus mods contra el grupo `sanctum` del trade y ya no salen tachadas.
+- Price Check: arreglado: en charms, reliquias, logbooks y otros objetos ya no salen descripciones de uso como si fueran mods, y `Twice Corrupted` marca el objeto como corrupto.
+- Price Check: arreglado: los logbooks, trial coins e inscribed ultimatums mágicos filtran por su categoría en el trade.
+- Price Check: arreglado: emparejamiento de mods con `+#` en mitad de frase (runas `Bonded`, etc.) y antónimos `slower`/`shorter`.
+- Upgrade: arreglado: el propio objeto equipado ya no sale en «Comparar con» ni en la pestaña Upgrade.
+
 Novedades de la 0.11.2:
 - Expedición: en el libro de Runeshape Combinations, las gemas muestran una balanza para consultar su precio en el trade con un clic y recalcular la mejor fila.
 - Expedición: las etiquetas de precio del libro ocupan el hueco hasta el borde derecho y siguen visibles aunque se abra el tooltip.
