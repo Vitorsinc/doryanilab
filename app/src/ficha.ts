@@ -1,6 +1,7 @@
 // Ventana de la ficha de una oferta (el ojo), al lado del panel. Es una franja transparente del alto de la pantalla que
 // no recibe el ratón: el overlay manda el HTML ya montado y aquí solo se coloca a la altura del panel.
 import './estilo.css';
+import './cabecera-item.css';
 import './derivados.css';
 import './propiedades.css';
 import './mejora.css';
@@ -33,8 +34,9 @@ function pintar(html: string): void {
   colocar();
 }
 
-// La altura puede cambiar después: al cargar el icono o las fuentes y al cambiar el tamaño de la ventana.
+// La altura puede cambiar después: al cargar las fuentes, desplegar secciones o cambiar el tamaño de la ventana.
 raiz.addEventListener('load', colocar, true);
+raiz.addEventListener('toggle', colocar, true);
 window.addEventListener('resize', colocar);
 
 if ('__TAURI_INTERNALS__' in window) {

@@ -264,6 +264,9 @@ Minions have -10% to all Elemental Resistances
     const categoria = (x: Record<string, any>) => x.filters.type_filters.filters.category?.option;
     expect(categoria(q('Life Flasks', 'Seething Ultimate Life Flask of Craving'))).toBe('flask.life');
     expect(categoria(q('Charms', "Surgeon's Ruby Charm"))).toBe('flask.charm');
+    expect(categoria(q('Expedition Logbooks', 'Brimming Expedition Logbook'))).toBe('map.logbook');
+    expect(categoria(q('Trial Coins', 'Djinn Barya'))).toBe('map.barya');
+    expect(categoria(q('Inscribed Ultimatum', 'Inscribed Ultimatum'))).toBe('map.ultimatum');
     expect(q('Life Flasks', 'x', 'Ultimate Life Flask')).toMatchObject({ type: 'Ultimate Life Flask' });
     const mapa = q('Waystones', 'Chilling Waystone (Tier 5) of Fire');
     expect(mapa.type).toBe('Waystone (Tier 5)');
@@ -598,5 +601,92 @@ Allocates One with the River
       query: { stats: Array<{ filters: Array<{ id: string }> }> };
     };
     expect(query.stats[0].filters.map((f) => f.id)).toEqual(['enchant.stat_2954116742|34316']);
+  });
+});
+
+describe('emparejar signo + en mitad de frase y antónimos del trade', () => {
+  it('empareja +# en mitad de frase en ambos sentidos y Bonded runes', () => {
+    const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
+    t.indexarStats({
+      result: [
+        {
+          id: 'implicit',
+          entries: [
+            { id: 'implicit.stat_2427429583', text: 'Parried lasts for an additional # second', type: 'implicit' },
+          ],
+        },
+        {
+          id: 'rune',
+          entries: [
+            { id: 'rune.stat_bonded_life', text: 'Bonded: # to maximum Life', type: 'rune' },
+          ],
+        },
+        {
+          id: 'explicit',
+          entries: [
+            { id: 'explicit.stat_limit', text: 'Skills have +# to Limit', type: 'explicit' },
+          ],
+        },
+      ],
+    });
+    expect(t.emparejar({ texto: 'Parried lasts for an additional +1 second', tipo: 'implicit', valores: [1] }, 'One Hand Swords')).toMatchObject({ stat: { id: 'implicit.stat_2427429583' }, signo: 1 });
+    expect(t.emparejar({ texto: 'Bonded: +15 to maximum Life', tipo: 'rune', valores: [15] }, 'Body Armours')).toMatchObject({ stat: { id: 'rune.stat_bonded_life' }, signo: 1 });
+    expect(t.emparejar({ texto: 'Skills have 1 to Limit', tipo: 'explicit', valores: [1] }, 'Rings')).toMatchObject({ stat: { id: 'explicit.stat_limit' }, signo: 1 });
+  });
+
+  it('empareja slower → faster y shorter → longer como invertidos', () => {
+    const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
+    t.indexarStats({
+      result: [
+        {
+          id: 'explicit',
+          entries: [
+            { id: 'explicit.stat_es_recharge', text: '#% faster start of Energy Shield Recharge', type: 'explicit' },
+            { id: 'explicit.stat_timing', text: 'Skills have a #% longer Perfect Timing window', type: 'explicit' },
+          ],
+        },
+      ],
+    });
+    expect(t.emparejar({ texto: '20% slower start of Energy Shield Recharge', tipo: 'explicit', valores: [20] }, 'Rings')).toMatchObject({ stat: { id: 'explicit.stat_es_recharge' }, signo: -1, invertido: true });
+    expect(t.emparejar({ texto: 'Skills have a 15% shorter Perfect Timing window', tipo: 'explicit', valores: [15] }, 'Bows')).toMatchObject({ stat: { id: 'explicit.stat_timing' }, signo: -1, invertido: true });
+  });
+
+  it('empareja mods de Relics contra el grupo sanctum del trade', () => {
+    const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
+    t.indexarStats({
+      result: [
+        {
+          id: 'sanctum',
+          entries: [
+            { id: 'sanctum.stat_3226329527', text: 'Bosses take #% increased Damage', type: 'sanctum' },
+            { id: 'sanctum.stat_2287831219', text: '#% to Honour Resistance', type: 'sanctum' },
+          ],
+        },
+        {
+          id: 'explicit',
+          entries: [
+            { id: 'explicit.stat_bosses', text: 'Bosses take #% increased Damage', type: 'explicit' },
+          ],
+        },
+      ],
+    });
+    const reliquia = parsearItem(`Item Class: Relics
+Rarity: Magic
+Challenger's Tapestry Relic of Worth
+--------
+Item Level: 22
+--------
+{ Prefix Modifier "Challenger's" (Tier: 3) }
+Bosses take 15(11-15)% increased Damage
+{ Suffix Modifier "of Worth" (Tier: 5) }
++17(15-20)% to Honour Resistance
+--------
+Place this item on the Relic Altar at the start of the Trial of the Sekhemas`)!;
+
+    const filtros = t.filtros(reliquia, 0);
+    expect(filtros.map((f) => [f.statId, f.min, f.activo])).toEqual([
+      ['sanctum.stat_3226329527', 15, true],
+      ['sanctum.stat_2287831219', 17, true],
+    ]);
   });
 });

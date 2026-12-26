@@ -170,7 +170,7 @@ export function detalleMejoraHtml(m: MejoraOferta | undefined): string {
   const filas = m.lineas
     .map((l) => `<div class="of-det-fila"><span>${escAttr(l.etiqueta)}</span> <span class="${l.sentido === 'mejor' ? 'sube' : 'baja'}">${escAttr(formatearValorLinea(l))}</span></div>`)
     .join('');
-  return `<div class="of-detalle" title="${escAttr(tituloMejora(m))}"><div class="of-det-tit">${m.actual ? tx`Tu build con esta oferta en ${escAttr(m.hueco)}` : tx`Tu build con esta oferta en ${escAttr(m.hueco)} (vacío)`}</div>${filas || `<div class="of-det-fila">${tx`No cambia nada`}</div>`}</div>`;
+  return `<details class="of-detalle" title="${escAttr(tituloMejora(m))}"><summary class="of-det-tit">${m.actual ? tx`Tu build con esta oferta en ${escAttr(m.hueco)}` : tx`Tu build con esta oferta en ${escAttr(m.hueco)} (vacío)`}</summary>${filas || `<div class="of-det-fila">${tx`No cambia nada`}</div>`}</details>`;
 }
 
 /** Botones para elegir el orden de la lista. `atributo`: el data-… que escucha cada ventana. */

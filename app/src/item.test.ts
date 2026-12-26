@@ -198,3 +198,88 @@ Allocates One with the River
     ]);
   });
 });
+
+describe('descripciones de uso y marcas que no son mods', () => {
+  it('charm (copia normal y avanzada): ignora "Used automatically..." pero conserva "Used when..."', () => {
+    const charmAvanzado = `Item Class: Charms
+Rarity: Magic
+Mistbound Thawing Charm of the Apprentice
+--------
+Lasts 3.00 Seconds
+Consumes 67 (augmented) of 80 Charges on use
+Currently has 80 Charges
+Grants Immunity to Freeze
+--------
+Requires: Level 20
+--------
+Item Level: 38
+--------
+{ Implicit Modifier }
+Used when you become Frozen — Unscalable Value
+--------
+{ Prefix Modifier "Mistbound" (Tier: 6) — Mana }
+Recover 70(61-80) Mana when Used
+{ Suffix Modifier "of the Apprentice" (Tier: 6) }
+16(15-17)% reduced Charges per use
+--------
+Used automatically when condition is met. Can only hold charges while in belt. Refill at Wells or by killing monsters.`;
+
+    const charmNormal = charmAvanzado
+      .replace(/^\{.*\}\n/gm, '')
+      .replace(' — Unscalable Value', ' (implicit)')
+      .replace(/(\d+)\([\d-]+\)/g, '$1');
+
+    for (const texto of [charmAvanzado, charmNormal]) {
+      const it_ = parsearItem(texto)!;
+      expect(it_.mods.map((m) => [m.tipo, m.texto])).toEqual([
+        ['implicit', 'Used when you become Frozen'],
+        ['explicit', 'Recover 70 Mana when Used'],
+        ['explicit', '16% reduced Charges per use'],
+      ]);
+    }
+  });
+
+  it('ignora descripciones de reliquias, logbooks, llaves y marcas como Twice Corrupted', () => {
+    const relic = `Item Class: Relics
+Rarity: Magic
+Dekhara's Urn Relic
+--------
+Item Level: 53
+--------
+Gain 45 Sacred Water at the start of the Trial
+--------
+Place this item on the Relic Altar at the start of the Trial of the Sekhemas`;
+    expect(parsearItem(relic)!.mods.map((m) => m.texto)).toEqual([
+      'Gain 45 Sacred Water at the start of the Trial',
+    ]);
+
+    const logbook = `Item Class: Expedition Logbooks
+Rarity: Rare
+Lost Chronicle
+Expedition Logbook
+--------
+Item Level: 80
+--------
+Area contains 20% increased number of Runic Monster Markers
+--------
+Consumed via the Atlas at a Logbook Expedition node.
+Take this item to Dannig in your Hideout to open portals to an expedition.`;
+    expect(parsearItem(logbook)!.mods.map((m) => m.texto)).toEqual([
+      'Area contains 20% increased number of Runic Monster Markers',
+    ]);
+
+    const dobleCorrupto = `Item Class: Rings
+Rarity: Rare
+Doom Loop
+Sapphire Ring
+--------
+Item Level: 80
+--------
++50 to maximum Life
+--------
+Twice Corrupted`;
+    const it_ = parsearItem(dobleCorrupto)!;
+    expect(it_.corrupto).toBe(true);
+    expect(it_.mods.map((m) => m.texto)).toEqual(['+50 to maximum Life']);
+  });
+});
