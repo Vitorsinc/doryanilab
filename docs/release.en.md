@@ -1,3 +1,18 @@
+New in 0.12.0:
+- Character: new menu with a persistent live Stats sidebar (favorites, breakdowns, requirements and reservations), bringing together Gear & Upgrade, Skills, Tree, Optimizer, Guide and Calculation.
+- Character: real PoE2 inventory grid with socketed runes, toggle to List view with `% DPS / % EHP`, “Weakest piece” detection, and prefix/suffix, tier and range tags.
+- Character: automatic Optimizer tab (no guide needed) that evaluates upcoming tree nodes (1–3 points) and alternative supports by priority (Balanced, Damage or Survival).
+- Character: Skills view with available/total Spirit, separate gear and ascendancy skills, and “If disabled” impact inside each gem tooltip.
+- Character: interactive Passive Tree with jewel radius rings and official passive frames, plus passive tree jewel sockets (occupied and empty) in Find upgrade.
+- Character: import builds from `pobb.in` and `pastebin.com` links, with an option to keep your Calculation settings when updating.
+- Nameless Seer: on-screen price reading (`F8` or optional automatic) for the Moment of Zen vendor.
+- Temple: updated to the latest Temple Solver with Custom strategy and layout builder.
+- Price Check: matches guaranteed mods that omit “100% chance to …” in the item text.
+- Expedition: fixed: recognizing 1–2 row books when OCR misreads the title, and cleaning stray characters from the book border.
+- Ritual: fixed: improved detection of large items next to brown weapon art so their frames are not split.
+- Stash: fixed: alignment of the Greater Essence column on the Essences tab and centering of cell tags.
+- General: official PoE2 art on cards and tooltips (Abyss/Desecrated, Vaal/Mutated, Fractured ornaments, Runeforged headers, and offline gem icons/backgrounds) and currency-coded colors on screen readings.
+
 New in 0.11.3:
 - Price Check: filter by granted skill level (`Grants Skill: Level …`) on sceptres, staves and wands.
 - Price Check: capitalized and clickable “Corrupted” badge in the header to filter corrupted items only.
