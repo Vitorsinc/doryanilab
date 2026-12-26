@@ -47,7 +47,7 @@ export function repartirMods(
 }
 
 /** Orden de las columnas de propiedades (las etiquetas de `propiedadesOferta`); las desconocidas van detrás. */
-const ORDEN_METRICAS = ['DPS', 'Crit', 'APS', 'Armour', 'Evasion', 'ES', 'Block', 'Spirit', 'Charms', 'Q', 'Sockets'];
+const ORDEN_METRICAS = ['DPS', 'Crit', 'APS', 'Armour', 'Evasion', 'ES', 'Block', 'Spirit', 'Charms', 'Lvl', 'Q', 'Sockets'];
 
 export interface MetricasOfertas {
   columnas: string[];

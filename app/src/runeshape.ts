@@ -3,6 +3,7 @@
 // Lógica pura, sin DOM ni Tauri.
 import { tx } from './i18n';
 import { claseDeBase, listarBasesIncluidas } from './bases';
+import { Divisas, type Ninja } from './ninja';
 
 export interface LineaOcr {
   texto: string;
@@ -21,7 +22,9 @@ export interface CapturaTexto {
 export type PremioRuneshape =
   | { tipo: 'moneda'; nombre: string; cantidad: number }
   | { tipo: 'unico'; categoria: string }
-  /** Gemas («Skill: Repulsion») y montones de Verisium: casi nunca tienen precio en poe.ninja. */
+  /** Gemas de habilidad o soporte («Skill: X», «Skill Level 20: X», «Support: X»): se pueden consultar en trade2. */
+  | { tipo: 'gema'; nombre: string; nivel?: number }
+  /** Montones de Verisium u otros premios no comerciables. */
   | { tipo: 'otro'; nombre: string }
   | { tipo: 'desconocido' };
 
@@ -137,9 +140,14 @@ export function parsearPremio(texto: string): PremioRuneshape {
     }
   }
 
-  // «Skill: X» y «Support: X»; el OCR lee «Sklll» y a veces pierde los dos puntos.
-  const gema = /^(?:Sk[il1|]{3}|Support)\b[^A-Za-z]*(.+)$/i.exec(limpio);
-  if (gema) return { tipo: 'otro', nombre: gema[1].trim() };
+  // «Skill: X», «Skill Level 20: X» y «Support: X»; el OCR lee «Sklll», «Leve1», «2O» y a veces pierde los dos puntos.
+  const gema = /^(?:Sk[il1|]{3}|Support)(?:\s+Leve[l1i|]\s+([0-9Oo]+))?\b[^A-Za-z0-9]*(.+)$/i.exec(limpio);
+  if (gema) {
+    const nombre = gema[2].trim();
+    const n = gema[1] ? Number(gema[1].replace(/[Oo]/g, '0')) : NaN;
+    const nivel = Number.isInteger(n) && n >= 1 && n <= 40 ? n : undefined;
+    if (nombre) return { tipo: 'gema', nombre, ...(nivel !== undefined ? { nivel } : {}) };
+  }
   if (/^Verisium\s+P[il1|]{2}e\b/i.test(limpio)) return { tipo: 'otro', nombre: 'Verisium Pile' };
 
   return { tipo: 'desconocido' };
@@ -364,6 +372,14 @@ function valorarFilaConMapa(
     };
   }
 
+  if (premio.tipo === 'gema') {
+    if (premio.nivel === undefined) {
+      const precio = fuente.buscarExchange(premio.nombre);
+      if (precio && precio.valor > 0) return { valor: precio.valor };
+    }
+    return null;
+  }
+
   if (premio.tipo === 'otro') {
     const precio = fuente.buscarExchange(premio.nombre);
     return precio && precio.valor > 0 ? { valor: precio.valor } : null;
@@ -426,4 +442,63 @@ export function marcarMejor(valores: ReadonlyArray<ValorFila | null>): number {
     }
   }
   return mejorIdx;
+}
+
+/**
+ * Resuelve el nombre leído por OCR al `type` exacto del catálogo de gemas de `trade2`.
+ * Primero busca coincidencia exacta sin distinguir mayúsculas; si no, admite hasta distancia de edición 2.
+ */
+export function resolverNombreGema(nombre: string, conocidas: readonly string[]): string {
+  const limpio = nombre.trim();
+  if (!conocidas.length || !limpio) return limpio;
+  const objetivo = norm(limpio);
+  for (const c of conocidas) {
+    if (norm(c) === objetivo) return c;
+  }
+  let mejorDist = MAX_DISTANCIA_NOMBRE + 1;
+  let mejor = limpio;
+  for (const c of conocidas) {
+    const d = distanciaEdicion(objetivo, norm(c));
+    if (d <= MAX_DISTANCIA_NOMBRE && d < mejorDist) {
+      mejorDist = d;
+      mejor = c;
+    }
+  }
+  return mejor;
+}
+
+/** Consulta `trade2` para una gema del libro de Expedición (sin categoría ni filtro de divisa). */
+export function consultaGemaRuneshape(
+  tipo: string,
+  nivel: number | undefined,
+  opciones: { estado: string; tiempo?: string },
+) {
+  const misc: Record<string, unknown> = { corrupted: { option: 'false' } };
+  if (nivel !== undefined && nivel > 0) misc.gem_level = { min: nivel };
+  const filters: Record<string, unknown> = {
+    misc_filters: { filters: misc },
+    ...(opciones.tiempo ? { trade_filters: { filters: { indexed: { option: opciones.tiempo } } } } : {}),
+  };
+  return {
+    query: { status: { option: opciones.estado }, type: tipo, filters },
+    sort: { price: 'asc' },
+  };
+}
+
+/**
+ * Copia `ninja.divisas` añadiendo las tasas de monedas que están en el exchange (regal, transmute, alch, etc.)
+ * sin mutar `ninja.divisas.tasas`, porque `Divisas.indexarValores` espera solo las de `core.rates`.
+ */
+export function divisasConExchange(ninja: Pick<Ninja, 'divisas' | 'buscarExchange'>): Divisas {
+  const copia = new Divisas();
+  copia.primaria = ninja.divisas.primaria;
+  copia.secundaria = ninja.divisas.secundaria;
+  copia.nombres = new Map(ninja.divisas.nombres);
+  copia.tasas = new Map(ninja.divisas.tasas);
+  for (const [id, nombre] of copia.nombres) {
+    if (copia.tasas.has(id)) continue;
+    const p = ninja.buscarExchange(nombre);
+    if (p && Number.isFinite(p.valor) && p.valor > 0) copia.tasas.set(id, 1 / p.valor);
+  }
+  return copia;
 }

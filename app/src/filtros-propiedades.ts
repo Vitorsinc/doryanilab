@@ -1,8 +1,8 @@
 // Filtros del trade para las propiedades del item (DPS, defensas, sockets, calidad, niveles), como los del
 // trade oficial. Ids y grupos comprobados contra /api/trade2/data/filters (2026-12-18):
 //   type_filters: ilvl, quality · equipment_filters: dps, pdps, edps, crit, aps, ar, ev, es, block, spirit,
-//   rune_sockets · req_filters: lvl.
-// Desmarcados por defecto: no cambian la búsqueda hasta que el usuario los activa.
+//   rune_sockets · req_filters: lvl · misc_filters: gem_level, gem_sockets.
+// Desmarcados por defecto salvo en gemas (nivel ≥ 19, sockets ≥ 3, calidad ≥ 16).
 import { tx } from './i18n';
 import type { Mod } from './item';
 import type { Propiedades } from './propiedades';
@@ -19,6 +19,8 @@ interface Definicion {
   minimo?: (v: number) => number;
   /** Sugerir máximo en vez de mínimo (nivel requerido: el comprador quiere "como mucho" ese nivel). */
   comoMaximo?: boolean;
+  /** Marcado por defecto al crear el filtro. */
+  activo?: boolean;
 }
 
 const dos = (v: number) => v.toFixed(2);
@@ -41,7 +43,9 @@ export function filtrosPropiedades(prop: Propiedades, conSockets = false): Filtr
     { etiqueta: 'Item Level', valor: prop.nivelItem, texto: String, propiedad: eq('type_filters', 'ilvl', true) },
     { etiqueta: 'Requires Level', valor: prop.nivelRequerido, texto: String, propiedad: eq('req_filters', 'lvl', true), comoMaximo: true },
     { etiqueta: 'Rune Sockets', valor: prop.huecosRuna, texto: String, propiedad: eq('equipment_filters', 'rune_sockets', true) },
-    { etiqueta: 'Quality', valor: prop.calidad, texto: (v) => `+${v}%`, propiedad: eq('type_filters', 'quality', true) },
+    { etiqueta: 'Gem Level', valor: prop.nivelGema, texto: String, propiedad: eq('misc_filters', 'gem_level', true), activo: (prop.nivelGema ?? 0) >= 19 },
+    { etiqueta: 'Gem Sockets', valor: prop.huecosGema, texto: String, propiedad: eq('misc_filters', 'gem_sockets', true), activo: (prop.huecosGema ?? 0) >= 3 },
+    { etiqueta: 'Quality', valor: prop.calidad, texto: (v) => `+${v}%`, propiedad: eq('type_filters', 'quality', true), activo: prop.rareza === 'Gem' && (prop.calidad ?? 0) >= 16 },
     { etiqueta: 'DPS', valor: a?.dps, valorQ20: a?.dpsQ20, texto: dos, propiedad: eq('equipment_filters', 'dps'), minimo: Math.floor },
     { etiqueta: 'Physical DPS', valor: a?.dpsFisico, valorQ20: a?.dpsFisicoQ20, texto: dos, propiedad: eq('equipment_filters', 'pdps'), minimo: Math.floor },
     { etiqueta: 'Elemental DPS', valor: a?.dpsElemental, texto: dos, propiedad: eq('equipment_filters', 'edps'), minimo: Math.floor },
@@ -59,7 +63,7 @@ export function filtrosPropiedades(prop: Propiedades, conSockets = false): Filtr
     if (sinSockets) d.valor = 0;
     if (d.valor === undefined || !Number.isFinite(d.valor) || (d.valor <= 0 && !sinSockets)) continue;
     const mod: Mod = { texto: `${d.etiqueta}: ${d.texto(d.valor)}`, tipo: 'explicit', valores: [d.valor] };
-    const fila: Filtro = { mod, propiedad: d.propiedad, statTexto: tx`Filtro del trade: ${d.propiedad.id}`, activo: false };
+    const fila: Filtro = { mod, propiedad: d.propiedad, statTexto: tx`Filtro del trade: ${d.propiedad.id}`, activo: Boolean(d.activo) };
     if (d.comoMaximo) fila.max = d.valor;
     else {
       const min = sinSockets ? 1 : (d.minimo ?? ((v: number) => v))(d.valorQ20 ?? d.valor);

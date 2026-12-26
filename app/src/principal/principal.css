@@ -57,7 +57,7 @@ html body {
   --gold-t1: #E3C26E;
 
   /* Tipografía y estrictamente tres tamaños de letra */
-  --font-display: "Fontin SmallCaps", "Alegreya SC", Georgia, serif;
+  --font-display: "Alegreya SC", "Fontin SmallCaps", Georgia, serif;
   --font-body: "Alegreya Sans", "Segoe UI", sans-serif;
   --fs-sm: 13px;
   --fs-md: 15px;
@@ -423,10 +423,10 @@ select:disabled:hover {
   align-items: center;
   gap: 9px;
   font-family: var(--font-display);
-  font-variant: small-caps;
+  font-variant: normal;
   font-size: var(--fs-md);
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-weight: 700;
+  letter-spacing: 0.05em;
   color: var(--text-strong);
   white-space: nowrap;
 }

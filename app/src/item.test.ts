@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { esTextoDePoe, leerMod, parsearItem, plantillaMod, tipoDeCabecera, valorMod } from './item';
-import { ANILLO_AVANZADO, ANILLO_RARO, CARCAJ_AVANZADO, ESPANOL, EXALTED, UNICO } from './test/ejemplos';
+import { ANILLO_AVANZADO, ANILLO_RARO, CARCAJ_AVANZADO, ESPANOL, EXALTED, GEMA_HABILIDAD, GEMA_SIN_TALLAR, UNICO } from './test/ejemplos';
 
 describe('parsearItem', () => {
   it('lee la cabecera y los mods de un raro', () => {
@@ -42,6 +42,7 @@ describe('parsearItem', () => {
 
   it('tipo según la cabecera y "Unscalable Value"', () => {
     expect(tipoDeCabecera('{ Implicit Modifier }')).toBe('implicit');
+    expect(tipoDeCabecera('{ Enhancement }')).toBe('enchant');
     expect(tipoDeCabecera('{ Fractured Prefix Modifier "Hale" (Tier: 2) }')).toBe('fractured');
     expect(tipoDeCabecera('{ Desecrated Suffix Modifier "of X" (Tier: 1) }')).toBe('desecrated');
     expect(tipoDeCabecera('{ Unique Modifier — Life }')).toBe('explicit');
@@ -146,5 +147,54 @@ Corrupted`;
 
   it.each([['avanzada', '{ Unique Modifier }\n'], ['avanzada implícita', '{ Implicit Modifier }\n'], ['normal', '']])('copia %s: solo los mods, sin «(...)»', (_n, cab) => {
     expect(parsearItem(texto(cab))!.mods.map((m) => m.texto)).toEqual(['Grants Lesser Entropy Affinity', 'Grants Moderate Lancing Affinity']);
+  });
+});
+
+describe('gemas de PoE2', () => {
+  it('lee una gema de habilidad tallada y elimina ZWSP', () => {
+    const it_ = parsearItem(`\u200b${GEMA_HABILIDAD}`)!;
+    expect(it_).toMatchObject({ idioma: 'en', clase: 'Skill Gems', rareza: 'Gem', nombre: 'Conductive Runes', base: 'Conductive Runes', mods: [] });
+  });
+
+  it('añade el nivel a una gema sin tallar sin duplicarlo', () => {
+    expect(parsearItem(GEMA_SIN_TALLAR)).toMatchObject({
+      rareza: 'Currency',
+      nombre: 'Uncut Skill Gem (Level 19)',
+      base: 'Uncut Skill Gem (Level 19)',
+    });
+    const yaConNivel = GEMA_SIN_TALLAR.replace('Uncut Skill Gem\n', 'Uncut Skill Gem (Level 19)\n');
+    expect(parsearItem(yaConNivel)).toMatchObject({
+      nombre: 'Uncut Skill Gem (Level 19)',
+      base: 'Uncut Skill Gem (Level 19)',
+    });
+  });
+
+  it('no confunde el nivel requerido ni el Item Level con el nivel de una gema sin tallar', () => {
+    const soloReq = `Item Class: Uncut Skill Gems\nRarity: Currency\nUncut Skill Gem\n--------\nRequirements:\nLevel: 10\n--------\nItem Level: 75`;
+    expect(parsearItem(soloReq)?.nombre).toBe('Uncut Skill Gem');
+  });
+});
+
+describe('Distorted Amulet con { Enhancement }', () => {
+  it('clasifica los Allocates bajo { Enhancement } como enchant y el implícito aparte', () => {
+    const amuleto = `Item Class: Amulets
+Rarity: Normal
+Distorted Amulet
+--------
+Item Level: 73
+--------
+{ Enhancement }
+Allocates Ngamahu's Scorching
+{ Enhancement }
+Allocates One with the River
+--------
+{ Implicit Modifier }
+-1 Suffix Modifier allowed`;
+    const it_ = parsearItem(amuleto)!;
+    expect(it_.mods.map((m) => [m.tipo, m.texto])).toEqual([
+      ['enchant', "Allocates Ngamahu's Scorching"],
+      ['enchant', 'Allocates One with the River'],
+      ['implicit', '-1 Suffix Modifier allowed'],
+    ]);
   });
 });

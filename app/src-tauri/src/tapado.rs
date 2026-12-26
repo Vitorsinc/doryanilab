@@ -1,5 +1,6 @@
-//! Qué precios quedan encima de un tooltip del juego, en el libro de runas, el altar de Ritual y el Well of Souls. El
-//! stash tiene su propia comprobación (`stash.rs`), que además compara con lo leído.
+//! Qué precios quedan encima de un tooltip del juego, en el altar de Ritual y en el Well of Souls. El stash tiene su
+//! propia comprobación (`stash.rs`), que además compara con lo leído. En el libro de runas no se ocultan nunca: sus
+//! precios quedan siempre a la vista en el borde derecho.
 //!
 //! Se guarda cómo se veía la ventana antes de pintar los precios y se compara con lo que se ve ahora alrededor de cada
 //! uno. Nuestras etiquetas salen en la captura: lo que cae en ellas no se mira.
@@ -18,8 +19,6 @@ pub struct Pintada {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lectura {
-    /// Los precios se salen por el borde derecho del libro, justo donde el juego abre el tooltip de la fila.
-    Libro,
     /// Objetos en una rejilla, con el precio en el borde de abajo.
     Ritual,
     /// Opciones sobre un panel oscuro, con el tier a la derecha del texto.
@@ -39,8 +38,6 @@ const ALTO_REF: f32 = 1440.0;
 const PUNTO_QUIETO: u8 = 4;
 /// Lo mismo en el altar de Ritual, donde el fondo azul de los objetos es bastante más claro que un tooltip.
 const PUNTO_OBJETO: u8 = 9;
-/// Borde derecho del libro: no varía entre capturas y es lo primero que tapa el tooltip.
-const BORDE_LIBRO: (i32, i32) = (776, 785);
 const MARGEN_ETIQUETA: i32 = 2;
 const PUNTOS_MIN: usize = 5;
 
@@ -91,14 +88,6 @@ fn puntos(lectura: Lectura, alto: i32, p: &Pintada) -> Vec<(Vec<Punto>, f32)> {
     let esc = |v: i32| (v as f32 * alto as f32 / ALTO_REF).round() as i32;
     let (ex, ey, ew, eh) = p.etiqueta;
     match lectura {
-        Lectura::Libro => {
-            let (x0, x1) = (esc(BORDE_LIBRO.0), esc(BORDE_LIBRO.1));
-            if ex + ew <= x0 {
-                return Vec::new();
-            }
-            let filas = (1..=4).flat_map(|k| [ey - MARGEN_ETIQUETA - esc(3 * k), ey + eh + MARGEN_ETIQUETA + esc(3 * k)]);
-            vec![(filas.flat_map(|y| (0..4).map(move |k| (x0 + (x1 - x0) * k / 3, y))).collect(), 0.2)]
-        }
         Lectura::Ritual => {
             let (x, y, w, h) = p.objeto;
             let lado = w.min(h);
@@ -136,7 +125,6 @@ pub fn lejos(lectura: Lectura, (ancho, alto): (i32, i32), etiquetas: &[Pintada],
         return false;
     };
     match lectura {
-        Lectura::Libro => x > esc(BORDE_LIBRO.1 + 20),
         Lectura::Ritual => rejilla.is_some_and(|(gx, _, gw, _)| x < gx - esc(140) || x > gx + gw + esc(140)),
         Lectura::Pozo => (x - (x0 + x1) / 2).abs() > esc(380),
     }
@@ -156,7 +144,6 @@ pub fn tapados(lectura: Lectura, alto: i32, etiquetas: &[Pintada], antes: &Image
         // Al pasar el ratón la opción se aclara; un tooltip oscurece el panel.
         Lectura::Pozo => a.iter().map(|&v| v as i32).sum::<i32>() - b.iter().map(|&v| v as i32).sum::<i32>() > 3 * PUNTO_QUIETO as i32,
         Lectura::Ritual => a.iter().zip(b).any(|(a, b)| a.abs_diff(b) > PUNTO_OBJETO),
-        Lectura::Libro => a.iter().zip(b).any(|(a, b)| a.abs_diff(b) > PUNTO_QUIETO),
     };
     // El juego aclara el objeto que está bajo el ratón, y un poco alrededor: lo que cambia ahí no es un tooltip.
     let borde = (6 * alto / ALTO_REF as i32).max(3);
@@ -214,20 +201,6 @@ mod tests {
     }
 
     #[test]
-    fn libro_quita_los_precios_de_las_filas_que_tapa_el_tooltip() {
-        let filas: Vec<_> = (0..8).map(|i| pintada(&format!("fila-{i}"), (727, 210 + 63 * i, 75, 28), (450, 213 + 63 * i, 265, 22))).collect();
-        let base = lienzo(70);
-        let ver = |t| tapados(Lectura::Libro, H, &filas, &base, &con(&base, t, &filas), None);
-        assert!(ver(None).is_empty());
-        assert_eq!(ver(Some((776, 140, 420, 180))), ["fila-0", "fila-1"]);
-        // Un precio corto que no llega al borde del libro no estorba.
-        let corta = [pintada("fila-0", (700, 210, 60, 28), (400, 213, 290, 22))];
-        assert!(tapados(Lectura::Libro, H, &corta, &base, &con(&base, Some((776, 140, 420, 200)), &corta), None).is_empty());
-        let z = zona_vigilada(Lectura::Libro, W, H, &filas).unwrap();
-        assert!(z.2 <= 12 && z.1 < 210 && z.1 + z.3 > 210 + 63 * 7 + 28, "{z:?}");
-    }
-
-    #[test]
     fn ritual_quita_los_precios_tapados_menos_el_del_objeto_senalado() {
         let base = lienzo(30);
         let celda = |c: i32, f: i32, w: i32, h: i32| (300 + 70 * c, 350 + 70 * f, 70 * w, 70 * h);
@@ -258,7 +231,6 @@ mod tests {
     fn solo_se_renueva_la_referencia_con_el_raton_lejos() {
         let filas = [pintada("fila-0", (727, 210, 75, 28), (450, 213, 265, 22))];
         let en = |l, x| lejos(l, (2560, H), &filas, Some((300, 350, 840, 700)), (x, 600));
-        assert!(!en(Lectura::Libro, 500) && en(Lectura::Libro, 1200) && !en(Lectura::Libro, 2000));
         assert!(!en(Lectura::Ritual, 1250) && en(Lectura::Ritual, 1300) && en(Lectura::Ritual, 100));
         assert!(!en(Lectura::Pozo, 800) && en(Lectura::Pozo, 1000) && !en(Lectura::Pozo, -5));
     }

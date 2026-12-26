@@ -387,4 +387,24 @@ describe('copiar una oferta como en el juego', () => {
     expect(textoDeJuego({ ...api, identified: false })).toBeUndefined();
     expect(await textoCopiado({ textoJuego: 'x', baseItem: 'No existe' })).toBeUndefined();
   });
+
+  it('extrae nivel, calidad y sockets de una gema del trade sin marcarlos como vacíos', () => {
+    const gemaApi = {
+      frameType: 4,
+      properties: [
+        { name: '[Attack], [AoESkill|AoE]', values: [] },
+        { name: 'Level', values: [['20 (Max)', 0]] },
+        { name: 'Quality', values: [['+20%', 1]] },
+        { name: '[Critical|Critical Hit] Chance', values: [['7.00%', 0]] },
+      ],
+      sockets: [
+        { group: 0, type: 'gem' },
+        { group: 1, type: 'gem' },
+        { group: 2, type: 'gem' },
+      ],
+      gemSockets: ['W', 'W', 'W'],
+    };
+    expect(propiedadesOferta(gemaApi)).toEqual(['Lvl 20', 'Q +20%', '3S']);
+    expect(socketsVacios(gemaApi)).toBeUndefined();
+  });
 });

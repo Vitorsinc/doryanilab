@@ -97,7 +97,18 @@ import {
   marcasContraItem,
 } from './mejora';
 import { abreviar, type Liga, Ninja, monedaPreferida, precioEn, type PrecioNinja, redondear, textoRango } from './ninja';
-import { cajasAlineadas, leerFilas, marcarMejor, valorarFilas, type CapturaTexto } from './runeshape';
+import {
+  cajasAlineadas,
+  consultaGemaRuneshape,
+  divisasConExchange,
+  leerFilas,
+  marcarMejor,
+  resolverNombreGema,
+  valorarFilas,
+  type CapturaTexto,
+  type FilaRuneshape,
+  type ValorFila,
+} from './runeshape';
 import {
   RES_CELDA_DEFECTO,
   codificarBase64,
@@ -141,7 +152,7 @@ import { ayudaFiltro, esTotalElegido, marcarPorPeso, modsBuscados, poolParaPesos
 import { variantesParaRolls } from './rolls-unico';
 import { filtroDeLinea, filtrosPropiedades } from './filtros-propiedades';
 import { peticion, type Peticion } from './red';
-import { type BusquedaDeOverlay, BusquedasRecientes, dpsCompacto, type Filtro, haceCuanto, type LigaTrade, type Oferta, parsearLimite, rangoInvalido, type ResultadoTrade, sinRepetirBusquedas, textoSockets, Trade } from './trade';
+import { type BusquedaDeOverlay, BusquedasRecientes, dpsCompacto, estadoParaItem, type Filtro, haceCuanto, type LigaTrade, type Oferta, parsearLimite, rangoInvalido, type ResultadoTrade, sinRepetirBusquedas, textoSockets, Trade } from './trade';
 
 interface Ajustes {
   ligaNinja: string;
@@ -351,6 +362,8 @@ function aplicarCambioLiga(): void {
   indiceRitualDesde = 0;
   divisasRitual = null;
   cargaIndiceLoot = null;
+  cacheGemasRuneshape.clear();
+  runeshapeActivo = null;
   seqBusqueda++; // una búsqueda en curso es de la liga anterior
   busqueda = null;
   if (comoBase) comoBase = { ...comoBase, busqueda: null };
@@ -559,13 +572,134 @@ function emitirEtiquetas(payload: PayloadEtiquetas) {
   void emit('runeshape-etiquetas', { ...payload, monedas } satisfies PayloadEtiquetas).catch(() => {});
 }
 
+const VIGENCIA_GEMA_TRADE = 30 * 60_000;
+const cacheGemasRuneshape = new Map<string, { t: number; valor: number | null }>();
+
+interface RuneshapeActivo {
+  seq: number;
+  ocultas: number;
+  ancho: number;
+  alto: number;
+  filas: FilaRuneshape[];
+  cajas: Array<Pick<FilaRuneshape, 'x' | 'y' | 'ancho' | 'alto'>>;
+  valores: Array<ValorFila | null>;
+  buscando: Set<number>;
+  sinOfertas: Set<number>;
+}
+
+let runeshapeActivo: RuneshapeActivo | null = null;
+
+function normGema(nombre: string): string {
+  return nombre.toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+function claveCacheGema(nombre: string, nivel?: number): string {
+  return `${ajustes.ligaTrade}|${ajustes.estado}|${ajustes.tiempo}|${normGema(nombre)}|${nivel ?? 0}`;
+}
+
+function pintarRuneshapeActivo(est: RuneshapeActivo): void {
+  if (!ninja) return;
+  const mejorIdx = marcarMejor(est.valores);
+  const moneda = monedaPreferida(ajustes.divisa);
+  const etiquetas: EtiquetaRune[] = est.filas.map((f, i) => {
+    if (est.buscando.has(i)) {
+      return {
+        ...est.cajas[i],
+        hueco: `fila-${i}`,
+        modo: 'libro',
+        texto: '…',
+        estado: 'cargando',
+        mejor: false,
+      };
+    }
+    const v = est.valores[i];
+    if (v !== null) {
+      const corto = precioEn(ninja!.divisas, v.valor, moneda).texto;
+      return {
+        ...est.cajas[i],
+        hueco: `fila-${i}`,
+        modo: 'libro',
+        texto: f.premio.tipo === 'unico' ? `≈ ${corto}` : corto,
+        estado: 'ok',
+        mejor: i === mejorIdx,
+      };
+    }
+    if (f.premio.tipo === 'gema' && !est.sinOfertas.has(i)) {
+      return {
+        ...est.cajas[i],
+        hueco: `fila-${i}`,
+        modo: 'libro',
+        texto: '',
+        estado: 'consultar',
+        mejor: false,
+      };
+    }
+    return {
+      ...est.cajas[i],
+      hueco: `fila-${i}`,
+      modo: 'libro',
+      // «?» = no se ha entendido la fila; si se ha leído bien pero poe.ninja no da su precio, se dice.
+      texto: f.premio.tipo === 'desconocido' ? '?' : tx('sin precio'),
+      estado: 'desconocido',
+      mejor: false,
+    };
+  });
+  emitirEtiquetas({ ancho: est.ancho, alto: est.alto, etiquetas });
+}
+
+async function consultarGemaRuneshape(hueco: string): Promise<void> {
+  const m = /^fila-(\d+)$/.exec(hueco);
+  const est = runeshapeActivo;
+  if (!m || !est || est.seq !== seqRuneshape || est.ocultas !== vecesOcultas) return;
+  const idx = Number(m[1]);
+  const fila = est.filas[idx];
+  if (!fila || fila.premio.tipo !== 'gema' || est.valores[idx] !== null || est.buscando.has(idx)) return;
+  const premio = fila.premio;
+  const objetivoNorm = normGema(premio.nombre);
+  const indices: number[] = [];
+  for (let i = 0; i < est.filas.length; i++) {
+    const p = est.filas[i].premio;
+    if (p.tipo === 'gema' && normGema(p.nombre) === objetivoNorm && p.nivel === premio.nivel && est.valores[i] === null) {
+      indices.push(i);
+    }
+  }
+  for (const i of indices) est.buscando.add(i);
+  pintarRuneshapeActivo(est);
+  try {
+    await prepararLigas();
+    await ninja!.cargarExchange();
+    const conocidas = await trade!.tiposGemas().catch(() => []);
+    const tipo = resolverNombreGema(premio.nombre, conocidas);
+    const consulta = consultaGemaRuneshape(tipo, premio.nivel, { estado: ajustes.estado, tiempo: ajustes.tiempo });
+    const res = await sinRepetirBusquedas(trade!, recientes).buscar(consulta, 10);
+    const resumen = resumirOfertas(res.ofertas, divisasConExchange(ninja!));
+    const valor = resumen.estimado ?? null;
+    const ahora = Date.now();
+    cacheGemasRuneshape.set(claveCacheGema(premio.nombre, premio.nivel), { t: ahora, valor });
+    cacheGemasRuneshape.set(claveCacheGema(tipo, premio.nivel), { t: ahora, valor });
+    for (const i of indices) {
+      est.buscando.delete(i);
+      if (valor !== null) est.valores[i] = { valor };
+      else est.sinOfertas.add(i);
+    }
+  } catch {
+    for (const i of indices) est.buscando.delete(i);
+  }
+  if (runeshapeActivo === est && est.seq === seqRuneshape && est.ocultas === vecesOcultas) {
+    pintarRuneshapeActivo(est);
+  }
+}
+
 async function procesarRuneshape(captura: CapturaTexto) {
   const mio = ++seqRuneshape;
+  const ocultas = vecesOcultas;
+  runeshapeActivo = null;
   const filas = leerFilas(captura);
   const cajas = cajasAlineadas(filas);
   const cargando: EtiquetaRune[] = filas.map((_, i) => ({
     ...cajas[i],
     hueco: `fila-${i}`,
+    modo: 'libro',
     texto: '…',
     estado: 'cargando',
     mejor: false,
@@ -575,7 +709,7 @@ async function procesarRuneshape(captura: CapturaTexto) {
   try {
     await prepararLigas();
     if (mio !== seqRuneshape) return;
-    const necesitaExchange = filas.some((f) => f.premio.tipo === 'moneda' || f.premio.tipo === 'otro');
+    const necesitaExchange = filas.some((f) => f.premio.tipo === 'moneda' || f.premio.tipo === 'gema' || f.premio.tipo === 'otro');
     const necesitaUnicos = filas.some((f) => f.premio.tipo === 'unico');
     await Promise.all([
       necesitaExchange ? ninja!.cargarExchange() : ninja!.cargarDivisas(),
@@ -584,35 +718,35 @@ async function procesarRuneshape(captura: CapturaTexto) {
     if (mio !== seqRuneshape) return;
     const valores = await valorarFilas(filas, ninja!);
     if (mio !== seqRuneshape) return;
-    const mejorIdx = marcarMejor(valores);
-    const moneda = monedaPreferida(ajustes.divisa);
-    const etiquetas: EtiquetaRune[] = filas.map((f, i) => {
-      const v = valores[i];
-      if (v === null) {
-        return {
-          ...cajas[i],
-          hueco: `fila-${i}`,
-          // «?» = no se ha entendido la fila; si se ha leído bien pero poe.ninja no da su precio, se dice.
-          texto: f.premio.tipo === 'desconocido' ? '?' : tx('sin precio'),
-          estado: 'desconocido',
-          mejor: false,
-        };
-      }
-      const corto = precioEn(ninja!.divisas, v.valor, moneda).texto;
-      return {
-        ...cajas[i],
-        hueco: `fila-${i}`,
-        texto: f.premio.tipo === 'unico' ? `≈ ${corto}` : corto,
-        estado: 'ok',
-        mejor: i === mejorIdx,
-      };
-    });
-    emitirEtiquetas({ ancho: captura.ancho, alto: captura.alto, etiquetas });
+    const sinOfertas = new Set<number>();
+    const ahora = Date.now();
+    for (let i = 0; i < filas.length; i++) {
+      const p = filas[i].premio;
+      if (p.tipo !== 'gema' || valores[i] !== null) continue;
+      const g = cacheGemasRuneshape.get(claveCacheGema(p.nombre, p.nivel));
+      if (!g || ahora - g.t >= VIGENCIA_GEMA_TRADE) continue;
+      if (g.valor !== null) valores[i] = { valor: g.valor };
+      else sinOfertas.add(i);
+    }
+    const est: RuneshapeActivo = {
+      seq: mio,
+      ocultas,
+      ancho: captura.ancho,
+      alto: captura.alto,
+      filas,
+      cajas,
+      valores,
+      buscando: new Set(),
+      sinOfertas,
+    };
+    runeshapeActivo = est;
+    pintarRuneshapeActivo(est);
   } catch {
     if (mio !== seqRuneshape) return;
     const desconocidas: EtiquetaRune[] = filas.map((_, i) => ({
       ...cajas[i],
       hueco: `fila-${i}`,
+      modo: 'libro',
       texto: '?',
       estado: 'desconocido',
       mejor: false,
@@ -635,6 +769,7 @@ async function familiasUnicasDelPozo(): Promise<FamiliaMod[][]> {
 /** Well of Souls: tier de cada opción leída, junto a su línea. Si no se reconocen al menos dos, no se enseña nada. */
 async function procesarPozo(captura: CapturaTexto) {
   const mio = ++seqRuneshape;
+  runeshapeActivo = null;
   const lineas = lineasDeOpciones(captura.lineas, captura.ancho, captura.alto);
   if (!lineas.length) return;
   const vista = baseEnPantalla(captura.lineas, (await listarBasesIncluidas()).map((b) => b.nombre));
@@ -843,6 +978,7 @@ function aplicarModoLoot(): void {
 
 async function procesarRitualResuelto(res: ResultadoRitualRust) {
   const mio = ++seqRuneshape;
+  runeshapeActivo = null;
   if (!res.indice_listo) {
     emitirEtiquetas({
       ancho: res.ancho,
@@ -880,6 +1016,7 @@ const ESPERA_RECONOCER = 600;
 /** Pestaña del stash leída de la pantalla: la guarda para Patrimonio y escribe el precio sobre cada hueco. */
 async function procesarStash(lectura: LecturaStash) {
   const mio = ++seqRuneshape;
+  runeshapeActivo = null;
   const ocultas = vecesOcultas;
   const { ancho, alto } = lectura;
   if (!ninja?.todosLosExchange().length) {
@@ -1409,7 +1546,7 @@ function filaFiltro(f: Filtro, i: number, contenido?: string): string {
 
 /** Selector Rápido / Amplio estilo PoE2 con rombos (◈ / ◇): cambia los mínimos sugeridos no editados a mano. */
 function selectorModo(): string {
-  if (!comoBase && !filtros.some((f) => f.minBase !== undefined)) return '';
+  if (!comoBase && !filtros.some((f) => f.minBase !== undefined && !f.propiedad?.exacto && f.derivado !== 'contador')) return '';
   const modos = [...MODOS_PRECIO, ...(comoBase ? [modoBase(comoBase)] : [])];
   const elegido = comoBase?.ver ? 'base' : ajustes.modoPrecio;
   return `<div class="modo-precio-wrap"><div class="modo-precio" role="radiogroup" aria-label="${tx`Mínimos de la búsqueda`}">${modos.map(([m, t, ayuda]) =>
@@ -1450,7 +1587,7 @@ function barraTrade(): string {
   const estados = ESTADOS_TRADE.map(([v, t]): [string, string, string] => [v, ESTADOS_CORTOS[v], t]);
   const partes = [
     desplegable('divisa', tx('Divisa'), DIVISAS_TRADE, divisaItem ?? ajustes.divisa, iconosDivisa),
-    desplegable('estado', tx('Ofertas'), estados, ajustes.estado),
+    desplegable('estado', tx('Ofertas'), estados, item ? estadoParaItem(item, ajustes.estado) : ajustes.estado),
     desplegable('tiempo', tx('Listado'), TIEMPOS_TRADE, ajustes.tiempo),
   ];
   return `<div class="barra-trade">
@@ -1514,15 +1651,16 @@ function seccionTrade(referencia = ''): string {
   const precio = referencia || estimacion || deBase
     ? `<div class="sec ov-precio">${referencia}${estimacion}${deBase}</div>${separador}`
     : '';
+  const cuerpoMods = [
+    filas ? `<table>${filas}</table>` : filtros.some((f) => f.propiedad) ? '' : `<div class="nota">${tx`Sin mods para filtrar: se buscará por tipo de objeto.`}</div>`,
+    selectorHuecoHtml(Array.isArray(mejora) ? mejora : null),
+    perdidosHtml(item.mods.map((m) => m.texto), referenciaEquipado(Array.isArray(mejora) ? mejora : null), contarImplicitos(item.mods)),
+    item.fracturado ? '<div class="marca-fracturado">Fractured Item</div>' : '',
+    plegable,
+    plegableProp,
+  ].join('').trim();
 
-  return `<div class="sec">
-    ${filas ? `<table>${filas}</table>` : `<div class="nota">${tx`Sin mods para filtrar: se buscará por tipo de objeto.`}</div>`}
-    ${selectorHuecoHtml(Array.isArray(mejora) ? mejora : null)}
-    ${perdidosHtml(item.mods.map((m) => m.texto), referenciaEquipado(Array.isArray(mejora) ? mejora : null), contarImplicitos(item.mods))}
-    ${item.fracturado ? '<div class="marca-fracturado">Fractured Item</div>' : ''}
-    ${plegable}
-    ${plegableProp}
-  </div>${separador}${precio}<div class="sec">
+  return `${cuerpoMods ? `<div class="sec">${cuerpoMods}</div>${separador}` : ''}${precio}<div class="sec">
     ${barraTrade()}
     <div class="acciones fila-buscar">${selectorModo()}<button data-accion="buscar" ${busquedaVisible(busqueda, comoBase) === 'buscando' ? 'disabled' : ''}>${tx`Buscar`}</button></div>
     ${resultado ? `<div style="margin-top:6px">${resultado}</div>` : ''}</div>`;
@@ -1619,7 +1757,17 @@ function listaOfertas(ofertas: Oferta[], mejoras = ofertasPob?.mejoras): string 
   const filas = ordenarOfertas(ofertas, mejoras, leerOrdenOfertas(), ninja?.divisas).map((i) => {
     const o = ofertas[i];
     const pila = o.cantidadPila ? `<span class="tag pila">×${o.cantidadPila}</span>` : '';
+    const badgesGema: string[] = [];
+    if (o.rareza === 'Gem' && o.propiedades?.length) {
+      for (const p of o.propiedades) {
+        const lvl = /^Lvl (\d+)$/.exec(p);
+        if (lvl) badgesGema.push(`<span class="ilvl" title="${tx('Nivel de gema')}">L${lvl[1]}</span>`);
+        else if (/^\d+S$/.test(p)) badgesGema.push(`<span class="ilvl" title="${tx('Sockets de gema')}">${esc(p)}</span>`);
+        else if (p.startsWith('Q ')) badgesGema.push(`<span class="ilvl" title="${tx('Calidad')}">${esc(p.slice(2))}</span>`);
+      }
+    }
     const badges = [
+      ...badgesGema,
       o.ilvl ? `<span class="ilvl">i${o.ilvl}</span>` : '',
       o.corrupto ? `<span class="tag corrupto" title="${tx`Corrupto`}">C</span>` : '',
       o.sinIdentificar ? `<span class="tag sin-id" title="${tx`Sin identificar`}">?</span>` : '',
@@ -2367,7 +2515,10 @@ async function arrancar() {
     await listen<ResultadoRitualRust>('ritual-resuelto', (e) => {
       void procesarRitualResuelto(e.payload);
     });
-    await listen('etiquetas-ocultas', () => { vecesOcultas++; });
+    await listen('etiquetas-ocultas', () => { vecesOcultas++; runeshapeActivo = null; });
+    await listen<string>('boton-etiqueta-pulsado', (e) => {
+      void consultarGemaRuneshape(e.payload);
+    });
     await listen<LecturaStash>('stash-leido', (e) => {
       void procesarStash(e.payload);
     });

@@ -60,7 +60,7 @@ export function esTextoDePoe(texto: string): boolean {
 }
 
 export function parsearItem(textoCrudo: string): Item | null {
-  const texto = textoCrudo.replace(/\r\n/g, '\n').replace(/^\uFEFF/, '').trim();
+  const texto = textoCrudo.replace(/\r\n/g, '\n').replace(/[\uFEFF\u200b]/g, '').trim();
   if (!texto.includes(SEPARADOR)) return null;
   const secciones = texto.split(`\n${SEPARADOR}`).map((s) => s.split('\n').map((l) => l.trim()).filter(Boolean));
   const cabecera = secciones[0] ?? [];
@@ -93,16 +93,26 @@ export function parsearItem(textoCrudo: string): Item | null {
   else if (rareza === 'Normal' || rareza === 'Currency' || rareza === 'Gem') item.base = nombres[0] ?? '';
   if (rareza === 'Normal') item.base = item.nombre.replace(/^Superior /, '');
 
+  let nivelGema: number | undefined;
   for (const sec of secciones.slice(1)) {
+    const esRequisitos = sec.some((l) => /^Requirements:$/i.test(l));
     for (const l of sec) {
       if (l === 'Corrupted') item.corrupto = true;
       if (l === 'Unidentified') item.sinIdentificar = true;
       if (l === 'Fractured Item') item.fracturado = true;
       const nivel = /^Item Level:\s*(\d+)/.exec(l);
       if (nivel) item.nivelItem = Number(nivel[1]);
+      if (!esRequisitos && nivelGema === undefined) {
+        const gema = /^(?:Gem )?Level:\s*(\d+)/i.exec(l);
+        if (gema) nivelGema = Number(gema[1]);
+      }
       const pila = /^Stack Size:\s*([\d,.\s]+)\//.exec(l);
       if (pila) item.cantidad = Number(pila[1].replace(/[,.\s]/g, ''));
     }
+  }
+  if (nivelGema !== undefined && /^Uncut (?:Skill|Spirit|Support) Gem$/i.test(item.nombre)) {
+    item.nombre = `${item.nombre} (Level ${nivelGema})`;
+    item.base = item.nombre;
   }
 
   // Mods: solo tienen sentido en items equipables (no currency ni gemas).
@@ -185,7 +195,7 @@ function conAumento(mod: Mod, aumento: number): Mod {
 export function tipoDeCabecera(cabecera: string): Mod['tipo'] {
   const c = cabecera.replace(/^\{\s*/, '');
   if (/^Implicit Modifier/i.test(c)) return 'implicit';
-  if (/^Corrupted (Implicit|Modifier)|^Enchant/i.test(c)) return 'enchant';
+  if (/^Corrupted (Implicit|Modifier)|^(?:Enchant|Enhancement)/i.test(c)) return 'enchant';
   if (/^Rune/i.test(c)) return 'rune';
   if (/^Fractured/i.test(c)) return 'fractured';
   if (/^Desecrated/i.test(c)) return 'desecrated';

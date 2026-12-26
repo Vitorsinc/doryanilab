@@ -1,5 +1,5 @@
 # Icono de DoryaniLab
 
-Máscara ritual vaal de Doryani, en oro envejecido, con tocado solar escalonado, ojos carmesí y una gema roja en la frente, dentro de un medallón de bronce con cuatro broches de rubí.
-Diseño vectorial original (`1024×1024`, fondo exterior transparente). A 16 px se leen la silueta dorada y la gema; los rasgos de la cara, desde unos 32 px.
-Los tamaños de Windows (`app/src-tauri/icons/`) se generan de este SVG con `npx tauri icon`. Al cambiarlo hay que regenerarlos y rehacer el medallón de `docs/imagenes/banner.jpg`.
+Pórtico arquitectónico escalonado de estilo vaal en bronce envejecido con forma sutil de «D» y un rubí carmesí facetado en el centro, dentro de un medallón de obsidiana con doble bisel y punta inferior (`doryanilab.png`, `512×512`, fondo exterior transparente).
+
+Los tamaños de Windows (`app/src-tauri/icons/`: `icon.png`, `128x128.png`, `32x32.png` e `icon.ico` con resoluciones 16/24/32/48/64/128/256) y el banner `docs/imagenes/banner.jpg` usan este mismo emblema. El diseño vectorial anterior se conserva en `doryanilab.svg`.
