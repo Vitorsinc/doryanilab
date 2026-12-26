@@ -7,18 +7,33 @@ Versión de prueba de DoryaniLab: overlay de precios para Path of Exile 2 (Windo
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/doryanilab/blob/main/docs/instalacion.md).
 
 Novedades de la 0.12.0:
-- Personaje: menú nuevo con Stats en vivo a la izquierda, inventario real de PoE2 con sockets y runas, Skills, Árbol, Guía y Cálculo en un solo sitio.
-- Personaje: vista Lista en Equipo con el aporte de DPS/EHP de cada pieza y aviso de cuál es tu pieza más floja.
-- Personaje: Optimizador automático sin guía que sugiere tus próximos nodos del árbol y mejores supports.
-- Personaje: en Skills verás tu Espíritu disponible y qué pasa si desactivas cada gema; en Árbol, el radio de tus joyas.
-- Personaje: busca mejoras en el trade también para las joyas de tu árbol e importa builds desde enlaces de `pobb.in` y `pastebin.com`.
-- Nameless Seer: lectura de precios en pantalla (`F8` o automática opcional) para el vendedor de Moment of Zen.
-- Templo: actualizado con estrategia Propia y creador de distribución.
-- Price Check: empareja mods que omiten «100% chance to …» en el texto del objeto.
-- Expedición: arreglado: lectura del libro cuando tiene pocas filas y limpieza de caracteres sueltos del borde.
-- Ritual: arreglado: los objetos grandes junto a armas marrones ya no parten su marco.
-- Stash: arreglado: alineación de precios en la pestaña Essences y centrado de las etiquetas.
-- General: arte oficial de PoE2 en tarjetas y gemas (Abyss, Vaal, Fractured, Runeforged) y colores por divisa en las lecturas de pantalla.
+### Personaje
+- Menú nuevo con Stats en vivo a la izquierda, inventario real de PoE2 con sockets y runas, Skills, Árbol, Guía y Cálculo en un solo sitio.
+- Vista Lista en Equipo con el aporte de DPS/EHP de cada pieza y aviso de cuál es tu pieza más floja.
+- Optimizador automático sin guía que sugiere tus próximos nodos del árbol y mejores supports.
+- En Skills verás tu Espíritu disponible y qué pasa si desactivas cada gema; en Árbol, el radio de tus joyas.
+- Busca mejoras en el trade también para las joyas de tu árbol e importa builds desde enlaces de `pobb.in` y `pastebin.com`.
+
+### Nameless Seer
+- Lectura de precios en pantalla (`F8` o automática opcional) para el vendedor de Moment of Zen.
+
+### Templo
+- Actualizado con estrategia Propia y creador de distribución.
+
+### Price Check
+- Empareja mods que omiten «100% chance to …» en el texto del objeto.
+
+### Expedición
+- Arreglado: lectura del libro cuando tiene pocas filas y limpieza de caracteres sueltos del borde.
+
+### Ritual
+- Arreglado: los objetos grandes junto a armas marrones ya no parten su marco.
+
+### Stash
+- Arreglado: alineación de precios en la pestaña Essences y centrado de las etiquetas.
+
+### General
+- Arte oficial de PoE2 en tarjetas y gemas (Abyss, Vaal, Fractured, Runeforged) y colores por divisa en las lecturas de pantalla.
 
 Novedades de la 0.11.3:
 - Price Check: filtro por nivel de habilidad otorgada (`Grants Skill: Level …`) en cetros, bastones y varitas.

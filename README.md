@@ -233,21 +233,33 @@ Muestra el valor de cada recompensa directamente encima de la interfaz del juego
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/es/panel-precio.png" alt="Vista Price Check" width="100%" />
+      <img src="docs/imagenes/es/panel-personaje.png" alt="Vista Personaje: Equipo y Upgrade" width="100%" />
       <br />
-      <sub><strong>Price Check:</strong> estimación, filtros y ofertas comparadas con tu item y tu build.</sub>
+      <sub><strong>Personaje · Equipo y Upgrade:</strong> Stats en vivo, inventario real de PoE2 con sockets y runas, joyas del árbol y «Buscar mejora» al lado.</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="docs/imagenes/es/panel-mejora.png" alt="Vista Upgrade" width="100%" />
+      <img src="docs/imagenes/es/panel-optimizador.png" alt="Vista Personaje: Optimizador automático" width="100%" />
       <br />
-      <sub><strong>Upgrade:</strong> item copiado, pieza puesta y cambios en cada hueco, con «Buscar mejora» debajo.</sub>
+      <sub><strong>Personaje · Optimizador:</strong> calcula con PoB2 tus próximos nodos del árbol (1–3 puntos) y mejores supports sin necesidad de guía.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
+      <img src="docs/imagenes/es/panel-skills.png" alt="Vista Personaje: Skills" width="100%" />
+      <br />
+      <sub><strong>Personaje · Skills:</strong> gemas activas y supports por color de atributo, DPS por habilidad y Espíritu disponible/reservado.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
       <img src="docs/imagenes/es/panel-guia.png" alt="Vista Guía" width="100%" />
       <br />
       <sub><strong>Guía:</strong> qué cambiar primero, con el DPS y el EHP de cada cambio, y el árbol comparado.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/imagenes/es/panel-precio.png" alt="Vista Price Check" width="100%" />
+      <br />
+      <sub><strong>Price Check:</strong> estimación, filtros y ofertas comparadas con tu item y tu build.</sub>
     </td>
     <td width="50%" align="center" valign="top">
       <img src="docs/imagenes/es/panel-crafteo.png" alt="Vista Craft" width="100%" />
@@ -271,7 +283,7 @@ Muestra el valor de cada recompensa directamente encima de la interfaz del juego
     <td width="50%" align="center" valign="top">
       <img src="docs/imagenes/es/panel-templo.png" alt="Vista Templo" width="100%" />
       <br />
-      <sub><strong>Templo:</strong> copia tu tablero, o léelo con <code>F8</code>, y calcula qué salas colocar.</sub>
+      <sub><strong>Templo:</strong> copia tu tablero, o léelo con <code>F8</code>, con estrategia Propia y creador de distribución.</sub>
     </td>
     <td width="50%" align="center" valign="top">
       <img src="docs/imagenes/es/panel-mapas.png" alt="Vista Mapas" width="100%" />
@@ -281,7 +293,7 @@ Muestra el valor de cada recompensa directamente encima de la interfaz del juego
   </tr>
 </table>
 
-> _Capturas de la interfaz de la 0.9.0 con una build y ofertas de ejemplo. Los precios de currency son los de poe.ninja del 24 de diciembre de 2026._
+> _Capturas de la interfaz con una build y ofertas de ejemplo (actualizadas a la 0.12.0)._
 
 ---
 

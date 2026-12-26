@@ -1,16 +1,31 @@
 New in 0.12.0:
-- Character: new menu with live Stats on the left, a real PoE2 inventory grid with sockets and runes, Skills, Tree, Guide and Calculation in one place.
-- Character: List view in Gear showing each piece's DPS/EHP share and highlighting your weakest piece.
-- Character: automatic Optimizer (no guide needed) suggesting your next passive nodes and best supports.
-- Character: Skills shows your available Spirit and what happens if you disable a gem; Tree shows jewel radius rings.
-- Character: Find upgrade now supports passive tree jewels too, and you can import builds from `pobb.in` and `pastebin.com` links.
-- Nameless Seer: on-screen price reading (`F8` or optional automatic) for the Moment of Zen vendor.
-- Temple: updated with Custom strategy and a layout builder.
-- Price Check: matches mods that omit “100% chance to …” in the item text.
-- Expedition: fixed: reading books with few rows and cleaning stray characters from the border.
-- Ritual: fixed: large items next to brown weapon art no longer split their frame.
-- Stash: fixed: price alignment on the Essences tab and centering of cell tags.
-- General: official PoE2 art on cards and gems (Abyss, Vaal, Fractured, Runeforged) and currency colors on screen readings.
+### Character
+- New menu with live Stats on the left, a real PoE2 inventory grid with sockets and runes, Skills, Tree, Guide and Calculation in one place.
+- List view in Gear showing each piece's DPS/EHP share and highlighting your weakest piece.
+- Automatic Optimizer (no guide needed) suggesting your next passive nodes and best supports.
+- Skills shows your available Spirit and what happens if you disable a gem; Tree shows jewel radius rings.
+- Find upgrade now supports passive tree jewels too, and you can import builds from `pobb.in` and `pastebin.com` links.
+
+### Nameless Seer
+- On-screen price reading (`F8` or optional automatic) for the Moment of Zen vendor.
+
+### Temple
+- Updated with Custom strategy and a layout builder.
+
+### Price Check
+- Matches mods that omit “100% chance to …” in the item text.
+
+### Expedition
+- Fixed: reading books with few rows and cleaning stray characters from the border.
+
+### Ritual
+- Fixed: large items next to brown weapon art no longer split their frame.
+
+### Stash
+- Fixed: price alignment on the Essences tab and centering of cell tags.
+
+### General
+- Official PoE2 art on cards and gems (Abyss, Vaal, Fractured, Runeforged) and currency colors on screen readings.
 
 New in 0.11.3:
 - Price Check: filter by granted skill level (`Grants Skill: Level …`) on sceptres, staves and wands.

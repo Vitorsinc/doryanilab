@@ -22,11 +22,21 @@ export function analizarNotas(texto: string, idioma: Idioma): Novedad[] {
   const corte = todo.lastIndexOf('\n---\n');
   const notas: { version: string; lineas: string[] }[] = [];
   let abierta: { version: string; lineas: string[] } | null = null;
+  let grupo: string | null = null;
   for (const linea of (corte < 0 ? todo : todo.slice(0, corte)).split('\n')) {
     const titulo = TITULOS[idioma].exec(linea);
-    if (titulo) notas.push((abierta = { version: titulo[1], lineas: [] }));
-    else if (linea.startsWith('- ')) abierta?.lineas.push(linea.slice(2).trim());
-    else if (linea.trim()) abierta = null;
+    if (titulo) {
+      notas.push((abierta = { version: titulo[1], lineas: [] }));
+      grupo = null;
+    } else if (abierta && linea.startsWith('### ')) {
+      grupo = linea.slice(4).trim() || null;
+    } else if (linea.startsWith('- ')) {
+      const textoLinea = linea.slice(2).trim();
+      abierta?.lineas.push(grupo ? `${grupo}: ${textoLinea}` : textoLinea);
+    } else if (linea.trim()) {
+      abierta = null;
+      grupo = null;
+    }
   }
   return notas;
 }
@@ -65,19 +75,50 @@ export interface Arranque {
 export function decidirArranque(notas: readonly Novedad[], vista: string | null, actual: string): Arranque {
   if (vista === '') return { mostrar: [], guardar: actual };
   const hasta = versionesHasta(notas, actual);
-  if (vista === null || !/^\d/.test(vista)) {
-    return { mostrar: hasta.filter((n) => compararVersiones(n.version, actual) === 0), guardar: actual };
+  if (vista !== null && /^\d/.test(vista) && compararVersiones(vista, actual) >= 0) {
+    return { mostrar: [], guardar: null };
   }
-  if (compararVersiones(vista, actual) >= 0) return { mostrar: [], guardar: null };
-  return { mostrar: hasta.filter((n) => compararVersiones(n.version, vista) > 0), guardar: actual };
+  return { mostrar: hasta.filter((n) => compararVersiones(n.version, actual) === 0), guardar: actual };
 }
 
 const escapar = (texto: string): string =>
   texto.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+const ZONA_RE = /^([^:;.`«"“]{1,50}):\s+/;
+
+export interface GrupoNovedad {
+  readonly titulo: string | null;
+  readonly items: readonly string[];
+}
+
+/** Agrupa las líneas por sección («Personaje», «Templo»…) sin repetir el prefijo en cada punto. */
+export function agruparLineas(lineas: readonly string[]): GrupoNovedad[] {
+  const grupos: { titulo: string | null; items: string[] }[] = [];
+  const porTitulo = new Map<string, { titulo: string | null; items: string[] }>();
+  for (const linea of lineas) {
+    const zona = ZONA_RE.exec(linea);
+    const titulo = zona ? zona[1] : null;
+    const texto = zona ? linea.slice(zona[0].length) : linea;
+    const clave = titulo ?? '';
+    let g = porTitulo.get(clave);
+    if (!g) {
+      g = { titulo, items: [] };
+      porTitulo.set(clave, g);
+      grupos.push(g);
+    }
+    g.items.push(texto);
+  }
+  return grupos;
+}
+
+/** Texto de un punto en HTML: escapa HTML y formatea código entre acentos graves. */
+export function textoHtml(texto: string): string {
+  return escapar(texto).replace(/`([^`]+)`/g, '<code>$1</code>');
+}
+
 /** Una línea en HTML: la zona del principio («Mercado:») resaltada y lo que va entre acentos graves, como código. */
 export function lineaHtml(linea: string): string {
-  const zona = /^([^:;.`«"“]{1,50}):\s+/.exec(linea);
-  const resto = escapar(zona ? linea.slice(zona[0].length) : linea).replace(/`([^`]+)`/g, '<code>$1</code>');
+  const zona = ZONA_RE.exec(linea);
+  const resto = textoHtml(zona ? linea.slice(zona[0].length) : linea);
   return zona ? `<span class="nov-zona">${escapar(zona[1])}:</span> ${resto}` : resto;
 }
