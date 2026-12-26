@@ -10,8 +10,8 @@ NINJA='<a href="https://poe.ninja">poe.ninja</a>'
 T={
 'en':dict(
  title='DoryaniLab: free Path of Exile 2 overlay, price check and PoB2 character sheet',
- desc='Free, open-source Windows overlay and desktop companion for Path of Exile 2. Price check, real PoB2 DPS/EHP upgrades, full Character sheet with automatic Optimizer, crafting planner and F8 on-screen readings.',
- nav=['Features','F8 Readings','Privacy','Install'],dl='Download for Windows',src='Source code',
+ desc='Free, open-source Windows overlay and desktop companion for Path of Exile 2. Price check, real PoB2 DPS/EHP upgrades, full Character sheet with automatic Optimizer, crafting planner and in-game screen readings.',
+ nav=['Features','In-game readings','Privacy','Install'],dl='Download for Windows',src='Source code',
  h1='See what an item is worth, and what it does for your build',
  lead='Press <kbd>Ctrl</kbd> <kbd>C</kbd> on any item in Path of Exile 2. DoryaniLab shows its price and how much your DPS and EHP would change, without leaving the game.',
  small='Free and open source. Windows 10 and 11. No Overwolf, no ads, no accounts.',
@@ -31,18 +31,18 @@ T={
   ('crafteo','Craft','Odds and cost of every way to get a mod, a route planner that tells you whether to craft or buy, and an emulator.'),
   ('mercado','Market','Prices since league start, search by effect, and alerts over the game when something reaches your target price.'),
   ('mapas','Maps','Warns you about Waystone mods to avoid, generates stash search strings and tracks real profit per map.'),
-  ('templo','Temple','Reads your Vaal temple board with F8 and suggests rooms to place, with Custom strategy and layout builder.'),
-  ('stash','Wealth','Reads your currency and special tabs with F8, charts your daily wealth and advises on your public listings in Your shop.')],
+  ('templo','Temple','Reads your Vaal temple board in-game and suggests rooms to place, with Custom strategy and layout builder.'),
+  ('stash','Wealth','Reads your currency and special tabs in-game, charts your daily wealth and advises on your public listings in Your shop.')],
  cap='Screenshots of version 0.12.0 with a sample build and sample listings.',
- rh='On-screen readings with F8',
- rp='Press F8 in-game to overlay live prices and tiers right on top of the game UI — also works for Nameless Seer in Moment of Zen.',
+ rh='In-game readings',
+ rp='Press your capture hotkey in-game to overlay live prices and tiers right on top of the game UI — also works for Nameless Seer in Moment of Zen.',
  r=[('stash','Stash','Value over each slot and tab total in Divines, with an eye button to hide them.'),
   ('ritual','Ritual','Estimated price over each favour reward, highlighting the best picks in green.'),
   ('expedicion','Expedition','Value of each Runeshape combination aligned next to its reward, plus trade check for gems.'),
   ('pozo','Well of Souls','Exact tier next to each option so you can pick at a glance.')],
  ph='What it reads, and what it never does',
  yes='It reads',no='It never',
- yl=['The item text you copy with Ctrl+C','The screen when you press F8. Automatic reads are off by default','The game’s log file, for zones, maps and whispers','Prices from poe.ninja, poe2scout and the official trade site'],
+ yl=['The item text you copy with Ctrl+C','The screen when you press your capture hotkey. Automatic reads are off by default','The game’s log file, for zones, maps and whispers','Prices from poe.ninja, poe2scout and the official trade site'],
  nl=['Reads the game’s memory or changes its files','Plays for you: each key or button does one action at most','Asks for an account or a login','Collects analytics or telemetry'],
  ih='Install it in a minute',
  il=['Download the <strong>.exe installer</strong> from the latest release and run it. It doesn’t need administrator rights.',
@@ -55,8 +55,8 @@ T={
  cred='GPL-3.0 licence. Built with the work of Path of Building Community, LazyPoe2 and Temple Solver.'),
 'es':dict(
  title='DoryaniLab: overlay gratis para Path of Exile 2 con precios, Personaje y PoB2',
- desc='Overlay gratuito y de código abierto para Path of Exile 2 en Windows. Tasación al instante, mejoras reales con Path of Building 2, ficha completa de Personaje con Optimizador automático, planificador de crafteo y lecturas F8 sobre el juego.',
- nav=['Funciones','Lecturas F8','Privacidad','Instalar'],dl='Descargar para Windows',src='Código fuente',
+ desc='Overlay gratuito y de código abierto para Path of Exile 2 en Windows. Tasación al instante, mejoras reales con Path of Building 2, ficha completa de Personaje con Optimizador automático, planificador de crafteo y lectura in-game.',
+ nav=['Funciones','Lectura in-game','Privacidad','Instalar'],dl='Descargar para Windows',src='Código fuente',
  h1='Mira cuánto vale un item y qué le hace a tu build',
  lead='Pulsa <kbd>Ctrl</kbd> <kbd>C</kbd> sobre cualquier item de Path of Exile 2. DoryaniLab te enseña su precio y cuánto cambiarían tu DPS y tu EHP, sin salir del juego.',
  small='Gratis y de código abierto. Windows 10 y 11. Sin Overwolf, sin anuncios y sin cuentas.',
@@ -76,18 +76,18 @@ T={
   ('crafteo','Craft','Probabilidad y coste de cada mod, planificador que dice si craftear o comprar hecho, y emulador sin gastar.'),
   ('mercado','Mercado','Precios desde el inicio de la liga, búsqueda por efecto y avisos sobre el juego al llegar a tu precio objetivo.'),
   ('mapas','Mapas','Avisa de los mods de Waystone a evitar, genera texto para el buscador del stash y mide el beneficio real por mapa.'),
-  ('templo','Templo','Lee tu tablero del templo Vaal con F8 y propone qué salas colocar, con estrategia Propia y creador de distribución.'),
-  ('stash','Patrimonio','Lee con F8 tus pestañas de currency y especiales, sigue tu evolución diaria y revisa tus anuncios en «Tu tienda».')],
+  ('templo','Templo','Lee tu tablero del templo Vaal en el juego y propone qué salas colocar, con estrategia Propia y creador de distribución.'),
+  ('stash','Patrimonio','Lee tus pestañas de currency y especiales en el juego, sigue tu evolución diaria y revisa tus anuncios en «Tu tienda».')],
  cap='Capturas de la versión 0.12.0 con una build y ofertas de ejemplo.',
- rh='Lecturas sobre el juego con F8',
- rp='Pulsa F8 en el juego para ver precios y tiers directamente encima de la interfaz — también funciona con Nameless Seer en Moment of Zen.',
+ rh='Lectura in-game',
+ rp='Pulsa tu atajo de captura en el juego para ver precios y tiers directamente encima de la interfaz — también funciona con Nameless Seer en Moment of Zen.',
  r=[('stash','Stash','Precio sobre cada hueco y total de la pestaña en Divines, con botón de ojo para ocultarlos.'),
   ('ritual','Ritual','Valor estimado sobre cada recompensa del altar, destacando en verde las más valiosas.'),
   ('expedicion','Expedición','Valor de cada combinación de runas alineado junto a la recompensa y consulta de gemas en el trade.'),
   ('pozo','Well of Souls','Tier exacto junto a cada opción para elegir al instante.')],
  ph='Qué lee y qué no hace nunca',
  yes='Lee',no='Nunca',
- yl=['El texto del item que copias con Ctrl+C','La pantalla cuando pulsas F8. Las lecturas automáticas vienen apagadas','El registro del juego, para zonas, mapas y whispers','Precios de poe.ninja, poe2scout y el trade oficial'],
+ yl=['El texto del item que copias con Ctrl+C','La pantalla cuando pulsas tu atajo de captura. Las lecturas automáticas vienen apagadas','El registro del juego, para zonas, mapas y whispers','Precios de poe.ninja, poe2scout y el trade oficial'],
  nl=['Lee la memoria del juego ni cambia sus archivos','Juega por ti: cada tecla o botón hace como mucho una acción','Pide una cuenta ni que inicies sesión','Recoge analíticas ni telemetría'],
  ih='Instálala en un minuto',
  il=['Descarga el <strong>instalador .exe</strong> de la última versión y ejecútalo. No necesita permisos de administrador.',
@@ -136,8 +136,8 @@ section{padding-block:clamp(44px,5vw,68px)}
 .rcard{margin:0;background:#161d21;border:1px solid var(--line);border-radius:6px;overflow:hidden;display:flex;flex-direction:column}
 .rcard img{aspect-ratio:1/1;object-fit:cover;object-position:top center}
 .rcard figcaption{padding:14px 16px;font-size:15px;color:var(--soft)}.rcard strong{color:var(--ink);display:block;margin-bottom:4px;font-size:17px}
-.priv{background:var(--gold);color:#17180f}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(24px,5vw,72px);margin-top:30px}
-.two h3{font-size:22px;padding-bottom:10px;border-bottom:3px solid #17180f}.two li{padding-block:12px;border-bottom:1px solid #17180f40}.two .no h3{border-color:#9c1f28;color:#8a1720}
+.priv{background:#171b1e;color:var(--ink);border-block:1px solid var(--line)}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(24px,5vw,72px);margin-top:30px}
+.two h3{font-size:22px;padding-bottom:10px;border-bottom:2px solid var(--gold);color:var(--gold)}.two li{padding-block:12px;border-bottom:1px solid var(--line);color:var(--soft)}.two .no h3{border-color:#c44950;color:#e07378}
 .inst ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(20px,3vw,44px);margin-block:30px 28px;counter-reset:n}
 .inst li{counter-increment:n;border-top:1px solid var(--line);padding-top:14px;overflow-wrap:break-word}.inst li::before{content:counter(n);display:block;font-size:34px;font-weight:600;line-height:1.2;color:var(--bright)}
 .opt{color:var(--soft);max-width:44em;margin-bottom:28px}
