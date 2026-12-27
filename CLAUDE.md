@@ -7,6 +7,7 @@ DoryaniLab es una herramienta de escritorio para Path of Exile 2 (Windows 10/11,
 - Vitor también usa Gemini desde el panel de Antigravity. Ese chat no es accesible desde Claude: la coordinación va por `.colab/tablero.md`.
 - **Antes de editar o lanzar a Gemini**, lee `.colab/tablero.md` y `git status`. No toques archivos que otro agente tenga "En curso" ni cambios sin commitear que no sean tuyos.
 - Apunta en "En curso" lo que hagas y, al terminar, pásalo a "Hecho, pendiente de revisar". Cuando Vitor diga "mira el tablero", revisa "Hecho, pendiente de revisar" y "Para Claude".
+- Codex trabaja también en este repo, con sus reglas en `AGENTS.md`: usa el mismo tablero y relevo. Trátalo como a Gemini (no toques lo que tenga «En curso»).
 
 ## Git
 - Commits solo cuando Vitor lo pida: los cambios se acumulan en local y, cuando lo diga, van juntos en una pull request. Nada de una PR por cambio.

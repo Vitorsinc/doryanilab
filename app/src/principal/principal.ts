@@ -1,4 +1,6 @@
 // @ts-nocheck
+import { iniciarHistorialRaton } from './historial-raton';
+import { abrirConsultas } from '../consultas-favoritas';
 import { ICO_BALANZA } from '../ico-balanza';
 import { CLAVE_BUSQUEDA_PRECIOS, leerBusquedaPrecios, opcionesBusquedaPrecios } from '../busqueda-precios';
 import { busquedaVisible, CLAVE_NIVEL_BASE, guardarNivelBase, leerNivelBase } from '../base-crafteo';
@@ -884,6 +886,7 @@ traducirPagina();
      ESTADO DE LA APLICACIÓN
      ======================================================================= */
   let activeView = "inicio";
+  iniciarHistorialRaton(() => activeView, switchView);
   let currentItemIndex = 0;
   let selectedStashId = "currency";
   let craftOpenAffix = false;
@@ -6171,6 +6174,14 @@ traducirPagina();
       realCraftUltimoTexto = "";
       controladorReal?.limpiarItemActual();
       uiModerna?.cerrarInspector();
+    });
+    document.getElementById("consultas-favoritas")?.addEventListener("click", () => {
+      const st = realTrade;
+      const url = controladorReal?.calcularEnlaceWebTrade();
+      const actual = st?.item && url && !st.cargandoStats
+        ? { nombre: st.item.nombre || st.item.base, url }
+        : undefined;
+      abrirConsultas(url => controladorReal?.abrirUrl(url), actual);
     });
     document.getElementById("btn-limpiar-precio")?.addEventListener("click", () => {
       realTradeUltimoTexto = "";

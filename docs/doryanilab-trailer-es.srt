@@ -1,0 +1,39 @@
+1
+00:00:00,300 --> 00:00:06,640
+DoryaniLab reúne todo lo que necesitas para Path of Exile 2
+en una sola app, nativa y 100 % local.
+
+2
+00:00:07,210 --> 00:00:15,830
+Pulsa Ctrl+C sobre cualquier objeto y el overlay aparece sin robarte el foco:
+precio estimado, nivel de confianza y ofertas comparadas al instante.
+
+3
+00:00:16,370 --> 00:00:25,180
+Compara cada pieza con tu build real con Path of Building 2 en segundo plano,
+viendo el cambio exacto de DPS y EHP, o busca mejoras en el trade.
+
+4
+00:00:25,720 --> 00:00:33,980
+En Craft analiza prefijos, sufijos y probabilidades reales,
+planifica la ruta más barata y prueba en el emulador sin gastar nada.
+
+5
+00:00:34,520 --> 00:00:43,060
+Evita mods peligrosos en tus Waystones y sigue el beneficio de tu sesión,
+o planifica tu templo Vaal capturando el tablero con F8.
+
+6
+00:00:43,600 --> 00:00:51,210
+Controla tendencias y alertas de mercado, lee el valor de tu stash con F8
+y revisa tus anuncios en Tu tienda frente al precio real.
+
+7
+00:00:51,750 --> 00:00:58,690
+Todo sincronizado entre el overlay y el panel para segundo monitor,
+cumpliendo las reglas de Grinding Gear Games.
+
+8
+00:00:59,290 --> 00:01:05,840
+DoryaniLab: gratis, en español e inglés, y de código abierto.
+Descárgalo en GitHub.

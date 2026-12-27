@@ -1,6 +1,7 @@
 // Interfaz del overlay. Recibe el texto del item desde el núcleo (evento "item-copiado"),
 // lo analiza, busca el precio y lo pinta con el estilo de los tooltips de PoE2.
 import { ICO_BALANZA } from './ico-balanza';
+import { abrirConsultas } from './consultas-favoritas';
 import { CLAVE_BUSQUEDA_PRECIOS, opcionesBusquedaPrecios } from './busqueda-precios';
 import { baseParaCraftear, baseSegunFiltros, busquedaVisible, consultaBase, type EstadoBase, filtrosDeBase, guardarNivelBase, leerNivelBase } from './base-crafteo';
 import { claseMod, claseTipo } from './mods-tipo';
@@ -510,6 +511,7 @@ async function cargarCrafteo(actual: Item | null) {
 }
 
 async function procesar(texto: string) {
+  document.querySelector<HTMLDialogElement>('dialog.consultas-trade')?.close();
   textoCrudo = texto;
   item = parsearItem(texto);
   basePozo = undefined;
@@ -1716,7 +1718,7 @@ function seccionTrade(referencia = ''): string {
 
   return `${cuerpoMods ? `<div class="sec">${cuerpoMods}</div>${separador}` : ''}${precio}<div class="sec">
     ${barraTrade()}
-    <div class="acciones fila-buscar">${selectorModo()}<button data-accion="buscar" ${busquedaVisible(busqueda, comoBase) === 'buscando' ? 'disabled' : ''}>${tx`Buscar`}</button></div>
+    <div class="acciones fila-buscar">${selectorModo()}<button data-accion="favoritas" title="${tx('Consultas favoritas')}" aria-label="${tx('Consultas favoritas')}">☆</button><button data-accion="buscar" ${busquedaVisible(busqueda, comoBase) === 'buscando' ? 'disabled' : ''}>${tx`Buscar`}</button></div>
     ${resultado ? `<div style="margin-top:6px">${resultado}</div>` : ''}</div>`;
 }
 
@@ -2234,6 +2236,18 @@ app.addEventListener('click', (e) => {
   if (comoBase?.ver && (accion === 'alternar-base' || accion === 'alternar-rareza' || accion === 'alternar-categoria')) return;
   switch (accion) {
     case 'buscar': return void (comoBase?.ver ? buscarBase() : buscarEnTrade());
+    case 'favoritas': {
+      const teclado = esTauri ? (activo: boolean) => void invoke('usar_teclado', { activo }) : undefined;
+      if (!item || !trade) return abrirConsultas(abrir, undefined, teclado);
+      const opciones = { ...ajustes, divisa: divisaItem ?? ajustes.divisa, web: true };
+      const consulta = comoBase?.ver
+        ? consultaBase(trade, item, comoBase.base.base, filtros, opciones)
+        : trade.consulta(item, filtros, {
+            ...opciones, mismaBase: Boolean(baseItem ?? ajustes.mismaBase),
+            filtrarCategoria: usarCategoriaItem, filtrarRareza: usarRarezaItem,
+          });
+      return abrirConsultas(abrir, { nombre: item.nombre || item.base, url: trade.enlaceWeb(consulta) }, teclado);
+    }
     case 'alternar-base': baseItem = !(baseItem ?? ajustes.mismaBase); return pintar();
     case 'alternar-rareza': usarRarezaItem = !usarRarezaItem; return pintar();
     case 'alternar-categoria': {

@@ -348,6 +348,7 @@ export interface ControladorPrincipal {
   actualizarMinFiltroTrade: (indice: number, valorTexto: string) => Filtro | undefined;
   actualizarMaxFiltroTrade: (indice: number, valorTexto: string) => Filtro | undefined;
   buscarEnTrade: () => Promise<void>;
+  calcularEnlaceWebTrade: () => string | undefined;
   buscarBase: () => Promise<void>;
   elegirModoBase: (ver: boolean) => void;
   buscarHistorialEnTrade: (indice: number) => Promise<void>;
@@ -2619,6 +2620,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     actualizarMinFiltroTrade,
     actualizarMaxFiltroTrade,
     buscarEnTrade,
+    calcularEnlaceWebTrade,
     buscarBase,
     elegirModoBase,
     buscarHistorialEnTrade,
