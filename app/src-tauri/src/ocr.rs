@@ -207,6 +207,7 @@ fn reconocer(rgb: &[u8], ancho: usize, alto: usize) -> Result<Vec<Linea>, String
         let _ = RoInitialize(RO_INIT_MULTITHREADED);
     }
     if ancho as u32 > OcrEngine::MaxImageDimension().map_err(e)? || alto as u32 > OcrEngine::MaxImageDimension().map_err(e)? {
+        crate::logs::warn("rust/ocr", &format!("Imagen demasiado grande para OCR: {ancho}x{alto}"));
         return Err(tr!("La imagen es demasiado grande para el OCR", "The image is too large for OCR"));
     }
     // Inglés si está instalado (el juego va en inglés); si no, el idioma del usuario.
@@ -214,7 +215,10 @@ fn reconocer(rgb: &[u8], ancho: usize, alto: usize) -> Result<Vec<Linea>, String
         .ok()
         .and_then(|l| OcrEngine::TryCreateFromLanguage(&l).ok())
         .or_else(|| OcrEngine::TryCreateFromUserProfileLanguages().ok())
-        .ok_or_else(|| tr!("Windows no tiene ningún idioma de OCR instalado", "Windows has no OCR language installed"))?;
+        .ok_or_else(|| {
+            crate::logs::error("rust/ocr", "Windows no tiene ningún idioma de OCR instalado");
+            tr!("Windows no tiene ningún idioma de OCR instalado", "Windows has no OCR language installed")
+        })?;
 
     let mut bgra = Vec::with_capacity(ancho * alto * 4);
     for p in rgb.chunks_exact(3) {

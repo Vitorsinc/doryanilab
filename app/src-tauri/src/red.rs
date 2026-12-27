@@ -317,6 +317,7 @@ pub async fn http_json(
     con_sesion: Option<bool>,
 ) -> Result<RespuestaHttp, String> {
     if !permitida(&url) {
+        crate::logs::warn("rust/red", &format!("URL bloqueada: {url}"));
         return Err(tr!("URL no permitida: {url}", "URL not allowed: {url}"));
     }
     let es_get = metodo.eq_ignore_ascii_case("GET");
@@ -333,7 +334,10 @@ pub async fn http_json(
     let grupo = grupo_trade(&url);
     let sesion = if con_sesion == Some(true) && lleva_sesion(&url) { red.poesessid.lock().unwrap().clone() } else { None };
     if let Some(g) = grupo {
-        red.esperar_turno(g, sesion.is_some()).await?;
+        if let Err(err) = red.esperar_turno(g, sesion.is_some()).await {
+            crate::logs::warn("rust/red", &format!("Límite de peticiones ({metodo} {url}): {err}"));
+            return Err(err);
+        }
     }
 
     let mut peticion = if es_get {
@@ -344,8 +348,16 @@ pub async fn http_json(
     if let Some(sid) = &sesion {
         peticion = peticion.header("Cookie", format!("POESESSID={sid}"));
     }
-    let resp = peticion.header("Accept", "application/json").send().await.map_err(|e| tr!("Error de red: {e}", "Network error: {e}"))?;
+    let resp = peticion.header("Accept", "application/json").send().await.map_err(|e| {
+        crate::logs::error("rust/red", &format!("Error de red ({metodo} {url}): {e}"));
+        tr!("Error de red: {e}", "Network error: {e}")
+    })?;
     let estado = resp.status().as_u16();
+    if estado >= 400 {
+        crate::logs::warn("rust/red", &format!("HTTP {estado} ({metodo} {url})"));
+    } else {
+        crate::logs::debug("rust/red", &format!("HTTP {estado} ({metodo} {url})"));
+    }
 
     if let Some(g) = grupo {
         let mut limites = red.limites.lock().unwrap();
@@ -353,10 +365,14 @@ pub async fn http_json(
         red.guardar_limites(&limites);
     }
 
-    let texto = resp.text().await.map_err(|e| tr!("Error leyendo la respuesta: {e}", "Error reading the response: {e}"))?;
+    let texto = resp.text().await.map_err(|e| {
+        crate::logs::error("rust/red", &format!("Error leyendo respuesta ({metodo} {url}): {e}"));
+        tr!("Error leyendo la respuesta: {e}", "Error reading the response: {e}")
+    })?;
     let cuerpo = serde_json::from_str(&texto).unwrap_or(Value::String(texto));
     // Si mientras tanto se ha guardado otro, esta respuesta no dice nada de él.
     if sesion.is_some() && pide_iniciar_sesion(estado, &cuerpo) && *red.poesessid.lock().unwrap() == sesion {
+        crate::logs::warn("rust/red", "POESESSID caducado o rechazado por trade2");
         red.poesessid_caducado.store(true, Ordering::SeqCst);
     }
     let r = RespuestaHttp { estado, cuerpo, cache: false };

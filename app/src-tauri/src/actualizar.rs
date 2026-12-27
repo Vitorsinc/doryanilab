@@ -17,8 +17,17 @@ pub struct Disponible {
 }
 
 async fn buscar(app: &AppHandle) -> Result<Option<Disponible>, String> {
-    let actualizador = app.updater().map_err(|e| e.to_string())?;
-    let nueva = actualizador.check().await.map_err(|e| e.to_string())?;
+    let actualizador = app.updater().map_err(|e| {
+        crate::logs::error("rust/actualizar", &format!("Error inicializando actualizador: {e}"));
+        e.to_string()
+    })?;
+    let nueva = actualizador.check().await.map_err(|e| {
+        crate::logs::warn("rust/actualizar", &format!("Error comprobando actualización: {e}"));
+        e.to_string()
+    })?;
+    if let Some(u) = &nueva {
+        crate::logs::info("rust/actualizar", &format!("Actualización disponible: {} -> {}", u.current_version, u.version));
+    }
     Ok(nueva.map(|u| Disponible { version: u.version.clone(), actual: u.current_version.clone(), notas: u.body.clone() }))
 }
 
@@ -60,6 +69,10 @@ pub async fn instalar_actualizacion(app: AppHandle) -> Result<(), String> {
         || {},
     )
     .await
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| {
+        crate::logs::error("rust/actualizar", &format!("Error instalando actualización: {e}"));
+        e.to_string()
+    })?;
+    crate::logs::info("rust/actualizar", "Actualización descargada; reiniciando app");
     app.restart();
 }

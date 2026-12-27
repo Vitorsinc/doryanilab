@@ -13,7 +13,7 @@ DoryaniLab es una herramienta de escritorio para Path of Exile 2 (Windows 10/11,
 - Ramas permanentes: `develop` (pruebas) y `main` (lo publicado; protegida, solo por pull request). Cada tanda de trabajo va en una rama corta salida de `develop` (`funcion/…`, `arreglo/…` o `docs/…`) y entra en `develop`, nunca directamente en `main`.
 - A `main` solo se pasa cuando Vitor lo diga, siguiendo «Pasar develop a main» de `CONTRIBUTING.md`. Las releases salen siempre de `main`.
 - Las operaciones de git las ejecuta el subagente `rapido`.
-- git no tiene user.name/email configurados en esta máquina: usar `-c user.name=Claude -c user.email=noreply@anthropic.com`.
+- Sin firmas de IA (pedido por Vitor): los commits llevan como autor y committer a Vitor (`-c user.name="Vitor Monteiro" -c user.email=52317866+Vitorsinc@users.noreply.github.com`), sin `Co-Authored-By` ni `Claude-Session`; las pull requests, sin «Generated with Claude Code».
 
 ## Textos
 - Los textos de la interfaz se escriben en español en el código, envueltos en `tx` (`app/src/i18n.ts`), con su inglés en `app/src/i18n/en.json`; en Rust, con `tr!("español", "inglés")`. `npm test` falla si falta alguno.

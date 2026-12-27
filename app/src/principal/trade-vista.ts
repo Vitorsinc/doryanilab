@@ -9,7 +9,7 @@ import { lineaPerdidaHtml, marcaPropiedad, marcasContraItem, marcasEquipado, per
 import { contarBuscados, modsCoincidentes } from '../comparar';
 import { metricasOfertas, repartirMods, type RepartoOferta } from './ofertas-mods';
 import { tituloTierEstimado, type EstadoCrafteo } from '../crafteo';
-import { filtroDeLinea, filtrosPropiedades } from '../filtros-propiedades';
+import { botonesEstadoHtml, filtroDeLinea, filtrosEstadoItem, filtrosPropiedades } from '../filtros-propiedades';
 import { medidaHtml } from '../desplegables';
 import { iconosCargados, urlIconoSegura } from '../iconos';
 import { contarImplicitos, type Item, type Mod, valorMod } from '../item';
@@ -244,6 +244,7 @@ export function crearFiltrosItem(
       item.corrupto,
       trade.emparejarHabilidad ? (v) => trade.emparejarHabilidad!(v) : undefined,
     ),
+    ...filtrosEstadoItem(item),
   ];
   return aplicarModo(lista, ajustes.modoPrecio);
 }
@@ -429,8 +430,8 @@ export function renderFiltrosItemTrade(opts: OpcionesRenderFiltrosTrade): string
        ${propias ? `<table class="trade-filtros-tabla">${propias}</table>` : filtros.some((f) => f.propiedad) ? '' : `<div class="trade-nota">${tx`Sin mods para filtrar: se buscará por tipo de objeto.`}</div>`}
        ${opts.selectorHueco ?? ''}
        ${perdidosHtml(item.mods.map((m) => m.texto), equipado, contarImplicitos(item.mods))}
-       ${item.fracturado ? '<div class="marca-fracturado">Fractured Item</div>' : ''}
-       ${plegableDeriv}`;
+       ${plegableDeriv}
+       ${botonesEstadoHtml(filtros, 'data-trade-accion')}`;
 }
 
 /** Renderiza el panel de filtros y controles de búsqueda del trade oficial en la vista Precio. */
@@ -451,10 +452,10 @@ export function renderPanelFiltrosTrade(opts: OpcionesRenderFiltrosTrade): strin
 
   const buscando = busquedaVisible(busqueda, opts.comoBase) === 'buscando';
   const propias = filtros.map((f, i) => ((f.derivado && !esTotalElegido(f)) || f.propiedad ? '' : filaFiltroHtml(f, i, crafteo, equipado, item.mods))).join('');
-  const filasProp = filtros.map((f, i) => (f.propiedad ? filaFiltroHtml(f, i) : '')).join('');
+  const filasProp = filtros.map((f, i) => (f.propiedad && !f.propiedad.estado ? filaFiltroHtml(f, i) : '')).join('');
 
-  const nProp = filtros.filter((f) => f.propiedad).length;
-  const nPropActivas = filtros.filter((f) => f.propiedad && f.activo).length;
+  const nProp = filtros.filter((f) => f.propiedad && !f.propiedad.estado).length;
+  const nPropActivas = filtros.filter((f) => f.propiedad && !f.propiedad.estado && f.activo).length;
   const plegableProp = nProp
     ? `<button type="button" class="trade-plegar" data-trade-accion="propiedades" aria-expanded="${verPropiedades}">${verPropiedades ? tx('▾ Ocultar propiedades') : tx`▸ Filtrar por ${nProp} propiedades`}${nPropActivas ? ` ${tx`· ${nPropActivas} activa${nPropActivas > 1 ? 's' : ''}`}` : ''}</button>
        ${verPropiedades ? `<table class="trade-filtros-tabla propiedades">${filasProp}</table>` : ''}`
@@ -498,8 +499,8 @@ export function renderPanelFiltrosTrade(opts: OpcionesRenderFiltrosTrade): strin
        ${propias ? `<table class="trade-filtros-tabla">${propias}</table>` : `<div class="trade-nota">${tx`Sin mods para filtrar: se buscará por tipo de objeto.`}</div>`}
        ${opts.selectorHueco ?? ''}
        ${perdidosHtml(item.mods.map((m) => m.texto), equipado, contarImplicitos(item.mods))}
-       ${item.fracturado ? '<div class="marca-fracturado">Fractured Item</div>' : ''}
-       ${plegableDeriv}`;
+       ${plegableDeriv}
+       ${botonesEstadoHtml(filtros, 'data-trade-accion')}`;
 
   // Con los filtros en la tarjeta del item, la base ya se ve allí.
   const subDetalle = !filtrosEnItem && ajustes.mismaBase ? tx('misma base') : '';

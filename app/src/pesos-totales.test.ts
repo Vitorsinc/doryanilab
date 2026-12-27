@@ -30,7 +30,7 @@ const nombre = (f: Filtro) => f.propiedad?.id ?? (f.derivado ? f.statId! : f.mod
 async function analizar(copia: string, variantes: PrecioNinja[] = [], modoPrecio: 'rapido' | 'amplio' = 'rapido') {
   const item = parsearItem(copia)!;
   const filtros = marcarPorPeso(crearFiltrosItem(trade, item, { tolerancia: 0, modoPrecio }), item, await poolParaPesos(item), variantes);
-  return { item, filtros, activos: filtros.filter((f) => f.activo).map(nombre).sort() };
+  return { item, filtros, activos: filtros.filter((f) => f.activo && !f.propiedad?.estado).map(nombre).sort() };
 }
 
 const RES = 'pseudo.pseudo_total_elemental_resistance';

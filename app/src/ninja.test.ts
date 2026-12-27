@@ -205,3 +205,47 @@ describe('redondearCorto', () => {
       .toEqual(['0,5', '19,8', '185', '999', '1k', '1,2k', '10k', '12k', '123k']);
   });
 });
+
+describe('acotado de shards de currency', () => {
+  it('acota shards inflados en poe.ninja a 1/10 del orbe y conserva los precios coherentes', () => {
+    const ninja = new Ninja(httpSinUso, 'Conquerors of Wraeclast');
+    ninja.indexarExchange('Currency', {
+      core: { primary: 'divine', secondary: 'chaos', rates: { exalted: 378, chaos: 25.13 } },
+      items: [
+        { id: 'regal', name: 'Regal Orb', detailsId: 'regal-orb' },
+        { id: 'regal-shard', name: 'Regal Shard', detailsId: 'regal-shard', image: '/poe2/items/regal-shard.webp' },
+        { id: 'chance', name: 'Orb of Chance', detailsId: 'orb-of-chance' },
+        { id: 'chance-shard', name: 'Chance Shard', detailsId: 'chance-shard' },
+        { id: 'artificers', name: "Artificer's Orb", detailsId: 'artificers-orb' },
+      ],
+      lines: [
+        { id: 'regal', primaryValue: 0.002608, volumePrimaryValue: 142.2 },
+        {
+          id: 'regal-shard',
+          primaryValue: 0.4459,
+          volumePrimaryValue: 11,
+          sparkline: { totalChange: 200, data: [null, null, null, null, null, null, 0] },
+        },
+        { id: 'chance', primaryValue: 0.03562, volumePrimaryValue: 1000 },
+        { id: 'chance-shard', primaryValue: 0.003545, volumePrimaryValue: 1.34 },
+        { id: 'artificers', primaryValue: 0.003044, volumePrimaryValue: 45.15 },
+      ],
+    });
+
+    const regalShard = ninja.buscarExchange('Regal Shard')!;
+    expect(regalShard.valor).toBeCloseTo(0.0002608, 8);
+    expect(regalShard.volumen).toBeUndefined();
+    expect(regalShard.serie).toBeUndefined();
+    expect(regalShard.icono).toBe('https://assets.poe.ninja/poe2/items/regal-shard.webp');
+
+    // Chance Shard está por debajo de 1/10 de Orb of Chance: mantiene su precio y volumen de mercado.
+    const chanceShard = ninja.buscarExchange('Chance Shard')!;
+    expect(chanceShard.valor).toBe(0.003545);
+    expect(chanceShard.volumen).toBe(1.34);
+
+    // Artificer's Shard no venía en poe.ninja: se deduce 1/10 del orbe sin añadir filas falsas a Mercado.
+    const artificersShard = ninja.buscarExchange("Artificer's Shard")!;
+    expect(artificersShard.valor).toBeCloseTo(0.0003044, 8);
+    expect(ninja.todosLosExchange().some((p) => p.nombre === "Artificer's Shard")).toBe(false);
+  });
+});

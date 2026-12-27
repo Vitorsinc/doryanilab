@@ -33,6 +33,7 @@ import {
   type TabOverlay,
 } from './overlay-ui';
 import { FUENTES, guardarFuente, iniciarFuente, leerFuente, esFuente } from './fuentes';
+import { iniciarLogger } from './logger';
 import { esTema, guardarTema, iniciarTema, leerTema, TEMAS } from './temas';
 import { invoke } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
@@ -122,14 +123,17 @@ import {
 } from './ritual';
 import { guardarInventario, leerModoLoot, type InventarioLeido, type ModoLoot } from './loot';
 import {
+  corregirCasilla,
   etiquetaDePanel,
   etiquetasDeLectura,
   guardarLectura,
+  leerCapturas,
   leerNombres,
   type CapturaStash,
   guardarPosibles,
   type LecturaStash,
   nombreDeCasilla,
+  objetoDeTooltip,
   valorarCaptura,
 } from './stash-capturas';
 import { baseEnPantalla, etiquetasDelPozo, etiquetasSinBase, familiasDelPozo, lineasDeOpciones, reconocerOpciones, type FamiliaMod } from './pozo';
@@ -151,7 +155,7 @@ import { filtrosDerivados } from './pseudo';
 import { conMateriales, listarBasesIncluidas, modsDeBase, poolsUnicosDelPozo } from './bases';
 import { ayudaFiltro, esTotalElegido, marcarPorPeso, modsBuscados, poolParaPesos } from './pesos';
 import { variantesParaRolls } from './rolls-unico';
-import { filtroDeLinea, filtrosPropiedades } from './filtros-propiedades';
+import { alternarFiltroConExclusion, botonesEstadoHtml, filtroDeLinea, filtrosEstadoItem, filtrosPropiedades } from './filtros-propiedades';
 import { peticion, type Peticion } from './red';
 import { type BusquedaDeOverlay, BusquedasRecientes, dpsCompacto, estadoParaItem, type Filtro, haceCuanto, type LigaTrade, type Oferta, parsearLimite, rangoInvalido, type ResultadoTrade, sinRepetirBusquedas, textoSockets, Trade } from './trade';
 
@@ -321,6 +325,7 @@ const app = document.getElementById('app')!;
 aplicarArteRarezas();
 // Tema y fuente elegidos en Ajustes (compartidos con la ventana principal); si se cambian allí, se repinta aquí.
 document.documentElement.lang = IDIOMA;
+iniciarLogger('overlay');
 seguirIdioma();
 if (esTauri) void invoke('configurar_idioma', { idioma: IDIOMA }).catch(() => {});
 iniciarTema(() => pintar());
@@ -1017,10 +1022,28 @@ async function procesarRitualResuelto(res: ResultadoRitualRust) {
 
 const ESPERA_RECONOCER = 600;
 
+let stashActivo: { liga: string; lectura: LecturaStash; captura: CapturaStash; mio: number; ocultas: number } | null = null;
+
+function pintarPreciosStash(estado: { liga: string; lectura: LecturaStash; captura: CapturaStash }) {
+  if (!ninja) return;
+  const moneda = monedaPreferida(ajustes.divisa);
+  const valorada = valorarCaptura(estado.lectura.pestana, estado.captura, leerNombres(), ninja);
+  emitirEtiquetas({
+    ancho: estado.lectura.ancho,
+    alto: estado.lectura.alto,
+    etiquetas: etiquetasDeLectura(estado.lectura, valorada, (v) => precioEn(ninja!.divisas, v, moneda).texto),
+  });
+  const pendientes = valorada.items
+    .filter((i) => i.casilla?.falta.includes('nombre'))
+    .map((i) => i.casilla!.id);
+  void invoke('stash_pendientes', { ids: pendientes }).catch(() => {});
+}
+
 /** Pestaña del stash leída de la pantalla: la guarda para Patrimonio y escribe el precio sobre cada hueco. */
 async function procesarStash(lectura: LecturaStash) {
   const mio = ++seqRuneshape;
   runeshapeActivo = null;
+  stashActivo = null;
   const ocultas = vecesOcultas;
   const { ancho, alto } = lectura;
   if (!ninja?.todosLosExchange().length) {
@@ -1038,10 +1061,9 @@ async function procesarStash(lectura: LecturaStash) {
     ninja = undefined; // para volver a intentarlo en la próxima lectura
     return;
   }
-  const moneda = monedaPreferida(ajustes.divisa);
   const pintarPrecios = (c: CapturaStash) => {
-    const valorada = valorarCaptura(lectura.pestana, c, leerNombres(), ninja!);
-    emitirEtiquetas({ ancho, alto, etiquetas: etiquetasDeLectura(lectura, valorada, (v) => precioEn(ninja!.divisas, v, moneda).texto) });
+    stashActivo = { liga, lectura, captura: c, mio, ocultas };
+    pintarPreciosStash(stashActivo);
   };
   // Reconocer es cosa de milisegundos salvo si hay que descargar iconos: se espera un poco para no enseñar un «?» que cambia.
   const completa = await Promise.race([reconocida, new Promise<null>((r) => setTimeout(() => r(null), ESPERA_RECONOCER))]);
@@ -1050,6 +1072,23 @@ async function procesarStash(lectura: LecturaStash) {
   if (completa !== null) return;
   const tarde = await reconocida;
   if (tarde && mio === seqRuneshape && ocultas === vecesOcultas) pintarPrecios(tarde);
+}
+
+/** Resuelve un hueco variable «?» del stash a partir del tooltip leído al pasar el ratón (o de Ctrl+C). */
+function resolverTooltipStash(payload: { pestana: string; id: string; lineas: string[] }) {
+  const activo = stashActivo;
+  if (!activo || !ninja || activo.lectura.pestana !== payload.pestana) return;
+  if (activo.mio !== seqRuneshape || activo.ocultas !== vecesOcultas) return;
+  const casilla = activo.captura.casillas.find((c) => c.id === payload.id);
+  if (!casilla || casilla.tipo === 'fijo') return;
+  if (nombreDeCasilla(payload.pestana, casilla, leerNombres())) return;
+  const catalogo = ninja.todosLosExchange().map((p) => p.nombre);
+  const nombre = (casilla.posibles?.length ? objetoDeTooltip(payload.lineas, casilla.posibles) : undefined)
+    ?? objetoDeTooltip(payload.lineas, catalogo);
+  if (!nombre) return;
+  if (!corregirCasilla(activo.liga, payload.pestana, payload.id, { nombre })) return;
+  activo.captura = leerCapturas(activo.liga)[payload.pestana] ?? activo.captura;
+  pintarPreciosStash(activo);
 }
 
 /** Busca por su imagen qué objeto hay en los huecos sin objeto fijo. Devuelve la lectura completada si ha reconocido alguno. */
@@ -1195,6 +1234,7 @@ function filtrosAutomaticos(it: Item): Filtro[] {
     ...ajustarFiltrosUnico(trade!.filtros(it, ajustes.tolerancia), it.rareza === 'Unique'),
     ...filtrosDerivados(it, ajustes.tolerancia),
     ...filtrosPropiedades(leerPropiedades(it.texto), admiteSockets(it.texto), it.corrupto, (v) => trade!.emparejarHabilidad(v)),
+    ...filtrosEstadoItem(it),
   ];
   const pesos = pesosDeItem.get(it);
   return aplicarModo(marcarPorPeso(lista, it, pesos?.pool, pesos?.variantes), ajustes.modoPrecio);
@@ -1665,8 +1705,8 @@ function seccionTrade(referencia = ''): string {
     filas ? `<table>${filas}</table>` : filtros.some((f) => f.propiedad) ? '' : `<div class="nota">${tx`Sin mods para filtrar: se buscará por tipo de objeto.`}</div>`,
     selectorHuecoHtml(Array.isArray(mejora) ? mejora : null),
     perdidosHtml(item.mods.map((m) => m.texto), referenciaEquipado(Array.isArray(mejora) ? mejora : null), contarImplicitos(item.mods)),
-    item.fracturado ? '<div class="marca-fracturado">Fractured Item</div>' : '',
     plegable,
+    botonesEstadoHtml(filtros, 'data-accion'),
     plegableProp,
   ].join('').trim();
 
@@ -2203,7 +2243,7 @@ app.addEventListener('click', (e) => {
     }
     case 'alternar-filtro': {
       const idx = Number(el.closest('[data-accion]')?.getAttribute('data-idx'));
-      if (Number.isInteger(idx) && filtros[idx]) filtros[idx].activo = !filtros[idx].activo;
+      if (Number.isInteger(idx) && filtros[idx]) alternarFiltroConExclusion(filtros, idx, !filtros[idx].activo);
       return pintar();
     }
     case 'derivados': verDerivados = !verDerivados; return pintar();
@@ -2538,7 +2578,10 @@ async function arrancar() {
       cerrarAyuda(); // la ventana se mueve: la última posición del ratón ya no vale
       void procesar(e.payload.texto);
       guardarSiPuesta(item, e.payload.puesto);
-      if (item?.nombre) void invoke('ritual_aprender', { nombre: item.nombre }).catch(() => {});
+      if (item?.nombre) {
+        void invoke('ritual_aprender', { nombre: item.nombre }).catch(() => {});
+        void invoke('stash_aprender', { nombre: item.nombre }).catch(() => {});
+      }
     });
     await listen<CapturaTexto>('runeshape-leido', (e) => {
       void procesarRuneshape(e.payload);
@@ -2549,12 +2592,15 @@ async function arrancar() {
     await listen<ResultadoRitualRust>('ritual-resuelto', (e) => {
       void procesarRitualResuelto(e.payload);
     });
-    await listen('etiquetas-ocultas', () => { vecesOcultas++; runeshapeActivo = null; });
+    await listen('etiquetas-ocultas', () => { vecesOcultas++; runeshapeActivo = null; stashActivo = null; });
     await listen<string>('boton-etiqueta-pulsado', (e) => {
       void consultarGemaRuneshape(e.payload);
     });
     await listen<LecturaStash>('stash-leido', (e) => {
       void procesarStash(e.payload);
+    });
+    await listen<{ pestana: string; id: string; lineas: string[] }>('stash-tooltip', (e) => {
+      resolverTooltipStash(e.payload);
     });
     await listen('inventario-sin-indice', () => { void prepararIndiceLoot(); });
     await listen<InventarioLeido>('inventario-leido', (e) => {

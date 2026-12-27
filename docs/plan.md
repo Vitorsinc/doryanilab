@@ -34,3 +34,5 @@ https://claude.ai/artifact/RCYHc1DGRZAj935QbHd9F5
 ## Ideas anotadas para versiones futuras
 
 - **Loadouts múltiples en Personaje**: selector de loadouts (p. ej. *Mapping* / *Bossing* / *Leveling*) con conjuntos independientes de equipo, skills, árbol y cálculo dentro de una misma build de PoB2.
+- **Comparar con otros personajes**: importar la build de otro personaje (código de PoB2, Pastebin, pobb.in, etc.) para comparar equipo, skills, árbol y estadísticas con el tuyo.
+- **Creación de regex**: generador de expresiones regulares (p. ej. para filtrar waystones, mapas, vendedores o el stash).
