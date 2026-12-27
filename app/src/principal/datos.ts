@@ -101,6 +101,7 @@ import {
   type EntradaHistorial,
   formatearHora,
   guardarHistorial,
+  guardarPrecioTradeEnHistorial,
 } from './historial';
 import {
   type AjustesTrade,
@@ -1216,19 +1217,58 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     return f;
   }
 
-  /** Enseña las ofertas y guarda su precio en el historial. */
-  function mostrarResultadoTrade(res: ResultadoTrade, objetivo: Item, n: Ninja): void {
-    busquedaTrade = res;
+  /** Construye una entrada del historial a partir de un `Item`. */
+  function entradaDeItem(item: Item, extra?: { precio?: string; fuentePrecio?: FuentePrecio; icono?: string }): EntradaHistorial {
+    const icono = extra?.icono ?? resolverIconoItem(item, ninja, iconosCargados());
+    return {
+      hora: formatearHora(),
+      cuando: Date.now(),
+      nombre: item.nombre || item.base || 'Item',
+      base: item.base || item.clase || '',
+      rareza: item.rareza,
+      nivelItem: item.nivelItem,
+      texto: item.texto,
+      ...(extra?.precio !== undefined ? { precio: extra.precio } : {}),
+      ...(extra?.fuentePrecio ? { fuentePrecio: extra.fuentePrecio } : {}),
+      ...(icono ? { icono } : {}),
+    };
+  }
+
+  /** Registra en el historial una oferta concreta del trade consultada por el jugador. */
+  async function registrarOfertaEnHistorial(o: Oferta): Promise<void> {
+    const texto = (await textoCopiado(o).catch(() => undefined)) ?? o.textoJuego;
+    const item = texto ? parsearItem(texto) : null;
+    if (!item) return;
+    const precio =
+      o.cantidad !== undefined && o.divisa
+        ? ninja
+          ? precioEn(ninja.divisas, o.cantidad, o.divisa).texto
+          : `${o.cantidad} ${o.divisa}`
+        : undefined;
+    const nueva = entradaDeItem(item, { precio, fuentePrecio: 'trade', icono: o.icono });
+    historial = anadirAlHistorial(historial, nueva);
+    guardarHistorial(historial);
+    cb.alCambiarHistorial(historial);
+  }
+
+  /** Guarda en el historial el precio obtenido al consultar el trade para un item. */
+  function registrarPrecioTrade(res: ResultadoTrade, objetivo: Item, n: Ninja): void {
     const resumen = resumirOfertas(res.ofertas, n.divisas);
     if (
       resumen.estimado !== undefined &&
       (objetivo.rareza === 'Rare' || objetivo.rareza === 'Magic' || objetivo.rareza === 'Normal' || objetivo.rareza === 'Gem')
     ) {
       const precioFmt = precioEn(n.divisas, resumen.estimado, resumen.moneda).texto;
-      historial = actualizarPrecioHistorial(historial, objetivo.texto, precioFmt, 'trade');
+      historial = guardarPrecioTradeEnHistorial(historial, entradaDeItem(objetivo), precioFmt);
       guardarHistorial(historial);
       cb.alCambiarHistorial(historial);
     }
+  }
+
+  /** Enseña las ofertas y guarda su precio en el historial. */
+  function mostrarResultadoTrade(res: ResultadoTrade, objetivo: Item, n: Ninja): void {
+    busquedaTrade = res;
+    registrarPrecioTrade(res, objetivo, n);
     notificarTrade();
     void calcularOfertasPob();
   }
@@ -1237,7 +1277,15 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   async function recibirBusquedaOverlay({ texto, resultado: res, filtros, elegido }: BusquedaDeOverlay): Promise<void> {
     // La búsqueda de aquí solo se da por sustituida cuando este resultado se va a enseñar: si es de otro item, sigue.
     const mio = seqBusquedaTrade;
-    if (itemActual?.item.texto !== texto) return;
+    if (itemActual?.item.texto !== texto) {
+      const itemOverlay = parsearItem(texto);
+      if (itemOverlay) {
+        const n = await asegurarNinja();
+        await n.cargarDivisas();
+        registrarPrecioTrade(res, itemOverlay, n);
+      }
+      return;
+    }
     const n = await asegurarNinja();
     await Promise.all([n.cargarDivisas(), cargarIconos(peticion), promesaStatsActual]);
     const objetivo = itemActual?.item;
@@ -2496,6 +2544,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     },
     abrirOferta: async (o, similares) => {
       if (!o.enlace || abriendoOferta) return false;
+      void registrarOfertaEnHistorial(o).catch(() => {});
       abriendoOferta = true;
       const { url, vendida } = await asegurarTrade().then((t) => t.paginaOferta(o.enlace!, similares)).catch(() => ({ url: o.enlace!, vendida: false }));
       abriendoOferta = false;

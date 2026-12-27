@@ -122,15 +122,16 @@ body {
 
 /* Libro de Expedición: ocupa desde el fin del texto del premio hasta el borde derecho del libro. */
 .etiqueta.libro {
+  flex-direction: row;
   justify-content: center;
-  padding: 1px 0.15em;
+  padding: 1px 1px;
   overflow: hidden;
 }
 
 .etiqueta.libro .moneda {
   width: 1.48cap;
   height: 1.48cap;
-  margin-left: 0.06em;
+  margin-left: 0.04em;
 }
 
 /* Balanzas del libro: centradas en la pastilla ocupando el mismo ancho y alto que los precios. */

@@ -103,6 +103,7 @@ import {
   cajasAlineadas,
   consultaGemaRuneshape,
   divisasConExchange,
+  formatearPrecioLibro,
   leerFilas,
   marcarMejor,
   resolverNombreGema,
@@ -623,7 +624,7 @@ function pintarRuneshapeActivo(est: RuneshapeActivo): void {
     }
     const v = est.valores[i];
     if (v !== null) {
-      const corto = precioEn(ninja!.divisas, v.valor, moneda).texto;
+      const corto = formatearPrecioLibro(ninja!.divisas, v.valor, moneda);
       return {
         ...est.cajas[i],
         hueco: `fila-${i}`,

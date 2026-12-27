@@ -772,13 +772,13 @@ select:disabled:hover {
   margin: 0;
   font-family: var(--font-display);
   font-variant: small-caps;
-  font-size: var(--fs-lg);
+  font-size: 20px;
   font-weight: 600;
   letter-spacing: 0.05em;
   line-height: 1.15;
 }
 .item-card.compact .item-name {
-  font-size: var(--fs-md);
+  font-size: 13px;
 }
 
 .item-base {

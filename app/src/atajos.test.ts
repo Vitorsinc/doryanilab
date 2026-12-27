@@ -25,9 +25,8 @@ describe('atajos', () => {
     const con = (atajoAnalizar: string) => validarAtajos({ atajoAnalizar, atajoCerrar: 'Escape', atajoPrincipal: '', atajoUltimo: '', atajoCaptura: '' });
     expect(con('Ctrl+Alt+KeyC')).toMatch(/tecla C/);
     expect(con('KeyD')).toMatch(/tecla de función/);
-    expect(con('Shift+KeyD')).toMatch(/tecla de función/);
     expect(con('Escape')).toBeDefined();
-    for (const ok of ['Ctrl+KeyC', 'Alt+KeyD', 'Ctrl+KeyD', 'F5', 'Shift+F5']) expect(con(ok)).toBeUndefined();
+    for (const ok of ['Ctrl+KeyC', 'Alt+KeyD', 'Ctrl+KeyD', 'Shift+KeyG', 'Shift+KeyD', 'F5', 'Shift+F5']) expect(con(ok)).toBeUndefined();
   });
   it('lee con valores por defecto', () => {
     expect(leerAtajos({})).toEqual({ atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: '', atajoUltimo: '', atajoCaptura: 'F8' });
