@@ -1,3 +1,22 @@
+New in 0.12.1:
+### Price Check
+- State filters: “Modifiable” (on by default for clean items), “Fractured” and “Vaal-cultivated Unique” / “Non-Vaal-cultivated Unique”.
+- “Twice corrupted” and “Sanctified” chips in the item header.
+- Matches more mods with the trade site: negative values (such as Deflection on Atziri's Step) and “increased/reduced” or “more/less” inversions.
+
+### Stash
+- Hover (or press Ctrl+C) over a “?” slot in Currency to read its tooltip and learn what it is.
+- Fixed: currency shards are no longer inflated by anomalous poe.ninja prices.
+
+### Character
+- Compact header with avatar, level, ascendancy and your build details.
+
+### Ritual
+- Fixed: thin 1×4 weapons and multi-cell items on a red background (such as Screamcatcher) are recognized correctly.
+
+### Settings
+- System > Diagnostics: detailed log, “Copy report” and “Open folder” to help troubleshoot issues.
+
 New in 0.12.0:
 ### Character
 - New menu with live Stats on the left, a real PoE2 inventory grid with sockets and runes, Skills, Tree, Guide and Calculation in one place.

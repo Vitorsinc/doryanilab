@@ -6,6 +6,25 @@ Versión de prueba de DoryaniLab: overlay de precios para Path of Exile 2 (Windo
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/doryanilab/blob/main/docs/instalacion.md).
 
+Novedades de la 0.12.1:
+### Price Check
+- Filtros de estado: «Modificable» (marcado por defecto en objetos limpios), «Fracturado» y «Único Vaal cultivado» / «No único Vaal cultivado».
+- Chips «Doble corrupto» y «Santificado» en la cabecera del objeto.
+- Empareja más mods con el trade: valores negativos (como la Deflexión de Atziri's Step) e inversiones del tipo «increased/reduced» o «more/less».
+
+### Stash
+- Pasa el ratón (o pulsa Ctrl+C) sobre un hueco en «?» de Currency para leer su tooltip y aprender qué es.
+- Arreglado: los shards de currency ya no salen inflados por precios anómalos de poe.ninja.
+
+### Personaje
+- Cabecera compacta con avatar, nivel, ascendencia y datos de tu build.
+
+### Ritual
+- Arreglado: las armas finas 1×4 y los objetos de varias celdas con fondo rojo (como Screamcatcher) se reconocen bien.
+
+### Ajustes
+- Sistema > Diagnóstico: registro detallado, «Copiar informe» y «Abrir carpeta» para ayudar a resolver fallos.
+
 Novedades de la 0.12.0:
 ### Personaje
 - Menú nuevo con Stats en vivo a la izquierda, inventario real de PoE2 con sockets y runas, Skills, Árbol, Guía y Cálculo en un solo sitio.
