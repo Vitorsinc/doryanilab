@@ -1,5 +1,5 @@
 import { imageData, loadTemplates, bestMatch, readLayout } from './capture-match.mjs'
-import { locateBoard, pathConflicts, readGround, readTier } from './capture-board.mjs'
+import { locateBoard, pathConflicts, highlightedTiles, readGround, readTier } from './capture-board.mjs'
 import { readTrays } from './capture-trays.mjs'
 
 async function decode(blob) {
@@ -31,7 +31,8 @@ self.onmessage = async ({ data: file }) => {
     const layout = readLayout(image, geometry, templates, readGround, readTier)
     const trays = readTrays(image, geometry, templates, bestMatch)
     const conflicts = pathConflicts(image, geometry, layout.board, trays.hand)
-    self.postMessage({ ...layout, ...trays, geometry, conflicts, width: image.w, height: image.h })
+    const highlighted = highlightedTiles(image, geometry, layout.board)
+    self.postMessage({ ...layout, ...trays, geometry, conflicts, highlighted, width: image.w, height: image.h })
   } catch {
     self.postMessage({ error: true })
   }

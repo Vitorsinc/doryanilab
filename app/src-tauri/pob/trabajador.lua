@@ -1184,6 +1184,156 @@ local function compararGuia(guia)
   }
 end
 
+-- Compara la build activa con otro personaje de PoB2 (XML) importado como guía:
+-- extrae pasivas, skills y equipo reales (con su ficha y raw exactos) de la guía y vuelve a cargar la build del jugador.
+local function compararGuiaPob(peticion)
+  cargar(peticion.guia_ruta, peticion.guia_mtime, nil)
+  local nodosGuia = build.spec.tree.nodes
+  local guiaClase = build.spec.tree.classes[build.spec.curClassId]
+  local guiaAscName = build.spec.curAscendClassId ~= 0 and guiaClase and guiaClase.classes[build.spec.curAscendClassId] and guiaClase.classes[build.spec.curAscendClassId].name or nil
+
+  local pasivasRaw, skills, equipo = {}, {}, {}
+  local fichasGemasGuia = {}
+  for id, nodo in pairs(build.spec.allocNodes) do
+    local original = nodosGuia[id]
+    if original and original.stringId and not esRecompensa(original) and original.type ~= "ClassStart" and original.type ~= "AscendClassStart" then
+      pasivasRaw[#pasivasRaw + 1] = { id = original.stringId, set = nodo.allocMode }
+    end
+  end
+  for _, grupo in ipairs(build.skillsTab.socketGroupList) do
+    if grupo.enabled and not grupo.source then
+      local activas, soportes = {}, {}
+      for _, g in ipairs(grupo.gemList) do
+        local gema = g.enabled ~= false and g.gemData
+        if gema and gema.gameId then
+          local destino = gema.grantedEffect and gema.grantedEffect.support and soportes or activas
+          destino[#destino + 1] = datosGema(gema)
+          if not fichasGemasGuia[gema.name] then fichasGemasGuia[gema.name] = fichaGema(gema, g) end
+        end
+      end
+      for _, a in ipairs(activas) do
+        a.soportes = soportes
+        skills[#skills + 1] = a
+      end
+    end
+  end
+  for _, slot in ipairs(build.itemsTab.orderedSlots) do
+    local _, item = piezaDe(slot.slotName)
+    if item and not slot.nodeId and not slot.parentSlot then
+      local mods, nImp, tipos = lineasItem(item)
+      local ficha = fichaItem(item, mods, nImp, tipos)
+      local okRaw, raw = pcall(function() return item:BuildRaw() end)
+      raw = (okRaw and type(raw) == "string" and raw ~= "") and raw or item.raw
+      local esUnico = item.rarity == "UNIQUE" or item.rarity == "RELIC"
+      local texto
+      if not esUnico then
+        local lineas = { item.baseName or "" }
+        for k = (nImp or 0) + 1, #mods do lineas[#lineas + 1] = mods[k] end
+        texto = table.concat(lineas, "\n")
+      end
+      equipo[#equipo + 1] = {
+        inventario = slot.slotName,
+        x = 0,
+        unico = esUnico and (item.title or item.name) or nil,
+        texto = texto,
+        ficha = ficha,
+        raw = raw,
+      }
+    end
+  end
+
+  cargar(peticion.build, peticion.mtime, peticion.ajustes)
+  local nodos = build.spec.tree.nodes
+  local porId = {}
+  for _, nodo in pairs(nodos) do
+    if nodo.stringId then porId[nodo.stringId] = nodo end
+  end
+  if not next(porId) then
+    error(tr("el árbol de pasivas de tu build es de una versión antigua: pásala a la actual en PoB2", "your build's passive tree is from an old version: convert it to the current one in PoB2"), 0)
+  end
+
+  local desconocidas, pasivas = {}, {}
+  for _, e in ipairs(pasivasRaw) do
+    if porId[e.id] then
+      pasivas[#pasivas + 1] = datosPasiva(porId[e.id], e.set)
+    else
+      desconocidas[#desconocidas + 1] = e.id
+    end
+  end
+
+  local gemas = {}
+  local mias, misSkills, miEquipo = {}, {}, {}
+  for id, nodo in pairs(build.spec.allocNodes) do
+    local original = nodos[id]
+    if original and original.stringId and not esRecompensa(original) and original.type ~= "ClassStart" and original.type ~= "AscendClassStart" then
+      mias[#mias + 1] = datosPasiva(original, nodo.allocMode)
+    end
+  end
+  for i, grupo in ipairs(build.skillsTab.socketGroupList) do
+    if grupo.enabled and not grupo.source then
+      local activas, soportes = {}, {}
+      for _, g in ipairs(grupo.gemList) do
+        local gema = g.enabled ~= false and g.gemData
+        if gema and gema.gameId then
+          local destino = gema.grantedEffect and gema.grantedEffect.support and soportes or activas
+          destino[#destino + 1] = datosGema(gema)
+          if not (gemas[gema.name] and gemas[gema.name].mia) then gemas[gema.name] = { gema = gema, mia = g } end
+        end
+      end
+      for _, a in ipairs(activas) do
+        a.soportes = soportes
+        a.grupo = i
+        misSkills[#misSkills + 1] = a
+      end
+    end
+  end
+  for _, slot in ipairs(build.itemsTab.orderedSlots) do
+    local _, item = piezaDe(slot.slotName)
+    if item and not slot.nodeId and not slot.parentSlot then
+      local ficha = fichaItem(item, lineasItem(item))
+      ficha.hueco = slot.slotName
+      miEquipo[#miEquipo + 1] = ficha
+    end
+  end
+
+  local usadas = {}
+  for _, lista in ipairs({ pasivas, mias }) do
+    for _, p in ipairs(lista) do usadas[p.id] = usadas[p.id] or {} end
+  end
+  local clase = build.spec.tree.classes[build.spec.curClassId]
+  local ascendClase, ascend = clase, (build.spec.curAscendClassId ~= 0 and clase and clase.classes[build.spec.curAscendClassId]) or nil
+  if guiaAscName then
+    for _, c in pairs(build.spec.tree.classes) do
+      for _, a in pairs(c.classes or {}) do
+        if a.name == guiaAscName then ascendClase, ascend = c, a; break end
+      end
+    end
+  end
+  local arbol = dibujoArbol(usadas, ascendClase, ascend)
+  for _, lista in ipairs({ pasivas, mias }) do
+    for _, p in ipairs(lista) do p.nodo = usadas[p.id].nodo end
+  end
+
+  local fichas = { gemas = {}, unicos = {} }
+  for nombre, lineas in pairs(fichasGemasGuia) do fichas.gemas[nombre] = lineas end
+  for nombre, g in pairs(gemas) do fichas.gemas[nombre] = fichaGema(g.gema, g.mia) end
+  for _, p in ipairs(equipo) do
+    if p.unico and not fichas.unicos[p.unico] then fichas.unicos[p.unico] = p.ficha or fichaUnico(p.unico) end
+  end
+  local _, base = build.calcsTab:GetMiscCalculator()
+  return {
+    fichas = fichas,
+    principal = nombrePrincipal(),
+    base = copiarStats(base), ajustes = buildCargada.ajustes,
+    build = infoBuild(),
+    ascendencia = guiaAscName,
+    guia = { pasivas = pasivas, skills = skills, equipo = equipo },
+    mia = { pasivas = mias, skills = misSkills, equipo = miEquipo },
+    desconocidas = desconocidas,
+    arbol = arbol,
+  }
+end
+
 -- La base de la guía solo dice el tipo de pieza: suele ser la de nivel 1. Se usa la que se lleva, si es del mismo tipo y mejor;
 -- si es de otro, la mejor de las suyas que puede usar el personaje.
 local function baseGuia(nombre, actual)
@@ -1223,7 +1373,11 @@ local function cambioGuia(cambio)
     local slot, actual = piezaDe(cambio.hueco)
     if not slot then return {} end
     local item
-    if cambio.unico then
+    if cambio.raw then
+      local okRaw, leido = pcall(leerItem, cambio.raw)
+      if not okRaw or not leido then return {} end
+      item = leido
+    elseif cambio.unico then
       item = itemUnico(cambio.unico)
       if not item then return {} end
       if item.base.weapon or item.base.armour then item.quality = 20 end
@@ -1969,6 +2123,7 @@ for linea in io.lines() do
     if type(peticion) ~= "table" then error(tr("petición no válida", "invalid request")) end
     if peticion.cmd == "mods" then return modsPosibles(peticion) end
     if peticion.cmd == "bases" then return listarBases() end
+    if peticion.cmd == "guia_pob" then return compararGuiaPob(peticion) end
     cargar(peticion.build, peticion.mtime, peticion.ajustes)
     if peticion.cmd == "build" then return { build = infoBuild() } end
     if peticion.cmd == "calculo" then return opcionesCalculo() end

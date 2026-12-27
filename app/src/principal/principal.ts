@@ -21,7 +21,7 @@ import { getVersion } from '@tauri-apps/api/app';
 import { version as versionPaquete } from '../../package.json';
 import { emit, listen } from '@tauri-apps/api/event';
 import { iniciarBarraTitulo } from './barra-titulo';
-import { temploEnCaptura } from './templo-captura';
+import { temploEnCaptura, temploEnCapturaAuto } from './templo-captura';
 import { adornosDeArte, aplicarAdornosArte, aplicarArteRarezas, attrsAdornosArte, claseDeAscendencia, rarezaDeArte, urlArte } from '../arte';
 import {
   formatearRangos,
@@ -37,7 +37,7 @@ import { iniciarCampoObjeto } from './objeto-stash';
 import { iconosCargados, urlIconoPermitida, urlIconoSegura } from '../iconos';
 import { iconoBase } from '../iconos-bases';
 import retratosClase from '../datos-retratos-clase.json';
-import { actualizarBase, ajustarBase, calcularBeneficio, CLAVE_BASE_SESION, formatearDuracion, leerBase, mapasDeSesion, mapasMedidos, minutosSegundos, resumirSesion } from '../sesion';
+import { calcularBeneficio, CLAVE_BASE_SESION, formatearDuracion, leerBase, mapasDeSesion, mapasMedidos, minutosSegundos, resumirSesion, siguienteBase } from '../sesion';
 import { CLAVE_LOOT, leerModoLoot, leerRegistroLoot, lootDeSesion, lootPorHora } from '../loot';
 import { contarImplicitos, parsearItem } from '../item';
 import {
@@ -3422,13 +3422,16 @@ traducirPagina();
     const inicio = sesionRust?.sesion?.inicio;
     const lectura = lecturaPatrimonioActual();
     if (!inicio || !lectura || !realStash?.ligaTrade) return;
-    // Solo vale una lectura hecha después de abrir el juego.
-    const inicioMs = new Date(inicio.replace(/\//g, "-").replace(" ", "T")).getTime();
-    if (Date.parse(lectura.fecha) < inicioMs) return;
     const base = leerBase(localStorage);
-    let nueva = actualizarBase(base, inicio, realStash.ligaTrade, lectura.total, lectura.fecha);
-    if (nueva === base && realStash.cambios) nueva = ajustarBase(base, realStash.cambios, inicioMs);
-    if (nueva !== base) localStorage.setItem(CLAVE_BASE_SESION, JSON.stringify(nueva));
+    const { base: nueva, procesada } = siguienteBase(base, {
+      inicio,
+      liga: realStash.ligaTrade,
+      total: lectura.total,
+      fecha: lectura.fecha,
+      cambios: realStash.cambios,
+    });
+    if (procesada && realStash.cambios) realStash = { ...realStash, cambios: undefined };
+    if (nueva && nueva !== base) localStorage.setItem(CLAVE_BASE_SESION, JSON.stringify(nueva));
   }
   /** Cantidad en la divisa primaria con su signo; el color sigue siempre al signo. */
   const conSigno = (v) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${formatearEnPrimaria(Math.abs(v))}`;
@@ -5716,6 +5719,7 @@ traducirPagina();
     pintarLecturaRitual();
     pintarLecturaVendedor();
     pintarLecturaPozo();
+    pintarLecturaTemplo();
     pintarLecturaStash();
   });
 
@@ -5762,6 +5766,21 @@ traducirPagina();
     a.lecturaPozoAutomatica = automatica;
     localStorage.setItem("ajustes", JSON.stringify(a));
     if (esTauri) void invoke("configurar_lectura_pozo", { automatica }).catch(() => {});
+  });
+
+  // Lectura automática de la consola del templo (compartida con el overlay en localStorage 'ajustes').
+  const chkLecturaTemplo = document.getElementById("setting-lectura-templo");
+  const pintarLecturaTemplo = () => {
+    if (chkLecturaTemplo) chkLecturaTemplo.checked = leerAjustesOverlay().lecturaTemploAutomatica === true;
+  };
+  pintarLecturaTemplo();
+  chkLecturaTemplo?.addEventListener("change", () => {
+    const automatica = chkLecturaTemplo.checked;
+    const raw = leerAjustesOverlay();
+    const a = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    a.lecturaTemploAutomatica = automatica;
+    localStorage.setItem("ajustes", JSON.stringify(a));
+    if (esTauri) void invoke("configurar_lectura_templo", { automatica }).catch(() => {});
   });
 
   // Lectura automática de las pestañas del stash: la misma casilla en Ajustes y en Patrimonio.
@@ -6102,10 +6121,31 @@ traducirPagina();
     void listen("captura-guardada", (ev) => {
       showToast(tx("Captura guardada"));
       // La misma captura sirve para el templo: si se ve el tablero, se abre el planificador con él.
-      void temploEnCaptura(ev.payload).then((png) => {
-        if (!png) return;
+      void temploEnCaptura(ev.payload).then((cap) => {
+        if (!cap) return;
+        // Vigila cambios en vivo en Xipocado o cuando no hay cartas normales (p. ej. al cerrar y desestabilizar el templo).
+        void invoke("esperar_resaltado_templo", { activar: cap.recompensas.length > 0 || !cap.tieneCartas }).catch(() => {});
         void invoke("abrir_principal");
-        uiModerna?.leerTemplo(png);
+        uiModerna?.leerTemplo(cap.png, {
+          siguienteTurno: cap.siguienteTurno,
+          recompensas: cap.recompensas,
+          resaltadas: cap.resaltadas,
+          tablero: cap.tablero,
+        });
+      }).catch(() => {});
+    });
+    void listen("templo-captura-auto", (ev) => {
+      // En lectura automática se actualiza el planificador en segundo plano, sin robar el foco al juego.
+      void temploEnCapturaAuto(ev.payload).then((cap) => {
+        if (!cap) return;
+        void invoke("esperar_resaltado_templo", { activar: cap.recompensas.length > 0 || !cap.tieneCartas }).catch(() => {});
+        uiModerna?.leerTemplo(cap.png, {
+          siguienteTurno: cap.siguienteTurno,
+          recompensas: cap.recompensas,
+          resaltadas: cap.resaltadas,
+          tablero: cap.tablero,
+        });
+        showToast(tx("Templo actualizado"));
       }).catch(() => {});
     });
     void listen("captura-error", (ev) => showToast(tx`No se pudo capturar: ${ev.payload}`));
@@ -6288,9 +6328,12 @@ traducirPagina();
           void controladorReal?.obtenerNinja()?.cargarUnicos().catch(() => {});
           return (await controladorReal?.guias()) ?? null;
         },
+        importarGuia: (contenido, archivo) => controladorReal.importarGuia(contenido, archivo),
+        importarGuiaCodigo: (nombre, codigo) => controladorReal.importarGuiaCodigo(nombre, codigo),
+        borrarGuia: (archivo) => controladorReal.borrarGuia(archivo),
         compararGuia: (archivo) => controladorReal.compararConGuia(archivo),
         calcularCambiosGuia: (cambios) => controladorReal.calcularCambiosGuia(cambios),
-        buscarPiezaGuia: (pieza) => controladorReal.buscarPiezaGuia(pieza).catch((e) => showToast(e instanceof Error ? e.message : String(e))),
+        buscarPiezaGuia: (pieza, opciones) => controladorReal.buscarPiezaGuia(pieza, opciones).catch((e) => showToast(e instanceof Error ? e.message : String(e))),
         leerImpactoEquipo: async () => (await controladorReal?.leerImpactoEquipo()) ?? null,
         leerImpactoGema: async (grupo, gema) => (await controladorReal?.leerImpactoGema(grupo, gema)) ?? null,
         leerOptimizador: async (prioridad) => (await controladorReal?.leerOptimizador(prioridad)) ?? null,

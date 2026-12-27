@@ -123,7 +123,7 @@ fn descodificar(texto: &str) -> Result<String, String> {
 }
 
 /// Atributo de la etiqueta `<Build …>` («level», «className», «ascendClassName»).
-fn atributo_build<'a>(xml: &'a str, nombre: &str) -> Option<&'a str> {
+pub(crate) fn atributo_build<'a>(xml: &'a str, nombre: &str) -> Option<&'a str> {
     let resto = &xml[xml.find("<Build ")? + 6..];
     let etiqueta = &resto[..resto.find('>')?];
     let inicio = etiqueta.find(&format!(" {nombre}=\""))? + nombre.len() + 3;
@@ -132,21 +132,21 @@ fn atributo_build<'a>(xml: &'a str, nombre: &str) -> Option<&'a str> {
 }
 
 /// «Deadeye 92»: la ascendencia (o la clase) y el nivel, que es lo que trae el código.
-fn nombre_por_defecto(xml: &str) -> String {
+pub(crate) fn nombre_por_defecto(xml: &str) -> String {
     let clase = atributo_build(xml, "ascendClassName").or_else(|| atributo_build(xml, "className")).unwrap_or("Build");
     let nivel = atributo_build(xml, "level").unwrap_or_default();
     format!("{clase} {nivel}")
 }
 
 /// ¿Es (parte de) un código o enlace de build y no un nombre? La casilla del nombre está al lado del botón y es fácil pegarlo ahí.
-fn parece_codigo(nombre: &str) -> bool {
+pub(crate) fn parece_codigo(nombre: &str) -> bool {
     let n = nombre.trim();
     resolver_url_build(n).is_ok_and(|u| u.is_some())
         || (n.len() >= 40 && n.starts_with('e') && n.chars().all(|c| c.is_ascii_alphanumeric() || "-_+/=".contains(c)))
 }
 
 /// Nombre válido como archivo de Windows. Solo ASCII: PoB2 abre la build con la API ANSI de Lua.
-fn limpiar_nombre(nombre: &str) -> String {
+pub(crate) fn limpiar_nombre(nombre: &str) -> String {
     let ascii: String = nombre
         .chars()
         .map(|c| match c {
@@ -202,6 +202,15 @@ fn guardar(dir: &Path, nombre: &str, xml: &str) -> Result<(String, PathBuf), Str
     Ok((nombre, ruta))
 }
 
+/// Descarga (si es un enlace pobb.in/pastebin) y descodifica un código de PoB2 a XML.
+pub(crate) async fn obtener_xml_codigo(red: &crate::red::Red, codigo: &str) -> Result<String, String> {
+    let bruto = match resolver_url_build(codigo)? {
+        Some(url) => red.descargar_texto(&url, MAX_CODIGO).await?,
+        None => codigo.to_string(),
+    };
+    descodificar(&bruto)
+}
+
 /// Guarda la build de un código pegado o un enlace de `pobb.in` / `pastebin.com`. `anterior`: ruta de la build elegida hasta ahora.
 #[tauri::command]
 pub async fn pob_pegar_codigo(
@@ -211,11 +220,7 @@ pub async fn pob_pegar_codigo(
     codigo: String,
     anterior: Option<String>,
 ) -> Result<BuildPegada, String> {
-    let bruto = match resolver_url_build(&codigo)? {
-        Some(url) => red.descargar_texto(&url, MAX_CODIGO).await?,
-        None => codigo,
-    };
-    let xml = descodificar(&bruto)?;
+    let xml = obtener_xml_codigo(&red, &codigo).await?;
     // Se lee antes de guardar: con el mismo nombre, la nueva la sustituye.
     let anterior = anterior.and_then(|r| ruta_valida(&app, &r).ok()).and_then(|r| std::fs::read_to_string(r).ok());
     let dir = carpeta(&app).ok_or_else(|| tr!("No se encuentra la carpeta de datos de la app", "Couldn't find the app data folder"))?;

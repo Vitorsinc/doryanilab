@@ -4,6 +4,7 @@ import {
   agruparPasivas, type ComparacionGuia, compararGuia, type ComparacionPieza, type ComparacionSkill, type FichaItem, type Gema, type Pasiva,
   type RespuestaGuia, type Siguiente,
 } from '../comparar-guia';
+import { adornosDeArte, attrsAdornosArte, rarezaDeArte } from '../arte';
 import { tx } from '../i18n';
 import { iconoBase } from '../iconos-bases';
 import { iconoGema, iconoPasiva } from '../iconos-gemas';
@@ -12,13 +13,21 @@ import { pareceCodigo } from '../pob-codigo';
 import { crearMapaArbol, type NodoMapa } from './arbol-guia';
 import { type CambioGuia, cambioPasivas, cambioPieza, cambioSkill, huecoCambio, marcasPieza, rellenarCambios, type ResultadoCambio } from './cambios-guia';
 import { frenteAEquipadoHtml } from '../equipado';
+import { esPropiedadTradeGuia } from '../trade-guia';
 import type { TipoMod } from '../mods-tipo';
 import type { LineaPropiedad } from '../propiedades';
 import { ICO_BALANZA } from '../ico-balanza';
 import { crearFicha, fichaGemaHtml, fichaPiezaHtml } from './fichas-guia';
 
-/** Una build del planificador del juego (guias.rs). */
-export interface Guia { archivo: string; nombre: string; autor?: string | null }
+/** Una build del planificador del juego o una guía (`.build` o personaje PoB2 `.xml`) importada en DoryaniLab (guias.rs). */
+export interface Guia {
+  archivo: string;
+  nombre: string;
+  autor?: string | null;
+  importada?: boolean;
+  tipo?: 'planner' | 'pob';
+  subtitulo?: string | null;
+}
 
 export interface OpcionesGuia {
   /** La build activa; `deCodigo` si se cargó pegando un código, que para ponerse al día necesita otro. */
@@ -101,7 +110,14 @@ export function supportsHtml(s: ComparacionSkill, icono: Icono): string {
 }
 
 export const deltaSkill = (s: ComparacionSkill): string => (s.estado === 'falta' || s.estado === 'distinta' ? huecoCambio(cambioSkill(s), tx('Con todos los supports de la guía')) : '');
-export const deltaPieza = (p: ComparacionPieza): string => huecoCambio(cambioPieza(p), p.unico ? tx('Con rolls medios, frente a lo que llevas') : tx('Una pieza con los mods que pone la guía y tus runas, frente a lo que llevas'));
+export const deltaPieza = (p: ComparacionPieza): string => huecoCambio(
+  cambioPieza(p),
+  p.raw
+    ? tx('Con la pieza exacta del personaje de la guía, frente a lo que llevas')
+    : p.unico
+      ? tx('Con rolls medios, frente a lo que llevas')
+      : tx('Una pieza con los mods que pone la guía y tus runas, frente a lo que llevas'),
+);
 
 export const ETIQUETA_SKILL: Record<ComparacionSkill['estado'], string> = { falta: tx('te falta'), distinta: tx('otros supports'), igual: tx('igual'), sobra: tx('te sobra') };
 
@@ -118,15 +134,29 @@ function skillsHtml(c: ComparacionGuia, icono: Icono): string {
 const LO_TIENES = `<span class="guia-marca v-mejora" title="${tx('Lo tienes')}" aria-label="${tx('Lo tienes')}">✓</span>`;
 
 /** Una pieza de la guía frente a la que se lleva, como en Upgrade: lo que sube, lo que baja y lo que se pierde. `ficha`: la montada por PoB2; sin ella, solo los mods. */
-export function frentePiezaHtml(p: ComparacionPieza, ficha?: FichaItem): string {
+export function frentePiezaHtml(
+  p: ComparacionPieza,
+  ficha?: FichaItem,
+  seleccionable = false,
+  desmarcadas?: ReadonlySet<string>,
+): string {
   const mia = p.puesta;
   const props = (f?: FichaItem): LineaPropiedad[] => (Array.isArray(f?.propiedades) ? f.propiedades : []).map((l) => ({ ...l, tipo: 'normal' }));
   const lista = (m?: string[]) => (Array.isArray(m) ? m : []);
   const de = ficha ? 0 : mia?.implicitos ?? 0;
-  return frenteAEquipadoHtml(props(ficha), ficha ? lista(ficha.mods) : p.mods.map((m) => m.texto), ficha?.implicitos ?? 0, {
-    hueco: traducirHueco(mia?.hueco ?? p.hueco), actual: mia && (mia.nombre ?? mia.base),
-    modsActual: lista(mia?.mods).slice(de), nImplicitosActual: ficha ? mia?.implicitos : 0, propsActual: ficha ? props(mia) : [],
-  }, lista(ficha?.tipos) as TipoMod[]);
+  return frenteAEquipadoHtml(
+    props(ficha),
+    ficha ? lista(ficha.mods) : p.mods.map((m) => m.texto),
+    ficha?.implicitos ?? 0,
+    {
+      hueco: traducirHueco(mia?.hueco ?? p.hueco), actual: mia && (mia.nombre ?? mia.base),
+      modsActual: lista(mia?.mods).slice(de), nImplicitosActual: ficha ? mia?.implicitos : 0, propsActual: ficha ? props(mia) : [],
+    },
+    lista(ficha?.tipos) as TipoMod[],
+    seleccionable
+      ? { esPropSeleccionable: esPropiedadTradeGuia, desmarcadas, perdidosCerrados: true }
+      : { perdidosCerrados: true },
+  );
 }
 
 function botonTrade(p: ComparacionPieza, i: number): string {
@@ -135,28 +165,86 @@ function botonTrade(p: ComparacionPieza, i: number): string {
   return `<button type="button" class="trade-whisper-btn btn-trade" data-guia-trade="${i}" title="${ayuda}" aria-label="${ayuda}">${ICO_BALANZA}</button>`;
 }
 
-function piezaHtml(p: ComparacionPieza, i: number, icono: Icono): string {
-  const mia = p.puesta;
-  const titulo = p.unico ?? p.base ?? '';
-  const url = (p.unico && icono(p.unico, 'Unique')) || iconoBase(p.base) || (mia?.rareza === 'UNIQUE' && mia.nombre && icono(mia.nombre, 'Unique')) || iconoBase(mia?.base, mia?.nombre);
-  const marca = p.unico && p.tengo ? LO_TIENES : '';
-  const notas = p.notas.map((n) => `<li class="guia-texto">${esc(n)}</li>`).join('');
-  const llevas = p.unico && p.tengo ? '' : `<div class="guia-llevas">${mia ? tx`Llevas: ${mia.nombre ?? mia.base ?? ''}` : tx`No llevas nada`}</div>`;
-  return `<li class="guia-tarjeta"><div class="guia-cab">${verPieza(i, `${img(url, 'is-grande')}<span><span class="guia-hueco">${esc(traducirHueco(p.hueco))}</span><strong${p.unico ? ' class="guia-unico"' : ''}>${esc(titulo)}</strong></span>`)}${marca}${botonTrade(p, i)}</div>${deltaPieza(p)}<div data-guia-frente>${p.unico ? '' : frentePiezaHtml(p)}</div>${notas ? `<ul>${notas}</ul>` : ''}${llevas}</li>`;
+function rarezaCssGuia(p: ComparacionPieza, ficha?: FichaItem): { arte: string; cls: string; etiqueta: string } {
+  const r = (p.unico ? 'UNIQUE' : (ficha?.rareza ?? 'RARE')).toUpperCase();
+  if (r === 'RELIC') return { arte: rarezaDeArte('foil'), cls: 'unique', etiqueta: tx('Único') };
+  if (r === 'UNIQUE') return { arte: rarezaDeArte('unique'), cls: 'unique', etiqueta: tx('Único') };
+  if (r === 'MAGIC') return { arte: rarezaDeArte('magic'), cls: 'magic', etiqueta: tx('Mágico') };
+  if (r === 'NORMAL') return { arte: rarezaDeArte('normal'), cls: 'normal', etiqueta: 'Normal' };
+  return { arte: rarezaDeArte('rare'), cls: 'rare', etiqueta: tx('Raro') };
 }
 
-export function equipoGuiaHtml(c: ComparacionGuia, icono: Icono): string {
+function piezaHtml(
+  p: ComparacionPieza,
+  i: number,
+  _icono: Icono,
+  desmarcadas?: ReadonlySet<string>,
+  fichaUnico?: FichaItem,
+): string {
+  const mia = p.puesta;
+  const fichaRef = p.fichaGuia ?? fichaUnico;
+  const { arte, cls: rarityCls, etiqueta: rarezaTxt } = rarezaCssGuia(p, fichaRef);
+  const adornos = attrsAdornosArte(adornosDeArte(fichaRef ? { base: fichaRef.base, tipos: fichaRef.tipos } : undefined));
+  const titulo = p.unico ?? fichaRef?.nombre ?? p.base ?? traducirHueco(p.hueco);
+  const baseCruda = fichaRef?.base ?? p.base ?? '';
+  const base = baseCruda && baseCruda !== titulo ? baseCruda : '';
+  const marca = p.unico && p.tengo ? LO_TIENES : '';
+  const notas = p.notas.map((n) => `<li class="guia-texto">${esc(n)}</li>`).join('');
+  const llevas = p.unico && p.tengo && !p.fichaGuia ? '' : `<div class="guia-llevas">${mia ? tx`Llevas: ${mia.nombre ?? mia.base ?? ''}` : tx`No llevas nada`}</div>`;
+  const subPartes = [
+    rarezaTxt,
+    traducirHueco(p.hueco),
+    fichaRef?.requisitos ? tx`Requiere ${fichaRef.requisitos}` : '',
+    fichaRef?.corrupto ? tx('Corrupto') : '',
+  ].filter(Boolean);
+  const seleccionable = Boolean(p.unico || p.base);
+  const frente = p.fichaGuia
+    ? frentePiezaHtml(p, p.fichaGuia, seleccionable, desmarcadas)
+    : (p.unico ? '' : frentePiezaHtml(p, undefined, seleccionable, desmarcadas));
+  return `<li class="item-card guia-pieza-card" data-arte="${arte}"${adornos} data-guia-card="${i}">
+    <div class="upg-rotulo">
+      ${marca}
+      <button type="button" class="guia-ver guia-rotulo-btn" data-guia-pieza="${i}" aria-haspopup="dialog">${esc(traducirHueco(p.hueco))}</button>
+      ${botonTrade(p, i)}
+    </div>
+    <div class="item-header rarity-${rarityCls} guia-ver guia-header-click" data-guia-pieza="${i}" aria-haspopup="dialog">
+      <h2 class="item-name">${esc(titulo)}</h2>
+      ${base ? `<div class="item-base">${esc(base)}</div>` : ''}
+    </div>
+    <div class="item-header-sub">${subPartes.map(esc).join(' <span class="cab-sub-sep">·</span> ')}</div>
+    <div class="ficha-cuerpo">
+      <div class="guia-pieza-delta">${deltaPieza(p)}</div>
+      <div data-guia-frente>${frente}</div>
+      ${notas ? `<ul class="guia-pieza-notas">${notas}</ul>` : ''}
+      ${llevas}
+    </div>
+  </li>`;
+}
+
+export function equipoGuiaHtml(
+  c: ComparacionGuia,
+  icono: Icono,
+  desmarcadasPorPieza?: ReadonlyMap<number, ReadonlySet<string>>,
+  fichasUnicos?: Record<string, FichaItem>,
+): string {
   if (!c.equipo.length) return '';
   const unicos = c.equipo.filter((p) => p.unico);
   const mods = c.equipo.flatMap((p) => p.mods);
   const iguales = unicos.filter((p) => p.tengo).length + mods.filter((m) => m.estado === 'igual').length;
-  return seccion('equipo', tx('Equipo'), iguales, unicos.length + mods.length, c.equipo.map((p, i) => piezaHtml(p, i, icono)).join(''));
+  return seccion(
+    'equipo',
+    tx('Equipo'),
+    iguales,
+    unicos.length + mods.length,
+    c.equipo.map((p, i) => piezaHtml(p, i, icono, desmarcadasPorPieza?.get(i), p.unico ? fichasUnicos?.[p.unico] : undefined)).join(''),
+    'is-equipo',
+  );
 }
 
 const equipoHtml = equipoGuiaHtml;
 
-function seccion(clave: string, titulo: string, iguales: number, total: number, tarjetas: string): string {
-  return `<details class="panel guia-seccion" data-guia-plegado="${clave}"><summary>${esc(titulo)}${cuenta(iguales, total)}</summary><ul class="guia-tarjetas">${tarjetas}</ul></details>`;
+function seccion(clave: string, titulo: string, iguales: number, total: number, tarjetas: string, claseLista = ''): string {
+  return `<details class="panel guia-seccion" data-guia-plegado="${clave}"><summary>${esc(titulo)}${cuenta(iguales, total)}</summary><ul class="guia-tarjetas${claseLista ? ` ${claseLista}` : ''}">${tarjetas}</ul></details>`;
 }
 
 function siguienteHtml(s: Siguiente, icono: Icono, equipo: readonly ComparacionPieza[]): string {
@@ -174,7 +262,7 @@ function siguienteHtml(s: Siguiente, icono: Icono, equipo: readonly ComparacionP
   const url = (p.unico && icono(p.unico, 'Unique')) || iconoBase(p.base) || iconoBase(p.puesta?.base, p.puesta?.nombre);
   const i = equipo.indexOf(p);
   return `<li>${verPieza(i, img(url, 'is-grande'))}<div>${verPieza(i, `<strong${p.unico ? ' class="guia-unico"' : ''}>${esc(p.unico ?? traducirHueco(p.hueco))}</strong>`)} ${p.unico
-    ? tx`Consíguelo para ${traducirHueco(p.hueco)}` : tx`Busca una con estos mods`}${deltaPieza(p)}${faltan.length ? `<ul>${faltan.join('')}</ul>` : ''}</div></li>`;
+    ? tx`Consíguelo para ${traducirHueco(p.hueco)}` : tx`Busca una con estos mods`} ${i >= 0 ? botonTrade(p, i) : ''}${deltaPieza(p)}${faltan.length ? `<ul>${faltan.join('')}</ul>` : ''}</div></li>`;
 }
 
 export function siguientesHtml(c: ComparacionGuia, icono: Icono = () => undefined, principal = ''): string {

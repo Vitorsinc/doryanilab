@@ -159,7 +159,7 @@ html[data-modo-tema='claro'] .pj-header-actions {
   padding: 10px 14px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .pj-import-head {
@@ -167,20 +167,48 @@ html[data-modo-tema='claro'] .pj-header-actions {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+
+.pj-import-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 2px;
+  background: var(--bg-panel-deep, rgba(0, 0, 0, 0.25));
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+}
+
+.pj-import-tab {
+  height: auto;
+  min-height: 0;
+  padding: 4px 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
   font-family: var(--font-display);
   font-variant: small-caps;
   font-size: var(--fs-sm);
-  color: var(--text-strong);
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
+  cursor: pointer;
 }
 
-.pj-import-section {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.pj-import-tab:hover {
+  color: var(--text-strong);
+}
+
+.pj-import-tab.is-active {
+  background: var(--bg-control-active);
+  border-color: var(--border-bronze-hover);
+  color: var(--gold-t1);
+}
+
+.pj-import-desc {
+  margin: 0;
+  font-size: 12.5px;
 }
 
 .pj-import-file {
+  display: flex;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
@@ -188,6 +216,11 @@ html[data-modo-tema='claro'] .pj-header-actions {
   gap: 8px 12px;
   padding-top: 8px;
   border-top: 1px solid var(--border-subtle);
+  font-size: var(--fs-sm);
+}
+
+.pj-import-file[hidden] {
+  display: none;
 }
 
 .pj-import-fields {
@@ -1130,7 +1163,7 @@ button.pj-doll-frame:focus-visible {
   margin-top: 3px;
 }
 
-#view-personaje :is(.guia-ir, .guia-ver) {
+#view-personaje :is(.guia-ir, .guia-ver:not(.item-header)) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1146,7 +1179,7 @@ button.pj-doll-frame:focus-visible {
   cursor: pointer;
 }
 
-#view-personaje :is(.guia-ir, .guia-ver):hover {
+#view-personaje :is(.guia-ir, .guia-ver:not(.item-header)):hover {
   color: var(--text-strong);
   text-decoration: underline;
 }
@@ -1170,9 +1203,28 @@ button.pj-doll-frame:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   margin-bottom: 8px;
   color: var(--text-strong);
+}
+
+.pj-guia-resumen-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pj-guia-resumen-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.pj-guia-del-link {
+  color: var(--bad);
 }
 
 .pj-guia-kpis {
@@ -1216,6 +1268,19 @@ button.pj-doll-frame:focus-visible {
   color: var(--border-bronze-hover);
 }
 
+.pj-guia-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.pj-guia-picker-head .panel-title {
+  margin-bottom: 0;
+}
+
 .pj-guia-picker p {
   margin: 0 0 10px;
 }
@@ -1226,7 +1291,14 @@ button.pj-doll-frame:focus-visible {
   gap: 8px;
 }
 
+.pj-guia-opt-wrap {
+  position: relative;
+  display: flex;
+}
+
 .pj-guia-opt {
+  flex: 1;
+  min-width: 0;
   height: auto;
   min-height: 0;
   display: flex;
@@ -1237,7 +1309,28 @@ button.pj-doll-frame:focus-visible {
   text-align: left;
 }
 
+.pj-guia-opt-wrap:has(.pj-guia-opt-del) .pj-guia-opt {
+  padding-right: 34px;
+}
+
+.pj-guia-opt-del {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  color: var(--text-muted);
+}
+
+.pj-guia-opt-del:hover {
+  color: var(--bad);
+}
+
 .pj-guia-opt > strong {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
   color: var(--text-strong);
 }
 
@@ -1247,6 +1340,24 @@ button.pj-doll-frame:focus-visible {
   align-items: center;
   justify-content: center;
   gap: 6px;
+}
+
+[data-personaje-panel="equipo"] .item-card .item-header {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+[data-personaje-panel="equipo"] .item-card .item-name {
+  font-size: 15.5px;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+}
+
+[data-personaje-panel="equipo"] .item-card .item-base {
+  margin-top: 1px;
+  font-size: 12.5px;
+  letter-spacing: 0.03em;
+  line-height: 1.1;
 }
 
 #mejora-ficha .upg-rotulo .btn-icon-clear {

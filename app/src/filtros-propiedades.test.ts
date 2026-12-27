@@ -4,7 +4,7 @@ import { alternarFiltroConExclusion, botonesEstadoHtml, filtroDeLinea, filtrosEs
 import { parsearItem } from './item';
 import { admiteSockets, formatearPropiedades, leerPropiedades } from './propiedades';
 import { filtrosDePropiedades, Trade } from './trade';
-import { ANILLO_RARO, ARMADURA_RARA, CARCAJ_AVANZADO, ESCUDO_RARO, GEMA_HABILIDAD, MONTANTE_AVANZADO, MONTANTE_RARO } from './test/ejemplos';
+import { ANILLO_RARO, ARMADURA_RARA, CARCAJ_AVANZADO, ESCUDO_RARO, GEMA_HABILIDAD, MONTANTE_AVANZADO, MONTANTE_RARO, WAYSTONE_PELIGROSO } from './test/ejemplos';
 
 /** Arma copiada con el mínimo necesario para el DPS. */
 const arma = (fisico: string, elemental: string, aps: string) => `Item Class: Two Hand Swords
@@ -381,4 +381,19 @@ Corrupted`)!;
     expect(fEsp[iSant].activo).toBe(false);
     expect(fEsp[iFrac].activo).toBe(true); // Fracturado sigue compatible con Modificable
   });
+});
+
+it('env?a solo las propiedades marcadas del waystone al trade', () => {
+  const prop = leerPropiedades(WAYSTONE_PELIGROSO);
+  const filas = formatearPropiedades(prop, WAYSTONE_PELIGROSO, { incluirRareza: false });
+  const filtros = filtrosPropiedades(prop);
+  expect(filtrosDePropiedades(filtros)).toEqual({});
+  for (const etiqueta of ['Item Rarity', 'Monster Rarity', 'Monster Pack Size', 'Waystone Drop Chance']) {
+    expect(filas.some(f => f.etiqueta === etiqueta)).toBe(true);
+    filtros[filtroDeLinea(etiqueta, filtros)].activo = true;
+  }
+  expect(filtrosDePropiedades(filtros)).toEqual({ map_filters: { filters: {
+    map_iir: { min: 95 }, map_rare_monsters: { min: 35 },
+    map_packsize: { min: 28 }, map_bonus: { min: 180 },
+  } } });
 });

@@ -89,6 +89,15 @@ export function filtrosPropiedades(
     }
     filas.push(fila);
   }
+  for (const dato of prop.waystone ?? []) {
+    if (!dato.filtro) continue;
+    filas.push({
+      mod: { texto: `${dato.etiqueta}: ${dato.texto}`, tipo: 'explicit', valores: [dato.valor] },
+      propiedad: eq('map_filters', dato.filtro, true),
+      statTexto: tx`Filtro del trade: ${dato.filtro}`,
+      activo: false, min: dato.valor, minBase: dato.valor,
+    });
+  }
   if (emparejarHabilidad) {
     for (const valor of prop.habilidades ?? []) {
       const h = emparejarHabilidad(valor);

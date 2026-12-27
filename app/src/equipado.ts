@@ -217,10 +217,10 @@ export function etiquetaBasica(h: ResumenHuecoMejora): string {
 }
 
 /** Lo que se pierde de la pieza equipada, plegado. `soloMods`: entre las líneas no hay propiedades. */
-function perdidosEquipadoHtml(filas: readonly string[], soloMods: boolean): string {
+function perdidosEquipadoHtml(filas: readonly string[], soloMods: boolean, recordar = true): string {
   const n = filas.length;
   if (!n) return '';
-  return perdidosPlegadosHtml(soloMods ? tx`Pierdes de lo equipado: ${n} mod${n === 1 ? '' : 's'}` : tx`Pierdes de lo equipado: ${n}`, filas.join(''));
+  return perdidosPlegadosHtml(soloMods ? tx`Pierdes de lo equipado: ${n} mod${n === 1 ? '' : 's'}` : tx`Pierdes de lo equipado: ${n}`, filas.join(''), '', recordar);
 }
 
 /** La lista que comparten todos los huecos, sin los `title` (nombran uno solo), o null si cambia de uno a otro. */
@@ -246,18 +246,49 @@ export function itemFrenteAEquipadoHtml(item: Item, h: ResumenHuecoMejora): stri
   return frenteAEquipadoHtml(lineas, item.mods.map((m) => m.texto), contarImplicitos(item.mods), h, item.mods.map(tipoVisible));
 }
 
+export interface OpcionesSeleccionFrente {
+  /** Devuelve true si esa propiedad se puede seleccionar para buscar en Trade. Sin ella, las filas no son clicables. */
+  esPropSeleccionable?: (etiqueta: string) => boolean;
+  /** Claves (`prop:...` / `mod:...`) desmarcadas por el usuario; todas las demás salen marcadas por defecto. */
+  desmarcadas?: ReadonlySet<string>;
+  /** Si es true, «Pierdes de lo equipado» empieza siempre cerrado y no comparte estado persistido con otras tarjetas. */
+  perdidosCerrados?: boolean;
+}
+
 /** Lo mismo con las propiedades y los mods ya leídos; `n`: cuántos de los primeros no son explícitos. */
 export function frenteAEquipadoHtml(
   lineas: readonly LineaPropiedad[], mods: readonly string[], n: number,
-  h: Pick<ResumenHuecoMejora, 'hueco' | 'actual' | 'modsActual' | 'nImplicitosActual' | 'propsActual'>, tipos: readonly TipoMod[] = [],
+  h: Pick<ResumenHuecoMejora, 'hueco' | 'actual' | 'modsActual' | 'nImplicitosActual' | 'propsActual'>,
+  tipos: readonly TipoMod[] = [],
+  seleccion?: OpcionesSeleccionFrente,
 ): string {
   const ref = { hueco: h.hueco, actual: h.actual, mods: h.modsActual ?? [], nImplicitos: h.nImplicitosActual, propiedades: h.propsActual ?? [] };
   const propsPerdidas = h.actual ? propiedadesPerdidas(lineas, ref.propiedades).map((l) => `${l.etiqueta}: ${l.valor}`) : [];
   const perdidos = h.actual ? [...propsPerdidas, ...todosLosPerdidos(mods, ref, n)].map(lineaPerdidaHtml) : [];
   const marcas = marcasContraItem(mods, h.actual ? ref.mods : [], n, ref.nImplicitos);
-  const props = lineas.map((l) => `<div class="frente-prop"><span>${esc(l.etiqueta)}:</span> ${esc(l.valor)}${h.actual ? marcaPropiedad(l, ref) : ''}</div>`).join('');
-  const filasMods = mods.map((m, i) => `<div class="basica-mod${claseTipo(tipos[i])}">${esc(m)}${marcas[i]}</div>`).join('');
-  return `<div class="frente">${props}${filasMods}${perdidosEquipadoHtml(perdidos, !propsPerdidas.length)}</div>`;
+  const tituloSel = (excluido: boolean) => esc(excluido
+    ? tx('Pulsa para volver a incluir en la búsqueda en Trade')
+    : tx('Pulsa para tachar y excluir de la búsqueda en Trade'));
+  const props = lineas.map((l) => {
+    const inner = `<span>${esc(l.etiqueta)}:</span> ${esc(l.valor)}${h.actual ? marcaPropiedad(l, ref) : ''}`;
+    if (seleccion?.esPropSeleccionable?.(l.etiqueta)) {
+      const clave = `prop:${l.etiqueta}:${l.valor}`;
+      const excluido = Boolean(seleccion.desmarcadas?.has(clave));
+      return `<div class="frente-prop guia-sel${excluido ? ' is-sin' : ''}" role="button" tabindex="0" data-guia-sel="${esc(clave)}" aria-pressed="${excluido}" title="${tituloSel(excluido)}">${inner}</div>`;
+    }
+    return `<div class="frente-prop">${inner}</div>`;
+  }).join('');
+  const filasMods = mods.map((m, i) => {
+    const corte = i === n && n > 0 ? ' bm-pm-corte' : '';
+    const inner = `${esc(m)}${marcas[i]}`;
+    if (seleccion?.esPropSeleccionable) {
+      const clave = `mod:${m.trim()}`;
+      const excluido = Boolean(seleccion.desmarcadas?.has(clave));
+      return `<div class="basica-mod${claseTipo(tipos[i])}${corte} guia-sel${excluido ? ' is-sin' : ''}" role="button" tabindex="0" data-guia-sel="${esc(clave)}" aria-pressed="${excluido}" title="${tituloSel(excluido)}">${inner}</div>`;
+    }
+    return `<div class="basica-mod${claseTipo(tipos[i])}${corte}">${inner}</div>`;
+  }).join('');
+  return `<div class="frente">${props}${filasMods}${perdidosEquipadoHtml(perdidos, !propsPerdidas.length, !seleccion?.perdidosCerrados)}</div>`;
 }
 
 /** Botones «Lo llevo puesto» (uno por hueco posible), marcando el hueco que ya tiene este item. */

@@ -165,6 +165,31 @@ export function ajustarBase(base: BaseSesion, cambios: readonly CambioFuente[], 
   return ajeno === 0 ? base : { ...base, total: base.total + ajeno };
 }
 
+export interface LecturaBase {
+  inicio: string;
+  liga: string;
+  total: number;
+  fecha: string;
+  cambios?: readonly CambioFuente[];
+}
+
+/**
+ * Calcula el nuevo punto de partida tras una lectura de Patrimonio e indica si se ha procesado
+ * (para descartar `cambios` y no volver a aplicarlos en refrescos posteriores).
+ */
+export function siguienteBase(
+  base: BaseSesion | null,
+  lectura: LecturaBase,
+): { base: BaseSesion | null; procesada: boolean } {
+  const inicioMs = horaRegistroMs(lectura.inicio);
+  if (!Number.isFinite(inicioMs) || Date.parse(lectura.fecha) < inicioMs) {
+    return { base, procesada: false };
+  }
+  let nueva = actualizarBase(base, lectura.inicio, lectura.liga, lectura.total, lectura.fecha);
+  if (nueva === base && lectura.cambios) nueva = ajustarBase(base, lectura.cambios, inicioMs);
+  return { base: nueva, procesada: true };
+}
+
 export interface BeneficioSesion {
   /** Beneficio en la divisa primaria (null si aún no hay punto de partida de esta sesión). */
   valor: number | null;

@@ -1,4 +1,4 @@
-import { medallionRooms, offered } from './rooms.mjs'
+import { medallionRooms, offered, restricted } from './rooms.mjs'
 import { tile } from './engine.mjs'
 
 const directions = [
@@ -302,12 +302,17 @@ export function readTrays(image, geometry, templates, bestMatch) {
     !cardSlots.length ||
     cardSlots.some((p, i) => p.i !== 1 - cardSlots.length + 2 * i) ||
     Math.max(cardSlots[0].y, image.h - cardSlots.at(-1).y) < geometry.dx * 2.1
+  const rewards = []
   const cards =
     cardSlots.length > 12
       ? []
       : cardSlots.map((position) => {
           const { x, y, size } = position
           const [id, score] = roomIcon(x, y, size / 2.2)
+          if (score > 0.55 && restricted.includes(id)) {
+            rewards.push(id)
+            return null
+          }
           if (score > 0.6) return offered.includes(id) || id === 'sacrificial' ? tile(id) : null
           if (score > 0.54) return null
           const mask = pathMask(image, position)
@@ -332,5 +337,6 @@ export function readTrays(image, geometry, templates, bestMatch) {
   return {
     hand: tray(cards, cardSlots, partialHand),
     inventory: tray(inventory, slots, incompleteBag(image, geometry, slots)),
+    rewards: rewards.length ? rewards : null,
   }
 }

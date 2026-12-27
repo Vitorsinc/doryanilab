@@ -38,7 +38,15 @@ export interface ControladorUiModerna {
   activarSubtabMapas: (tab: string) => void;
   activarSubtabAjustes: (tab: string) => void;
   alCambiarVista: (vista: string) => void;
-  leerTemplo: (png: Blob) => void;
+  leerTemplo: (
+    png: Blob,
+    opciones?: {
+      siguienteTurno?: boolean;
+      recompensas?: string[];
+      resaltadas?: number[];
+      tablero?: Record<number, { id?: string } | null>;
+    },
+  ) => void;
   sincronizarDesdeDom: () => void;
 }
 
@@ -363,10 +371,18 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
   };
 
   /** Abre el planificador con una captura del juego ya leída, para revisarla y aplicarla. */
-  const leerTemplo = (png: Blob) => {
+  const leerTemplo = (
+    png: Blob,
+    opcionesTemplo?: {
+      siguienteTurno?: boolean;
+      recompensas?: string[];
+      resaltadas?: number[];
+      tablero?: Record<number, { id?: string } | null>;
+    },
+  ) => {
     opciones.irAVista('templo');
     const marco = document.getElementById('templo-marco') as HTMLIFrameElement;
-    const entregar = () => void marco.contentWindow?.recibirCaptura?.(png);
+    const entregar = () => void marco.contentWindow?.recibirCaptura?.(png, opcionesTemplo);
     if (marco.contentWindow?.recibirCaptura) entregar();
     else marco.addEventListener('load', entregar, { once: true });
   };
@@ -595,7 +611,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
 
   const comandos: ComandoPaleta[] = [
     { id: 'v-inicio', titulo: tx('Ir a Inicio'), categoria: tx('Vista'), palabrasClave: tx('home resumen sesion'), ejecutar: () => opciones.irAVista('inicio') },
-    { id: 'v-pj-equipo', titulo: tx('Personaje › Equipo y Upgrade'), categoria: tx('Personaje'), palabrasClave: tx('build pob2 stats equipo gear resistencias dps ehp upgrade mejora buscar'), ejecutar: () => { opciones.irAVista('personaje'); activarSubtabPersonaje('equipo'); } },
+    { id: 'v-pj-equipo', titulo: tx('Personaje › Mi Equipo'), categoria: tx('Personaje'), palabrasClave: tx('build pob2 stats equipo gear resistencias dps ehp upgrade mejora buscar'), ejecutar: () => { opciones.irAVista('personaje'); activarSubtabPersonaje('equipo'); } },
     { id: 'v-pj-skills', titulo: tx('Personaje › Skills'), categoria: tx('Personaje'), palabrasClave: tx('gemas habilidades supports dps pob2'), ejecutar: () => { opciones.irAVista('personaje'); activarSubtabPersonaje('skills'); } },
     { id: 'v-pj-arbol', titulo: tx('Personaje › Árbol de pasivas'), categoria: tx('Personaje'), palabrasClave: tx('arbol pasivas notables ascendencia joyas tree'), ejecutar: () => { opciones.irAVista('personaje'); activarSubtabPersonaje('arbol'); } },
     { id: 'v-pj-calculo', titulo: tx('Personaje › Cálculo (PoB2)'), categoria: tx('Personaje'), palabrasClave: tx('habilidad enemigo config cargas condiciones calculo pob2'), ejecutar: () => { opciones.irAVista('personaje'); activarSubtabPersonaje('calculo'); } },

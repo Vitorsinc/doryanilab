@@ -114,6 +114,9 @@ struct Estado {
     /// true = el vendedor de Moment of Zen (Nameless Seer, «BUY OR SELL») se lee solo (apagada por defecto).
     lectura_vendedor_auto: AtomicBool,
     lectura_pozo_auto: AtomicBool,
+    lectura_templo_auto: AtomicBool,
+    /// true cuando se acaba de abrir la consola de Xipocado sin ninguna carta pulsada aún: espera a que el jugador pulse una para leer las casillas verdes.
+    esperar_resaltado_templo: AtomicBool,
     /// Generación de la capa cuando se pusieron las etiquetas del Well of Souls: si sigue igual, están a la vista.
     generacion_pozo: AtomicU64,
     /// Precios que hay pintados sobre el juego.
@@ -978,6 +981,10 @@ const INTERVALO_HOVER_RITUAL: Duration = Duration::from_millis(250);
 const INTERVALO_STASH: Duration = Duration::from_millis(350);
 /// Una lectura del stash solo vale si otra, pasado este tiempo, dice lo mismo (evita leer a medio abrirse).
 const CONFIRMAR_STASH: Duration = Duration::from_millis(120);
+/// Espera breve para confirmar que la consola del templo terminó de abrirse antes de capturarla.
+const CONFIRMAR_TEMPLO: Duration = Duration::from_millis(200);
+/// Cambio mínimo de brillo en la consola de Xipocado (al pulsar una carta o colocar una recompensa en una casilla verde).
+const CAMBIO_XIPOCADO: f32 = 1.2;
 
 /// Lectura automática del libro de runas, del altar de Ritual y del stash (opciones del usuario, apagadas por defecto). Solo mira
 /// la pantalla mientras el juego es la ventana activa; no envía teclas ni lee la memoria del juego.
@@ -987,6 +994,10 @@ fn vigilar_libro(app: AppHandle) {
     let mut ultima_celda_hover: Option<(usize, usize)> = None;
     let mut fallos = 0u8;
     let mut cambios_ritual = 0u8;
+    // true mientras la consola del templo siga abierta: se escanea una sola vez al abrirla para no interrumpir al colocar salas.
+    let mut templo_abierto = false;
+    // Firma del tablero/cartas en la consola de Xipocado para detectar al pulsar una carta o al colocar recompensas.
+    let mut firma_xipocado: Option<Vec<u8>> = None;
     let quitar = |app: &AppHandle, puesto: &mut Option<(OrigenEtiquetas, Vec<u8>, u64)>, hover: &mut Option<(usize, usize)>| {
         if puesto.take().is_some() {
             ocultar_etiquetas(app);
@@ -1008,10 +1019,17 @@ fn vigilar_libro(app: AppHandle) {
         let auto_vendedor = estado.lectura_vendedor_auto.load(Ordering::Relaxed);
         let auto_stash = estado.lectura_stash_auto.load(Ordering::Relaxed);
         let auto_pozo = estado.lectura_pozo_auto.load(Ordering::Relaxed);
-        let rect = if auto_libro || auto_ritual || auto_vendedor || auto_stash || auto_pozo { sistema::rect_juego_activo() } else { None };
+        let auto_templo = estado.lectura_templo_auto.load(Ordering::Relaxed);
+        let rect = if auto_libro || auto_ritual || auto_vendedor || auto_stash || auto_pozo || auto_templo {
+            sistema::rect_juego_activo()
+        } else {
+            None
+        };
         let Some(rect) = rect else {
             quitar(&app, &mut puesto, &mut ultima_celda_hover);
             fallos = 0;
+            // No se reinicia `templo_abierto`: si el jugador hace clic en DoryaniLab para aplicar la captura y vuelve al juego,
+            // la misma consola sigue abierta y no debe volver a escanearse hasta que la cierre en PoE2.
             continue;
         };
         // Si el panel del overlay está abierto, no escaneamos encima (taparía celdas y generaría falsos positivos).
@@ -1201,6 +1219,61 @@ fn vigilar_libro(app: AppHandle) {
                 let _ = app.emit("pozo-leido", CapturaTexto { ancho: rect.2 as usize, alto: rect.3 as usize, lineas });
                 continue;
             }
+        }
+
+        // 5. Consola del templo («TEMPLE CONSOLE»): se escanea una sola vez al abrirla y no se repite hasta cerrarla en PoE2,
+        //    salvo mientras estamos en la consola de Xipocado (al pulsar una carta o ir rellenando las casillas verdes).
+        if auto_templo && puesto.is_none() {
+            if es_consola_templo_abierta(rect) {
+                if !templo_abierto {
+                    thread::sleep(CONFIRMAR_TEMPLO);
+                    if es_consola_templo_abierta(rect) {
+                        let (ancho, alto) = (rect.2.max(0) as usize, rect.3.max(0) as usize);
+                        if let Some(rgb) = sistema::capturar(rect.0, rect.1, rect.2, rect.3) {
+                            if let Ok(b64) = captura::codificar_png_base64(&rgb, ancho as u32, alto as u32) {
+                                logs::debug("rust/templo", &format!("Consola del templo detectada ({ancho}x{alto})"));
+                                templo_abierto = true;
+                                firma_xipocado = Some(ocr::firma_xipocado(&rgb, ancho, alto));
+                                let _ = app.emit("templo-captura-auto", b64);
+                            }
+                        }
+                    }
+                } else if estado.esperar_resaltado_templo.load(Ordering::Relaxed) {
+                    let (ancho, alto) = (rect.2.max(0) as usize, rect.3.max(0) as usize);
+                    if let Some(rgb) = sistema::capturar(rect.0, rect.1, rect.2, rect.3) {
+                        let firma = ocr::firma_xipocado(&rgb, ancho, alto);
+                        let cambio = firma_xipocado.as_ref().is_none_or(|f| ocr::diferencia(f, &firma) >= CAMBIO_XIPOCADO);
+                        if cambio {
+                            thread::sleep(CONFIRMAR_TEMPLO);
+                            if let Some(rgb2) = sistema::capturar(rect.0, rect.1, rect.2, rect.3) {
+                                let firma2 = ocr::firma_xipocado(&rgb2, ancho, alto);
+                                if ocr::diferencia(&firma, &firma2) < CAMBIO_XIPOCADO {
+                                    if let Ok(b64) = captura::codificar_png_base64(&rgb2, ancho as u32, alto as u32) {
+                                        logs::debug("rust/templo", "Cambio en consola de Xipocado: leyendo casillas y recompensas");
+                                        firma_xipocado = Some(firma2);
+                                        let _ = app.emit("templo-captura-auto", b64);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                continue;
+            }
+            if templo_abierto {
+                // Confirma tras 200 ms que realmente se cerró (evita rearmar por un fallo puntual de OCR sin tardar 2,4 s).
+                thread::sleep(CONFIRMAR_TEMPLO);
+                if !es_consola_templo_abierta(rect) {
+                    logs::debug("rust/templo", "Consola del templo cerrada");
+                    templo_abierto = false;
+                    firma_xipocado = None;
+                    estado.esperar_resaltado_templo.store(false, Ordering::Relaxed);
+                }
+            }
+        } else if !auto_templo {
+            templo_abierto = false;
+            firma_xipocado = None;
+            estado.esperar_resaltado_templo.store(false, Ordering::Relaxed);
         }
 
         fallos = fallos.saturating_add(1);
@@ -1451,6 +1524,36 @@ fn configurar_lectura_vendedor(app: AppHandle, automatica: bool) {
 #[tauri::command]
 fn configurar_lectura_pozo(app: AppHandle, automatica: bool) {
     app.state::<Arc<Estado>>().lectura_pozo_auto.store(automatica, Ordering::Relaxed);
+}
+
+/// Activa o desactiva la lectura automática de la consola del templo.
+#[tauri::command]
+fn configurar_lectura_templo(app: AppHandle, automatica: bool) {
+    app.state::<Arc<Estado>>().lectura_templo_auto.store(automatica, Ordering::Relaxed);
+}
+
+/// Activa la vigilancia de cambios en la consola de Xipocado (pulsar carta o rellenar casillas verdes).
+#[tauri::command]
+fn esperar_resaltado_templo(app: AppHandle, activar: bool) {
+    app.state::<Arc<Estado>>().esperar_resaltado_templo.store(activar, Ordering::Relaxed);
+}
+
+/// Comprueba con un recorte pequeño de la cabecera superior si está abierta la consola del templo («TEMPLE CONSOLE»).
+fn es_consola_templo_abierta(rect: (i32, i32, i32, i32)) -> bool {
+    let (ancho, alto) = (rect.2.max(0) as usize, rect.3.max(0) as usize);
+    if ancho < 320 || alto < 200 {
+        return false;
+    }
+    let z = ocr::zona_cabecera_templo(ancho, alto);
+    let x = (z.0 * ancho as f32) as i32;
+    let y = (z.1 * alto as f32) as i32;
+    let w = ((z.2 - z.0) * ancho as f32) as i32;
+    let h = ((z.3 - z.1) * alto as f32) as i32;
+    if w < 32 || h < 12 {
+        return false;
+    }
+    let Some(rgb) = sistema::capturar(rect.0 + x, rect.1 + y, w, h) else { return false };
+    ocr::leer_recorte_claro(&rgb, w as usize, h as usize).ok().is_some_and(|l| ocr::es_cabecera_templo(&l))
 }
 
 /// Título del Well of Souls y zona con sus opciones y la descripción del item (x, y, ancho, alto dentro de la ventana). El
@@ -2031,6 +2134,8 @@ fn main() {
         lectura_ritual_auto: AtomicBool::new(false),
         lectura_vendedor_auto: AtomicBool::new(false),
         lectura_pozo_auto: AtomicBool::new(false),
+        lectura_templo_auto: AtomicBool::new(false),
+        esperar_resaltado_templo: AtomicBool::new(false),
         generacion_pozo: AtomicU64::new(0),
         etiquetas_pintadas: Mutex::default(),
         ojo_etiquetas: Mutex::default(),
@@ -2213,6 +2318,8 @@ fn main() {
             configurar_lectura_ritual,
             configurar_lectura_vendedor,
             configurar_lectura_pozo,
+            configurar_lectura_templo,
+            esperar_resaltado_templo,
             configurar_lectura_stash,
             configurar_lectura_inventario,
             inventario_cargar_indice,
@@ -2236,6 +2343,9 @@ fn main() {
             pob::pob_impacto_gema,
             pob::pob_optimizador,
             guias::guias_listar,
+            guias::guia_importar,
+            guias::guia_importar_codigo,
+            guias::guia_borrar,
             guias::guia_comparar,
             guias::guia_cambios,
             pob::pob_pesos,

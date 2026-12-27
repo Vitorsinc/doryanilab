@@ -116,6 +116,61 @@ describe('compararGuia', () => {
     ]);
   });
 
+  it('conserva fichaGuia y raw y empareja anillos cuando la guía es otro personaje PoB2', () => {
+    const { equipo } = compararGuia(respuestaBase({
+      guia: {
+        pasivas: [],
+        skills: [],
+        equipo: [
+          {
+            inventario: 'Helmet',
+            x: 0,
+            ficha: {
+              nombre: 'Demon Crown',
+              base: 'Expert Felt Cap',
+              rareza: 'RARE',
+              implicitos: 1,
+              mods: ['+12% to Fire Resistance', '+110 to maximum Life', '+35% to Cold Resistance'],
+            },
+            raw: 'Rarity: RARE\nDemon Crown\nExpert Felt Cap',
+          },
+          {
+            inventario: 'Ring 1',
+            x: 0,
+            ficha: { base: 'Ruby Ring', rareza: 'RARE', implicitos: 0, mods: ['+40% to Cold Resistance'] },
+            raw: 'Rarity: RARE\nRing A\nRuby Ring',
+          },
+          {
+            inventario: 'Ring 2',
+            x: 0,
+            ficha: { base: 'Sapphire Ring', rareza: 'RARE', implicitos: 0, mods: ['+40% to Lightning Resistance'] },
+            raw: 'Rarity: RARE\nRing B\nSapphire Ring',
+          },
+        ],
+      },
+      mia: {
+        pasivas: [],
+        skills: [],
+        equipo: [
+          { hueco: 'Helmet', nombre: 'Mi Casco', base: 'Expert Felt Cap', mods: ['+90 to maximum Life'] },
+          { hueco: 'Ring 1', nombre: 'Mi Rayo', base: 'Topaz Ring', mods: ['+42% to Lightning Resistance'] },
+          { hueco: 'Ring 2', nombre: 'Mi Frío', base: 'Sapphire Ring', mods: ['+45% to Cold Resistance'] },
+        ],
+      },
+    }));
+    const casco = equipo.find((p) => p.hueco === 'Helmet')!;
+    expect(casco.base).toBe('Expert Felt Cap');
+    expect(casco.fichaGuia?.nombre).toBe('Demon Crown');
+    expect(casco.raw).toContain('Demon Crown');
+    expect(casco.mods).toEqual([
+      { texto: '+110 to maximum Life', estado: 'menos' },
+      { texto: '+35% to Cold Resistance', estado: 'falta' },
+    ]);
+    // Anillos cruzados automáticamente para maximizar coincidencias
+    expect(equipo.find((p) => p.hueco === 'Ring 1')?.puesta?.nombre).toBe('Mi Frío');
+    expect(equipo.find((p) => p.hueco === 'Ring 2')?.puesta?.nombre).toBe('Mi Rayo');
+  });
+
   it('normaliza tablas vacías {} u omitidas de Lua, usa nivel 100 por defecto y cuenta desconocidas', () => {
     const vacioLua = {} as never;
     const res = compararGuia({
