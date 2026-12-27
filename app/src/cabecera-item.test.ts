@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { partesCabecera, tituloOferta, type OpcionesCabecera } from './cabecera-item';
 import { parsearItem } from './item';
-import { filtrosPropiedades } from './filtros-propiedades';
+import { filtrosEstadoItem, filtrosPropiedades } from './filtros-propiedades';
 import { leerPropiedades } from './propiedades';
 import { AJUSTES_TRADE_DEFECTO, renderCabeceraItemTrade, renderFiltrosItemTrade } from './principal/trade-vista';
 import { ANILLO_RARO, UNICO, WAYSTONE_PELIGROSO } from './test/ejemplos';
@@ -63,6 +63,18 @@ describe('cabecera del item', () => {
     const sinTrade = partes({ item: corrupto, filtros, conTrade: false });
     expect(sinTrade.sub).toContain('Corrupto');
     expect(sinTrade.sub).not.toContain('<button');
+  });
+
+  it('Twice Corrupted y Sanctified salen como chips clicables en la cabecera', () => {
+    const doble = { ...anillo, corrupto: true, dobleCorrupto: true, santificado: true };
+    const filtros = [
+      ...filtrosPropiedades(leerPropiedades(anillo.texto), false, true),
+      ...filtrosEstadoItem(doble),
+    ];
+    const p = partes({ item: doble, filtros });
+    expect(p.sub).toMatch(/data-accion="alternar-filtro" data-idx="\d+" aria-pressed="false"[^>]*>Doble corrupto</);
+    expect(p.sub).toMatch(/data-accion="alternar-filtro" data-idx="\d+" aria-pressed="false"[^>]*>Santificado</);
+    expect(p.sub).not.toContain('>Corrupto<');
   });
 
   it('Price Check la pinta en el título y no repite la base ni los niveles debajo', () => {

@@ -105,6 +105,26 @@
   color: #ff5555 !important;
 }
 
+/* «Santificado» en dorado cálido, tanto en texto como en botón. */
+:is(.ov .top, .item-card, .tip-item .top) .is-santificado,
+:is(.ov .top, .item-card) .cab-sub-btn.is-santificado,
+:is(.ov .top, .item-card) .cab-sub-btn.is-santificado:hover,
+:is(.ov .top, .item-card) .cab-sub-btn.is-santificado:focus-visible {
+  color: #e5c87b !important;
+}
+
+:is(.ov .top, .item-card) .cab-sub-btn.is-santificado:hover {
+  background: rgba(229, 200, 123, 0.12);
+  border-color: rgba(229, 200, 123, 0.4);
+}
+
+:is(.ov .top, .item-card) .cab-sub-btn.is-santificado.is-active,
+:is(.ov .top, .item-card) .cab-sub-btn.is-santificado.is-active:hover {
+  background: rgba(229, 200, 123, 0.18);
+  border-color: #e5c87b;
+  color: #f7e2a3 !important;
+}
+
 /* En Price Check la línea va bajo la banda del título, con la letra de las propiedades. */
 .item-card .item-sub {
   padding: 4px 10px 6px;

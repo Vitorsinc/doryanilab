@@ -14,6 +14,7 @@ import {
   leerCapturas,
   leerNombres,
   type LecturaStash,
+  objetoDeTooltip,
   quitarCaptura,
   valorarCaptura,
 } from './stash-capturas';
@@ -219,5 +220,32 @@ describe('etiquetasDeLectura', () => {
     expect(e.filter((x) => x.mejor).map((x) => x.texto)).toEqual(['≈ 190 div']);
     // El ojo va solo en el total.
     expect(e.filter((x) => x.ojo).map((x) => [x.ojo, x.hueco])).toEqual([['currency', undefined]]);
+  });
+});
+
+describe('objetoDeTooltip', () => {
+  const catalogo = [
+    'Exalted Orb',
+    'Omen of Whittling',
+    'Omen of Sinistral Erasure',
+    'Uncut Skill Gem (Level 19)',
+    'Uncut Skill Gem (Level 20)',
+    'Perfect Iron Rune',
+    'Soul Core of Azcapa',
+  ];
+
+  it('reconoce títulos exactos, partidos en dos líneas y con pequeños errores de OCR', () => {
+    expect(objetoDeTooltip(['Omen of Whittling', 'While this item is in your Inventory'], catalogo)).toBe('Omen of Whittling');
+    expect(objetoDeTooltip(['Omen of Sinistral', 'Erasure', 'Active while in inventory'], catalogo)).toBe('Omen of Sinistral Erasure');
+    expect(objetoDeTooltip(['Soul Core of Azcap4'], catalogo)).toBe('Soul Core of Azcapa');
+  });
+
+  it('combina el título de una Uncut Gem con su línea de nivel', () => {
+    expect(objetoDeTooltip(['Uncut Skill Gem', 'Level: 19', 'Creates a Skill Gem'], catalogo)).toBe('Uncut Skill Gem (Level 19)');
+    expect(objetoDeTooltip(['Uncut Skill Gem', 'Gem Level: 20'], catalogo)).toBe('Uncut Skill Gem (Level 20)');
+  });
+
+  it('no se confunde con otros objetos mencionados dentro de la descripción', () => {
+    expect(objetoDeTooltip(['Rare Ring', 'Your next Exalted Orb will add a suffix'], catalogo)).toBeUndefined();
   });
 });

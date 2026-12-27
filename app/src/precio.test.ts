@@ -242,6 +242,110 @@ Minions have -10% to all Elemental Resistances
     expect(por['explicit.stat_mana_cost']).toEqual({ min: 5 });
   });
 
+  it('empareja el mod negativo de Deflection de Atziri\'s Step con Prevent #% of Damage from Deflected Hits', () => {
+    const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
+    t.indexarStats({
+      result: [
+        { id: 'explicit', entries: [
+          { id: 'explicit.stat_3033371881', text: 'Gain Deflection Rating equal to #% of Evasion Rating', type: 'explicit' },
+          { id: 'explicit.stat_3552135623', text: 'Prevent #% of Damage from Deflected Hits', type: 'explicit' },
+          { id: 'explicit.stat_2252419505', text: 'Cannot be Light Stunned by Deflected Hits', type: 'explicit' },
+        ] },
+        { id: 'implicit', entries: [
+          { id: 'implicit.stat_3552135623', text: 'Prevent #% of Damage from Deflected Hits', type: 'implicit' },
+        ] },
+      ],
+    });
+    const botas = parsearItem(`Item Class: Boots
+Rarity: Unique
+Atziri's Step
+Cinched Boots
+--------
+Item Level: 79
+--------
+Gain Deflection Rating equal to 47% of Evasion Rating
+-12% to amount of Damage Prevented by Deflection
+Cannot be Light Stunned by Deflected Hits`)!;
+    const f = t.filtros(botas, 0);
+    expect(f.map((x) => [x.statId, x.min, x.minBase, x.activo])).toEqual([
+      ['explicit.stat_3033371881', 47, 47, true],
+      ['explicit.stat_3552135623', -12, -12, true],
+      ['explicit.stat_2252419505', undefined, undefined, true],
+    ]);
+    const c = t.consulta(botas, f, { estado: 'online', mismaBase: false }) as { query: Record<string, any> };
+    const por = Object.fromEntries(c.query.stats[0].filters.map((x: any) => [x.id, x.value]));
+    expect(por['explicit.stat_3552135623']).toEqual({ min: -12 });
+    // Con tolerancia no debe empeorar un mínimo negativo
+    const f10 = t.filtros(botas, 0.1);
+    expect(f10[1].min).toBe(-12);
+    // Variante positiva del mismo mod (p. ej. +8%) conserva signo positivo
+    const empPos = t.emparejar({ texto: '+8% to amount of Damage Prevented by Deflection', tipo: 'implicit', valores: [8] }, 'Boots');
+    expect(empPos?.stat.id).toBe('implicit.stat_3552135623');
+    expect(empPos?.signo).toBe(1);
+  });
+
+  it('empareja inversiones bidireccionales, antónimos negativos y alias de redacción de trade2', () => {
+    const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
+    t.indexarStats({
+      result: [
+        { id: 'explicit', entries: [
+          { id: 'explicit.stat_644456512', text: '#% reduced Flask Charges used', type: 'explicit' },
+          { id: 'explicit.stat_474294393', text: '#% reduced Mana Cost of Skills', type: 'explicit' },
+          { id: 'explicit.stat_1613322341', text: 'Enemies Immobilised by you take #% less Damage', type: 'explicit' },
+          { id: 'explicit.stat_3695891184', text: 'Gain # Life per enemy killed', type: 'explicit' },
+          { id: 'explicit.stat_2023107756', text: 'Recover #% of maximum Life on Kill', type: 'explicit' },
+          { id: 'explicit.stat_2267564181', text: 'Require # additional enemies to be Surrounded', type: 'explicit' },
+          { id: 'explicit.stat_30642521', text: 'You can apply # additional Curses', type: 'explicit' },
+          { id: 'explicit.stat_4224965099', text: 'Lightning Damage of Enemies Hitting you is Lucky', type: 'explicit' },
+          { id: 'explicit.stat_53386210', text: '#% increased Spirit Reservation Efficiency of Skills', type: 'explicit' },
+          { id: 'explicit.stat_3146310524', text: 'Dazes on Hit', type: 'explicit' },
+          { id: 'explicit.stat_3885634897', text: '#% chance to Poison on Hit with this weapon', type: 'explicit' },
+          { id: 'explicit.stat_2480498143', text: '#% of Skill Mana Costs Converted to Life Costs', type: 'explicit' },
+          { id: 'explicit.stat_599320227', text: '#% chance for Trigger skills to refund half of Energy Spent', type: 'explicit' },
+          { id: 'explicit.stat_1555237944', text: '#% chance when you gain a Charge to gain an additional Charge', type: 'explicit' },
+        ] },
+      ],
+    });
+    const item = parsearItem(`Item Class: Rings
+Rarity: Unique
+Test Unique
+Gold Ring
+--------
+Item Level: 80
+--------
+20% increased Flask Charges used
+15% increased Mana Cost of Skills
+Enemies Immobilised by you take 25% more Damage
+Lose 10 Life per enemy killed
+Lose 5% of maximum Life on Kill
+Require 5 fewer enemies to be Surrounded
+You can apply one fewer Curse
+Lightning Damage of Enemies Hitting you is Unlucky
+12% increased Spirit Reservation Efficiency
+15% chance to Daze on Hit
+Always Poison on Hit with this weapon
+Skill Mana Costs Converted to Life Costs
+Trigger skills refund half of Energy spent
+Gain an additional Charge when you gain a Charge`)!;
+    const f = t.filtros(item, 0);
+    expect(f.map((x) => [x.statId, x.min, x.invertido ?? false])).toEqual([
+      ['explicit.stat_644456512', undefined, true],
+      ['explicit.stat_474294393', undefined, true],
+      ['explicit.stat_1613322341', undefined, true],
+      ['explicit.stat_3695891184', undefined, true],
+      ['explicit.stat_2023107756', undefined, true],
+      ['explicit.stat_2267564181', undefined, true],
+      ['explicit.stat_30642521', undefined, true],
+      ['explicit.stat_4224965099', undefined, true],
+      ['explicit.stat_53386210', 12, false],
+      ['explicit.stat_3146310524', 15, false],
+      ['explicit.stat_3885634897', 100, false],
+      ['explicit.stat_2480498143', 100, false],
+      ['explicit.stat_599320227', 100, false],
+      ['explicit.stat_1555237944', 100, false],
+    ]);
+  });
+
   it('buscar por la base del item: type en vez de categoría, y solo donde se puede elegir', () => {
     const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
     const item = parsearItem(ANILLO_RARO)!;

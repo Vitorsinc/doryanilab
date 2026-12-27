@@ -531,10 +531,11 @@ describe('búsqueda en el trade desde la ventana principal (trade-vista)', () =>
     expect(rapido.some((f) => f.derivado === 'suma' && !f.activo)).toBe(true);
     expect(rapido.some((f) => f.propiedad?.id === 'ilvl' && !f.activo)).toBe(true);
 
-    // Un único se busca sin sus mods, como en el overlay.
+    // Un único se busca sin sus mods, como en el overlay (solo «Modificable» si no está corrupto).
     const unico = crearFiltrosItem(trade, { ...anillo, rareza: 'Unique' }, { tolerancia: 0.1, modoPrecio: 'rapido' });
     expect(unico.some((f) => f.statId)).toBe(true);
-    expect(unico.every((f) => !f.activo)).toBe(true);
+    expect(unico.filter((f) => !f.propiedad?.estado).every((f) => !f.activo)).toBe(true);
+    expect(unico.find((f) => f.propiedad?.id === 'modifiable')?.activo).toBe(true);
   });
 
   it('renderiza tabla de filtros plegada, estado Buscando…, errores y resultados con mods y whisper', () => {

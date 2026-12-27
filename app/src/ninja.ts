@@ -230,6 +230,14 @@ export function conMercado(p: PrecioNinja, minOfertas = 20, minVolumen = 1, maxC
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
+/** Shards que se convierten en un orbe al juntar una pila completa: nunca pueden valer más que su parte del orbe. */
+const SHARDS_MONEDA: Readonly<Record<string, { nombre: string; orbe: string; piezas: number }>> = {
+  'transmutation shard': { nombre: 'Transmutation Shard', orbe: 'orb of transmutation', piezas: 10 },
+  'regal shard': { nombre: 'Regal Shard', orbe: 'regal orb', piezas: 10 },
+  'chance shard': { nombre: 'Chance Shard', orbe: 'orb of chance', piezas: 10 },
+  "artificer's shard": { nombre: "Artificer's Shard", orbe: "artificer's orb", piezas: 10 },
+};
+
 const CDN_GGG = 'https://web.poecdn.com';
 const CDN_NINJA = 'https://assets.poe.ninja';
 
@@ -371,6 +379,29 @@ export class Ninja {
         ...(icono ? { icono } : {}),
       }, l, l.maxVolumeCurrency));
     }
+    if (tipo === 'Currency') this.acotarShards();
+  }
+
+  /**
+   * Los shards apenas tienen volumen en el Currency Exchange y un intercambio aislado puede inflar su precio en poe.ninja
+   * (ej. Regal Shard a 0,45 div cuando un Regal Orb vale 0,0026 div). Como N shards siempre dan 1 orbe, se acotan a orbe / N.
+   */
+  private acotarShards(): void {
+    for (const [clave, { orbe, piezas }] of Object.entries(SHARDS_MONEDA)) {
+      const shard = this.exchange.get(clave);
+      const completo = this.exchange.get(orbe);
+      if (!shard || !completo || completo.valor <= 0) continue;
+      const tope = completo.valor / piezas;
+      if (shard.valor > tope) {
+        this.exchange.set(clave, {
+          nombre: shard.nombre,
+          tipo: shard.tipo,
+          valor: tope,
+          enlace: shard.enlace,
+          ...(shard.icono ? { icono: shard.icono } : {}),
+        });
+      }
+    }
   }
 
   /** Pone el cambio de poe.ninja, que viene medido en `par`, en la moneda en la que se ve el precio. */
@@ -445,7 +476,21 @@ export class Ninja {
   }
 
   buscarExchange(nombre: string): PrecioNinja | undefined {
-    return this.exchange.get(norm(nombre));
+    const clave = norm(nombre);
+    const encontrado = this.exchange.get(clave);
+    if (encontrado) return encontrado;
+    const shard = SHARDS_MONEDA[clave];
+    if (!shard) return undefined;
+    const completo = this.exchange.get(shard.orbe);
+    if (!completo || completo.valor <= 0) return undefined;
+    const icono = this.iconosExchange.get(clave);
+    return {
+      nombre: shard.nombre,
+      tipo: completo.tipo,
+      valor: completo.valor / shard.piezas,
+      enlace: completo.enlace,
+      ...(icono ? { icono } : {}),
+    };
   }
 
   /** Todos los objetos del Currency Exchange descargados de poe.ninja en una sola lista. */

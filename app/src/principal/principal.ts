@@ -14,6 +14,7 @@ import { iniciarNovedades } from './novedades-vista';
 import { simboloVeredictoOverlay } from '../overlay-ui';
 import { buscarEnHistorial, diaDeEntrada, fuenteDePrecio, hayCopiaNueva } from './historial';
 import { FUENTES, guardarFuente, iniciarFuente, leerFuente, esFuente } from '../fuentes';
+import { iniciarLogger, logError, vaciarLogs } from '../logger';
 import { TEMAS, esTema, guardarTema, iniciarTema, leerTema } from '../temas';
 import { invoke } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
@@ -146,6 +147,7 @@ traducirPagina();
       if (esTema(selTema.value)) guardarTema(selTema.value);
     });
   }
+  iniciarLogger("app");
   iniciarTema((id) => {
     if (selTema) selTema.value = id;
   });
@@ -2563,6 +2565,71 @@ traducirPagina();
   });
   window.addEventListener("focus", () => void leerArranque());
   void leerArranque();
+
+  // «Diagnóstico»: registro local de errores, modo detallado, copia de informe y carpeta de logs.
+  const casillaLogDebug = document.getElementById("setting-log-debug");
+  const estadoLogsEl = document.getElementById("ajustes-logs-estado");
+  const btnLogsCopiar = document.getElementById("btn-logs-copiar");
+  const btnLogsCarpeta = document.getElementById("btn-logs-carpeta");
+  const formatearBytesLog = (bytes) => {
+    if (!bytes) return tx("Sin registros aún");
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  };
+  const leerEstadoLogs = async () => {
+    if (!esTauri) {
+      if (estadoLogsEl) estadoLogsEl.textContent = tx("Solo disponible en la aplicación de escritorio.");
+      return;
+    }
+    try {
+      const est = await invoke("logs_estado");
+      if (casillaLogDebug) casillaLogDebug.checked = Boolean(est?.detallado);
+      if (estadoLogsEl) estadoLogsEl.textContent = formatearBytesLog(est?.bytes ?? 0);
+    } catch {
+      if (estadoLogsEl) estadoLogsEl.textContent = "—";
+    }
+  };
+  casillaLogDebug?.addEventListener("change", async () => {
+    const detallado = casillaLogDebug.checked;
+    if (!esTauri) {
+      casillaLogDebug.checked = false;
+      return showToast(tx("Solo disponible en la aplicación de escritorio."));
+    }
+    try {
+      await invoke("logs_configurar", { detallado });
+      showToast(detallado ? tx("Registro detallado activado") : tx("Registro detallado desactivado"));
+    } catch (e) {
+      logError("ajustes", "logs_configurar failed", e);
+      showToast(tx`No se pudo cambiar el registro: ${String(e)}`);
+    }
+    await leerEstadoLogs();
+  });
+  btnLogsCopiar?.addEventListener("click", async () => {
+    if (!esTauri) return showToast(tx("Solo disponible en la aplicación de escritorio."));
+    try {
+      await vaciarLogs();
+      const entorno = `idioma=${document.documentElement.lang || "es"} | pantalla=${window.screen.width}x${window.screen.height}@${window.devicePixelRatio}x | tema=${leerTema()}`;
+      const informe = await invoke("logs_informe", { entorno, lineas: 200 });
+      await navigator.clipboard.writeText(informe);
+      showToast(tx("Informe de diagnóstico copiado al portapapeles"));
+      void leerEstadoLogs();
+    } catch (e) {
+      logError("ajustes", "logs_informe failed", e);
+      showToast(tx`No se pudo copiar el informe: ${String(e)}`);
+    }
+  });
+  btnLogsCarpeta?.addEventListener("click", async () => {
+    if (!esTauri) return showToast(tx("Solo disponible en la aplicación de escritorio."));
+    try {
+      await vaciarLogs();
+      await invoke("logs_abrir_carpeta");
+    } catch (e) {
+      logError("ajustes", "logs_abrir_carpeta failed", e);
+      showToast(tx`No se pudo abrir la carpeta de logs: ${String(e)}`);
+    }
+  });
+  void leerEstadoLogs();
 
   // Tarjeta sobre el juego al llegar un favorito a su objetivo. Clave propia: 'ajustes' la reescribe el overlay.
   const casillaAvisoFavoritos = document.getElementById("setting-aviso-favoritos");
@@ -6183,6 +6250,8 @@ traducirPagina();
           builds: realEstadoPob?.builds ?? [],
           buildActiva: realBuildPob,
           infoBuild: realInfoBuild,
+          cuenta: String(realStash?.cuentaPoe || ""),
+          liga: String(realStash?.ligaTrade || ""),
         }),
         leer: async () => {
           const ninja = controladorReal?.obtenerNinja();

@@ -252,6 +252,8 @@ export interface EstadoBuildsPersonaje {
   builds: BuildPob[];
   buildActiva: string;
   infoBuild?: InfoBuildPob | null;
+  cuenta?: string;
+  liga?: string;
 }
 
 export interface ComparacionStats {
@@ -1538,16 +1540,26 @@ export function crearPersonaje(
   const optimizadorEl = raizVista.querySelector<HTMLElement>('#personaje-optimizador');
   const ficha = crearFicha(raizVista);
 
-  cabeceraEl.innerHTML = `<div class="panel pj-header">
-      <div class="pj-header-main">
-        <div class="pj-avatar" data-pj="avatar" aria-hidden="true"></div>
-        <div class="pj-identity">
-          <div class="pj-title-row">
-            <h1 class="view-title" id="heading-personaje" data-pj="nombre">${tx`Personaje`}</h1>
-            <span class="tag" data-pj="nivel" hidden></span>
-            <span class="tag tag-gold" data-pj="clase" hidden></span>
+  cabeceraEl.innerHTML = `<div class="panel char-banner pj-header">
+      <div class="char-arte" data-pj="arte" aria-hidden="true"></div>
+      <div class="char-identity pj-header-main">
+        <div class="char-avatar">
+          <div class="char-emblem" data-pj="avatar" aria-hidden="true">
+            <svg viewBox="0 0 44 44">
+              <polygon points="22,3 41,22 22,41 3,22" fill="rgba(110,85,50,0.14)" stroke="#A88754" stroke-width="1.4"/>
+              <polygon points="22,8 36,22 22,36 8,22" fill="none" stroke="#6E5532" stroke-width="1"/>
+              <text data-pj="iniciales" x="22" y="26" text-anchor="middle" fill="#EDE2CC" style="font-family: var(--font-display)" font-size="13" font-weight="700" letter-spacing="1">PJ</text>
+            </svg>
           </div>
-          <div class="pj-sub c-muted" data-pj="sub"></div>
+          <div class="char-nivel num" data-pj="nivel" hidden></div>
+        </div>
+        <div class="pj-identity">
+          <div class="char-name-row">
+            <h1 class="char-name" id="heading-personaje" data-pj="nombre">${tx`Personaje`}</h1>
+          </div>
+          <div class="char-clase" data-pj="clase" hidden></div>
+          <div class="char-meta" data-pj="meta" hidden></div>
+          <div class="pj-sub c-muted" data-pj="sub" hidden></div>
         </div>
       </div>
       <div class="pj-header-actions">
@@ -1595,10 +1607,14 @@ export function crearPersonaje(
       <div class="pj-import-status c-muted" data-pj="import-estado" role="status" hidden></div>
     </form>`;
 
+  const bannerEl = cabeceraEl.querySelector<HTMLElement>('.pj-header')!;
+  const arteEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="arte"]')!;
   const avatarEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="avatar"]')!;
+  const inicialesEl = cabeceraEl.querySelector<SVGTextElement>('[data-pj="iniciales"]')!;
   const nombreEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="nombre"]')!;
   const nivelEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="nivel"]')!;
   const claseEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="clase"]')!;
+  const metaEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="meta"]')!;
   const subEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="sub"]')!;
   const buildWrapEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="build-wrap"]')!;
   const selectorEl = cabeceraEl.querySelector<HTMLSelectElement>('[data-pj="selector"]')!;
@@ -1651,35 +1667,54 @@ export function crearPersonaje(
     const info = datos?.build ?? est.infoBuild ?? undefined;
     const clase = info?.ascendencia && info.ascendencia !== 'None' ? info.ascendencia : (info?.clase ?? '');
     const retratos = retratosClase as Record<string, (string | number)[]>;
-    const celda = (info?.ascendencia && retratos[info.ascendencia]) || (info?.clase && retratos[info.clase]) || undefined;
+    const nombreArte = (info?.ascendencia && retratos[info.ascendencia] ? info.ascendencia : '')
+      || (info?.clase && retratos[info.clase] ? info.clase : '');
+    const celda = nombreArte ? retratos[nombreArte] : undefined;
     const urlRetrato = celda ? urlArte(`background-${String(celda[0])}`) : undefined;
 
+    const cuenta = String(est.cuenta ?? '').trim();
+    const nombreCuenta = cuenta.replace(/#\d+$/, '');
+    const nombreBuild = actual?.nombre || info?.nombre || '';
+    const nombre = nombreCuenta || nombreBuild || tx('Personaje');
+    inicialesEl.textContent = nombre.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2).toUpperCase() || 'PJ';
+
+    bannerEl.classList.toggle('con-arte-clase', Boolean(urlRetrato));
     if (celda && urlRetrato) {
       const [, x, y, lado, ancho, alto, caraX = 0.48, caraY = 0.29] = celda as [string, number, number, number, number, number, number?, number?];
-      const px = avatarEl.clientWidth || 44;
+      // Fondo difuminado de ascendencia (misma fórmula que Inicio).
+      arteEl.style.backgroundImage = `url("${urlRetrato}")`;
+      arteEl.style.setProperty('--arte-ancho', String(ancho / lado));
+      arteEl.style.setProperty('--arte-alto', String(alto / lado));
+      arteEl.style.setProperty('--arte-x', String(x / lado));
+      arteEl.style.setProperty('--arte-cara', String(y / lado + caraY));
+      // Avatar circular compacto con retrato centrado en la cara (50px).
+      const px = avatarEl.clientWidth || 50;
       const zoom = 0.18;
       const k = px / (lado * zoom);
       const ox = x + lado * (caraX - zoom / 2);
       const oy = y + lado * (caraY - zoom * 0.4);
-      avatarEl.textContent = '';
       avatarEl.style.backgroundImage = `url("${urlRetrato}")`;
       avatarEl.style.backgroundSize = `${ancho * k}px ${alto * k}px`;
       avatarEl.style.backgroundPosition = `${-ox * k}px ${-oy * k}px`;
-      avatarEl.classList.add('has-art');
+      avatarEl.classList.add('con-retrato');
+      avatarEl.title = nombreArte;
     } else {
-      const iniciales = (actual?.nombre || info?.nombre || 'PJ').slice(0, 2).toUpperCase();
+      arteEl.style.removeProperty('background-image');
       avatarEl.style.removeProperty('background-image');
       avatarEl.style.removeProperty('background-size');
       avatarEl.style.removeProperty('background-position');
-      avatarEl.innerHTML = `<span>${esc(iniciales)}</span>`;
-      avatarEl.classList.remove('has-art');
+      avatarEl.classList.remove('con-retrato');
+      avatarEl.removeAttribute('title');
     }
 
-    nombreEl.textContent = actual?.nombre || info?.nombre || tx('Personaje');
+    nombreEl.textContent = nombre;
     if (info?.nivel) {
-      nivelEl.textContent = tx`Nv. ${info.nivel}`;
+      nivelEl.textContent = String(info.nivel);
+      nivelEl.title = tx`Nivel ${info.nivel}`;
       nivelEl.hidden = false;
     } else {
+      nivelEl.textContent = '';
+      nivelEl.removeAttribute('title');
       nivelEl.hidden = true;
     }
     if (clase) {
@@ -1689,14 +1724,23 @@ export function crearPersonaje(
       claseEl.hidden = true;
     }
 
-    const detalles: string[] = [];
-    if (datos?.fullDps) detalles.push('Full DPS');
-    else if (datos?.principal || info?.habilidad) detalles.push(datos?.principal || info?.habilidad || '');
+    const aviso = !est.instalado
+      ? tx('Sin PoB2 instalado: instala o descarga el motor en Ajustes › Builds')
+      : !est.buildActiva
+        ? tx('Importa un código de PoB2 / poe.ninja o un enlace de pobb.in / pastebin.com')
+        : '';
+    subEl.textContent = aviso;
+    subEl.hidden = !aviso;
+
+    const columnas: string[] = [];
+    if (est.liga) columnas.push(`<span>${tx`Liga`} <strong>${esc(est.liga)}</strong></span>`);
+    if (nombreCuenta && nombreBuild) columnas.push(`<span>${tx`Build`} <strong>${esc(nombreBuild)}</strong></span>`);
+    const habilidad = datos?.fullDps ? 'Full DPS' : (datos?.principal || info?.habilidad || '');
+    if (habilidad) columnas.push(`<span>${tx`Habilidad`} <strong>${esc(habilidad)}</strong></span>`);
     const enemigo = nombreEnemigo(info?.enemigo);
-    if (enemigo) detalles.push(enemigo);
-    if (!est.instalado) detalles.push(tx('Sin PoB2 instalado: instala o descarga el motor en Ajustes › Builds'));
-    else if (!est.buildActiva) detalles.push(tx('Importa un código de PoB2 / poe.ninja o un enlace de pobb.in / pastebin.com'));
-    subEl.textContent = detalles.join(' · ');
+    if (enemigo) columnas.push(`<span>${tx`Enemigo`} <strong>${esc(enemigo)}</strong></span>`);
+    metaEl.innerHTML = columnas.join('');
+    metaEl.hidden = columnas.length === 0;
 
     if (est.builds.length > 0) {
       selectorEl.innerHTML = est.builds

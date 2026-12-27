@@ -11,6 +11,7 @@ import { type TipoMod, tipoVisible } from '../mods-tipo';
 import { marcarPorPeso, poolParaPesos } from '../pesos';
 import { variantesParaRolls } from '../rolls-unico';
 import { aplicarModo, minimoSegunModo } from '../amplio';
+import { alternarFiltroConExclusion } from '../filtros-propiedades';
 import { analizarCrafteo, esCrafteable, type EstadoCrafteo, type RespuestaModsPob } from '../crafteo';
 import { formatearCambio } from '../grafico';
 import { iconoBase } from '../iconos-bases';
@@ -75,6 +76,7 @@ import {
 } from '../stash';
 import {
   CLAVE_CAPTURAS_STASH,
+  CLAVE_NOMBRES_STASH,
   combinar,
   corregirCasilla,
   guardarPublicas,
@@ -1191,9 +1193,8 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   }
 
   function alternarFiltroTrade(indice: number, activo: boolean): void {
-    const f = filtrosTrade[indice];
-    if (!f) return;
-    f.activo = activo;
+    if (!filtrosTrade[indice]) return;
+    alternarFiltroConExclusion(filtrosTrade, indice, activo);
     notificarTrade();
   }
 
@@ -2325,6 +2326,10 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   window.addEventListener('storage', (ev) => {
     if (ev.key === CLAVE_CAPTURAS_STASH) {
       void recalcularStash('lectura').catch(() => {});
+      return;
+    }
+    if (ev.key === CLAVE_NOMBRES_STASH) {
+      void recalcularStash('correccion').catch(() => {});
       return;
     }
     if (ev.key === CLAVE_HISTORICO_STASH) {
