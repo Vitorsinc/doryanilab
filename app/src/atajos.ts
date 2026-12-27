@@ -55,8 +55,8 @@ export function validarAtajos(atajos: Record<AccionAtajo, string>): string | und
   if (Object.entries(atajos).some(([k, v]) => k !== 'atajoAnalizar' && v === COPIA_JUEGO)) return tx('Ctrl+C es la copia del juego: solo sirve para analizar');
   const analizar = atajos.atajoAnalizar;
   if (analizar !== COPIA_JUEGO && /(^|\+)KeyC$/.test(analizar)) return tx('Con la tecla C, el atajo de analizar solo puede ser Ctrl+C');
-  if (analizar && !/^(.*\+)?F\d+$/.test(analizar) && !/(Ctrl|Alt|Super)\+/.test(analizar)) {
-    return tx('Usa una tecla de función (F1…F12) o una combinación con Ctrl o Alt: una tecla suelta te impediría escribir en el juego');
+  if (analizar && !/^(.*\+)?F\d+$/.test(analizar) && !/(Ctrl|Alt|Shift|Super)\+/.test(analizar)) {
+    return tx('Usa una tecla de función (F1…F12) o una combinación con Ctrl, Alt o Shift: una tecla suelta te impediría escribir en el juego');
   }
   if (new Set(usados).size !== usados.length) return tx('Dos acciones no pueden usar el mismo atajo');
   return undefined;

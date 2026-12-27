@@ -2,8 +2,9 @@
 // agrupa la columna de premios y estima su valor usando los precios ya descargados de poe.ninja.
 // Lógica pura, sin DOM ni Tauri.
 import { tx } from './i18n';
+import { LOCAL } from './i18n';
 import { claseDeBase, listarBasesIncluidas } from './bases';
-import { Divisas, type Ninja } from './ninja';
+import { abreviar, Divisas, type Ninja } from './ninja';
 
 export interface LineaOcr {
   texto: string;
@@ -483,6 +484,38 @@ export function consultaGemaRuneshape(
     query: { status: { option: opciones.estado }, type: tipo, filters },
     sort: { price: 'asc' },
   };
+}
+
+/**
+ * Redondeo compacto para las etiquetas del libro de Expedición: como mucho 1 decimal, y si la parte decimal
+ * llega a ,9 (p. ej. 0,9 / 4,92 / 0,86) se redondea hacia arriba al siguiente entero.
+ */
+export function redondearLibro(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return '0';
+  if (n >= 999.5) {
+    const miles = n / 1000;
+    const d1 = Math.round(miles * 10) / 10;
+    const v = miles >= 9.95 || Math.round((d1 % 1) * 10) === 9 ? Math.ceil(d1) : d1;
+    return `${v.toLocaleString(LOCAL)}k`;
+  }
+  if (n >= 100) return Math.round(n).toLocaleString(LOCAL);
+  const d1 = Math.round(n * 10) / 10;
+  if (d1 === 0) return Number(n.toFixed(2)).toLocaleString(LOCAL);
+  const v = Math.round((d1 % 1) * 10) === 9 ? Math.ceil(d1) : d1;
+  return v.toLocaleString(LOCAL);
+}
+
+/** Formatea un precio del libro de Expedición usando la misma divisa que `precioEn`, pero con `redondearLibro`. */
+export function formatearPrecioLibro(divisas: Divisas, valorPrimaria: number, moneda?: string): string {
+  const tasa = moneda === divisas.primaria ? 1 : divisas.tasas.get(moneda ?? '');
+  if (moneda && tasa) {
+    return `${redondearLibro(valorPrimaria * tasa)} ${abreviar(moneda)}`;
+  }
+  const sec = divisas.tasas.get(divisas.menor);
+  if (valorPrimaria < 1 && sec) {
+    return `${redondearLibro(valorPrimaria * sec)} ${abreviar(divisas.menor)}`;
+  }
+  return `${redondearLibro(valorPrimaria)} ${abreviar(divisas.primaria)}`;
 }
 
 /**

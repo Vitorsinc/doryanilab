@@ -111,17 +111,17 @@ describe('etiquetas-pos — posicionamiento sobre el juego', () => {
   it('en modo libro (Expedición) ocupa desde el fin del texto hasta el borde derecho del libro y encoge textos largos', () => {
     const corta: EtiquetaRune = {
       ...BASE,
-      texto: '40 ex',
+      texto: '4,5 ex',
       modo: 'libro',
     };
     const pos = posicionarEtiqueta(corta, 1, 2560, 1440);
-    const fontBase = 1440 * 0.0115;
+    const fontBase = 1440 * 0.015;
 
     expect(pos.libro).toBe(true);
     expect(pos.fontSize).toBeCloseTo(fontBase, 5);
-    expect(pos.left).toBeCloseTo(524 + 191 + 1440 * 0.003, 5);
+    expect(pos.left).toBeCloseTo(524 + 191 + 1440 * 0.0025, 5);
     expect(pos.ancho).toBeDefined();
-    expect(pos.left + pos.ancho!).toBeCloseTo(1440 * 0.543, 5);
+    expect(pos.left + pos.ancho!).toBeCloseTo(1440 * 0.545, 5);
     expect(pos.alturaMinima).toBeCloseTo(fontBase + 8, 5);
     expect(pos.top + pos.alturaMinima / 2).toBeCloseTo(268 + 20 / 2, 5);
 
@@ -149,8 +149,8 @@ describe('etiquetas-pos — posicionamiento sobre el juego', () => {
     // Con dpr 1,5 las coordenadas se dividen y la fuente depende solo del alto en CSS.
     const posDpr = posicionarEtiqueta({ ...corta, x: 786, y: 402, ancho: 287, alto: 30 }, 1.5, 1705, 1440);
     expect(posDpr.libro).toBe(true);
-    expect(posDpr.left).toBeCloseTo(786 / 1.5 + 287 / 1.5 + 1440 * 0.003, 5);
-    expect(posDpr.left + posDpr.ancho!).toBeCloseTo(1440 * 0.543, 5);
+    expect(posDpr.left).toBeCloseTo(786 / 1.5 + 287 / 1.5 + 1440 * 0.0025, 5);
+    expect(posDpr.left + posDpr.ancho!).toBeCloseTo(1440 * 0.545, 5);
     expect(posDpr.top + posDpr.alturaMinima / 2).toBeCloseTo(402 / 1.5 + 30 / 1.5 / 2, 5);
   });
 });

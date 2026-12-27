@@ -1,3 +1,13 @@
+New in 0.12.2:
+### History
+- Items you check on the trade site (opening an offer or finishing a search in Price Check and the overlay) are saved with their price.
+
+### Settings
+- Shortcuts: “Analyze item” accepts Shift + key.
+
+### Expedition
+- Book price tags fit on a single row, larger and with the abbreviated decimal.
+
 New in 0.12.1:
 ### Price Check
 - State filters: “Modifiable” (on by default for clean items), “Fractured” and “Vaal-cultivated Unique” / “Non-Vaal-cultivated Unique”.

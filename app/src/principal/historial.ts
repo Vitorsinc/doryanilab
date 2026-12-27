@@ -80,6 +80,35 @@ export function actualizarPrecioHistorial(
   return copia;
 }
 
+/**
+ * Guarda un precio obtenido del trade oficial: si el item ya está en el historial actualiza su precio y fuente;
+ * si no estaba, lo añade al principio.
+ */
+export function guardarPrecioTradeEnHistorial(
+  lista: readonly EntradaHistorial[],
+  entrada: EntradaHistorial,
+  precio?: string,
+  limite: number = LIMITE_HISTORIAL,
+): EntradaHistorial[] {
+  const textoNorm = entrada.texto.trim();
+  const idx = lista.findIndex((e) => e.texto.trim() === textoNorm);
+  if (idx >= 0) {
+    if (precio === undefined && (!entrada.icono || lista[idx].icono)) return lista.slice();
+    const copia = lista.slice();
+    copia[idx] = {
+      ...copia[idx],
+      ...(precio !== undefined ? { precio, fuentePrecio: 'trade' as const } : {}),
+      ...(!copia[idx].icono && entrada.icono ? { icono: entrada.icono } : {}),
+    };
+    return copia;
+  }
+  return anadirAlHistorial(
+    lista,
+    { ...entrada, ...(precio !== undefined ? { precio, fuentePrecio: 'trade' as const } : {}) },
+    limite,
+  );
+}
+
 /** De dónde salió el precio guardado. Sin el dato (entradas antiguas), por la rareza: las bases normales van al trade. */
 export function fuenteDePrecio(e: Pick<EntradaHistorial, 'rareza' | 'fuentePrecio'>): FuentePrecio {
   return e.fuentePrecio ?? (e.rareza === 'Rare' || e.rareza === 'Magic' || e.rareza === 'Normal' ? 'trade' : 'ninja');
