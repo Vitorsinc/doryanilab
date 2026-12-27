@@ -200,6 +200,9 @@ export function leerFilas(captura: CapturaTexto): FilaRuneshape[] {
 
   const entradas: Entrada[] = [];
   const conTitulo = captura.lineas.some((l) => TITULO.test(l.texto));
+  // El libro termina en ~0,545 × alto; en capturas completas del juego, un grupo de líneas desconocidas más a la
+  // derecha (p. ej. un tooltip abierto junto al libro y cortado en 0,62 × alto) está fuera del libro.
+  const limiteDer = captura.alto > 0 && captura.ancho >= captura.alto * 1.3 ? captura.alto * 0.55 : Infinity;
   for (const l of unirTrozos(captura.lineas).map(sinRestoFinal)) {
     if (TITULO.test(l.texto)) continue;
     const texto = corregirTextoOcr(l.texto);
@@ -219,6 +222,7 @@ export function leerFilas(captura: CapturaTexto): FilaRuneshape[] {
   entradas.sort((a, b) => a.der - b.der);
   // El interfaz escala con el alto: se mide con el ancho que tendría la captura en 16:9, no con el real (panorámicos).
   const tol = ((captura.alto * 16) / 9) * TOLERANCIA_BORDE_DERECHO;
+  const hayReconocidos = entradas.some((e) => e.premio.tipo !== 'desconocido');
 
   let mejor: Entrada[] = [];
   let mejorReconocidos = 0;
@@ -234,7 +238,7 @@ export function leerFilas(captura: CapturaTexto): FilaRuneshape[] {
     for (let k = i; k < j; k++) {
       if (entradas[k].premio.tipo !== 'desconocido') reconocidos++;
     }
-    if (reconocidos === 0 && !(conTitulo && longitud >= 3)) continue;
+    if (reconocidos === 0 && !(conTitulo && !hayReconocidos && longitud >= 3 && entradas[j - 1].der <= limiteDer)) continue;
 
     const dispersion = entradas[j - 1].der - entradas[i].der;
     const esMejor =

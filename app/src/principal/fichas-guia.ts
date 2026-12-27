@@ -127,6 +127,10 @@ export function fichaItemHtml(f: FichaItem, etiqueta: string, icono?: string, me
 /** Lo que pide la guía para un hueco y, al lado, lo que se lleva puesto. */
 export function fichaPiezaHtml(p: ComparacionPieza, unico: FichaItem | undefined, icono: (f: FichaItem) => string | undefined, montada?: FichaItem): string {
   const deGuia = tx`Guía · ${traducirHueco(p.hueco)}`;
+  if (p.fichaGuia) {
+    const guia = fichaItemHtml(p.fichaGuia, deGuia, icono(p.fichaGuia), false);
+    return `<div>${guia}</div>${p.puesta ? `<div>${fichaItemHtml(p.puesta, tx('Llevas puesto'), icono(p.puesta))}</div>` : ''}`;
+  }
   const marcas = marcasPieza(p, montada);
   const mods = p.mods.map((m, i) => `<p class="is-mod">${esc(m.texto)}${marcas[i]}</p>`).join('');
   const notas = p.notas.map((n) => `<p class="is-tenue">${esc(n)}</p>`).join('');

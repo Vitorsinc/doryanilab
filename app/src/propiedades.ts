@@ -1,6 +1,38 @@
 // Extracción pura de propiedades del texto que copia PoE2 (cliente en inglés):
 // defensas, requisitos, huecos de runa y cálculo de DPS / proyección Q20 de armas.
 
+import { parsearItem } from './item';
+import { leerMapa } from './mapas';
+
+interface DatoWaystone {
+  etiqueta: string;
+  valor: number;
+  texto: string;
+  filtro?: string;
+}
+
+function datosWaystone(texto: string): DatoWaystone[] {
+  const item = parsearItem(texto);
+  if (!item) return [];
+  const { tier, propiedades: p } = leerMapa(item);
+  const datos: DatoWaystone[] = [];
+  function agregar(etiqueta: string, valor: number | undefined, porcentaje: boolean, filtro?: string) {
+    if (valor !== undefined) datos.push({ etiqueta, valor, texto: porcentaje ? `${valor}%` : String(valor), filtro });
+  }
+  agregar('Waystone Tier', tier, false, 'map_tier');
+  agregar('Revives Available', p.revives, false, 'map_revives');
+  agregar('Monster Pack Size', p.packSize, true, 'map_packsize');
+  agregar('Monster Effectiveness', p.efectividad, true, 'map_magic_monsters');
+  agregar('Monster Rarity', p.rarezaMonstruos, true, 'map_rare_monsters');
+  agregar('Magic Monsters', p.magicos, true, 'map_magic_monsters');
+  agregar('Rare Monsters', p.raros, true, 'map_rare_monsters');
+  agregar('Item Rarity', p.rareza, true, 'map_iir');
+  agregar('Waystone Drop Chance', p.dropWaystone, true, 'map_bonus');
+  agregar('Item Quantity', p.cantidad, true);
+  agregar('Delirious', p.delirio, true);
+  return datos;
+}
+
 export interface PropiedadesArma {
   fisico?: [number, number];
   elemental: Array<[number, number]>;
@@ -17,6 +49,7 @@ export interface PropiedadesArma {
 }
 
 export interface Propiedades {
+  waystone?: DatoWaystone[];
   rareza?: string;
   nivelItem?: number;
   nivelRequerido?: number;
@@ -102,6 +135,9 @@ function leerPropiedadesInterno(textoCrudo: string): Propiedades {
   if (!lineaClase && !lineaRareza) return {};
 
   const prop: Propiedades = {};
+  if (/^Item Class:\s*Waystones?$/i.test(lineaClase ?? '') || cabecera.some(l => /Waystone \(Tier \d+\)/i.test(l))) {
+    prop.waystone = datosWaystone(texto);
+  }
   if (lineaRareza) {
     const rareza = lineaRareza.replace(/^Rarity:\s*/, '').trim();
     if (rareza) prop.rareza = rareza;
@@ -333,7 +369,9 @@ export function formatearPropiedades(
     grupoRunas.push({ etiqueta: 'Rune Sockets', valor: '0', tipo: 'normal' });
   }
 
-  const grupoStats: LineaPropiedad[] = [];
+  const grupoStats: LineaPropiedad[] = (prop.waystone ?? []).map(d => ({
+    etiqueta: d.etiqueta, valor: d.texto, tipo: 'normal',
+  }));
   const extraQ20 = (v: number | undefined) => (v === undefined ? {} : { extra: `Q20 ${v}` });
   if (prop.nivelGema !== undefined) {
     const tipoNivel: TipoLineaPropiedad = esAumentado(texto, /^\s*Level:[^\r\n]*\(augmented\)/im) ? 'mod' : 'normal';

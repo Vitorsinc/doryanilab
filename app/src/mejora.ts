@@ -701,10 +701,11 @@ export function perdidosHtml(modsItem: readonly string[], ref: ReferenciaEquipad
   return perdidosPlegadosHtml(titulo, filas, ayuda);
 }
 
-/** Lo que se pierde, en una línea desplegable: cerrada por defecto y se recuerda si el usuario la deja abierta (los repintados no la cierran). */
-export function perdidosPlegadosHtml(titulo: string, filas: string, atributos = ''): string {
-  const abierto = leerPerdidosAbierto() ? ' open' : '';
-  return `<details class="perdidos" data-perdidos${abierto}${atributos}><summary class="perdidos-tit">${titulo}</summary>${filas}</details>`;
+/** Lo que se pierde, en una línea desplegable: cerrada por defecto. Con `recordar = true` recuerda si el usuario la deja abierta. */
+export function perdidosPlegadosHtml(titulo: string, filas: string, atributos = '', recordar = true): string {
+  const abierto = recordar && leerPerdidosAbierto() ? ' open' : '';
+  const marca = recordar ? ' data-perdidos' : '';
+  return `<details class="perdidos"${marca}${abierto}${atributos}><summary class="perdidos-tit">${titulo}</summary>${filas}</details>`;
 }
 
 // ---- Ofertas del trade comparadas con el item del price check ----

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actualizarBase, ajustarBase, calcularBeneficio, formatearDuracion, mapasMedidos, minutosSegundos, muertesPersonaje, resumirSesion, tipoArea } from './sesion';
+import { actualizarBase, ajustarBase, calcularBeneficio, formatearDuracion, mapasMedidos, minutosSegundos, muertesPersonaje, resumirSesion, siguienteBase, tipoArea } from './sesion';
 
 describe('sesión desde Client.txt', () => {
   it('clasifica las áreas', () => {
@@ -146,6 +146,44 @@ describe('ajustarBase', () => {
 
   it('corregir un hueco o quitar una pestaña no cambia el beneficio', () => {
     expect(ajustarBase(base, [{ antes: antes(30, '19T00:10'), valor: 0, ajeno: true }], inicio).total).toBe(70);
+  });
+});
+
+describe('siguienteBase', () => {
+  const inicio = '2026/12/19 10:00:00';
+  const fechaLocal = (h: number, m: number) => new Date(2026, 11, 19, h, m, 0).toISOString();
+
+  it('ignora lecturas anteriores al inicio de la sesión sin marcarlas como procesadas', () => {
+    const r = siguienteBase(null, {
+      inicio,
+      liga: 'L',
+      total: 100,
+      fecha: fechaLocal(9, 55),
+      cambios: [{ valor: 100 }],
+    });
+    expect(r).toEqual({ base: null, procesada: false });
+  });
+
+  it('marca como procesada la primera lectura y evita reaplicar cambios en refrescos posteriores', () => {
+    const cambios = [{ valor: 20 }];
+    const r1 = siguienteBase(null, { inicio, liga: 'L', total: 100, fecha: fechaLocal(10, 5), cambios });
+    expect(r1.procesada).toBe(true);
+    expect(r1.base?.total).toBe(100);
+
+    // En un refresco posterior ya sin cambios pendientes, la base no se mueve.
+    const r2 = siguienteBase(r1.base, { inicio, liga: 'L', total: 100, fecha: fechaLocal(10, 5) });
+    expect(r2.procesada).toBe(true);
+    expect(r2.base).toBe(r1.base);
+  });
+
+  it('ajusta la base una sola vez cuando entra una pestaña nueva en una lectura posterior', () => {
+    const base = { inicio, liga: 'L', total: 100, fecha: fechaLocal(10, 5) };
+    const r1 = siguienteBase(base, { inicio, liga: 'L', total: 115, fecha: fechaLocal(10, 20), cambios: [{ valor: 15 }] });
+    expect(r1.procesada).toBe(true);
+    expect(r1.base?.total).toBe(115);
+
+    const r2 = siguienteBase(r1.base, { inicio, liga: 'L', total: 115, fecha: fechaLocal(10, 20) });
+    expect(r2.base?.total).toBe(115);
   });
 });
 

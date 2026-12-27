@@ -23,6 +23,55 @@ pub fn zona_libro(ancho: usize, alto: usize) -> (f32, f32, f32, f32) {
     (0.0, 0.07, x1, 0.75)
 }
 
+/// Cabecera superior centrada donde aparece el rótulo «TEMPLE CONSOLE» (texto oscuro sobre cinta dorada).
+/// Escala con el alto de la ventana para funcionar igual en 16:9, 21:9 y 32:9.
+pub fn zona_cabecera_templo(ancho: usize, alto: usize) -> (f32, f32, f32, f32) {
+    if ancho == 0 || alto == 0 {
+        return (0.35, 0.0, 0.65, 0.065);
+    }
+    let medio = (0.18 * alto as f32 / ancho as f32).min(0.5);
+    (0.5 - medio, 0.0, 0.5 + medio, 0.065)
+}
+
+/// true si el OCR de la cabecera superior corresponde a la consola del templo («TEMPLE CONSOLE»).
+/// Tolera letras partidas en la cinta dorada (en capturas reales Windows OCR llega a leer «TEM CONSOLF»).
+pub fn es_cabecera_templo(lineas: &[Linea]) -> bool {
+    let todo: String = lineas
+        .iter()
+        .map(|l| l.texto.as_str())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_ascii_lowercase();
+    (todo.contains("tem") || todo.contains("emple")) && todo.contains("consol")
+}
+
+/// Firma ligera (16×12) de la columna de cartas y el tablero para detectar cambios en la consola de Xipocado
+/// (al pulsar una carta o al colocar salas en las casillas verdes).
+pub fn firma_xipocado(rgb: &[u8], ancho: usize, alto: usize) -> Vec<u8> {
+    const COLUMNAS: usize = 16;
+    const FILAS: usize = 12;
+    let a = alto as f32;
+    let x0 = (0.08 * a) as usize;
+    let x1 = ((ancho as f32 * 0.5 + 0.48 * a) as usize).min(ancho);
+    let (y0, y1) = ((0.12 * a) as usize, ((0.84 * a) as usize).min(alto));
+    if rgb.len() != ancho * alto * 3 || x1 < x0 + COLUMNAS || y1 < y0 + FILAS {
+        return Vec::new();
+    }
+    let mut firma = Vec::with_capacity(COLUMNAS * FILAS);
+    for f in 0..FILAS {
+        let (fy0, fy1) = (y0 + (y1 - y0) * f / FILAS, y0 + (y1 - y0) * (f + 1) / FILAS);
+        for c in 0..COLUMNAS {
+            let (cx0, cx1) = (x0 + (x1 - x0) * c / COLUMNAS, x0 + (x1 - x0) * (c + 1) / COLUMNAS);
+            let mut suma = 0u32;
+            for y in fy0..fy1 {
+                suma += rgb[(y * ancho + cx0) * 3..(y * ancho + cx1) * 3].iter().map(|&v| v as u32).sum::<u32>();
+            }
+            firma.push((suma / ((fy1 - fy0) * (cx1 - cx0) * 3) as u32) as u8);
+        }
+    }
+    firma
+}
+
 /// Por debajo de este alto de recorte el texto es tan pequeño que el OCR falla más: se amplía antes de leer.
 const ALTO_MINIMO_OCR: usize = 1100;
 
@@ -506,6 +555,32 @@ mod tests {
         assert!(recortar(&rgb, 5, 2, (0.0, 0.0, 1.0, 1.0)).is_none());
     }
 
+    #[test]
+    fn detecta_cabecera_del_templo() {
+        assert!(es_cabecera_templo(&[l("TEMPLE CONSOLE")]));
+        assert!(es_cabecera_templo(&[l("TEM CONSOLF")]));
+        assert!(es_cabecera_templo(&[l("Temple"), l("Console")]));
+        assert!(es_cabecera_templo(&[l("Consola del Templo")]));
+        assert!(!es_cabecera_templo(&[l("TEMPLE MODS")]));
+        assert!(!es_cabecera_templo(&[l("BUY OR SELL")]));
+
+        let z16 = zona_cabecera_templo(2560, 1440);
+        let z21 = zona_cabecera_templo(3440, 1440);
+        // Mismo ancho en píxeles centrado en 16:9 y 21:9.
+        let w16 = (z16.2 - z16.0) * 2560.0;
+        let w21 = (z21.2 - z21.0) * 3440.0;
+        assert!((w16 - w21).abs() < 1.0);
+
+        let (w, h) = (320, 180);
+        let base = vec![30u8; w * h * 3];
+        let mut cambiado = base.clone();
+        for y in 40..120 {
+            cambiado[(y * w + 80) * 3..(y * w + 160) * 3].fill(180);
+        }
+        assert_eq!(diferencia(&firma_xipocado(&base, w, h), &firma_xipocado(&base, w, h)), 0.0);
+        assert!(diferencia(&firma_xipocado(&base, w, h), &firma_xipocado(&cambiado, w, h)) > 10.0);
+    }
+
     /// Compara a mano las firmas de varias capturas: OMP_PRUEBA_FIRMA=a.png;b.png cargo test firma_real -- --ignored --nocapture
     #[test]
     #[ignore]
@@ -553,5 +628,19 @@ mod tests {
             println!("{:>5} {:>5} {:>4}x{:<3} {}", l.y, l.x, l.ancho, l.alto, l.texto);
         }
         assert!(!lineas.is_empty());
+    }
+
+    /// Prueba a mano la cabecera del templo: OMP_PRUEBA_OCR=ruta.png cargo test templo_real -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    #[cfg(windows)]
+    fn templo_real() {
+        let ruta = std::env::var("OMP_PRUEBA_OCR").expect("falta OMP_PRUEBA_OCR");
+        let (rgb, ancho, alto) = abrir_png(&ruta);
+        let lineas = leer_claro(&rgb, ancho, alto, zona_cabecera_templo(ancho, alto)).unwrap();
+        for l in &lineas {
+            println!("{:>5} {:>5} {:>4}x{:<3} {}", l.y, l.x, l.ancho, l.alto, l.texto);
+        }
+        assert!(es_cabecera_templo(&lineas));
     }
 }

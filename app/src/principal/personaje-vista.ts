@@ -36,6 +36,7 @@ import { crearMapaArbol, type NodoMapa } from './arbol-guia';
 import { nombreEnemigo } from './calculo-vista';
 import { type CambioGuia, marcasPieza, rellenarCambios, type ResultadoCambio } from './cambios-guia';
 import { crearFicha, fichaGemaHtml, fichaItemHtml, fichaPiezaHtml } from './fichas-guia';
+import type { OpcionesEnlaceTradeGuia } from '../trade-guia';
 import {
   deltaPieza,
   deltaSkill,
@@ -270,11 +271,17 @@ export interface OpcionesPersonaje {
   pegarCodigo: (nombre: string, codigo: string, mantenerCalculo?: boolean) => Promise<string>;
   cargarPlanificador: (contenido: string, archivo: string) => Promise<string>;
   releer: () => Promise<string>;
-  /** Guías del planificador del juego; null si no hay PoB2 o build activa. */
+  /** Guías del planificador del juego y guías importadas; null si no hay PoB2 o build activa. */
   guias: () => Promise<Guia[] | null>;
+  /** Importa un archivo `.build` como guía en DoryaniLab (sin tocar las del juego). */
+  importarGuia?: (contenido: string, archivo: string) => Promise<Guia>;
+  /** Importa otro personaje (código PoB2 / poe.ninja o enlace pobb.in / pastebin) como guía. */
+  importarGuiaCodigo?: (nombre: string, codigo: string) => Promise<Guia>;
+  /** Borra una guía importada en DoryaniLab. */
+  borrarGuia?: (archivo: string) => Promise<void>;
   compararGuia: (archivo: string) => Promise<RespuestaGuia>;
   calcularCambiosGuia: (cambios: CambioGuia[]) => Promise<ResultadoCambio[]>;
-  buscarPiezaGuia: (pieza: ComparacionPieza) => Promise<void>;
+  buscarPiezaGuia: (pieza: ComparacionPieza, opciones?: OpcionesEnlaceTradeGuia) => Promise<void>;
   leerImpactoEquipo?: () => Promise<ImpactoEquipoPersonaje | null>;
   leerImpactoGema?: (grupo: number, gema: number) => Promise<ImpactoGemaPersonaje | null>;
   leerOptimizador?: (prioridad: 'equilibrado' | 'dano' | 'defensa') => Promise<ResultadoOptimizador | null>;
@@ -1447,13 +1454,29 @@ export function resumenGuiaHtml(c: ComparacionGuia, guia?: Guia): string {
       <span class="pj-guia-kpi-link">${esc(accion)} ›</span>
     </button>`;
 
+  const badge = guia?.tipo === 'pob'
+    ? `<span class="tag tag-gold">${tx`Personaje PoB2`}</span>`
+    : guia?.importada
+      ? `<span class="tag">${tx`Importada`}</span>`
+      : '';
+  const detalle = guia?.subtitulo
+    ? `<span class="c-muted"> · ${esc(guia.subtitulo)}</span>`
+    : guia?.autor
+      ? `<span class="c-muted"> · ${tx`Guía de ${guia.autor}`}</span>`
+      : '';
+
   return `<div class="pj-guia-resumen">
     <div class="pj-guia-resumen-head">
-      <div>
+      <div class="pj-guia-resumen-title">
         <strong>${esc(guia?.nombre ?? tx('Guía'))}</strong>
-        ${guia?.autor ? `<span class="c-muted"> · ${tx`Guía de ${guia.autor}`}</span>` : ''}
+        ${badge}
+        ${detalle}
       </div>
-      <button type="button" class="btn-link" data-pj-quitar-guia>${tx`Quitar guía`}</button>
+      <div class="pj-guia-resumen-actions">
+        <button type="button" class="btn-link" data-pj-abrir-importar-guia>${tx`Importar guía`}</button>
+        ${guia?.importada ? `<button type="button" class="btn-link pj-guia-del-link" data-pj-borrar-guia="${esc(guia.archivo)}">${tx`Borrar guía importada`}</button>` : ''}
+        <button type="button" class="btn-link" data-pj-quitar-guia>${tx`Quitar guía`}</button>
+      </div>
     </div>
     <div class="pj-guia-kpis">
       ${tarjeta('arbol', tx('Pasivas'), c.pasivas.iguales, c.pasivas.total, tx('Ver en Árbol'))}
@@ -1532,8 +1555,10 @@ export function crearPersonaje(
   let guiaActual: { r: RespuestaGuia; c: ComparacionGuia } | null = null;
   let errorGuia = '';
   let cargandoGuia = false;
+  let importModo: 'build' | 'guia' = 'build';
   let claveGuiaPintada = '';
   const montadasGuia = new Map<number, FichaItem>();
+  const desmarcadasGuia = new Map<number, Set<string>>();
   const abiertosArbolGuia = new Set(['p-faltan']);
 
   const raizVista = cabeceraEl.closest<HTMLElement>('.view-section') ?? cabeceraEl;
@@ -1579,30 +1604,31 @@ export function crearPersonaje(
           <span class="pj-field-label">${tx`Guía`}</span>
           <select data-pj="guia" aria-label="${tx`Guía activa`}" title="${tx`Comparar tu personaje con una guía del planificador`}"></select>
         </label>
-        <button type="button" class="pj-import-toggle" data-pj="toggle-importar" title="${tx`Importar o actualizar personaje (código PoB2 / poe.ninja, pobb.in, pastebin o archivo .build)`}">${tx`Importar build`}</button>
+        <button type="button" class="pj-import-toggle" data-pj="toggle-importar" title="${tx`Importar tu personaje o una guía para comparar`}">${tx`Importar`}</button>
       </div>
     </div>
     <form class="panel pj-import-bar" data-pj="import-form" hidden>
       <div class="pj-import-head">
-        <span>${tx`Importar o actualizar personaje`}</span>
+        <div class="pj-import-tabs" role="tablist" aria-label="${tx`Qué quieres importar`}">
+          <button type="button" role="tab" class="pj-import-tab is-active" data-pj-import-modo="build" aria-selected="true">${tx`Mi personaje`}</button>
+          <button type="button" role="tab" class="pj-import-tab" data-pj-import-modo="guia" aria-selected="false">${tx`Guía para comparar`}</button>
+        </div>
         <button type="button" class="btn-link" data-pj="import-cancelar">${tx`Cerrar`}</button>
       </div>
-      <div class="pj-import-section">
-        <span class="pj-field-label">${tx`Código de PoB2 / poe.ninja o enlace de pobb.in / pastebin.com`}</span>
-        <div class="pj-import-fields">
-          <input type="text" data-pj="import-codigo" placeholder="${tx`Pega código de PoB2 / poe.ninja o enlace de pobb.in / pastebin.com`}" autocomplete="off" spellcheck="false" aria-label="${tx`Código o enlace de la build`}">
-          <input type="text" data-pj="import-nombre" maxlength="60" placeholder="${tx`Nombre (opcional)`}" autocomplete="off" spellcheck="false" aria-label="${tx`Nombre de la build`}">
-          <button type="submit" class="btn-primary" data-pj="import-btn">${tx`Guardar build`}</button>
-        </div>
-        <label class="pj-import-check" data-pj="import-mantener-wrap">
-          <input type="checkbox" data-pj="import-mantener-calculo" checked>
-          <span>${tx`Mantener mi Cálculo (habilidad, enemigo y condiciones de la build actual)`}</span>
-        </label>
+      <p class="pj-import-desc c-muted" data-pj="import-desc"></p>
+      <div class="pj-import-fields">
+        <input type="text" data-pj="import-codigo" placeholder="${tx`Pega código de PoB2 / poe.ninja o enlace de pobb.in / pastebin.com`}" autocomplete="off" spellcheck="false" aria-label="${tx`Código o enlace de la build`}">
+        <input type="text" data-pj="import-nombre" maxlength="60" placeholder="${tx`Nombre (opcional)`}" autocomplete="off" spellcheck="false" aria-label="${tx`Nombre de la build`}">
+        <button type="submit" class="btn-primary" data-pj="import-btn">${tx`Guardar personaje`}</button>
       </div>
-      <div class="pj-import-section pj-import-file" data-pj="import-plan-wrap" hidden>
-        <span class="pj-field-label">${tx`Archivo .build del planificador del juego (pasivas y skills sobre tu build)`}</span>
-        <button type="button" data-pj="import-planificador">${tx`Elegir archivo .build`}</button>
-        <input type="file" data-pj="import-archivo" accept=".build" hidden>
+      <label class="pj-import-check" data-pj="import-mantener-wrap">
+        <input type="checkbox" data-pj="import-mantener-calculo" checked>
+        <span>${tx`Mantener mi Cálculo (habilidad, enemigo y condiciones de la build actual)`}</span>
+      </label>
+      <div class="pj-import-file" data-pj="import-guia-file-wrap" hidden>
+        <span class="c-muted">${tx`¿Tienes un archivo .build del planificador del juego?`}</span>
+        <button type="button" data-pj="import-guia">${tx`Elegir archivo .build`}</button>
+        <input type="file" data-pj="guia-archivo" accept=".build" hidden>
       </div>
       <div class="pj-import-status c-muted" data-pj="import-estado" role="status" hidden></div>
     </form>`;
@@ -1624,14 +1650,17 @@ export function crearPersonaje(
   const guiaSelectEl = cabeceraEl.querySelector<HTMLSelectElement>('[data-pj="guia"]')!;
   const toggleImportBtn = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="toggle-importar"]')!;
   const importForm = cabeceraEl.querySelector<HTMLFormElement>('[data-pj="import-form"]')!;
+  const importTabBuild = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj-import-modo="build"]')!;
+  const importTabGuia = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj-import-modo="guia"]')!;
+  const importDesc = cabeceraEl.querySelector<HTMLElement>('[data-pj="import-desc"]')!;
   const importCodigo = cabeceraEl.querySelector<HTMLInputElement>('[data-pj="import-codigo"]')!;
   const importNombre = cabeceraEl.querySelector<HTMLInputElement>('[data-pj="import-nombre"]')!;
   const importMantenerWrap = cabeceraEl.querySelector<HTMLElement>('[data-pj="import-mantener-wrap"]')!;
   const importMantener = cabeceraEl.querySelector<HTMLInputElement>('[data-pj="import-mantener-calculo"]')!;
   const importBtn = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="import-btn"]')!;
-  const importPlanWrap = cabeceraEl.querySelector<HTMLElement>('[data-pj="import-plan-wrap"]')!;
-  const importPlanBtn = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="import-planificador"]')!;
-  const importArchivo = cabeceraEl.querySelector<HTMLInputElement>('[data-pj="import-archivo"]')!;
+  const importGuiaFileWrap = cabeceraEl.querySelector<HTMLElement>('[data-pj="import-guia-file-wrap"]')!;
+  const importGuiaBtn = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="import-guia"]')!;
+  const guiaArchivo = cabeceraEl.querySelector<HTMLInputElement>('[data-pj="guia-archivo"]')!;
   const importCancel = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="import-cancelar"]')!;
   const importEstado = cabeceraEl.querySelector<HTMLElement>('[data-pj="import-estado"]')!;
 
@@ -1752,10 +1781,26 @@ export function crearPersonaje(
     }
     borrarBuildBtn.hidden = !actual?.pegada;
     releerBtn.hidden = !est.instalado || !est.buildActiva;
-    importPlanWrap.hidden = !est.instalado || !est.buildActiva;
-    importMantenerWrap.hidden = !est.buildActiva;
-    toggleImportBtn.textContent = est.buildActiva ? tx('Importar / Actualizar build') : tx('Importar personaje');
+    toggleImportBtn.textContent = est.buildActiva ? tx('Importar') : tx('Importar personaje');
+    sincronizarModoImport();
     pintarSelectorGuia();
+  }
+
+  function sincronizarModoImport(): void {
+    const est = op.estadoBuilds();
+    const puedeGuia = Boolean(est.instalado && est.buildActiva && (op.importarGuiaCodigo || op.importarGuia));
+    if (!puedeGuia) importModo = 'build';
+    importTabGuia.hidden = !puedeGuia;
+    importTabBuild.classList.toggle('is-active', importModo === 'build');
+    importTabBuild.setAttribute('aria-selected', String(importModo === 'build'));
+    importTabGuia.classList.toggle('is-active', importModo === 'guia');
+    importTabGuia.setAttribute('aria-selected', String(importModo === 'guia'));
+    importDesc.textContent = importModo === 'guia'
+      ? tx('Importa otro personaje o una guía para comparar sus items, skills y árbol contra el tuyo sin cambiar tu build actual.')
+      : tx('Carga o actualiza tu personaje desde PoB2, poe.ninja, pobb.in o pastebin.com.');
+    importBtn.textContent = importModo === 'guia' ? tx('Guardar guía') : tx('Guardar personaje');
+    importMantenerWrap.hidden = importModo !== 'build' || !est.buildActiva;
+    importGuiaFileWrap.hidden = importModo !== 'guia' || !op.importarGuia;
   }
 
   function pintarStats(): void {
@@ -1886,19 +1931,52 @@ export function crearPersonaje(
   function pintarGuiaTab(): void {
     const est = op.estadoBuilds();
     if (!est.instalado || !est.buildActiva) {
-      guiaEl.innerHTML = `<div class="panel pj-empty"><p>${tx`Importa un personaje para compararlo con una guía del planificador del juego.`}</p><button type="button" class="btn-primary" data-pj-abrir-importar>${tx`Importar código o enlace`}</button></div>`;
+      guiaEl.innerHTML = `<div class="panel pj-empty"><p>${tx`Importa un personaje para compararlo con una guía o con otro personaje de PoB2 / poe.ninja.`}</p><button type="button" class="btn-primary" data-pj-abrir-importar>${tx`Importar código o enlace`}</button></div>`;
       return;
     }
+    const btnImportar = (op.importarGuiaCodigo || op.importarGuia)
+      ? `<button type="button" class="btn-primary" data-pj-abrir-importar-guia>${tx`Importar guía`}</button>`
+      : '';
     if (!guiasLista.length) {
-      guiaEl.innerHTML = `<div class="panel guia-vacia">${tx`No hay builds en el planificador del juego. Añade una allí y aparecerá aquí.`}</div>`;
+      guiaEl.innerHTML = `${errorGuia ? `<div class="trade-error-box">${esc(errorGuia)}</div>` : ''}<div class="panel pj-guia-picker">
+        <div class="pj-guia-picker-head">
+          <div class="panel-title"><span>${tx`Guía o personaje de referencia`}</span></div>
+          ${btnImportar}
+        </div>
+        <p class="c-muted">${tx`No hay guías todavía. Importa otro personaje (código PoB2 / poe.ninja o enlace pobb.in / pastebin), añade un .build del planificador del juego o importa un archivo .build.`}</p>
+      </div>`;
       return;
     }
     if (!guiaElegida || !guiasLista.some((g) => g.archivo === guiaElegida)) {
-      guiaEl.innerHTML = `<div class="panel pj-guia-picker">
-        <div class="panel-title"><span>${tx`Elige una guía del planificador`}</span></div>
-        <p class="c-muted">${tx`Al activar una guía verás aquí qué mejorar a continuación, y además se marcarán los cambios directamente en Equipo, Skills y Árbol.`}</p>
-        <div class="pj-guia-picker-list">${guiasLista.map((g) =>
-          `<button type="button" class="pj-guia-opt" data-pj-elegir-guia="${esc(g.archivo)}"><strong>${esc(g.nombre)}</strong>${g.autor ? `<span class="c-muted">${tx`Guía de ${g.autor}`}</span>` : ''}</button>`).join('')}</div>
+      guiaEl.innerHTML = `${errorGuia ? `<div class="trade-error-box">${esc(errorGuia)}</div>` : ''}<div class="panel pj-guia-picker">
+        <div class="pj-guia-picker-head">
+          <div class="panel-title"><span>${tx`Elige una guía o personaje de referencia`}</span></div>
+          ${btnImportar}
+        </div>
+        <p class="c-muted">${tx`Al activar una guía o personaje verás aquí qué mejorar a continuación, y además se compararán sus items, skills y árbol directamente contra los tuyos.`}</p>
+        <div class="pj-guia-picker-list">${guiasLista.map((g) => {
+          const badge = g.tipo === 'pob'
+            ? ` <span class="tag tag-gold">${tx`Personaje PoB2`}</span>`
+            : g.importada
+              ? ` <span class="tag">${tx`Importada`}</span>`
+              : '';
+          const sub = g.subtitulo
+            ? `<span class="c-muted">${esc(g.subtitulo)}</span>`
+            : g.autor
+              ? `<span class="c-muted">${tx`Guía de ${g.autor}`}</span>`
+              : '';
+          return `<div class="pj-guia-opt-wrap">
+            <button type="button" class="pj-guia-opt" data-pj-elegir-guia="${esc(g.archivo)}">
+              <strong>${esc(g.nombre)}${badge}</strong>
+              ${sub}
+            </button>
+            ${g.importada && op.borrarGuia ? `<button type="button" class="btn-icon-clear pj-guia-opt-del" data-pj-borrar-guia="${esc(g.archivo)}" title="${tx`Borrar guía importada`}" aria-label="${tx`Borrar guía importada`}">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/>
+              </svg>
+            </button>` : ''}
+          </div>`;
+        }).join('')}</div>
       </div>`;
       return;
     }
@@ -1914,7 +1992,7 @@ export function crearPersonaje(
     const { r, c } = guiaActual;
     const meta = guiasLista.find((g) => g.archivo === guiaElegida);
     const clave = claveGuiaPintada;
-    guiaEl.innerHTML = resumenGuiaHtml(c, meta) + siguientesHtml(c, op.icono, r.principal) + equipoGuiaHtml(c, op.icono);
+    guiaEl.innerHTML = resumenGuiaHtml(c, meta) + siguientesHtml(c, op.icono, r.principal) + equipoGuiaHtml(c, op.icono, desmarcadasGuia, r.fichas?.unicos);
     const secEq = guiaEl.querySelector<HTMLDetailsElement>('[data-guia-plegado="equipo"]');
     if (secEq) secEq.open = true;
     void rellenarCambios(guiaEl, op.calcularCambiosGuia, () => clave === claveGuiaPintada, (el, { pieza }) => {
@@ -1923,7 +2001,9 @@ export function crearPersonaje(
       if (!pieza || !donde || !c.equipo[i]) return;
       montadasGuia.set(i, pieza);
       const frente = donde.querySelector('[data-guia-frente]');
-      if (frente && !c.equipo[i].unico) frente.innerHTML = frentePiezaHtml(c.equipo[i], pieza);
+      if (frente && !c.equipo[i].unico && !c.equipo[i].fichaGuia) {
+        frente.innerHTML = frentePiezaHtml(c.equipo[i], pieza, true, desmarcadasGuia.get(i));
+      }
       const marcas = marcasPieza(c.equipo[i], pieza);
       donde.querySelectorAll<HTMLElement>('[data-guia-marca]').forEach((m) => { m.innerHTML = marcas[Number(m.dataset.guiaMarca)]; });
     });
@@ -1967,6 +2047,7 @@ export function crearPersonaje(
       cargandoGuia = false;
       claveGuiaPintada = '';
       montadasGuia.clear();
+      desmarcadasGuia.clear();
       if (datos) {
         pintarEquipo();
         pintarSkills();
@@ -1986,6 +2067,7 @@ export function crearPersonaje(
       cargandoGuia = false;
       claveGuiaPintada = `${guiaElegida}:${Date.now()}`;
       montadasGuia.clear();
+      desmarcadasGuia.clear();
       if (datos) {
         pintarEquipo();
         pintarSkills();
@@ -2072,7 +2154,13 @@ export function crearPersonaje(
     }
   });
 
-  const abrirImportar = (abrir: boolean) => {
+  const abrirImportar = (abrir: boolean, modo?: 'build' | 'guia') => {
+    const est = op.estadoBuilds();
+    if (abrir) {
+      const puedeGuia = Boolean(est.instalado && est.buildActiva && (op.importarGuiaCodigo || op.importarGuia));
+      importModo = modo ? (modo === 'guia' && puedeGuia ? 'guia' : 'build') : (tabActual === 'guia' && puedeGuia ? 'guia' : 'build');
+      sincronizarModoImport();
+    }
     importAbierto = abrir;
     importForm.hidden = !abrir;
     if (abrir) {
@@ -2082,6 +2170,19 @@ export function crearPersonaje(
   };
   toggleImportBtn.addEventListener('click', () => abrirImportar(!importAbierto));
   importCancel.addEventListener('click', () => abrirImportar(false));
+
+  importTabBuild.addEventListener('click', () => {
+    importModo = 'build';
+    importEstado.hidden = true;
+    sincronizarModoImport();
+    importCodigo.focus();
+  });
+  importTabGuia.addEventListener('click', () => {
+    importModo = 'guia';
+    importEstado.hidden = true;
+    sincronizarModoImport();
+    importCodigo.focus();
+  });
 
   importNombre.addEventListener('paste', (e) => {
     const pegado = e.clipboardData?.getData('text') ?? '';
@@ -2100,8 +2201,26 @@ export function crearPersonaje(
       return;
     }
     importBtn.disabled = true;
-    importEstado.textContent = tx('Importando build…');
     importEstado.hidden = false;
+    if (importModo === 'guia' && op.importarGuiaCodigo) {
+      importEstado.textContent = tx('Importando personaje como guía…');
+      try {
+        const nueva = await op.importarGuiaCodigo(importNombre.value.trim(), codigo);
+        guiasLista = [...guiasLista.filter((g) => g.archivo !== nueva.archivo), nueva]
+          .sort((a, b) => a.nombre.toLowerCase().localeCompare(b.nombre.toLowerCase()));
+        importCodigo.value = '';
+        importNombre.value = '';
+        importEstado.textContent = tx`Personaje «${nueva.nombre}» importado como guía.`;
+        if (tabActual !== 'guia') op.irASubtab('guia');
+        seleccionarGuia(nueva.archivo);
+      } catch (err) {
+        importEstado.textContent = err instanceof Error ? err.message : String(err);
+      } finally {
+        importBtn.disabled = false;
+      }
+      return;
+    }
+    importEstado.textContent = tx('Importando build…');
     try {
       const mantener = Boolean(op.estadoBuilds().buildActiva && importMantener.checked);
       const msg = await op.pegarCodigo(importNombre.value.trim(), codigo, mantener);
@@ -2117,22 +2236,26 @@ export function crearPersonaje(
     }
   });
 
-  importPlanBtn.addEventListener('click', () => importArchivo.click());
-  importArchivo.addEventListener('change', async () => {
-    const archivo = importArchivo.files?.[0];
-    importArchivo.value = '';
-    if (!archivo) return;
-    importPlanBtn.disabled = true;
-    importEstado.textContent = tx('Cargando con PoB2…');
+  importGuiaBtn.addEventListener('click', () => guiaArchivo.click());
+  guiaArchivo.addEventListener('change', async () => {
+    const archivo = guiaArchivo.files?.[0];
+    guiaArchivo.value = '';
+    if (!archivo || !op.importarGuia) return;
+    importGuiaBtn.disabled = true;
+    errorGuia = '';
+    importEstado.textContent = tx('Importando guía…');
     importEstado.hidden = false;
     try {
-      importEstado.textContent = await op.cargarPlanificador(await archivo.text(), archivo.name);
-      claveLeida = '';
-      await actualizar(true);
+      const nueva = await op.importarGuia(await archivo.text(), archivo.name);
+      guiasLista = [...guiasLista.filter((g) => g.archivo !== nueva.archivo), nueva]
+        .sort((a, b) => a.nombre.toLowerCase().localeCompare(b.nombre.toLowerCase()));
+      importEstado.textContent = tx`Guía «${nueva.nombre}» importada y elegida en Guía.`;
+      if (tabActual !== 'guia') op.irASubtab('guia');
+      seleccionarGuia(nueva.archivo);
     } catch (err) {
       importEstado.textContent = err instanceof Error ? err.message : String(err);
     } finally {
-      importPlanBtn.disabled = false;
+      importGuiaBtn.disabled = false;
     }
   });
 
@@ -2141,12 +2264,34 @@ export function crearPersonaje(
     const t = e.target as HTMLElement | null;
     if (!t) return;
     if (t.closest('[data-pj-abrir-importar]')) {
-      abrirImportar(true);
+      abrirImportar(true, 'build');
+      return;
+    }
+    if (t.closest('[data-pj-abrir-importar-guia]')) {
+      abrirImportar(true, 'guia');
       return;
     }
     const btnElegirGuia = t.closest<HTMLButtonElement>('[data-pj-elegir-guia]');
     if (btnElegirGuia) {
       seleccionarGuia(btnElegirGuia.dataset.pjElegirGuia!);
+      return;
+    }
+    const btnBorrarGuia = t.closest<HTMLButtonElement>('[data-pj-borrar-guia]');
+    if (btnBorrarGuia && op.borrarGuia) {
+      const archivo = btnBorrarGuia.dataset.pjBorrarGuia!;
+      btnBorrarGuia.disabled = true;
+      void op.borrarGuia(archivo).then(() => {
+        guiasLista = guiasLista.filter((g) => g.archivo !== archivo);
+        if (guiaElegida === archivo) {
+          seleccionarGuia('');
+        } else {
+          pintarSelectorGuia();
+          pintarGuiaTab();
+        }
+      }).catch((err) => {
+        errorGuia = err instanceof Error ? err.message : String(err);
+        pintarGuiaTab();
+      });
       return;
     }
     if (t.closest('[data-pj-quitar-guia]')) {
@@ -2272,13 +2417,36 @@ export function crearPersonaje(
       }
       return;
     }
-    // Clic en trade de una pieza de la guía
+    // Clic en un mod o propiedad de una pieza de la guía -> tachar para excluirlo de Trade (o volver a incluirlo)
+    const btnSelGuia = t.closest<HTMLElement>('[data-guia-sel]');
+    if (btnSelGuia) {
+      const card = btnSelGuia.closest<HTMLElement>('[data-guia-card]');
+      const idx = card ? Number(card.dataset.guiaCard) : NaN;
+      const clave = btnSelGuia.dataset.guiaSel!;
+      if (Number.isFinite(idx)) {
+        const set = desmarcadasGuia.get(idx) ?? new Set<string>();
+        if (set.has(clave)) set.delete(clave);
+        else set.add(clave);
+        if (set.size) desmarcadasGuia.set(idx, set);
+        else desmarcadasGuia.delete(idx);
+        const excluido = set.has(clave);
+        btnSelGuia.classList.toggle('is-sin', excluido);
+        btnSelGuia.setAttribute('aria-pressed', String(excluido));
+        btnSelGuia.title = excluido
+          ? tx('Pulsa para volver a incluir en la búsqueda en Trade')
+          : tx('Pulsa para tachar y excluir de la búsqueda en Trade');
+      }
+      return;
+    }
+    // Clic en trade de una pieza de la guía -> abre Trade con los mods y propiedades seleccionados en la tarjeta
     const btnTradeGuia = t.closest<HTMLButtonElement>('[data-guia-trade]');
     if (btnTradeGuia && guiaActual) {
-      const pieza = guiaActual.c.equipo[Number(btnTradeGuia.dataset.guiaTrade)];
+      const idx = Number(btnTradeGuia.dataset.guiaTrade);
+      const pieza = guiaActual.c.equipo[idx];
       if (pieza) {
         btnTradeGuia.disabled = true;
-        void op.buscarPiezaGuia(pieza).finally(() => { btnTradeGuia.disabled = false; });
+        const desmarcadas = desmarcadasGuia.get(idx);
+        void op.buscarPiezaGuia(pieza, desmarcadas ? { desmarcadas } : undefined).finally(() => { btnTradeGuia.disabled = false; });
       }
       return;
     }
@@ -2355,6 +2523,14 @@ export function crearPersonaje(
     filtroArbol = input.value;
     const listas = arbolEl.querySelector<HTMLElement>('[data-pj="arbol-listas"]');
     if (listas) listas.innerHTML = pasivasResumenHtml(datos, filtroArbol);
+  });
+
+  guiaEl.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const sel = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-guia-sel]');
+    if (!sel) return;
+    e.preventDefault();
+    sel.click();
   });
 
   // Al volver del juego puede haber guías nuevas en el planificador; Esc deselecciona la pieza activa.

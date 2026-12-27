@@ -54,6 +54,6 @@ iniciarAyudas();
 // Va como archivo aparte, sin empaquetar: es la copia sin modificar de public/templo.
 const solver = document.createElement('script');
 solver.type = 'module';
-solver.src = '/templo/app.mjs';
+solver.src = import.meta.env.DEV ? `/templo/app.mjs?dev=${Date.now()}` : '/templo/app.mjs';
 iniciarCaptura(new Promise((listo) => solver.addEventListener('load', listo, { once: true })));
 document.body.append(solver);

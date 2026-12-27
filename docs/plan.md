@@ -54,4 +54,5 @@ https://claude.ai/artifact/RCYHc1DGRZAj935QbHd9F5
   - *Menú contextual de objetos*: acceso rápido por atajo a herramientas y webs de terceros.
   - *Hojas de referencia (cheat sheets) y temporizadores*: paneles informativos rápidos de mecánicas.
 - **Ajuste para mostrar texto en lugar de iconos de currency**: opción en Ajustes para usar el nombre/texto de la currency en vez de su icono.
+- **Adaptar el menú de Templo al estilo de la app**: unificar submenús, fuentes, colores y componentes de Templo con el resto de la interfaz de DoryaniLab.
 - **Captura de pantalla con Windows Graphics Capture (WGC)**: valorar añadir WGC como backend opcional (con GDI como respaldo) para reducir el coste de CPU en lecturas automáticas, capturar directamente el `HWND` del juego sin ver nuestro overlay y mejorar la compatibilidad con HDR.

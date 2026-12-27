@@ -48,6 +48,22 @@ export function pathConflicts(image, geometry, board, hand) {
   return highlighted >= 3 ? blocked : {}
 }
 
+/** Casillas vacías resaltadas en verde en el tablero (p. ej. al pulsar una carta de recompensa en la consola de Xipocado). */
+export function highlightedTiles(image, geometry, board) {
+  if (!geometry || !board) return []
+  const { x, y, dx, dy } = geometry
+  const green = (r, g, b) => g > r + 6 && g > b + 7
+  const tiles = []
+  for (let i = 0; i < 81; i++) {
+    if (board[i] !== null) continue
+    const cx = x + ((i % 9) - Math.floor(i / 9)) * dx
+    const cy = y + ((i % 9) + Math.floor(i / 9)) * dy
+    const border = diamondFraction(image, cx, cy, dx * 0.96, dy * 0.96, 0.72, green)
+    if (border > 0.08) tiles.push(i)
+  }
+  return tiles
+}
+
 function diagonalEdges({ w, h, g }) {
   const span = w + Math.ceil(h / pitch)
   const rows = new Float32Array(span)

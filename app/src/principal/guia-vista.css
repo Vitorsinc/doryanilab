@@ -34,14 +34,14 @@
 #comparar-guia .guia-supports > li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin-top: 3px; }
 
 /* Botones: `guia-ir` enseña pasivas en el árbol y `guia-ver` abre la ficha de una gema o un item */
-#comparar-guia :is(.guia-ir, .guia-ver) { display: inline-flex; align-items: center; gap: 6px; height: auto; min-height: 0; padding: 0; background: none; border: 0; box-shadow: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+#comparar-guia :is(.guia-ir, .guia-ver:not(.item-header)) { display: inline-flex; align-items: center; gap: 6px; height: auto; min-height: 0; padding: 0; background: none; border: 0; box-shadow: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 #comparar-guia .guia-ir.is-texto { display: inline; }
-#comparar-guia .guia-ver { gap: 4px; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+#comparar-guia .guia-ver:not(.item-header) { gap: 4px; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 #comparar-guia .guia-cab > .guia-ver { gap: 8px; line-height: 1.3; }
 #comparar-guia .guia-ver:has(> .is-grande) { flex: none; align-items: center; }
 #comparar-guia .guia-cab > .guia-ver:has(> .is-grande) { flex: 0 1 auto; }
 #comparar-guia .guia-ahora li > .guia-ver { align-self: flex-start; }
-#comparar-guia :is(.guia-ir, .guia-ver):hover { color: var(--text-strong); text-decoration: underline; }
+#comparar-guia :is(.guia-ir, .guia-ver:not(.item-header)):hover { color: var(--text-strong); text-decoration: underline; }
 
 /* Lo que cambia el DPS y el EHP */
 .guia-listas li:has(> .guia-delta) { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
@@ -158,13 +158,70 @@
 .guia-seccion > summary { justify-content: flex-start; margin: 0; }
 .guia-seccion > summary::before { content: '▸'; color: var(--text-muted); }
 .guia-seccion[open] > summary::before { content: '▾'; }
+
+/* Exclusión directa de mods y propiedades dentro de cada tarjeta de Guía (igual que en Buscar mejora: pulsar para tachar) */
+.guia-pieza-card .guia-sel,
+.guia-tarjeta .guia-sel {
+  border-radius: 3px;
+  cursor: pointer;
+  transition: opacity var(--t-fast), background var(--t-fast);
+}
+.guia-pieza-card .guia-sel:hover,
+.guia-tarjeta .guia-sel:hover {
+  background: rgba(168, 135, 84, 0.1);
+}
+.guia-pieza-card .guia-sel:focus-visible,
+.guia-tarjeta .guia-sel:focus-visible {
+  outline: 1px solid var(--border-bronze-hover);
+  outline-offset: 1px;
+}
+.guia-pieza-card .guia-sel.is-sin,
+.guia-tarjeta .guia-sel.is-sin {
+  text-decoration: line-through;
+  opacity: 0.52;
+}
+.guia-pieza-card .guia-sel.is-sin:hover,
+.guia-tarjeta .guia-sel.is-sin:hover {
+  opacity: 0.78;
+}
+.guia-pieza-card .item-header {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.guia-pieza-card .item-name {
+  font-size: 15.5px;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+}
+.guia-pieza-card .item-base {
+  margin-top: 1px;
+  font-size: 12.5px;
+  letter-spacing: 0.03em;
+  line-height: 1.1;
+}
 .guia-seccion > summary > .guia-cuenta { margin-left: auto; }
 .guia-seccion > summary::-webkit-details-marker { display: none; }
 #comparar-guia .guia-tarjetas,
 #personaje-guia .guia-tarjetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 10px; margin-top: 10px; }
+#comparar-guia .guia-tarjetas.is-equipo,
+#personaje-guia .guia-tarjetas.is-equipo { grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; align-items: start; }
 #personaje-guia .guia-seccion { margin-top: 10px; }
 .guia-tarjeta { padding: 8px 10px; border: 1px solid var(--border-subtle); border-radius: 4px; }
 .guia-tarjeta:is(.is-igual, .is-sobra) { opacity: 0.75; }
+.guia-pieza-card { margin: 0; }
+.guia-pieza-card .upg-rotulo .guia-marca { position: absolute; left: 10px; top: 0; bottom: 0; margin: auto 0; }
+.guia-pieza-card .guia-rotulo-btn { display: inline-flex; justify-content: center; color: inherit; font-weight: inherit; }
+#view-personaje .guia-pieza-card .guia-header-click,
+#comparar-guia .guia-pieza-card .guia-header-click { display: flex; width: auto; cursor: pointer; text-align: center; }
+#view-personaje .guia-pieza-card .guia-header-click:hover,
+#comparar-guia .guia-pieza-card .guia-header-click:hover { text-decoration: none; filter: brightness(1.06); }
+.guia-pieza-card .item-header-sub { padding-bottom: 6px; }
+.guia-pieza-delta { margin: 2px 0 6px; text-align: center; }
+.guia-pieza-delta:has(> .guia-delta:empty) { display: none; }
+.guia-pieza-card .frente:empty { display: none; }
+.guia-pieza-card .frente-prop > span:first-child { color: var(--text-muted); }
+.guia-pieza-notas { margin-top: 6px !important; padding-top: 5px !important; border-top: 1px solid var(--border-subtle); text-align: center; }
+.guia-pieza-card .guia-llevas { text-align: center; font-size: 12px; }
 .guia-cab { display: flex; align-items: center; gap: 8px; }
 .guia-cab > .guia-ver + * { margin-left: auto; }
 .guia-cab strong { color: var(--text-strong); }

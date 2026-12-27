@@ -192,6 +192,8 @@ interface Ajustes {
   lecturaVendedorAutomatica: boolean;
   /** Lectura automática del Well of Souls (apagada por defecto). */
   lecturaPozoAutomatica: boolean;
+  /** Lectura automática de la consola del templo (apagada por defecto). */
+  lecturaTemploAutomatica: boolean;
   /** Lectura automática de las pestañas del stash con huecos fijos (apagada por defecto). */
   lecturaStashAutomatica: boolean;
   /** Lectura del inventario para el loot de cada mapa: apagada, con el atajo de captura o automática. */
@@ -201,7 +203,7 @@ interface Ajustes {
 const POR_DEFECTO: Ajustes = {
   ligaNinja: '', ligaTrade: '', opacidad: 0.94, soloJuego: true, tomarFoco: false, fijado: true,
   tolerancia: 0, estado: 'securable', mismaBase: false, modoPrecio: 'rapido', divisa: '', tiempo: '', buildPob: '',
-  mapasPeligro: idsPeligroPorDefecto(), lecturaLibroAutomatica: false, lecturaRitualAutomatica: false, lecturaVendedorAutomatica: false, lecturaPozoAutomatica: false, lecturaStashAutomatica: false,
+  mapasPeligro: idsPeligroPorDefecto(), lecturaLibroAutomatica: false, lecturaRitualAutomatica: false, lecturaVendedorAutomatica: false, lecturaPozoAutomatica: false, lecturaTemploAutomatica: false, lecturaStashAutomatica: false,
   lecturaInventario: 'no',
 };
 
@@ -269,6 +271,7 @@ ajustes.lecturaLibroAutomatica = guardados.lecturaLibroAutomatica === true;
 ajustes.lecturaRitualAutomatica = guardados.lecturaRitualAutomatica === true;
 ajustes.lecturaVendedorAutomatica = guardados.lecturaVendedorAutomatica === true;
 ajustes.lecturaPozoAutomatica = guardados.lecturaPozoAutomatica === true;
+ajustes.lecturaTemploAutomatica = guardados.lecturaTemploAutomatica === true;
 ajustes.lecturaStashAutomatica = guardados.lecturaStashAutomatica === true;
 ajustes.lecturaInventario = leerModoLoot(guardados.lecturaInventario);
 let ninja: Ninja | undefined;
@@ -1928,6 +1931,7 @@ function seccionAjustes(): string {
       ${check('lecturaRitualAutomatica', 'Ritual', tx('Precio de cada recompensa del altar.'))}
       ${check('lecturaVendedorAutomatica', 'Nameless Seer', tx('Precio de cada único del vendedor en Moment of Zen.'))}
       ${check('lecturaPozoAutomatica', 'Well of Souls', tx('Tier de cada mod que te da a elegir.'))}
+      ${check('lecturaTemploAutomatica', tx('Templo'), tx('Lee la consola del templo en el planificador al abrirla.'))}
       ${check('lecturaStashAutomatica', 'Stash', tx('Precio de cada hueco y total de la pestaña, en Currency y las especiales.'))}
       <label title="${tx`Compara tu inventario de antes y después: ábrelo en el escondite o la ciudad al volver y antes de salir.`}"><span>${tx`Loot por mapa`} <span class="ov-aj-det">${tx`Lo que has ganado en cada mapa y su precio.`}</span></span><select data-ajuste="lecturaInventario">
         ${modos.map(([v, t]) => `<option value="${v}" ${ajustes.lecturaInventario === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
@@ -2422,6 +2426,9 @@ app.addEventListener('change', (e) => {
   if (k === 'lecturaPozoAutomatica' && esTauri) {
     void invoke('configurar_lectura_pozo', { automatica: ajustes.lecturaPozoAutomatica }).catch(() => {});
   }
+  if (k === 'lecturaTemploAutomatica' && esTauri) {
+    void invoke('configurar_lectura_templo', { automatica: ajustes.lecturaTemploAutomatica }).catch(() => {});
+  }
   if (k === 'lecturaStashAutomatica' && esTauri) {
     void invoke('configurar_lectura_stash', { automatica: ajustes.lecturaStashAutomatica }).catch(() => {});
   }
@@ -2505,6 +2512,7 @@ async function arrancar() {
     void invoke('configurar_lectura_ritual', { automatica: ajustes.lecturaRitualAutomatica }).catch(() => {});
     void invoke('configurar_lectura_vendedor', { automatica: ajustes.lecturaVendedorAutomatica }).catch(() => {});
     void invoke('configurar_lectura_pozo', { automatica: ajustes.lecturaPozoAutomatica }).catch(() => {});
+    void invoke('configurar_lectura_templo', { automatica: ajustes.lecturaTemploAutomatica }).catch(() => {});
     void invoke('configurar_lectura_stash', { automatica: ajustes.lecturaStashAutomatica }).catch(() => {});
     setTimeout(aplicarModoLoot, 3000);
     // Precalienta el motor nativo de Ritual/Nameless Seer en segundo plano si alguna lectura automática está activada.
@@ -2545,6 +2553,7 @@ async function arrancar() {
         if (nuevoVendedor && !ajustes.lecturaVendedorAutomatica) void prepararIndiceRitual();
         ajustes.lecturaVendedorAutomatica = nuevoVendedor;
         ajustes.lecturaPozoAutomatica = nuevos.lecturaPozoAutomatica === true;
+        ajustes.lecturaTemploAutomatica = nuevos.lecturaTemploAutomatica === true;
         ajustes.lecturaStashAutomatica = nuevos.lecturaStashAutomatica === true;
         const modoLoot = leerModoLoot(nuevos.lecturaInventario);
         if (modoLoot !== ajustes.lecturaInventario) {
