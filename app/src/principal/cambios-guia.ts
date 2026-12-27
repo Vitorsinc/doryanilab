@@ -8,6 +8,7 @@ import { simboloVeredictoOverlay } from '../overlay-ui';
 export type CambioGuia =
   | { poner?: string[]; quitar?: string[]; mover?: string[]; set: number }
   | { grupo?: number; skill: string; poner_gemas: string[]; quitar_gemas: string[] }
+  | { hueco: string; raw: string }
   | { hueco: string; unico: string }
   | { hueco: string; base: string; mods: string[] };
 
@@ -39,6 +40,7 @@ export function cambioSkill(s: ComparacionSkill, solo?: { de?: Pick<Gema, 'nombr
 /** Null si ya se lleva o no se sabe qué pieza es. */
 export function cambioPieza(p: ComparacionPieza): CambioGuia | null {
   const hueco = p.puesta?.hueco ?? p.hueco;
+  if (p.raw) return { hueco, raw: p.raw };
   if (p.unico) return p.tengo ? null : { hueco, unico: p.unico };
   return p.base && p.mods.length ? { hueco, base: p.base, mods: p.mods.map((m) => m.texto) } : null;
 }

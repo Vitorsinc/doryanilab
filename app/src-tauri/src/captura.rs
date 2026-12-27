@@ -38,6 +38,22 @@ pub fn leer_captura(app: AppHandle, ruta: String) -> Result<String, String> {
     Ok(base64::engine::general_purpose::STANDARD.encode(png))
 }
 
+/// Codifica una captura RGB en PNG (en memoria, sin tocar la carpeta `capturas/`) y la devuelve en base64.
+pub fn codificar_png_base64(rgb: &[u8], ancho: u32, alto: u32) -> Result<String, String> {
+    let mut bytes = Vec::new();
+    {
+        let mut codificador = png::Encoder::new(&mut bytes, ancho, alto);
+        codificador.set_color(png::ColorType::Rgb);
+        codificador.set_depth(png::BitDepth::Eight);
+        codificador.set_compression(png::Compression::Fast);
+        codificador
+            .write_header()
+            .and_then(|mut w| w.write_image_data(rgb))
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
 /// Solo el nombre del fichero, y solo si es de los que crea esta app: nunca se sale de la carpeta de capturas.
 fn nombre_de_captura(ruta: &str) -> Option<&str> {
     let nombre = ruta.rsplit(['/', '\\']).next()?;
@@ -97,5 +113,12 @@ mod tests {
         assert!(dir.join("captura-0003.png").exists());
         assert!(fs::read(dir.join("captura-0003.png")).unwrap().starts_with(b"\x89PNG"));
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn codifica_png_en_memoria_en_base64() {
+        let b64 = codificar_png_base64(&[255, 0, 0, 0, 255, 0], 2, 1).unwrap();
+        let bytes = base64::engine::general_purpose::STANDARD.decode(b64).unwrap();
+        assert!(bytes.starts_with(b"\x89PNG"));
     }
 }

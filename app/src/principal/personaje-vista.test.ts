@@ -453,4 +453,35 @@ describe('personaje-vista', () => {
     expect(nodos.find((n) => n.id === 'n1')?.estado).toBe('set');
     expect(nodos.find((n) => n.id === 'k1')?.estado).toBe('igual');
   });
+
+  it('muestra etiqueta y acción de borrado solo en guías importadas', () => {
+    const comp = {
+      pasivas: { total: 10, iguales: 5, faltan: [], sobran: [], otroSet: [], masAdelante: 0 },
+      skills: [],
+      equipo: [],
+      siguiente: [],
+      nivel: 92,
+      otraAscendencia: false,
+      desconocidas: 0,
+    } as unknown as ComparacionGuia;
+
+    const juego = resumenGuiaHtml(comp, { archivo: 'ronarray.build', nombre: 'Ronarray', autor: 'Ronarray', importada: false });
+    expect(juego).toContain('Importar guía');
+    expect(juego).not.toContain('data-pj-borrar-guia');
+
+    const imp = resumenGuiaHtml(comp, { archivo: 'importada:dualdarth.build', nombre: 'DualDarth', importada: true });
+    expect(imp).toContain('Importada');
+    expect(imp).toContain('data-pj-borrar-guia="importada:dualdarth.build"');
+
+    const pob = resumenGuiaHtml(comp, {
+      archivo: 'importada:TopCyclone.xml',
+      nombre: 'TopCyclone',
+      importada: true,
+      tipo: 'pob',
+      subtitulo: 'Deadeye · Nv. 95',
+    });
+    expect(pob).toContain('Personaje PoB2');
+    expect(pob).toContain('Deadeye · Nv. 95');
+    expect(pob).toContain('data-pj-borrar-guia="importada:TopCyclone.xml"');
+  });
 });

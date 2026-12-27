@@ -52,7 +52,7 @@ import {
 import type { FaseMejora, ResultadoMejora } from './buscar-mejora-vista';
 import type { AjustesCalculo, OpcionesCalculo } from './calculo-vista';
 import type { ComparacionPieza } from '../comparar-guia';
-import { enlaceTradeGuia } from '../trade-guia';
+import { enlaceTradeGuia, type OpcionesEnlaceTradeGuia } from '../trade-guia';
 import type { CambioGuia, ResultadoCambio } from './cambios-guia';
 import type { Guia } from './guia-vista';
 import type { RespuestaGuia } from '../comparar-guia';
@@ -363,12 +363,18 @@ export interface ControladorPrincipal {
   leerOptimizador: (prioridad: 'equilibrado' | 'dano' | 'defensa') => Promise<ResultadoOptimizador | null>;
   /** Cambia habilidad principal y/o variante desde la barra rápida de Stats conservando Config. */
   cambiarHabilidadRapida: (habilidad: string | undefined, nombre: string | undefined, parte?: number) => Promise<void>;
-  /** Builds del planificador del juego; null sin PoB2 o sin build. */
+  /** Builds del planificador del juego y guías importadas; null sin PoB2 o sin build. */
   guias: () => Promise<Guia[] | null>;
+  /** Importa un archivo `.build` como guía en los datos de DoryaniLab. */
+  importarGuia: (contenido: string, archivo: string) => Promise<Guia>;
+  /** Importa otro personaje (código PoB2 / poe.ninja o enlace pobb.in / pastebin) como guía. */
+  importarGuiaCodigo: (nombre: string, codigo: string) => Promise<Guia>;
+  /** Borra una guía importada previamente en DoryaniLab. */
+  borrarGuia: (archivo: string) => Promise<void>;
   compararConGuia: (archivo: string) => Promise<RespuestaGuia>;
   calcularCambiosGuia: (cambios: CambioGuia[]) => Promise<ResultadoCambio[]>;
   /** Abre en la web del trade la búsqueda de una pieza que pide la guía. */
-  buscarPiezaGuia: (p: ComparacionPieza) => Promise<void>;
+  buscarPiezaGuia: (p: ComparacionPieza, opciones?: OpcionesEnlaceTradeGuia) => Promise<void>;
   /** Busca en el trade lo que más mejora la build en un hueco. Solo al pulsar el botón. */
   /** Textos de los mods del trade, para elegir cuáles se piden o se evitan. */
   modsTrade: (todas?: boolean) => Promise<string[]>;
@@ -1420,11 +1426,17 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   }
 
   const guias = async (): Promise<Guia[] | null> => (hayBuildPob() ? invoke<Guia[]>('guias_listar') : null);
+  const importarGuia = (contenido: string, archivo: string): Promise<Guia> =>
+    invoke<Guia>('guia_importar', { contenido, archivo });
+  const importarGuiaCodigo = (nombre: string, codigo: string): Promise<Guia> =>
+    invoke<Guia>('guia_importar_codigo', { nombre, codigo });
+  const borrarGuia = (archivo: string): Promise<void> =>
+    invoke<void>('guia_borrar', { archivo });
   const compararConGuia = (archivo: string): Promise<RespuestaGuia> => invoke<RespuestaGuia>('guia_comparar', { build: buildPob, archivo });
   const calcularCambiosGuia = async (cambios: CambioGuia[]): Promise<ResultadoCambio[]> =>
     (await invoke<{ cambios: ResultadoCambio[] }>('guia_cambios', { build: buildPob, cambios })).cambios;
-  const buscarPiezaGuia = async (p: ComparacionPieza): Promise<void> => {
-    const url = await enlaceTradeGuia(await asegurarTrade(), p, leerAjustesTrade());
+  const buscarPiezaGuia = async (p: ComparacionPieza, opciones?: OpcionesEnlaceTradeGuia): Promise<void> => {
+    const url = await enlaceTradeGuia(await asegurarTrade(), p, leerAjustesTrade(), opciones);
     if (url) abrirUrlExterna(url);
   };
 
@@ -2617,6 +2629,9 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     leerOptimizador,
     cambiarHabilidadRapida,
     guias,
+    importarGuia,
+    importarGuiaCodigo,
+    borrarGuia,
     compararConGuia,
     calcularCambiosGuia,
     buscarPiezaGuia,

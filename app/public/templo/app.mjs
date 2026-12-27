@@ -1565,7 +1565,7 @@ $('#nav').innerHTML =
     'aria-label="Build a Layout" title="Build a Layout"',
   ) +
   button('guide', icon('guide') + '<span>Quick guide</span>', 'navbtn', 'aria-label="Quick guide"') +
-  tool('menu', 'menu', 'Temple menu') +
+  button('settings', icon('edit') + '<span>Settings</span>', 'navbtn', 'aria-label="Settings"') +
   button('leaveBuild', icon('back') + 'Back<span>to solver</span>', 'navbtn leave', 'aria-label="Back to solver"')
 const frame = (board, summary) => `<div class="board-column"><section class="map panel" aria-label="${board}">
     <div class="maphead"></div>
@@ -2265,11 +2265,6 @@ function act(action) {
       return historyStep(redo, undo)
     case 'capture':
       return capture()
-    case 'menu':
-      return dialog(
-        'Temple menu',
-        `<div class="menulist">${button('guide', icon('guide') + ' Quick guide')}${button('settings', icon('edit') + ' Settings')}${button('demo', icon('example') + ' Try example')}${button('reset', icon('reset') + ' Start over')}</div>`,
-      )
     case 'dismissUpdate':
       $('#updateBanner').hidden = true
       $('#snakeBanner').hidden = state.bannerDismissed

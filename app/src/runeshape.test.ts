@@ -122,6 +122,25 @@ describe('runeshape — lectura y corrección de OCR', () => {
     for (const f of filas) expect(Math.abs(f.x + f.ancho - 715)).toBeLessThan(25);
   });
 
+  it("ignora líneas del tooltip cortadas fuera del libro aunque haya solo 1 combinación (p. ej. Farrul's Rune)", () => {
+    const l = (y: number, x: number, ancho: number, alto: number, texto: string) => ({ texto, x, y, ancho, alto });
+    const filas = leerFilas({
+      ancho: 2560,
+      alto: 1440,
+      lineas: [
+        l(154, 275, 224, 36, 'Ruweshape CoJiwat1014.6'),
+        l(267, 389, 325, 20, "1x Farrul's Rune of the Chase"),
+        // Tooltip abierto a la derecha del libro y cortado por zona_libro en x ≈ 892.
+        l(250, 790, 102, 18, 'Socketable'),
+        l(290, 790, 102, 18, 'Requires Lv'),
+        l(320, 790, 102, 18, 'Grants 5%'),
+        l(350, 790, 102, 18, 'Movement'),
+      ],
+    });
+    expect(filas).toHaveLength(1);
+    expect(filas[0].premio).toEqual({ tipo: 'moneda', nombre: "Farrul's Rune of the Chase", cantidad: 1 });
+  });
+
   it("limpia restos con puntuación del borde del libro (p. ej. «1x Chilling Flux 'Q.»)", () => {
     const l = (y: number, x: number, ancho: number, alto: number, texto: string) => ({ texto, x, y, ancho, alto });
     const filas = leerFilas({

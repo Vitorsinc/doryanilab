@@ -53,7 +53,7 @@ export interface Filtro {
  * `req_filters` (lvl). Estructura: `filters.<grupo>.filters.<id> = {min?, max?}`.
  */
 export interface PropiedadTrade {
-  grupo: 'type_filters' | 'equipment_filters' | 'req_filters' | 'misc_filters' | 'skill';
+  grupo: 'type_filters' | 'equipment_filters' | 'req_filters' | 'misc_filters' | 'map_filters' | 'skill';
   id: string;
   /** Cantidad exacta (sockets, calidad, nivel): el modo Amplio no la rebaja. */
   exacto?: boolean;

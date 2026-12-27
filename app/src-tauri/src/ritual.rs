@@ -1740,11 +1740,11 @@ pub fn detectar_cajas_marco(rgb: &[u8], ancho: usize, alto: usize, q: Cuadricula
                         let i = (ty as usize * ancho + tx as usize) * 3;
                         let (r, g, b) = (rgb[i], rgb[i + 1], rgb[i + 2]);
                         total_tl += 1;
-                        if r >= 95
-                            && r >= b.saturating_add(45)
+                        if r >= 130
+                            && r >= b.saturating_add(75)
                             && g >= b.saturating_add(8)
                             && (g as f32) >= (r as f32) * 0.30
-                            && (r as f32) >= (g as f32) * 0.85
+                            && (r as f32) >= (g as f32) * 1.40
                         {
                             warm_tl += 1;
                         }
@@ -1755,18 +1755,18 @@ pub fn detectar_cajas_marco(rgb: &[u8], ancho: usize, alto: usize, q: Cuadricula
                         let (r, g, b) = (rgb[i], rgb[i + 1], rgb[i + 2]);
                         total_br += 1;
                         if r >= 45
-                            && r >= b.saturating_add(38)
+                            && r >= b.saturating_add(35)
                             && g >= b.saturating_add(8)
                             && (g as f32) >= (r as f32) * 0.30
-                            && (r as f32) >= (g as f32) * 0.85
+                            && (r as f32) >= (g as f32) * 1.60
                         {
                             warm_br += 1;
                         }
                     }
                 }
             }
-            tl[idx] = total_tl >= 6 && warm_tl * 100 >= total_tl * 65;
-            br[idx] = total_br >= 6 && warm_br * 100 >= total_br * 58;
+            tl[idx] = total_tl >= 6 && warm_tl * 100 >= total_tl * 75;
+            br[idx] = total_br >= 6 && warm_br * 100 >= total_br * 70;
         }
     }
 
@@ -2966,5 +2966,53 @@ mod tests {
         assert_eq!(res.items.len(), 1);
         assert_eq!(res.items[0].nombre, "The Whispering Ice");
         assert_eq!((res.items[0].col, res.items[0].fila, res.items[0].cw, res.items[0].ch), (2, 0, 1, 4));
+    }
+
+    #[test]
+    fn armadura_dorada_2x3_no_genera_falsas_esquinas_interiores() {
+        let (ancho, alto) = (1406usize, 1407usize);
+        let q = Cuadricula { x0: 233.0, y0: 355.0, celda: 70.25, filas: FILAS };
+        let mut rgb = vec![0u8; ancho * alto * 3];
+        for px in rgb.chunks_exact_mut(3) {
+            px[0] = 3;
+            px[1] = 2;
+            px[2] = 28;
+        }
+        let mut ocupadas = vec![false; COLUMNAS * FILAS];
+        for f in 0..3 {
+            for c in 2..4 {
+                ocupadas[f * COLUMNAS + c] = true;
+            }
+        }
+        let x_ini = (q.x0 + 2.0 * q.celda).round() as usize;
+        let y_ini = q.y0.round() as usize;
+        let x_fin = (q.x0 + 4.0 * q.celda).round() as usize;
+        let y_fin = (q.y0 + 3.0 * q.celda).round() as usize;
+        for d1 in 1..=12 {
+            for d2 in 1..=12 {
+                if d1 + d2 <= 16 {
+                    let itl = ((y_ini + d2) * ancho + (x_ini + d1)) * 3;
+                    rgb[itl..itl + 3].copy_from_slice(&[171, 90, 35]);
+                    let ibr = ((y_fin - d2) * ancho + (x_fin - d1)) * 3;
+                    rgb[ibr..ibr + 3].copy_from_slice(&[69, 33, 14]);
+                }
+            }
+        }
+        // Arte dorado de la propia armadura cruzando el centro: BR de (2,0) y TL de (3,1).
+        let x_mid = (q.x0 + 3.0 * q.celda).round() as usize;
+        let y_mid = (q.y0 + 1.0 * q.celda).round() as usize;
+        for d1 in 2..=9 {
+            for d2 in 2..=9 {
+                if d1 + d2 <= 12 {
+                    let i_br = ((y_mid - d2) * ancho + (x_mid - d1)) * 3;
+                    rgb[i_br..i_br + 3].copy_from_slice(&[83, 65, 39]);
+                    let i_tl = ((y_mid + d2) * ancho + (x_mid + d1)) * 3;
+                    rgb[i_tl..i_tl + 3].copy_from_slice(&[133, 114, 73]);
+                }
+            }
+        }
+
+        let cajas = detectar_cajas_marco(&rgb, ancho, alto, q, &ocupadas);
+        assert_eq!(cajas, vec![CajaMarco { col: 2, fila: 0, cw: 2, ch: 3 }]);
     }
 }

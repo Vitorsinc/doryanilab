@@ -46,6 +46,10 @@ export interface PiezaGuia {
   texto?: string;
   desde?: number;
   hasta?: number;
+  /** Ficha real de la pieza cuando la guía es otro personaje de PoB2. */
+  ficha?: FichaItem;
+  /** Texto PoB2 completo de la pieza para simular el cambio exacto. */
+  raw?: string;
 }
 
 /** Metadatos de un mod de PoB2 (prefijo/sufijo/implícito, tier y texto con rangos). */
@@ -150,6 +154,10 @@ export interface ComparacionPieza {
   puesta?: PiezaMia;
   /** Solo con único: si el jugador lo lleva equipado en algún hueco. */
   tengo?: boolean;
+  /** Ficha exacta de la pieza del personaje de la guía (si la guía es un PoB2). */
+  fichaGuia?: FichaItem;
+  /** Texto PoB2 completo de la pieza del personaje de la guía. */
+  raw?: string;
 }
 
 export interface ComparacionGuia {
@@ -364,7 +372,12 @@ function compararEquipo(
 
   // Da igual en qué dedo va cada anillo: se comparan como mejor encajen.
   const [a1, a2] = [puestaPorHueco.get('Ring 1'), puestaPorHueco.get('Ring 2')];
-  const anillos = equipoGuia.filter((p) => toca(p, nivel) && !p.unico).map((p) => ({ hueco: huecoDeInventario(p.inventario, p.x), pide: lineasPieza(p) }));
+  const modsDePieza = (p: PiezaGuia): string[] => (p.ficha
+    ? lista<string>(p.ficha.mods).slice(p.ficha.implicitos ?? 0)
+    : lineasPieza(p).filter((l) => /\d/.test(l)));
+  const anillos = equipoGuia
+    .filter((p) => toca(p, nivel) && !p.unico)
+    .map((p) => ({ hueco: huecoDeInventario(p.inventario, p.x) ?? p.inventario, pide: modsDePieza(p) }));
   const encajan = (uno?: PiezaMia, dos?: PiezaMia): number => anillos.reduce((n, { hueco, pide }) => {
     const puesta = hueco === 'Ring 1' ? uno : hueco === 'Ring 2' ? dos : undefined;
     return n + (puesta ? compararMods(pide, lista<string>(puesta.mods)).filter((m) => m.estado === 'igual').length : 0);
@@ -375,14 +388,18 @@ function compararEquipo(
   for (const p of equipoGuia) {
     if (!toca(p, nivel)) continue;
     const unico = p.unico || undefined;
-    const notas = lineasPieza(p);
-    if (!unico && notas.length === 0) continue;
+    const fichaGuia = p.ficha;
+    const notas = fichaGuia ? [] : lineasPieza(p);
+    if (!unico && !fichaGuia && notas.length === 0) continue;
 
     const hueco = huecoDeInventario(p.inventario, p.x) ?? p.inventario;
     const puesta = puestaPorHueco.get(hueco);
-    // La primera línea sin cifras es la base; las que llevan cifras, mods. De un único basta con llevarlo.
-    const base = !unico && notas.length && !/\d/.test(notas[0]) ? notas.shift() : undefined;
-    const mods = unico ? [] : compararMods(notas.filter((l) => /\d/.test(l)), lista<string>(puesta?.mods));
+    // Con ficha real (guía de personaje PoB2), la base y los mods explícitos llegan exactos; en un .build, la primera línea sin cifras es la base.
+    const base = fichaGuia?.base || (!unico && notas.length && !/\d/.test(notas[0]) ? notas.shift() : undefined);
+    const pedidos = fichaGuia
+      ? (unico ? [] : lista<string>(fichaGuia.mods).slice(fichaGuia.implicitos ?? 0))
+      : (unico ? [] : notas.filter((l) => /\d/.test(l)));
+    const mods = unico ? [] : compararMods(pedidos, lista<string>(puesta?.mods));
     resultado.push({
       hueco,
       ...(unico ? { unico } : {}),
@@ -391,6 +408,8 @@ function compararEquipo(
       notas: unico ? notas : notas.filter((l) => !/\d/.test(l)),
       ...(puesta ? { puesta } : {}),
       ...(unico ? { tengo: unicosMios.has(unico.toLowerCase()) } : {}),
+      ...(fichaGuia ? { fichaGuia } : {}),
+      ...(p.raw ? { raw: p.raw } : {}),
     });
   }
   return resultado;
