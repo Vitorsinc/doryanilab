@@ -6,6 +6,25 @@ Versión de prueba de DoryaniLab: overlay de precios para Path of Exile 2 (Windo
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/doryanilab/blob/main/docs/instalacion.md).
 
+Novedades de la 0.12.3:
+### Personaje
+- Importa otro personaje (PoB2, poe.ninja, pobb.in o pastebin) o un archivo `.build` como guía para comparar equipo, skills y pasivas desde un único panel con dos pestañas (Mi personaje y Guía para comparar).
+- En las tarjetas de Guía, pulsa cualquier mod o propiedad para tacharlo y excluirlo de la búsqueda en el trade.
+- La subpestaña «Equipo y Upgrade» pasa a llamarse «Mi Equipo», con títulos más compactos y «Pierdes de lo equipado» cerrado por defecto en Guía.
+
+### Templo
+- Lectura automática opcional de la consola del templo (apagada por defecto en Ajustes > Lectura), incluyendo cartas de Xipocado y casillas resaltadas.
+- Cabecera, submenús y diálogos adaptados al estilo del panel, con acceso directo a Guía rápida y Ajustes.
+
+### Ritual
+- Arreglado: las armaduras doradas de varias celdas ya no generan falsas esquinas interiores ni etiquetas sueltas.
+
+### Expedición
+- Arreglado: en libros con una sola combinación ya no salen «?» falsos fuera del borde por el tooltip abierto.
+
+### Inicio
+- Arreglado: el beneficio de la sesión ya no bajaba con cada refresco automático ni al volver a la ventana.
+
 Novedades de la 0.12.2:
 ### Historial
 - Los items que consultas en el trade (al abrir una oferta o al terminar una búsqueda en Price Check y en el overlay) quedan guardados con su precio.

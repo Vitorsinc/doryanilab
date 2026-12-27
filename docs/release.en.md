@@ -1,3 +1,22 @@
+New in 0.12.3:
+### Character
+- Import another character (PoB2, poe.ninja, pobb.in or pastebin) or a `.build` file as a guide to compare gear, skills and passives from a single two-tab panel (My character and Guide to compare).
+- On Guide item cards, click any mod or property to strike it through and exclude it from the trade search.
+- The “Gear & Upgrade” subtab is renamed to “My Gear”, with more compact titles and “Losing from equipped” collapsed by default in Guide.
+
+### Temple
+- Optional automatic reading of the temple console (off by default in Settings > Reading), including Xipocado cards and highlighted tiles.
+- Header, submenus and dialogs matched to the panel style, with direct access to Quick guide and Settings.
+
+### Ritual
+- Fixed: golden multi-cell armors no longer trigger false inner corners or stray tags.
+
+### Expedition
+- Fixed: books with a single combination no longer show stray “?” tags outside the border when a tooltip is open.
+
+### Home
+- Fixed: session profit no longer drifted down on each automatic refresh or when returning to the window.
+
 New in 0.12.2:
 ### History
 - Items you check on the trade site (opening an offer or finishing a search in Price Check and the overlay) are saved with their price.
