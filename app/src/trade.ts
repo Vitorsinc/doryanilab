@@ -59,6 +59,10 @@ export interface PropiedadTrade {
   exacto?: boolean;
   /** Opción fija del trade (p. ej. `corrupted: 'true'`), en vez de `{ min?, max? }`. */
   opcion?: string;
+  /** Varias opciones fijas en el mismo grupo (p. ej. Modificable: corrupted/mirrored/sanctified = false). */
+  opciones?: Record<string, string>;
+  /** Filtro de estado mostrado como botón bajo los mods (Modificable, No Único Vaal cultivado…). */
+  estado?: true;
 }
 
 /** Añade a `filters` del trade2 los filtros de propiedad activos con algún límite u opción. */
@@ -66,6 +70,11 @@ export function filtrosDePropiedades(filtros: Filtro[]): Record<string, { filter
   const salida: Record<string, { filters: Record<string, { min?: number; max?: number } | { option: string }> }> = {};
   for (const f of filtros) {
     if (!f.activo || !f.propiedad || f.statId) continue;
+    if (f.propiedad.opciones) {
+      const g = (salida[f.propiedad.grupo] ??= { filters: {} }).filters;
+      for (const [k, v] of Object.entries(f.propiedad.opciones)) g[k] = { option: v };
+      continue;
+    }
     if (f.propiedad.opcion !== undefined) {
       (salida[f.propiedad.grupo] ??= { filters: {} }).filters[f.propiedad.id] = { option: f.propiedad.opcion };
       continue;
@@ -446,11 +455,52 @@ export class Trade {
       );
     }
     if (/\breduced\b/i.test(plantilla)) variantes.push([plantilla.replace(/\breduced\b/gi, 'increased'), -1, true]);
+    if (/\bincreased\b/i.test(plantilla)) variantes.push([plantilla.replace(/\bincreased\b/gi, 'reduced'), -1, true]);
     if (/\bless\b/i.test(plantilla)) variantes.push([plantilla.replace(/\bless\b/gi, 'more'), -1, true]);
+    if (/\bmore\b/i.test(plantilla)) variantes.push([plantilla.replace(/\bmore\b/gi, 'less'), -1, true]);
     if (/\bslower\b/i.test(plantilla)) variantes.push([plantilla.replace(/\bslower\b/gi, 'faster'), -1, true]);
+    if (/\bfaster\b/i.test(plantilla)) variantes.push([plantilla.replace(/\bfaster\b/gi, 'slower'), -1, true]);
     if (/\bshorter\b/i.test(plantilla)) variantes.push([plantilla.replace(/\bshorter\b/gi, 'longer'), -1, true]);
-    // Algunos mods garantizados omiten «100% chance to » en el item, pero el trade2 los guarda como «#% chance to …».
-    if (!/#/.test(plantilla)) variantes.push([`#% chance to ${plantilla}`, 1, false, [{ n: 0, valor: 100 }]]);
+    if (/\blonger\b/i.test(plantilla)) variantes.push([plantilla.replace(/\blonger\b/gi, 'shorter'), -1, true]);
+    // Antónimos de mods negativos (sin signo «-» ni reduced/less): Lose ↔ Gain/Recover, fewer ↔ additional, Unlucky ↔ Lucky.
+    if (/\bLose\b/i.test(plantilla)) {
+      variantes.push(
+        [plantilla.replace(/\bLose\b/gi, 'Gain'), -1, true],
+        [plantilla.replace(/\bLose\b/gi, 'Recover'), -1, true],
+      );
+    }
+    if (/\bone fewer\b/i.test(plantilla)) variantes.push([plantilla.replace(/\bone fewer\b/gi, '# additional'), -1, true, [{ n: 0, valor: 1 }]]);
+    else if (/\bfewer\b/i.test(plantilla)) variantes.push([plantilla.replace(/\bfewer\b/gi, 'additional'), -1, true]);
+    if (/\bUnlucky\b/i.test(plantilla)) variantes.push([plantilla.replace(/\bUnlucky\b/gi, 'Lucky'), -1, true]);
+    // Algunos mods garantizados omiten «100% chance to » / «100% of » en el item, pero el trade2 los guarda con «#%».
+    if (!/#/.test(plantilla)) {
+      variantes.push(
+        [`#% chance to ${plantilla}`, 1, false, [{ n: 0, valor: 100 }]],
+        [`#% of ${plantilla}`, 1, false, [{ n: 0, valor: 100 }]],
+      );
+      if (/^Always /i.test(plantilla)) variantes.push([plantilla.replace(/^Always /i, '#% chance to '), 1, false, [{ n: 0, valor: 100 }]]);
+      if (/^Trigger skills refund half of Energy spent$/i.test(plantilla)) {
+        variantes.push(['#% chance for Trigger skills to refund half of Energy Spent', 1, false, [{ n: 0, valor: 100 }]]);
+      }
+      if (/^Gain an additional Charge when you gain a Charge$/i.test(plantilla)) {
+        variantes.push(['#% chance when you gain a Charge to gain an additional Charge', 1, false, [{ n: 0, valor: 100 }]]);
+      }
+    }
+    // Mods cuyo texto en el juego difiere del catálogo de trade2 (p. ej. Deflection en Atziri's Step, Spirit Efficiency, Daze/Incision).
+    const defl = /^([+-]?)#% to amount of Damage Prevented by Deflection(.*)$/i.exec(plantilla);
+    if (defl) variantes.push([`Prevent #% of Damage from Deflected Hits${defl[2]}`, defl[1] === '-' ? -1 : 1, false]);
+    if (/^#% increased Spirit Reservation Efficiency$/i.test(plantilla)) {
+      variantes.push(['#% increased Spirit Reservation Efficiency of Skills', 1, false]);
+    }
+    if (/#% chance to Daze on Hit$/i.test(plantilla)) {
+      variantes.push([plantilla.replace(/#% chance to Daze on Hit$/i, 'Dazes on Hit'), 1, false]);
+    }
+    if (/#% chance for Attack Hits to apply Incision$/i.test(plantilla)) {
+      variantes.push([plantilla.replace(/#% chance for Attack Hits to apply Incision$/i, 'Attack Hits apply Incision'), 1, false]);
+    }
+    if (/^#% of damage Blocked is Recouped as Mana$/i.test(plantilla)) {
+      variantes.push(['Damage Blocked is Recouped as Mana', 1, false]);
+    }
     const local = CLASES_LOCALES.test(clase);
     // El trade repite textos con ids distintos y no siempre marca cuál es la "(Local)" (p. ej. el crítico de las
     // armas), y hay piezas de armadura con la global (velocidad de ataque en guantes): se guardan todas.
@@ -473,8 +523,10 @@ export class Trade {
       }
     }
     for (const cat of categorias) {
-      for (const [texto, signo, invertido] of variantes) {
-        const validas = laxas(cat, texto);
+      for (const [texto, signo, invertido, vars] of variantes) {
+        const validas = vars
+          ? (this.laxas.get(`${cat}|${claveLaxa(texto)}`) ?? []).map((stat) => ({ stat, variables: vars }))
+          : laxas(cat, texto);
         if (!validas.length) continue;
         const elegida = elegir(validas.map((l) => l.stat));
         return { ...elegida, signo, ...(invertido ? { invertido } : {}), variables: validas.find((l) => l.stat === elegida.stat)!.variables };

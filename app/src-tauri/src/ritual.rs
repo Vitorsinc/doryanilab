@@ -44,6 +44,8 @@ const SATURACION_MIN_COLOR: f32 = 0.10;
 const MIN_PIXELES_COLOR: usize = 12;
 const SUMA_OSCURA_COLOR: f32 = 100.0;
 const ALFA_VISIBLE: u8 = 80;
+/// Peso del fondo transparente al compilar objetos multicelda: captura la silueta completa (crucial en armas finas 1×4).
+const PESO_FONDO_MULTI: f32 = 0.35;
 const SCORE_MIN_1X1: f32 = 0.42;
 const MARGEN_MIN_1X1: f32 = 0.03;
 const SCORE_MIN_MULTI: f32 = 0.55;
@@ -620,6 +622,18 @@ impl MotorRitual {
         };
 
         // Prepara todas las tareas independientes (col, fila, idx_tamano, en_caja).
+        let rojas = celdas_fondo_rojo(&escena.mini_rgb, grid_w, filas, &escena.ocupadas);
+        let mismo_fondo = |c0: usize, f0: usize, cw: usize, ch: usize| -> bool {
+            let primera = rojas[f0 * COLUMNAS + c0];
+            for dy in 0..ch {
+                for dx in 0..cw {
+                    if rojas[(f0 + dy) * COLUMNAS + (c0 + dx)] != primera {
+                        return false;
+                    }
+                }
+            }
+            true
+        };
         let mut tareas: Vec<(usize, usize, usize, bool)> = Vec::new();
         for fila in 0..filas {
             for col in 0..COLUMNAS {
@@ -628,6 +642,9 @@ impl MotorRitual {
                 }
                 for (t_idx, ((cw, ch), _)) in self.por_tamano.iter().enumerate() {
                     if !todas_ocupadas(col, fila, *cw, *ch) {
+                        continue;
+                    }
+                    if *cw * *ch > 1 && !mismo_fondo(col, fila, *cw, *ch) {
                         continue;
                     }
                     let solapa_caja = escena.cajas_marco.iter().any(|c| c.solapa(col, fila, *cw, *ch));
@@ -1125,15 +1142,18 @@ fn compilar_rgba(idx_item: usize, cw: usize, ch: usize, rgba: &[u8]) -> Referenc
             let g = rgba[i4 + 1] as f32 * op;
             let b = rgba[i4 + 2] as f32 * op;
             gray[idx] = 0.299 * r + 0.587 * g + 0.114 * b;
-            if a > ALFA_VISIBLE
-                && x > 0
+            if x > 0
                 && x < w - 1
                 && y > 0
                 && y < h - 1
                 && !es_esquina_1x1(cw, ch, x, y, w, h)
                 && !es_esquina_marco_multi(cw, ch, x, y, w, h)
             {
-                mask[idx] = op;
+                if a > ALFA_VISIBLE {
+                    mask[idx] = op;
+                } else if cw * ch > 1 && x > 1 && x < w - 2 && y > 1 && y < h - 2 {
+                    mask[idx] = PESO_FONDO_MULTI;
+                }
             }
             let sum = r + g + b;
             if sum >= SUMA_OSCURA_COLOR {
@@ -1179,19 +1199,53 @@ fn extraer_sub_rgb(grid_rgb: &[u8], grid_w: usize, col: usize, fila: usize, cw: 
     out
 }
 
+/// true si el recorte pertenece a un objeto no equipable (fondo rojo oscuro de PoE2: R alto y G/B casi cero).
+fn es_fondo_rojo(rgb: &[u8]) -> bool {
+    let n = rgb.len() / 3;
+    if n == 0 {
+        return false;
+    }
+    let rojos = rgb
+        .chunks_exact(3)
+        .filter(|p| p[0] >= 25 && p[0] >= p[1].saturating_add(15) && p[0] >= p[2].saturating_add(15) && p[1] < 35 && p[2] < 35)
+        .count();
+    rojos * 5 >= n
+}
+
+fn celdas_fondo_rojo(mini_rgb: &[u8], grid_w: usize, filas: usize, ocupadas: &[bool]) -> Vec<bool> {
+    let mut rojas = vec![false; COLUMNAS * filas];
+    for fila in 0..filas {
+        for col in 0..COLUMNAS {
+            let idx = fila * COLUMNAS + col;
+            if !ocupadas[idx] {
+                continue;
+            }
+            let sub = extraer_sub_rgb(mini_rgb, grid_w, col, fila, 1, 1);
+            rojas[idx] = es_fondo_rojo(&sub);
+        }
+    }
+    rojas
+}
+
 fn describir_rgb(rgb: &[u8], w: usize, h: usize) -> DescriptorRoi {
     let n = w * h;
+    let fondo_rojo = es_fondo_rojo(rgb);
     let mut gray = vec![0.0f32; n];
     let mut color = vec![0.0f32; n * 3];
     for i in 0..n {
         let i3 = i * 3;
         let (r, g, b) = (rgb[i3] as f32, rgb[i3 + 1] as f32, rgb[i3 + 2] as f32);
-        gray[i] = 0.299 * r + 0.587 * g + 0.114 * b;
-        let sum = r + g + b;
-        if sum >= SUMA_OSCURA_COLOR {
-            color[i3] = r / sum;
-            color[i3 + 1] = g / sum;
-            color[i3 + 2] = b / sum;
+        // En objetos no equipables PoE2 tiñe toda la celda de rojo: neutralizamos ese exceso para
+        // no lavar el contraste en gris/bordes y evitamos penalizar el color frente al icono original.
+        let r_gris = if fondo_rojo { r.min(g.max(b) + 8.0) } else { r };
+        gray[i] = 0.299 * r_gris + 0.587 * g + 0.114 * b;
+        if !fondo_rojo {
+            let sum = r + g + b;
+            if sum >= SUMA_OSCURA_COLOR {
+                color[i3] = r / sum;
+                color[i3 + 1] = g / sum;
+                color[i3 + 2] = b / sum;
+            }
         }
     }
     let edge = calcular_sobel(&gray, w, h);
@@ -1686,7 +1740,12 @@ pub fn detectar_cajas_marco(rgb: &[u8], ancho: usize, alto: usize, q: Cuadricula
                         let i = (ty as usize * ancho + tx as usize) * 3;
                         let (r, g, b) = (rgb[i], rgb[i + 1], rgb[i + 2]);
                         total_tl += 1;
-                        if r >= 95 && r >= b.saturating_add(45) && (r as f32) >= (g as f32) * 0.85 {
+                        if r >= 95
+                            && r >= b.saturating_add(45)
+                            && g >= b.saturating_add(8)
+                            && (g as f32) >= (r as f32) * 0.30
+                            && (r as f32) >= (g as f32) * 0.85
+                        {
                             warm_tl += 1;
                         }
                     }
@@ -1695,7 +1754,12 @@ pub fn detectar_cajas_marco(rgb: &[u8], ancho: usize, alto: usize, q: Cuadricula
                         let i = (by as usize * ancho + bx as usize) * 3;
                         let (r, g, b) = (rgb[i], rgb[i + 1], rgb[i + 2]);
                         total_br += 1;
-                        if r >= 45 && r >= b.saturating_add(38) && (r as f32) >= (g as f32) * 0.85 {
+                        if r >= 45
+                            && r >= b.saturating_add(38)
+                            && g >= b.saturating_add(8)
+                            && (g as f32) >= (r as f32) * 0.30
+                            && (r as f32) >= (g as f32) * 0.85
+                        {
                             warm_br += 1;
                         }
                     }
@@ -2813,5 +2877,94 @@ mod tests {
         assert_eq!(q.filas, FILAS_VENDEDOR);
         assert!((q.x0 - x0_real).abs() <= 1.5, "x0={} esperado={}", q.x0, x0_real);
         assert!((q.y0 - y0_real).abs() <= 1.5, "y0={} esperado={}", q.y0, y0_real);
+    }
+
+    #[test]
+    fn arma_1x4_con_fondo_rojo_no_crea_esquinas_falsas_ni_se_penaliza_por_color() {
+        let (ancho, alto) = (1232usize, 1048usize);
+        let q = Cuadricula { x0: 160.0, y0: 212.0, celda: 70.25, filas: FILAS };
+        let mut rgb = vec![0u8; ancho * alto * 3];
+        for px in rgb.chunks_exact_mut(3) {
+            px.copy_from_slice(&[3, 2, 28]);
+        }
+        // Columna 2, filas 0..4: fondo rojo oscuro de objeto no equipable [48, 3, 4].
+        let mut ocupadas = vec![false; COLUMNAS * FILAS];
+        for fila in 0..4 {
+            ocupadas[fila * COLUMNAS + 2] = true;
+            let x0 = (q.x0 + 2.0 * q.celda).round() as usize;
+            let y0 = (q.y0 + fila as f32 * q.celda).round() as usize;
+            let x1 = (q.x0 + 3.0 * q.celda).round() as usize;
+            let y1 = (q.y0 + (fila + 1) as f32 * q.celda).round() as usize;
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let i = (y * ancho + x) * 3;
+                    rgb[i..i + 3].copy_from_slice(&[48, 3, 4]);
+                }
+            }
+        }
+        // El fondo rojo oscuro nunca debe disparar esquinas BR doradas falsas.
+        assert!(detectar_cajas_marco(&rgb, ancho, alto, q, &ocupadas).is_empty());
+
+        // Un arma 1×4 con icono azulado/plateado en poe.ninja debe reconocerse sobre fondo rojo con tinte rojo.
+        let mut motor = MotorRitual::default();
+        let w = RES_CELDA;
+        let h = 4 * RES_CELDA;
+        let mut baston = vec![0u8; w * h * 4];
+        for y in 4..h - 4 {
+            for x in 8..16 {
+                let i4 = (y * w + x) * 4;
+                let v = if y < 24 && (x < 10 || x > 13) { 210u8 } else { 150u8 };
+                baston[i4] = (v as f32 * 0.6) as u8;
+                baston[i4 + 1] = (v as f32 * 0.8) as u8;
+                baston[i4 + 2] = v;
+                baston[i4 + 3] = 255;
+            }
+        }
+        motor.cargar_indice(
+            vec![EntradaIndice {
+                nombre: "The Whispering Ice".into(),
+                tipo: "UniqueWeapons".into(),
+                valor: 0.04,
+                icono: "https://web.poecdn.com/whispering.png".into(),
+                cw: 1,
+                ch: 4,
+                rgba_b64: codificar_base64(&baston),
+            }],
+            Vec::new(),
+        );
+
+        let grid_w = COLUMNAS * RES_CELDA;
+        let mut mini_rgb = vec![0u8; grid_w * FILAS * RES_CELDA * 3];
+        for px in mini_rgb.chunks_exact_mut(3) {
+            px.copy_from_slice(&[3, 2, 28]);
+        }
+        for y in 0..h {
+            for x in 0..w {
+                let i4 = (y * w + x) * 4;
+                let dst = (y * grid_w + (2 * RES_CELDA + x)) * 3;
+                if baston[i4 + 3] > 0 {
+                    // Tinte rojo + atenuado que aplica PoE2 sobre un arma no equipable.
+                    mini_rgb[dst] = (44.0 + baston[i4] as f32 * 0.65).min(255.0) as u8;
+                    mini_rgb[dst + 1] = (3.0 + baston[i4 + 1] as f32 * 0.45).min(255.0) as u8;
+                    mini_rgb[dst + 2] = (4.0 + baston[i4 + 2] as f32 * 0.45).min(255.0) as u8;
+                } else {
+                    mini_rgb[dst..dst + 3].copy_from_slice(&[44, 3, 4]);
+                }
+            }
+        }
+        let escena = EscenaRitual {
+            ancho,
+            alto,
+            cuadricula: q,
+            ocupadas,
+            pilas: vec![0; COLUMNAS * FILAS],
+            mini_rgb,
+            cajas_marco: Vec::new(),
+            items: Vec::new(),
+        };
+        let res = motor.procesar_escena(escena);
+        assert_eq!(res.items.len(), 1);
+        assert_eq!(res.items[0].nombre, "The Whispering Ice");
+        assert_eq!((res.items[0].col, res.items[0].fila, res.items[0].cw, res.items[0].ch), (2, 0, 1, 4));
     }
 }

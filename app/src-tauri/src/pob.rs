@@ -133,16 +133,28 @@ fn arrancar() -> Result<Proceso, String> {
 }
 
 fn pedir(p: &mut Proceso, peticion: &Value) -> Result<Value, String> {
-    writeln!(p.entrada, "{peticion}").and_then(|_| p.entrada.flush()).map_err(|e| tr!("PoB2 no responde: {e}", "PoB2 is not responding: {e}"))?;
+    let op = peticion.get("op").and_then(|v| v.as_str()).unwrap_or("?");
+    crate::logs::debug("rust/pob", &format!("Petición PoB2: {op}"));
+    writeln!(p.entrada, "{peticion}").and_then(|_| p.entrada.flush()).map_err(|e| {
+        crate::logs::error("rust/pob", &format!("PoB2 no responde ({op}): {e}"));
+        tr!("PoB2 no responde: {e}", "PoB2 is not responding: {e}")
+    })?;
     let mut linea = String::new();
     loop {
         linea.clear();
-        let n = p.salida.read_line(&mut linea).map_err(|e| format!("PoB2: {e}"))?;
+        let n = p.salida.read_line(&mut linea).map_err(|e| {
+            crate::logs::error("rust/pob", &format!("Error leyendo salida de PoB2 ({op}): {e}"));
+            format!("PoB2: {e}")
+        })?;
         if n == 0 {
+            crate::logs::error("rust/pob", &format!("PoB2 se cerró sin responder ({op})"));
             return Err(tr!("PoB2 se cerró sin responder", "PoB2 closed without responding"));
         }
         if let Some(resto) = linea.trim_end().strip_prefix(PREFIJO) {
-            return serde_json::from_str(resto).map_err(|e| tr!("Respuesta de PoB2 no válida: {e}", "Invalid response from PoB2: {e}"));
+            return serde_json::from_str(resto).map_err(|e| {
+                crate::logs::error("rust/pob", &format!("Respuesta JSON inválida de PoB2 ({op}): {e}"));
+                tr!("Respuesta de PoB2 no válida: {e}", "Invalid response from PoB2: {e}")
+            });
         }
     }
 }

@@ -4,7 +4,7 @@
 //   rune_sockets · req_filters: lvl · misc_filters: gem_level, gem_sockets.
 // Desmarcados por defecto salvo en gemas (nivel ≥ 19, sockets ≥ 3, calidad ≥ 16).
 import { tx } from './i18n';
-import type { Mod } from './item';
+import type { Item, Mod } from './item';
 import type { Propiedades } from './propiedades';
 import type { Filtro, PropiedadTrade } from './trade';
 
@@ -114,4 +114,91 @@ export function filtrosPropiedades(
     });
   }
   return filas;
+}
+
+const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/**
+ * Filtros de estado del item:
+ * - Botones bajo los mods (`estado: true`): «No Único Vaal cultivado» / «Único Vaal cultivado» (`mutated`),
+ *   «Fracturado» (`fractured_item`) y «Modificable» (`corrupted`/`mirrored`/`sanctified` = `false`, marcado por
+ *   defecto cuando el propio item es modificable).
+ * - Chips de la cabecera: «Doble corrupto» (`twice_corrupted`) y «Santificado» (`sanctified`).
+ */
+export function filtrosEstadoItem(item: Pick<Item, 'rareza' | 'mods' | 'corrupto' | 'dobleCorrupto' | 'santificado' | 'fracturado' | 'texto'>): Filtro[] {
+  if (item.rareza !== 'Normal' && item.rareza !== 'Magic' && item.rareza !== 'Rare' && item.rareza !== 'Unique') return [];
+  const filas: Filtro[] = [];
+  if (item.rareza === 'Unique') {
+    const cultivado = item.mods.some((m) => m.mutado);
+    filas.push({
+      mod: { texto: cultivado ? tx('Único Vaal cultivado') : tx('No Único Vaal cultivado'), tipo: 'explicit', valores: [] },
+      propiedad: { grupo: 'misc_filters', id: 'mutated', exacto: true, opcion: cultivado ? 'true' : 'false', estado: true },
+      statTexto: cultivado
+        ? tx('Filtrar solo Únicos Vaal cultivados (con mods mutados)')
+        : tx('Excluir Únicos Vaal cultivados (con mods mutados)'),
+      activo: false,
+    });
+  }
+  if (item.fracturado) {
+    filas.push({
+      mod: { texto: tx('Fracturado'), tipo: 'explicit', valores: [] },
+      propiedad: { grupo: 'misc_filters', id: 'fractured_item', exacto: true, opcion: 'true', estado: true },
+      statTexto: tx('Filtrar solo objetos fracturados'),
+      activo: false,
+    });
+  }
+  const bloqueado = item.corrupto || Boolean(item.santificado) || /^(?:Mirrored|Sanctified|Unmodifiable)$/im.test(item.texto);
+  filas.push({
+    mod: { texto: tx('Modificable'), tipo: 'explicit', valores: [] },
+    propiedad: { grupo: 'misc_filters', id: 'modifiable', exacto: true, opciones: { corrupted: 'false', mirrored: 'false', sanctified: 'false' }, estado: true },
+    statTexto: tx('Solo objetos modificables (sin corromper, espejar ni santificar)'),
+    activo: !bloqueado,
+  });
+  if (item.dobleCorrupto) {
+    filas.push({
+      mod: { texto: 'Twice Corrupted: Yes', tipo: 'explicit', valores: [] },
+      propiedad: { grupo: 'misc_filters', id: 'twice_corrupted', exacto: true, opcion: 'true' },
+      statTexto: tx`Filtro del trade: ${'twice_corrupted'}`,
+      activo: false,
+    });
+  }
+  if (item.santificado) {
+    filas.push({
+      mod: { texto: 'Sanctified: Yes', tipo: 'explicit', valores: [] },
+      propiedad: { grupo: 'misc_filters', id: 'sanctified', exacto: true, opcion: 'true' },
+      statTexto: tx`Filtro del trade: ${'sanctified'}`,
+      activo: false,
+    });
+  }
+  return filas;
+}
+
+const NO_MODIFICABLES = new Set(['corrupted', 'twice_corrupted', 'sanctified']);
+
+/** Alterna un filtro y desactiva los contrarios si chocan («Modificable» frente a «Corrupto» / «Doble corrupto» / «Santificado»). */
+export function alternarFiltroConExclusion(filtros: Filtro[], indice: number, activo: boolean): void {
+  const f = filtros[indice];
+  if (!f) return;
+  f.activo = activo;
+  if (!activo || !f.propiedad) return;
+  const id = f.propiedad.id;
+  if (id === 'modifiable') {
+    for (const otro of filtros) {
+      if (otro !== f && otro.propiedad && NO_MODIFICABLES.has(otro.propiedad.id)) otro.activo = false;
+    }
+  } else if (NO_MODIFICABLES.has(id)) {
+    for (const otro of filtros) {
+      if (otro !== f && otro.propiedad?.id === 'modifiable') otro.activo = false;
+    }
+  }
+}
+
+/** Botones compactos para los filtros de estado («No Único Vaal cultivado», «Modificable»), iguales en overlay y app. */
+export function botonesEstadoHtml(filtros: Filtro[], atributo: 'data-accion' | 'data-trade-accion'): string {
+  const botones = filtros
+    .map((f, i) => (f.propiedad?.estado
+      ? `<button type="button" class="estado-btn${f.activo ? ' is-active' : ''}" ${atributo}="alternar-filtro" data-idx="${i}" aria-pressed="${f.activo}" title="${esc(f.statTexto ?? '')}">${esc(f.mod.texto)}</button>`
+      : ''))
+    .filter(Boolean);
+  return botones.length ? `<div class="estados-trade">${botones.join('')}</div>` : '';
 }

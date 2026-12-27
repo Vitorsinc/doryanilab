@@ -15,7 +15,7 @@ const ARCO = 'Item Class: Bows\nRarity: Rare\nPrueba\nCrude Bow\n--------\nPhysi
 async function marcados(copia: string, busqueda: 'totales' | 'mods') {
   const item = parsearItem(copia)!;
   const filtros = marcarPorPeso(crearFiltrosItem(trade, item, { tolerancia: 0, modoPrecio: 'rapido' }), item, await poolParaPesos(item), [], busqueda);
-  return filtros.filter((f) => f.activo);
+  return filtros.filter((f) => f.activo && !f.propiedad?.estado);
 }
 
 describe('buscar precios por', () => {

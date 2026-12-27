@@ -1640,6 +1640,22 @@
 
                 <div class="panel">
                   <div class="panel-title">
+                    <span>Diagnóstico</span>
+                    <span class="setting-desc" id="ajustes-logs-estado" role="status">—</span>
+                  </div>
+                  <label class="setting-row">
+                    <span>Registro detallado (Debug) <span class="setting-desc">guarda trazas extra para depurar errores</span></span>
+                    <input type="checkbox" id="setting-log-debug">
+                  </label>
+                  <div class="setting-row" title="Los registros se guardan solo en tu PC y ocultan tu usuario de Windows y cookies privadas.">
+                    <span>Registros locales</span>
+                    <button type="button" id="btn-logs-copiar">Copiar informe</button>
+                    <button type="button" id="btn-logs-carpeta">Abrir carpeta</button>
+                  </div>
+                </div>
+
+                <div class="panel">
+                  <div class="panel-title">
                     <span>Sesión del trade (POESESSID)</span>
                     <span class="tag tag-est" id="setting-poesessid-estado">No configurado</span>
                   </div>

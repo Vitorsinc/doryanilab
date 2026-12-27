@@ -282,6 +282,66 @@ function precioUnidad(nombre: string, fuente: FuentePrecios): number | undefined
   return undefined;
 }
 
+function normalizarTooltip(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function distanciaLevenshtein(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (!m) return n;
+  if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, i) => i);
+  let curr = new Array<number>(n + 1);
+  for (let i = 1; i <= m; i++) {
+    curr[0] = i;
+    const ca = a.charCodeAt(i - 1);
+    for (let j = 1; j <= n; j++) {
+      const coste = ca === b.charCodeAt(j - 1) ? 0 : 1;
+      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + coste);
+    }
+    [prev, curr] = [curr, prev];
+  }
+  return prev[n];
+}
+
+/**
+ * Empareja las líneas de OCR de un tooltip (o el nombre exacto de Ctrl+C) con un objeto conocido del catálogo.
+ * Compara líneas completas y parejas seguidas para no confundirse con menciones dentro de la descripción
+ * («your next Exalted Orb will…»). En Uncut Gems combina el título con la línea «Level: N».
+ */
+export function objetoDeTooltip(lineas: readonly string[], catalogo: readonly string[]): string | undefined {
+  const base = lineas.map(normalizarTooltip).filter(Boolean);
+  if (!base.length) return undefined;
+  const textos = [...base];
+  for (let i = 0; i + 1 < base.length; i++) textos.push(`${base[i]} ${base[i + 1]}`);
+
+  // En Uncut Gems el título es «Uncut Skill Gem» y el nivel va aparte («Level: 19» o «Gem Level: 19»).
+  const nivel = lineas.map((l) => /\b(?:gem\s+)?level\s*[:.]?\s*(\d{1,2})\b/i.exec(l)?.[1]).find(Boolean);
+  if (nivel) {
+    for (const t of base) {
+      if (t.includes('uncut') && !t.includes('level')) textos.push(`${t} level ${nivel}`);
+    }
+  }
+
+  let mejor: { nombre: string; puntos: number } | undefined;
+  for (const nombre of catalogo) {
+    const n = normalizarTooltip(nombre);
+    if (n.length < 4) continue;
+    const maxD = n.length <= 5 ? 0 : n.length <= 9 ? 1 : n.length <= 19 ? 2 : 3;
+    for (const t of textos) {
+      let d: number;
+      if (t.length <= n.length + 4 && t.includes(n)) d = 0;
+      else if (Math.abs(t.length - n.length) <= maxD) d = distanciaLevenshtein(t, n);
+      else continue;
+      if (d > maxD) continue;
+      const puntos = n.length - 3 * d;
+      if (!mejor || puntos > mejor.puntos) mejor = { nombre, puntos };
+    }
+  }
+  return mejor?.nombre;
+}
+
 /** Valora una pestaña leída por captura con el mismo formato que las públicas. */
 export function valorarCaptura(id: string, captura: CapturaStash, nombres: NombresStash, fuente: FuentePrecios): PestanaValorada {
   const items: ListadoStash[] = [];

@@ -17,6 +17,7 @@ mod idioma;
 mod instalacion;
 mod inventario;
 mod limites;
+mod logs;
 mod ocr;
 mod pob;
 mod pob_calculo;
@@ -125,6 +126,8 @@ struct Estado {
     lectura_stash_auto: AtomicBool,
     /// Última lectura del stash enviada a la interfaz, para saber si algo ha cambiado.
     stash: Mutex<Option<stash::LecturaStash>>,
+    /// Huecos variables (no fijos) del stash que aún no tienen nombre («?»), para leer su tooltip al pasar el ratón.
+    stash_pendientes: Mutex<Vec<String>>,
     /// Líneas del Well of Souls con etiqueta y cómo se veían, para quitarlas cuando dejen de verse.
     pozo: Mutex<Vec<(Zona, Vec<u8>)>>,
     /// Seguimiento del loot: `INVENTARIO_*`. Apagado por defecto.
@@ -218,6 +221,28 @@ struct BotonEtiqueta {
     zona: Zona,
 }
 
+#[derive(serde::Serialize, Clone, Debug)]
+struct StashTooltip {
+    pestana: String,
+    id: String,
+    lineas: Vec<String>,
+}
+
+fn casilla_variable_en<'a>(
+    lectura: &'a stash::LecturaStash,
+    (rx, ry): (i32, i32),
+    pendientes: &[String],
+) -> Option<&'a stash::Casilla> {
+    lectura.casillas.iter().find(|c| {
+        c.tipo != stash::TipoHueco::Fijo
+            && pendientes.iter().any(|id| id == &c.id)
+            && rx >= c.x
+            && rx < c.x + c.lado
+            && ry >= c.y
+            && ry < c.y + c.lado
+    })
+}
+
 /// Correlación a partir de la cual en una zona sigue el mismo texto. Es una estimación: sin comprobar en el juego.
 const MISMO_TEXTO: f32 = 0.6;
 
@@ -265,6 +290,7 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
     app.state::<Arc<Estado>>().etiquetas_pintadas.lock().unwrap().clear();
     *app.state::<Arc<Estado>>().ojo_etiquetas.lock().unwrap() = None;
     app.state::<Arc<Estado>>().botones_etiquetas.lock().unwrap().clear();
+    app.state::<Arc<Estado>>().stash_pendientes.lock().unwrap().clear();
     let mia = GENERACION_ETIQUETAS.fetch_add(1, Ordering::SeqCst) + 1;
     let app = app.clone();
     if matches!(origen, OrigenEtiquetas::Stash | OrigenEtiquetas::StashAuto) {
@@ -300,6 +326,7 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
             antes = Some(ahora);
         };
         let mut lejos_antes = false;
+        let mut ultimo_hover_stash: Option<(String, u8)> = None;
         loop {
             thread::sleep(INTERVALO_TAPADOS);
             vueltas = vueltas.wrapping_add(1);
@@ -309,6 +336,35 @@ fn mostrar_etiquetas(app: &AppHandle, rect: (i32, i32, i32, i32), firma: Vec<u8>
             if let Some((lectura, limpia)) = lectura.zip(limpia.as_mut()) {
                 if let Some(ahora) = mirar_tapados(&app, rect, lectura, limpia, &mut lejos_antes) {
                     quitar_tapados(ahora);
+                }
+            }
+            // Solo huecos variables (no fijos) aún en «?»: nunca tocamos los fijos para no saturar.
+            if es_stash && vueltas % 5 == 0 {
+                let pendientes = app.state::<Arc<Estado>>().stash_pendientes.lock().unwrap().clone();
+                if !pendientes.is_empty() && sistema::rect_juego_activo() == Some(rect) {
+                    let sobre = raton_en(&app, rect).and_then(|pos| {
+                        let estado = app.state::<Arc<Estado>>();
+                        let guard = estado.stash.lock().unwrap();
+                        let lectura = guard.as_ref()?;
+                        let c = casilla_variable_en(lectura, pos, &pendientes)?;
+                        Some((lectura.pestana.clone(), c.id.clone(), pos))
+                    });
+                    if let Some((pestana, id, (rx, ry))) = sobre {
+                        let intentos = match &ultimo_hover_stash {
+                            Some((prev, n)) if prev == &id => *n,
+                            _ => 0,
+                        };
+                        if intentos < 2 {
+                            if let Some(lineas) = leer_tooltip_en(rect, rect.0 + rx, rect.1 + ry) {
+                                ultimo_hover_stash = Some((id.clone(), intentos + 1));
+                                let _ = app.emit("stash-tooltip", StashTooltip { pestana, id, lineas });
+                            }
+                        }
+                    } else {
+                        ultimo_hover_stash = None;
+                    }
+                } else {
+                    ultimo_hover_stash = None;
                 }
             }
             if !es_stash && vueltas % VUELTAS_CIERRE != 0 {
@@ -450,6 +506,7 @@ fn dentro((x, y, ancho, alto): Zona, (px, py): (i32, i32)) -> bool {
 fn ocultar_etiquetas(app: &AppHandle) {
     GENERACION_ETIQUETAS.fetch_add(1, Ordering::SeqCst);
     app.state::<Arc<Estado>>().botones_etiquetas.lock().unwrap().clear();
+    app.state::<Arc<Estado>>().stash_pendientes.lock().unwrap().clear();
     if let Some(v) = ventana_etiquetas(app) {
         ignorar_raton_etiquetas(&v, true);
         let _ = v.hide();
@@ -1546,6 +1603,41 @@ fn stash_identificar(app: AppHandle, imagenes: Vec<String>) -> Vec<Vec<String>> 
     imagenes.iter().map(|i| identificar(i).unwrap_or_default()).collect()
 }
 
+/// Huecos variables del stash aún sin nombre («?») sobre los que leer el tooltip al pasar el ratón.
+#[tauri::command]
+fn stash_pendientes(app: AppHandle, ids: Vec<String>) {
+    *app.state::<Arc<Estado>>().stash_pendientes.lock().unwrap() = ids;
+}
+
+/// Si el stash está abierto y el ratón está sobre un hueco variable «?», aprende el nombre copiado con Ctrl+C.
+#[tauri::command]
+fn stash_aprender(app: AppHandle, nombre: String) {
+    let nombre = nombre.trim().to_string();
+    if nombre.is_empty() {
+        return;
+    }
+    let Some(rect) = sistema::rect_juego_activo() else { return };
+    let gen = GENERACION_ETIQUETAS.load(Ordering::SeqCst);
+    if gen == 0 || GENERACION_STASH.load(Ordering::SeqCst) != gen {
+        return;
+    }
+    let Some(pos) = raton_en(&app, rect) else { return };
+    let estado = app.state::<Arc<Estado>>();
+    let pendientes = estado.stash_pendientes.lock().unwrap().clone();
+    if pendientes.is_empty() {
+        return;
+    }
+    let hallado = {
+        let guard = estado.stash.lock().unwrap();
+        guard
+            .as_ref()
+            .and_then(|l| casilla_variable_en(l, pos, &pendientes).map(|c| (l.pestana.clone(), c.id.clone())))
+    };
+    if let Some((pestana, id)) = hallado {
+        let _ = app.emit("stash-tooltip", StashTooltip { pestana, id, lineas: vec![nombre] });
+    }
+}
+
 /// Vigila el número de secuencia del portapapeles. Solo lee el portapapeles cuando ha cambiado y el
 /// juego está activo, es decir, una lectura por cada copia del usuario (Ctrl+C o su atajo de analizar).
 fn vigilar_portapapeles(app: AppHandle) {
@@ -1947,6 +2039,7 @@ fn main() {
         lectura_inventario: AtomicU8::new(INVENTARIO_NO),
         inventario: Mutex::new(Inventario::default()),
         stash: Mutex::new(None),
+        stash_pendientes: Mutex::default(),
         pozo: Mutex::default(),
         ritual: Mutex::new(ritual::MotorRitual::default()),
     });
@@ -1996,6 +2089,7 @@ fn main() {
             }
         })
         .setup(move |app| {
+            logs::iniciar(app.handle());
             arranque::migrar_entrada(app.handle());
             pob_motor::preparar(app.handle());
             instalacion::preparar(app.handle());
@@ -2123,6 +2217,8 @@ fn main() {
             configurar_lectura_inventario,
             inventario_cargar_indice,
             stash_identificar,
+            stash_pendientes,
+            stash_aprender,
             red::http_json,
             red::trade_limites,
             red::poesessid_estado,
@@ -2186,7 +2282,12 @@ fn main() {
             abrir_principal,
             abrir_url,
             actualizar::comprobar_actualizacion,
-            actualizar::instalar_actualizacion
+            actualizar::instalar_actualizacion,
+            logs::logs_escribir,
+            logs::logs_configurar,
+            logs::logs_estado,
+            logs::logs_abrir_carpeta,
+            logs::logs_informe
         ])
         .run(tauri::generate_context!())
         .expect("error al arrancar DoryaniLab");

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { aplicarModo } from './amplio';
-import { filtroDeLinea, filtrosPropiedades } from './filtros-propiedades';
+import { alternarFiltroConExclusion, botonesEstadoHtml, filtroDeLinea, filtrosEstadoItem, filtrosPropiedades } from './filtros-propiedades';
 import { parsearItem } from './item';
 import { admiteSockets, formatearPropiedades, leerPropiedades } from './propiedades';
 import { filtrosDePropiedades, Trade } from './trade';
@@ -294,5 +294,91 @@ Grants Skill: Shrapnel Trap
       statTexto: 'Grants Skill: Level # Lightning Bolt',
       nivel: 19,
     });
+  });
+
+  it('filtrosEstadoItem: No Único Vaal cultivado / Único Vaal cultivado y Modificable', () => {
+    const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Liga');
+    const unico = parsearItem(`Item Class: Boots
+Rarity: Unique
+Atziri's Step
+Cinched Boots
+--------
+Item Level: 79
+--------
+30% increased Movement Speed`)!;
+    const fUnico = filtrosEstadoItem(unico);
+    expect(fUnico.map((x) => [x.mod.texto, x.propiedad?.id, x.activo])).toEqual([
+      ['No Único Vaal cultivado', 'mutated', false],
+      ['Modificable', 'modifiable', true],
+    ]);
+    fUnico[0].activo = true;
+    const q1 = t.consulta(unico, fUnico, { estado: 'securable', mismaBase: false }) as { query: Record<string, any> };
+    expect(q1.query.filters.misc_filters.filters).toEqual({
+      mutated: { option: 'false' },
+      corrupted: { option: 'false' },
+      mirrored: { option: 'false' },
+      sanctified: { option: 'false' },
+    });
+    expect(botonesEstadoHtml(fUnico, 'data-accion')).toContain('data-accion="alternar-filtro"');
+
+    // Único Vaal cultivado (con mod mutado y Corrupted): mutated = true y Modificable desmarcado por defecto.
+    const cultivado = parsearItem(`Item Class: Boots
+Rarity: Unique
+Atziri's Step
+Cinched Boots
+--------
+Item Level: 79
+--------
+30% increased Movement Speed (mutated)
+--------
+Corrupted`)!;
+    const fCult = [
+      ...filtrosPropiedades(leerPropiedades(cultivado.texto), false, cultivado.corrupto),
+      ...filtrosEstadoItem(cultivado),
+    ];
+    const iMut = fCult.findIndex((x) => x.propiedad?.id === 'mutated');
+    const iMod = fCult.findIndex((x) => x.propiedad?.id === 'modifiable');
+    const iCor = fCult.findIndex((x) => x.propiedad?.id === 'corrupted');
+    expect(fCult[iMut].mod.texto).toBe('Único Vaal cultivado');
+    expect(fCult[iMut].propiedad?.opcion).toBe('true');
+    expect(fCult[iMod].activo).toBe(false);
+    alternarFiltroConExclusion(fCult, iCor, true);
+    expect(fCult[iCor].activo).toBe(true);
+    alternarFiltroConExclusion(fCult, iMod, true);
+    expect(fCult[iMod].activo).toBe(true);
+    expect(fCult[iCor].activo).toBe(false);
+
+    // Raro limpio: Modificable marcado; fracturado limpio: ambos; corrupto/espejado: desmarcado; gemas y currency: ninguno.
+    expect(filtrosEstadoItem(parsearItem(ESCUDO_RARO)!).map((x) => [x.propiedad?.id, x.activo])).toEqual([['modifiable', true]]);
+    expect(filtrosEstadoItem(parsearItem(MONTANTE_RARO)!).map((x) => [x.propiedad?.id, x.activo])).toEqual([['fractured_item', false], ['modifiable', true]]);
+    expect(filtrosEstadoItem(parsearItem(ANILLO_RARO)!).map((x) => [x.propiedad?.id, x.activo])).toEqual([['modifiable', false]]);
+    const espejado = parsearItem(`${ESCUDO_RARO}\n--------\nMirrored`)!;
+    expect(filtrosEstadoItem(espejado).map((x) => [x.propiedad?.id, x.activo])).toEqual([['modifiable', false]]);
+    expect(filtrosEstadoItem(parsearItem(GEMA_HABILIDAD)!)).toEqual([]);
+
+    // Fracturado, Doble corrupto y Santificado: crean sus filtros misc_filters y se excluyen con Modificable.
+    const especial = parsearItem(`${MONTANTE_RARO}\n--------\nFractured Item\nTwice Corrupted\nSanctified`)!;
+    expect(especial).toMatchObject({ fracturado: true, corrupto: true, dobleCorrupto: true, santificado: true });
+    const fEsp = filtrosEstadoItem(especial);
+    const iFrac = fEsp.findIndex((x) => x.propiedad?.id === 'fractured_item');
+    const iDoble = fEsp.findIndex((x) => x.propiedad?.id === 'twice_corrupted');
+    const iSant = fEsp.findIndex((x) => x.propiedad?.id === 'sanctified');
+    const iModEsp = fEsp.findIndex((x) => x.propiedad?.id === 'modifiable');
+    expect([iFrac, iDoble, iSant, iModEsp].every((n) => n >= 0)).toBe(true);
+    expect(fEsp[iModEsp].activo).toBe(false);
+    alternarFiltroConExclusion(fEsp, iFrac, true);
+    alternarFiltroConExclusion(fEsp, iDoble, true);
+    alternarFiltroConExclusion(fEsp, iSant, true);
+    const qEsp = t.consulta(especial, fEsp, { estado: 'securable', mismaBase: false }) as { query: Record<string, any> };
+    expect(qEsp.query.filters.misc_filters.filters).toEqual({
+      fractured_item: { option: 'true' },
+      twice_corrupted: { option: 'true' },
+      sanctified: { option: 'true' },
+    });
+    alternarFiltroConExclusion(fEsp, iModEsp, true);
+    expect(fEsp[iModEsp].activo).toBe(true);
+    expect(fEsp[iDoble].activo).toBe(false);
+    expect(fEsp[iSant].activo).toBe(false);
+    expect(fEsp[iFrac].activo).toBe(true); // Fracturado sigue compatible con Modificable
   });
 });

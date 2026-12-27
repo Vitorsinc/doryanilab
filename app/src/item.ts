@@ -31,6 +31,10 @@ export interface Item {
   nivelItem?: number;
   cantidad?: number;
   corrupto: boolean;
+  /** Lleva «Twice Corrupted» en el texto copiado (además de `corrupto: true`). */
+  dobleCorrupto?: boolean;
+  /** Lleva «Sanctified» en el texto copiado. */
+  santificado?: boolean;
   sinIdentificar: boolean;
   /** Lleva la marca "Fractured Item" al final del texto copiado. */
   fracturado?: boolean;
@@ -101,6 +105,8 @@ export function parsearItem(textoCrudo: string): Item | null {
     const esRequisitos = sec.some((l) => /^Requirements:$/i.test(l));
     for (const l of sec) {
       if (l === 'Corrupted' || l === 'Twice Corrupted') item.corrupto = true;
+      if (l === 'Twice Corrupted') item.dobleCorrupto = true;
+      if (l === 'Sanctified') item.santificado = true;
       if (l === 'Unidentified') item.sinIdentificar = true;
       if (l === 'Fractured Item') item.fracturado = true;
       if (l === 'Desecrated') item.desecrated = true;
