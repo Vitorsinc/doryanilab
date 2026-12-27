@@ -6,6 +6,16 @@ Versión de prueba de DoryaniLab: overlay de precios para Path of Exile 2 (Windo
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/doryanilab/blob/main/docs/instalacion.md).
 
+Novedades de la 0.12.2:
+### Historial
+- Los items que consultas en el trade (al abrir una oferta o al terminar una búsqueda en Price Check y en el overlay) quedan guardados con su precio.
+
+### Ajustes
+- Atajos: «Analizar item» admite Shift + tecla.
+
+### Expedición
+- Las etiquetas de precio del libro van en una sola fila, más grandes y con el decimal abreviado.
+
 Novedades de la 0.12.1:
 ### Price Check
 - Filtros de estado: «Modificable» (marcado por defecto en objetos limpios), «Fracturado» y «Único Vaal cultivado» / «No único Vaal cultivado».
