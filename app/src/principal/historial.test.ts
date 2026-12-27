@@ -12,6 +12,7 @@ import {
   diaDeEntrada,
   type EntradaHistorial,
   guardarHistorial,
+  guardarPrecioTradeEnHistorial,
   hayCopiaNueva,
   LIMITE_HISTORIAL,
   precioEnIdioma,
@@ -95,6 +96,23 @@ describe('historial de items copiados', () => {
     const actualizada = actualizarPrecioHistorial(lista, e2.texto, '19,8 div');
     expect(actualizada[0].precio).toBe('19,8 div');
     expect(actualizada[1].precio).toBeUndefined();
+  });
+
+  it('guarda precios del trade actualizando entradas existentes o añadiendo nuevas al principio', () => {
+    const e1 = crearEntrada(1, { precio: '10 ex', fuentePrecio: 'ninja' });
+    const e2 = crearEntrada(2, { icono: 'https://web.poecdn.com/item.png' });
+    const actualizada = guardarPrecioTradeEnHistorial([e1], { ...e1, icono: 'https://web.poecdn.com/nuevo.png' }, '25 ex');
+    expect(actualizada).toHaveLength(1);
+    expect(actualizada[0].precio).toBe('25 ex');
+    expect(actualizada[0].fuentePrecio).toBe('trade');
+    expect(actualizada[0].icono).toBe('https://web.poecdn.com/nuevo.png');
+
+    const anadida = guardarPrecioTradeEnHistorial(actualizada, e2, '2 div');
+    expect(anadida).toHaveLength(2);
+    expect(anadida[0].nombre).toBe('Item 2');
+    expect(anadida[0].precio).toBe('2 div');
+    expect(anadida[0].fuentePrecio).toBe('trade');
+    expect(anadida[0].icono).toBe('https://web.poecdn.com/item.png');
   });
 
   it('guarda el veredicto de ¿Me mejora? y lo conserva al recargar', () => {

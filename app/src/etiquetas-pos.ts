@@ -60,17 +60,17 @@ export interface PosicionEtiqueta {
 const FACTOR_FUENTE = 0.85;
 /**
  * En el libro el tamaño de letra sale del alto de la ventana (el interfaz del juego escala con él), no del alto que
- * mida el OCR en cada línea (variaba entre capturas y daba precios unos mucho más grandes que otros). ≈ 16,6 px a 1440.
+ * mida el OCR en cada línea. ≈ 21,6 px a 1440.
  */
-const FACTOR_ALTO_LIBRO = 0.0115;
+const FACTOR_ALTO_LIBRO = 0.015;
 const FUENTE_MINIMA_LIBRO = 9;
 const EXTRA_ALTURA_LIBRO = 8;
 const FACTOR_HUECO = 0.5;
 const FUENTE_MINIMA = 10;
 const EXTRA_ALTURA = 6; // relleno vertical y bordes de la pastilla
 /** Hueco tras el fin del texto del premio y borde derecho del libro, en fracción del alto de la ventana. */
-const HUECO_LIBRO = 0.003;
-const BORDE_LIBRO = 0.543;
+const HUECO_LIBRO = 0.0025;
+const BORDE_LIBRO = 0.545;
 const SIGLA_DIVISA = /\s(?:divines?|div|exaltados|exalted|exalt|ex|chaos|c|mirror)$/i;
 
 /** Ancho aproximado en `em` del texto de una etiqueta del libro (descontando la sigla cuando se pinta como icono). */
@@ -79,9 +79,9 @@ function anchoEmLibro(texto: string): number {
   if (!limpio) return 0;
   const sinSigla = limpio.replace(SIGLA_DIVISA, '');
   if (sinSigla.length < limpio.length) {
-    return sinSigla.length * 0.58 + 1.25;
+    return sinSigla.length * 0.52 + 1.05;
   }
-  return limpio.length * 0.58;
+  return limpio.length * 0.52;
 }
 
 /**
@@ -112,7 +112,7 @@ export function posicionarEtiqueta(
     const left = Math.max(4, x + ancho + altoCss * HUECO_LIBRO);
     const bordeDerecho = altoCss * BORDE_LIBRO;
     const anchoCaja = Math.max(fontBase * 2.5, bordeDerecho - left);
-    const anchoInterior = Math.max(1, anchoCaja - 2 - fontBase * 0.3);
+    const anchoInterior = Math.max(1, anchoCaja - 4);
     const unidades = anchoEmLibro(e.texto);
     const fontSize = e.estado === 'consultar' || unidades <= 0
       ? fontBase

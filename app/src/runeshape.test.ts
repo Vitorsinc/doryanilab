@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Ninja } from './ninja';
+import { Divisas, Ninja } from './ninja';
 import { resumirOfertas } from './precio';
 import type { Peticion } from './red';
 import { Trade } from './trade';
@@ -8,9 +8,11 @@ import {
   consultaGemaRuneshape,
   corregirTextoOcr,
   divisasConExchange,
+  formatearPrecioLibro,
   leerFilas,
   marcarMejor,
   parsearPremio,
+  redondearLibro,
   resolverNombreGema,
   valorarFila,
   valorarFilas,
@@ -522,5 +524,24 @@ describe('runeshape — consulta de gemas en trade2', () => {
     expect(await trade.tiposGemas()).toEqual(['Conductive Runes', 'Repulsion']);
     expect(await trade.tiposGemas()).toEqual(['Conductive Runes', 'Repulsion']);
     expect(llamadas).toBe(2);
+  });
+
+  it('redondea los precios del libro a 1 decimal y sube al entero a partir de ,9', () => {
+    expect(redondearLibro(4.54)).toBe('4,5');
+    expect(redondearLibro(3.14)).toBe('3,1');
+    expect(redondearLibro(0.84)).toBe('0,8');
+    expect(redondearLibro(0.86)).toBe('1');
+    expect(redondearLibro(0.9)).toBe('1');
+    expect(redondearLibro(0.94)).toBe('1');
+    expect(redondearLibro(4.92)).toBe('5');
+    expect(redondearLibro(12.88)).toBe('13');
+    expect(redondearLibro(120.4)).toBe('120');
+    expect(redondearLibro(0.04)).toBe('0,04');
+
+    const divisas = new Divisas();
+    divisas.tasas.set('exalted', 200);
+    expect(formatearPrecioLibro(divisas, 4.92 / 200)).toBe('5 ex');
+    expect(formatearPrecioLibro(divisas, 4.54 / 200)).toBe('4,5 ex');
+    expect(formatearPrecioLibro(divisas, 1.91)).toBe('2 div');
   });
 });
