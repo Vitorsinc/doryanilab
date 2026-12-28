@@ -1,4 +1,4 @@
-﻿# Tablero de colaboración Claude ↔ Gemini ↔ Codex
+# Tablero de colaboración Claude ↔ Gemini ↔ Codex
 
 > **2026-12-25: Claude no está y coordina Gemini. Lee primero [relevo.md](relevo.md).** Muchas entradas de abajo dicen «sin commit» o «en local», pero ya están publicadas: para saberlo, compara con `develop`, no con el texto.
 
@@ -16,6 +16,11 @@ Cómo usarlo:
 | --- | --- | --- | --- |
 
 ## Hecho, pendiente de revisar
+- 2026-12-28 20:13 · Claude: limpieza pedida por Vitor. Borrados `prototipo/`, `spikes/`, `tools/ver-gemini.ps1`, `.colab/borradores/` y `.colab/fases-3-y-4.md` (siguen en el historial de git), más logs y cachés viejas de compilación. Sin commit.
+- 2026-12-28 17:33 · Hermes: price check igualado entre overlay y ventana principal ([main.ts](app/src/main.ts): `divisasConExchange` en el precio de base y al ordenar ofertas) y `filtrosDerivados` ([pseudo.ts](app/src/pseudo.ts)) ya no baja a 0 el mínimo de una suma con tolerancia (enteros, mínimo 1; decimales, a dos decimales). Test nuevo en [pseudo.test.ts](app/src/pseudo.test.ts). Verificado: `npm test` (103/103, 991/991) y `npm run typecheck`. Sin commit.
+- 2026-12-28 15:35 · Gemini: cambiado el identificador de Tauri de `com.vitorsinc.onmypath` a `com.doryanilab.app` ([tauri.conf.json](app/src-tauri/tauri.conf.json)) con migración automática al arrancar antes de iniciar Tauri/WebView2 (`archivos::migrar_datos_identificador` en [archivos.rs](app/src-tauri/src/archivos.rs) y [main.rs](app/src-tauri/src/main.rs)) que copia `%APPDATA%` y `%LOCALAPPDATA%` si la carpeta nueva no existe o está vacía, sin sobrescribir datos nuevos ni borrar la antigua como respaldo. Actualizadas las referencias visibles en [principal.html](app/principal.html), [en.json](app/src/i18n/en.json), [pob_codigo.rs](app/src-tauri/src/pob_codigo.rs) e [instalacion.md](docs/instalacion.md). Verificado: `cargo test --locked archivos::tests` (`6/6`), `npm run typecheck` e `i18n.test.ts` (`9/9`). Sin commit.
+- 2026-12-28 13:52 · Gemini: corregidos 6 fallos del sistema de precios: (1) `registrarOfertaEnHistorial` en [datos.ts](app/src/principal/datos.ts) convertía mal `o.cantidad` multiplicando por la tasa; (2) `divisasConExchange` aplicado en `resumirOfertas` del overlay ([main.ts](app/src/main.ts)) y ventana principal ([datos.ts](app/src/principal/datos.ts)) para contar ofertas en monedas secundarias; (3) reintento tras fallo transitorio en `cargarDivisas`/`cargarExchange`/`cargarUnicos` de [ninja.ts](app/src/ninja.ts); (4) mínimos con `tolerancia > 0` ([trade.ts](app/src/trade.ts)) y modo Amplio ([amplio.ts](app/src/amplio.ts)) ya no bajan `+1` ni decimales `< 1` a `0`; (5) `redondear`/`redondearCorto` en [ninja.ts](app/src/ninja.ts) respetan negativos y valores `< 0,01`; (6) `textoParaPob` en [trade.ts](app/src/trade.ts) usa `nombrePropiedad(p)`. Tests en [ninja.test.ts](app/src/ninja.test.ts), [precio.test.ts](app/src/precio.test.ts) y [pseudo.test.ts](app/src/pseudo.test.ts). Verificado: `npm run typecheck` y `npm test` (`103/103`, `990/990`). Sin commit.
+- 2026-12-28 12:36 · Codex: regla compartida de Smart Router 2.0 para los proyectos de D:\source, con Antigravity como único escritor. Comprobar en Antigravity con router_status y la ruta de DoryaniLab. Regla en D:\source\smart-router\rules\smart-router.md. Para verificar la reserva antes de editar, llama a writer_lock con action=verify, el token y el archivo reservado.
 - 2026-12-27 · Claude: creado `AGENTS.md` (reglas de Codex) y añadido Codex a `CLAUDE.md`, `GEMINI.md`, relevo y tablero. Solo documentación. Sin commit.
 - 2026-12-27 · Vitor probó la navegación con el ratón y la ventana de comercio de la guía y confirmó que funcionan.
 - 2026-12-27 18:26 · Codex: consultas favoritas desde Price Check y la estrella del overlay. Guardar con nombre y grupo, editar, borrar y abrir en el trade oficial. Compilación web correcta. Vitor confirmó que la apertura en el navegador funciona.
@@ -143,7 +148,7 @@ Cómo usarlo:
 
 - Git (commits, ramas, push), solo cuando Vitor lo pide. Mientras Claude no esté, lo hace Gemini (2026-12-25).
 - Mientras Claude no esté, Gemini coordina, escribe código, compila y pasa tests.
-- La app está en `app/`. Ramas: `develop` para pruebas, `main` para lo publicado y ramas cortas salidas de `develop` (ver CLAUDE.md). `spikes/` son pruebas de la fase 0.
+- La app está en `app/`. Ramas: `develop` para pruebas, `main` para lo publicado y ramas cortas salidas de `develop` (ver CLAUDE.md).
 - Los cambios del price check se aplican al overlay y a la ventana principal, salvo que Vitor diga lo contrario (2026-12-19).
 - Una sola copia de la app: siempre puedes reiniciar la app de desarrollo si está abierta (cerrando la instancia previa para no tener dos abiertas a la vez) (2026-12-26).
 - Notas de versión agrupadas por menú o función: cada línea empieza por el menú, las de un mismo menú seguidas, nuevo antes que arreglos («Menú: arreglado: …») (2026-12-26).
