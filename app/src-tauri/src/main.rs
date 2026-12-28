@@ -2117,6 +2117,8 @@ fn main() {
         pob::ejecutar_trabajador();
         return;
     }
+    // Antes de iniciar Tauri/WebView2: conserva datos de versiones anteriores (com.vitorsinc.onmypath).
+    archivos::migrar_datos_identificador();
     let estado = Arc::new(Estado {
         ajustes: Ajustes {
             solo_juego: AtomicBool::new(true),

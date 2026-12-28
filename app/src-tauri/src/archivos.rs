@@ -224,4 +224,71 @@ mod tests {
         assert_eq!(nombres, vec![("Mio".to_string(), false), ("Web".to_string(), true)]);
         std::fs::remove_dir_all(&dir).ok();
     }
+
+    #[test]
+    fn migrar_carpeta_copia_datos_y_no_sobrescribe_si_ya_existe() {
+        let base = std::env::temp_dir().join(format!("doryanilab-mig-{}", std::process::id()));
+        let origen = base.join(IDENTIFICADOR_ANTERIOR);
+        let destino = base.join(IDENTIFICADOR_ACTUAL);
+        std::fs::remove_dir_all(&base).ok();
+        std::fs::create_dir_all(origen.join("builds")).unwrap();
+        std::fs::write(origen.join("builds").join("test.xml"), "<PoB/>").unwrap();
+        std::fs::write(origen.join("ajustes.json"), "{}").unwrap();
+
+        assert!(migrar_carpeta(&origen, &destino));
+        assert_eq!(std::fs::read_to_string(destino.join("builds").join("test.xml")).unwrap(), "<PoB/>");
+        assert_eq!(std::fs::read_to_string(destino.join("ajustes.json")).unwrap(), "{}");
+
+        // Si el destino ya tiene contenido, no vuelve a migrar ni pisa cambios nuevos.
+        std::fs::write(destino.join("ajustes.json"), "{\"nuevo\":true}").unwrap();
+        assert!(!migrar_carpeta(&origen, &destino));
+        assert_eq!(std::fs::read_to_string(destino.join("ajustes.json")).unwrap(), "{\"nuevo\":true}");
+
+        std::fs::remove_dir_all(&base).ok();
+    }
+}
+
+// ---------- Migración de identificador (com.vitorsinc.onmypath -> com.doryanilab.app) ----------
+
+const IDENTIFICADOR_ANTERIOR: &str = "com.vitorsinc.onmypath";
+const IDENTIFICADOR_ACTUAL: &str = "com.doryanilab.app";
+
+/// Copia los datos del identificador anterior (`com.vitorsinc.onmypath`) al actual (`com.doryanilab.app`)
+/// en `%APPDATA%` y `%LOCALAPPDATA%` si la carpeta nueva aún no existe o está vacía.
+/// Debe ejecutarse antes de iniciar Tauri/WebView2 para conservar historial, ajustes, builds y motor PoB2.
+pub(crate) fn migrar_datos_identificador() {
+    for var in ["APPDATA", "LOCALAPPDATA"] {
+        let Some(base) = std::env::var_os(var) else { continue };
+        let base = PathBuf::from(base);
+        migrar_carpeta(&base.join(IDENTIFICADOR_ANTERIOR), &base.join(IDENTIFICADOR_ACTUAL));
+    }
+}
+
+fn migrar_carpeta(origen: &Path, destino: &Path) -> bool {
+    if !origen.is_dir() {
+        return false;
+    }
+    if destino.is_dir() && std::fs::read_dir(destino).is_ok_and(|mut it| it.next().is_some()) {
+        return false;
+    }
+    copiar_recursivo(origen, destino);
+    true
+}
+
+fn copiar_recursivo(origen: &Path, destino: &Path) {
+    if std::fs::create_dir_all(destino).is_err() {
+        return;
+    }
+    let Ok(entradas) = std::fs::read_dir(origen) else { return };
+    for entrada in entradas.flatten() {
+        let ruta = entrada.path();
+        let nombre = entrada.file_name();
+        let dest = destino.join(&nombre);
+        let Ok(tipo) = entrada.file_type() else { continue };
+        if tipo.is_dir() {
+            copiar_recursivo(&ruta, &dest);
+        } else if tipo.is_file() {
+            let _ = std::fs::copy(&ruta, &dest);
+        }
+    }
 }

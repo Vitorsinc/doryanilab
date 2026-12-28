@@ -111,7 +111,7 @@
   "{0} de {1} mapas medidos": "{0} of {1} maps measured",
   "{0} sin sumar: precio o cantidad dudosos": "{0} not counted: uncertain price or quantity",
   "{0}/h dentro del mapa ·": "{0}/h inside maps ·",
-  "%APPDATA% / %LOCALAPPDATA% > com.vitorsinc.onmypath": "%APPDATA% / %LOCALAPPDATA% > com.vitorsinc.onmypath",
+  "%APPDATA% / %LOCALAPPDATA% > com.doryanilab.app": "%APPDATA% / %LOCALAPPDATA% > com.doryanilab.app",
   "(0% en 3/3)": "(0% at 3/3)",
   "(Base ES 68 · ilvl 79)": "(Base ES 68 · ilvl 79)",
   "(máximo)": "(maximum)",
