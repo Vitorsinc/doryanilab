@@ -15,8 +15,8 @@ export const REBAJA_AMPLIO = 0.1;
 export function minimoAmpliado(min: number, rebaja = REBAJA_AMPLIO): number {
   if (!(min > 0)) return min;
   const r = min * (1 - rebaja) + 1e-9; // el épsilon evita 62.99999 → 62 por coma flotante
-  const v = Number.isInteger(min) ? Math.floor(r) : Math.floor(r * 10) / 10;
-  return Math.max(0, v);
+  if (Number.isInteger(min)) return Math.max(1, Math.floor(r));
+  return Math.max(0, Math.floor(r * 10) / 10);
 }
 
 /** Mínimo que corresponde a un filtro en un modo (sin mirar si está editado). */

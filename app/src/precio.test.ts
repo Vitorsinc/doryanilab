@@ -3,7 +3,7 @@ import { parsearItem } from './item';
 import { Ninja, paginaNinja, slugLiga } from './ninja';
 import { buscaSola, resumirOfertas, valorar } from './precio';
 import type { Peticion } from './red';
-import { estadoParaItem, haceCuanto, parsearLimite, puedeElegirBase, rangoInvalido, textosMods, Trade, valorFiltro } from './trade';
+import { estadoParaItem, haceCuanto, parsearLimite, puedeElegirBase, rangoInvalido, textoParaPob, textosMods, Trade, valorFiltro } from './trade';
 import { ANILLO_RARO, CARCAJ_AVANZADO, EXALTED, GEMA_HABILIDAD, GEMA_SIN_TALLAR, GEMA_SOPORTE, UNICO } from './test/ejemplos';
 
 // Respuestas con la forma documentada en https://poe.ninja/docs/api (lines + core).
@@ -833,5 +833,48 @@ Intimidate enemies in your Presence on kill (implicit)
       minBase: 100,
       activo: false,
     });
+  });
+
+  it('con tolerancia > 0 no baja a 0 los mínimos de +1 ni decimales pequeños', () => {
+    const t = new Trade(async () => ({ estado: 200, cuerpo: {}, cache: false }), 'Standard');
+    t.indexarStats({
+      result: [
+        {
+          id: 'explicit',
+          entries: [
+            { id: 'explicit.stat_lvl', text: '+# to Level of all Spell Skills', type: 'explicit' },
+            { id: 'explicit.stat_crit', text: '+#% to Critical Hit Chance', type: 'explicit' },
+          ],
+        },
+      ],
+    });
+    const foco = parsearItem(`Item Class: Foci
+Rarity: Rare
+Test Focus
+Crystal Focus
+--------
+Item Level: 80
+--------
++1 to Level of all Spell Skills
++0.5% to Critical Hit Chance`)!;
+
+    const [fLvl, fCrit] = t.filtros(foco, 0.1);
+    expect(fLvl.min).toBe(1);
+    expect(fCrit.min).toBe(0.45);
+  });
+
+  it('textoParaPob conserva propiedades aunque el trade devuelva dos puntos al final del nombre', () => {
+    const txt = textoParaPob({
+      rarity: 'Rare',
+      name: 'Test Plate',
+      typeLine: 'Vaal Cuirass',
+      properties: [
+        { name: 'Armour:', values: [['450', 1]] },
+        { name: 'Quality:', values: [['+20%', 1]] },
+      ],
+      explicitMods: [],
+    });
+    expect(txt).toContain('Armour: 450');
+    expect(txt).toContain('Quality: 20');
   });
 });

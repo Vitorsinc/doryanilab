@@ -590,7 +590,11 @@ export class Trade {
       // Con un mod invertido ("reduced"/"less" buscado como "increased"/"more") no se pone mínimo.
       const valor = m && v !== undefined ? m.signo * v : undefined;
       const min = m && !m.invertido && valor !== undefined
-        ? (valor > 0 && tolerancia > 0 ? Math.floor(valor * (1 - tolerancia)) : valor)
+        ? (valor > 0 && tolerancia > 0
+          ? (valor >= 1
+            ? Math.max(1, Math.floor(valor * (1 - tolerancia)))
+            : Math.floor(valor * (1 - tolerancia) * 100) / 100)
+          : valor)
         : undefined;
       return {
         mod,
@@ -1129,7 +1133,7 @@ export function textoParaPob(it: ItemApiPob): string | undefined {
   if (!base || it.identified === false) return undefined;
   const lineas = [`Rarity: ${(it.rarity ?? 'Rare').toUpperCase()}`, ...(it.name ? [it.name] : []), base];
   for (const p of Array.isArray(it.properties) ? it.properties : []) {
-    const cabecera = typeof p?.name === 'string' ? PROPIEDADES_POB[limpiarMarcado(p.name)] : undefined;
+    const cabecera = typeof p?.name === 'string' ? PROPIEDADES_POB[nombrePropiedad(p)] : undefined;
     const valor = Array.isArray(p?.values) && Array.isArray(p.values[0]) ? p.values[0][0] : undefined;
     if (cabecera && typeof valor === 'string') lineas.push(`${cabecera}: ${cabecera === 'Quality' ? valor.replace(/[+%]/g, '') : valor}`);
   }

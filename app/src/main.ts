@@ -1286,8 +1286,9 @@ function tieneAccesoCrafteoOverlay(): boolean {
 function badgeTradeOverlay(): string {
   if (!ninja) return '';
   if (busqueda && typeof busqueda === 'object' && 'ofertas' in busqueda) {
-    const r = resumirOfertas(busqueda.ofertas, ninja.divisas);
-    if (r.estimado !== undefined) return `<span class="ov-tab-badge is-gold">${precioConMoneda(precioEn(ninja.divisas, r.estimado, r.moneda).texto)}</span>`;
+    const divisas = divisasConExchange(ninja);
+    const r = resumirOfertas(busqueda.ofertas, divisas);
+    if (r.estimado !== undefined) return `<span class="ov-tab-badge is-gold">${precioConMoneda(precioEn(divisas, r.estimado, r.moneda).texto)}</span>`;
     return `<span class="ov-tab-badge">${busqueda.total}</span>`;
   }
   if (busqueda === 'buscando') return '<span class="ov-tab-badge">…</span>';
@@ -1678,12 +1679,13 @@ function seccionTrade(referencia = ''): string {
   if (busqueda === 'buscando') estimacion = `<div class="cargando">${tx`Buscando en el trade…`}</div>`;
   else if (busqueda && 'error' in busqueda) resultado = `<div class="error">${esc(busqueda.error)}</div>`;
   else if (busqueda) {
-    const r = resumirOfertas(busqueda.ofertas, ninja!.divisas);
+    const divisas = divisasConExchange(ninja!);
+    const r = resumirOfertas(busqueda.ofertas, divisas);
     const conRolls = buscaRolls(item, filtros);
-    const fmt = (v: number) => precioEn(ninja!.divisas, v, r.moneda).texto;
+    const fmt = (v: number) => precioEn(divisas, v, r.moneda).texto;
     const enlace = `<span class="enlace-trade">${tx`${busqueda.total.toLocaleString(LOCAL)} ofertas ·`} <a data-url="${esc(busqueda.enlace)}">${tx`abrir trade`} ⚖</a></span>`;
     if (r.estimado !== undefined) {
-      const precio = precioEn(ninja!.divisas, r.estimado, r.moneda);
+      const precio = precioEn(divisas, r.estimado, r.moneda);
       estimacion = `<div class="resumen-trade">
           <span class="precio-mini">${item.rareza === 'Unique' ? origenPrecioHtml(conRolls ? 'rolls' : 'todos') : ''}${precioCortoHtml(precio, fmt(r.minimo!))}</span>
           ${confianzaHtml(r.confianza)}
@@ -1703,7 +1705,7 @@ function seccionTrade(referencia = ''): string {
       + (b && typeof b === 'object' && 'ofertas' in b ? listaOfertas(b.ofertas, null) : '');
   }
   const separador = '<div class="sep" aria-hidden="true"></div>';
-  const deBase = precioBaseHtml(comoBase, ninja?.divisas, 'data-url', confianzaHtml);
+  const deBase = precioBaseHtml(comoBase, ninja ? divisasConExchange(ninja) : undefined, 'data-url', confianzaHtml);
   const precio = referencia || estimacion || deBase
     ? `<div class="sec ov-precio">${referencia}${estimacion}${deBase}</div>${separador}`
     : '';
@@ -1825,7 +1827,7 @@ function mostrarTooltip(idx: number, forzar = false) {
 
 function listaOfertas(ofertas: Oferta[], mejoras = ofertasPob?.mejoras): string {
   if (!ofertas.length) return '';
-  const filas = ordenarOfertas(ofertas, mejoras, leerOrdenOfertas(), ninja?.divisas).map((i) => {
+  const filas = ordenarOfertas(ofertas, mejoras, leerOrdenOfertas(), ninja ? divisasConExchange(ninja) : undefined).map((i) => {
     const o = ofertas[i];
     const pila = o.cantidadPila ? `<span class="tag pila">×${o.cantidadPila}</span>` : '';
     const badgesGema: string[] = [];

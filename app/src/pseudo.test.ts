@@ -101,6 +101,22 @@ describe('filtrosDerivados', () => {
     expect(info.every((x) => x.statId === undefined && x.min === undefined)).toBe(true);
   });
 
+  it('no baja a 0 el mínimo de una suma con tolerancia', () => {
+    const anillo = parsearItem(`Item Class: Rings
+Rarity: Rare
+Test Ring
+Ruby Ring
+--------
+Item Level: 80
+--------
++1% to Fire Resistance`)!;
+    const fuego = filtrosDerivados(anillo, 0.1).find((x) => x.statId === 'pseudo.pseudo_total_fire_resistance')!;
+    expect(fuego.min).toBe(1);
+    expect(fuego.minBase).toBe(1);
+    const elemental = filtrosDerivados(anillo, 0.1).find((x) => x.statId === 'pseudo.pseudo_total_elemental_resistance')!;
+    expect(elemental.min).toBe(1);
+  });
+
   it('formatea y pre-rellena sumas negativas sin "+-"', () => {
     const ventor = parsearItem(`Item Class: Rings
 Rarity: Unique
@@ -124,7 +140,7 @@ describe('modo Amplio', () => {
     expect(minimoAmpliado(10)).toBe(9);
     expect(minimoAmpliado(70)).toBe(63);
     expect(minimoAmpliado(5)).toBe(4);
-    expect(minimoAmpliado(1)).toBe(0);
+    expect(minimoAmpliado(1)).toBe(1);
     expect(minimoAmpliado(0)).toBe(0);
     expect(minimoAmpliado(-5)).toBe(-5);
     expect(minimoAmpliado(2.5)).toBe(2.2);
