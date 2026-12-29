@@ -41,6 +41,7 @@
 .base-trigger {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 8px;
   min-width: 190px;
   padding: 4px 10px;
@@ -93,6 +94,7 @@
 .base-opcion {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 8px;
   width: 100%;
   text-align: left;
