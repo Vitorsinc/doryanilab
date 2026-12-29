@@ -76,9 +76,6 @@ export function crearSelectorBase(contenedor: HTMLElement, usar: (texto: string)
       aplicar();
       return;
     }
-    if (target.closest('[data-base-usar]')) {
-      aplicar();
-    }
   });
 
   if (typeof document !== 'undefined') {
@@ -114,7 +111,7 @@ export function crearSelectorBase(contenedor: HTMLElement, usar: (texto: string)
           </div>
         </div>
         <label>iLvl <input name="nivel" type="number" min="1" max="100" value="82"></label>
-        <button type="button" data-base-usar>${tx`Usar`}</button></div>`;
+      </div>`;
       pintarMenuBases();
     },
   };
