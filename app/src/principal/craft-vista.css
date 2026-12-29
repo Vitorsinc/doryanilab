@@ -2,11 +2,11 @@
 
 /* ---- Item con el que se trabaja y su base ---- */
 #craft-item-panel { margin-bottom: 14px; }
-.craft-top-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; align-items: start; margin-bottom: 12px; }
+.craft-top-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; align-items: stretch; margin-bottom: 12px; }
 .craft-top-row.is-subtab-hidden,
 .craft-top-row > [hidden] { display: none; }
 .craft-top-row > .panel,
-.craft-top-row > .craft-afijos > .panel { margin-bottom: 0; }
+.craft-top-row > .craft-afijos > .panel { margin-bottom: 0; height: 100%; box-sizing: border-box; }
 #craft-item-panel { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; }
 #craft-item-panel .craft-header-bar { margin-bottom: 0; justify-content: flex-start; gap: 12px 18px; text-align: left; }
 #craft-item-title { font-family: var(--font-display); font-size: var(--fs-md); }
