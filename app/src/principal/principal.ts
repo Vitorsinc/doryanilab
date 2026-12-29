@@ -1024,7 +1024,11 @@ traducirPagina();
     const error = await copia?.copiar(peticion);
     if (error) return showToast(error);
     switchView("crafteo");
-    document.querySelector<HTMLElement>('#craft-subtabs [data-craft-tab="copiar"]')?.click();
+    document.querySelector<HTMLElement>('#craft-subtabs [data-craft-tab="planificador"]')?.click();
+    const panelCopiar = document.getElementById("craft-copiar");
+    if (panelCopiar) panelCopiar.hidden = false;
+    document.getElementById("btn-craft-copiar-toggle")?.setAttribute("aria-expanded", "true");
+    copia?.abrir();
   }
   const craftearOferta = (o) => {
     const peticion = o && peticionDeOferta(o);
@@ -6231,13 +6235,58 @@ traducirPagina();
         if (c && coincidePlan(plan, c)) planPrincipal?.mostrar(c);
         else controladorReal?.usarBase(textoDeBase(plan.clase, plan.base, nivel));
         document.querySelector('#craft-subtabs [data-craft-tab="planificador"]')?.click();
+        const panelGuardados = document.getElementById("craft-guardados");
+        if (panelGuardados) panelGuardados.hidden = true;
+        document.getElementById("btn-craft-guardados-toggle")?.setAttribute("aria-expanded", "false");
       },
+    });
+    document.getElementById("btn-craft-guardados-toggle")?.addEventListener("click", () => {
+      const panel = document.getElementById("craft-guardados");
+      const btn = document.getElementById("btn-craft-guardados-toggle");
+      if (!panel) return;
+      const abrir = panel.hidden;
+      panel.hidden = !abrir;
+      btn?.setAttribute("aria-expanded", String(abrir));
+      if (abrir) {
+        const panelCopiar = document.getElementById("craft-copiar");
+        if (panelCopiar) panelCopiar.hidden = true;
+        document.getElementById("btn-craft-copiar-toggle")?.setAttribute("aria-expanded", "false");
+        document.querySelector<HTMLElement>('#craft-subtabs [data-craft-tab="planificador"]')?.click();
+        guardados.pintar();
+      }
+    });
+    document.getElementById("btn-craft-copiar-toggle")?.addEventListener("click", () => {
+      const panel = document.getElementById("craft-copiar");
+      const btn = document.getElementById("btn-craft-copiar-toggle");
+      if (!panel) return;
+      const abrir = panel.hidden;
+      panel.hidden = !abrir;
+      btn?.setAttribute("aria-expanded", String(abrir));
+      if (abrir) {
+        const panelGuardados = document.getElementById("craft-guardados");
+        if (panelGuardados) panelGuardados.hidden = true;
+        document.getElementById("btn-craft-guardados-toggle")?.setAttribute("aria-expanded", "false");
+        document.querySelector<HTMLElement>('#craft-subtabs [data-craft-tab="planificador"]')?.click();
+        copia.abrir();
+      }
+    });
+    document.getElementById("craft-recetas-toggle")?.addEventListener("click", (e) => {
+      const btn = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-receta-tab]") : null;
+      const tipo = btn?.dataset.recetaTab;
+      if (!tipo) return;
+      document.querySelectorAll<HTMLElement>("#craft-recetas-toggle [data-receta-tab]").forEach((b) => {
+        const activo = b.dataset.recetaTab === tipo;
+        b.classList.toggle("is-active", activo);
+        b.setAttribute("aria-selected", String(activo));
+      });
+      const inst = document.getElementById("craft-instilling");
+      const forja = document.getElementById("craft-forja");
+      if (inst) inst.hidden = tipo !== "instilling";
+      if (forja) forja.hidden = tipo !== "forja";
     });
     document.getElementById("craft-subtabs")?.addEventListener("click", (e) => {
       const tab = e.target instanceof Element ? e.target.closest("[data-craft-tab]")?.getAttribute("data-craft-tab") : null;
-      if (tab === "guardados") guardados.pintar();
-      if (tab === "copiar") copia.abrir();
-      if (tab === "instilling" || tab === "forja") void recetas.abrir();
+      if (tab === "recetas") void recetas.abrir();
     });
     exchange = crearExchange(document.getElementById("price-exchange-panel"), {
       entradas: () => controladorReal.entradasExchange(),

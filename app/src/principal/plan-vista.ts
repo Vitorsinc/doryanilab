@@ -33,6 +33,15 @@ import {
   type PlanGuardado,
   type ResultadoPlan,
 } from '../planificador';
+import {
+  aplicarRama,
+  buscarPasoOptimo,
+  deshacerSeguimiento,
+  esObjetivoCompleto,
+  iniciarSeguimiento,
+  ramasSeguimiento,
+  type SesionSeguimiento,
+} from '../blueprint-seguimiento';
 
 export type Compra =
   | { estado: 'libre' }
@@ -66,6 +75,72 @@ interface AccionesPlan {
 const maxPorLado = (c: EstadoCrafteo): number => maxAfijosPorLado('Rare', c.item.clase);
 const maxMods = (c: EstadoCrafteo): number => Math.min(MAX_OBJETIVOS, 2 * maxPorLado(c));
 let compartirAbierto = false;
+let seguimientoAbierto = false;
+let seguimientoClave = '';
+let sesionSeguimiento: SesionSeguimiento | null = null;
+
+function claveSeguimiento(d: DatosPlan, objetivos: ObjetivoPlan[]): string {
+  return `${d.crafteo.modsPob.base}|${objetivos.map((o) => `${o.tipo}:${o.grupo}:${o.tierMin}`).join(',')}`;
+}
+
+function renderSeguimientoHtml(d: DatosPlan, objetivos: ObjetivoPlan[]): string {
+  const res = d.resultado;
+  if (!esResultadoOk(res) || !objetivos.length) return '';
+  const clave = claveSeguimiento(d, objetivos);
+  if (clave !== seguimientoClave) {
+    seguimientoClave = clave;
+    sesionSeguimiento = null;
+    seguimientoAbierto = false;
+  }
+  if (!seguimientoAbierto) {
+    return `<div class="plan-seguir-bar" data-plan-zona="seguimiento">
+      <button type="button" class="plan-btn-seguir" data-plan="seguir-abrir">${tx`Seguir paso a paso`}</button>
+    </div>`;
+  }
+  if (!sesionSeguimiento) sesionSeguimiento = iniciarSeguimiento(res);
+  const sesion = sesionSeguimiento;
+  const completo = esObjetivoCompleto(sesion.actual, objetivos.length);
+  const paso = completo ? undefined : buscarPasoOptimo(res, sesion.actual);
+  const maxLado = maxPorLado(d.crafteo);
+  const ramas = completo ? [] : ramasSeguimiento(sesion.actual, objetivos, maxLado, paso);
+
+  const accionHtml = completo
+    ? `<div class="plan-seguir-exito">${tx`¡Objetivos conseguidos!`}</div>`
+    : paso
+      ? `<div class="plan-seguir-accion${paso.reinicio ? ' is-reinicio' : ''}">
+          <span class="plan-seguir-monedas">${imagenesMonedas(paso.monedas, d.icono)}</span>
+          <strong>${esc(paso.accion)}</strong>
+          <span class="num c-muted">${conIcono(d.formatear(paso.coste), d.icono)}</span>
+        </div>`
+      : `<div class="c-muted">${tx`Sin paso exacto en la ruta; ajusta el estado o reinicia base.`}</div>`;
+
+  const ramasHtml = ramas.length
+    ? `<div class="plan-seguir-ramas">${ramas
+        .map(
+          (r) =>
+            `<button type="button" class="plan-seguir-rama is-${r.tipo}" data-plan="seguir-rama" data-rama-id="${esc(r.id)}">${esc(r.etiqueta)}</button>`,
+        )
+        .join('')}</div>`
+    : '';
+
+  return `<div class="plan-seguir-caja" data-plan-zona="seguimiento">
+    <div class="plan-seguir-cab">
+      <span class="plan-subtitulo">${tx`Seguir paso a paso`}</span>
+      <div class="plan-seguir-meta">
+        <span class="c-muted">${tx`Bases`}: <strong class="num">${sesion.basesUsadas}</strong></span>
+        <span class="c-muted">${tx`Gastado`}: <strong class="num">${conIcono(d.formatear(sesion.gastoAcumulado), d.icono)}</strong></span>
+      </div>
+    </div>
+    <div class="plan-seguir-estado c-muted">${esc(textoEstado(sesion.actual, objetivos.length))}</div>
+    ${accionHtml}
+    ${ramasHtml}
+    <div class="plan-seguir-controles">
+      <button type="button" data-plan="seguir-deshacer"${sesion.historial.length ? '' : ' disabled'}>${tx`Deshacer`}</button>
+      <button type="button" data-plan="seguir-reiniciar">${tx`Reiniciar`}</button>
+      <button type="button" data-plan="seguir-cerrar">${tx`Cerrar`}</button>
+    </div>
+  </div>`;
+}
 
 export const esc = (s: unknown): string =>
   String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -543,6 +618,7 @@ function renderPanelDerecho(d: DatosPlan, objetivos: ObjetivoPlan[]): string {
           <div class="poe-sep" aria-hidden="true"><span class="poe-sep-diamond"></span></div>
           ${renderCompraHtml(d, objetivos)}
         </div>
+        ${renderSeguimientoHtml(d, objetivos)}
         ${avisos.join('')}
       </div>
       <div class="plan-pie">
@@ -613,6 +689,38 @@ export function conectarPlan(contenedor: HTMLElement, acciones: AccionesPlan): v
     if (accion === 'comprar-material') {
       const { moneda, cantidad } = target.dataset;
       if (moneda) act.comprarMaterial(moneda, Number(cantidad));
+      return;
+    }
+
+    if (
+      accion === 'seguir-abrir' ||
+      accion === 'seguir-cerrar' ||
+      accion === 'seguir-deshacer' ||
+      accion === 'seguir-reiniciar' ||
+      accion === 'seguir-rama'
+    ) {
+      const d = act.datos();
+      if (!d || !esResultadoOk(d.resultado)) return;
+      const planActivo = coincidePlan(d.plan, d.crafteo) ? d.plan : null;
+      const objetivos = planActivo ? planActivo.objetivos : [];
+      if (!objetivos.length) return;
+      if (accion === 'seguir-abrir') {
+        seguimientoAbierto = true;
+        if (!sesionSeguimiento) sesionSeguimiento = iniciarSeguimiento(d.resultado);
+      } else if (accion === 'seguir-cerrar') {
+        seguimientoAbierto = false;
+      } else if (accion === 'seguir-reiniciar') {
+        sesionSeguimiento = iniciarSeguimiento(d.resultado);
+      } else if (accion === 'seguir-deshacer' && sesionSeguimiento) {
+        sesionSeguimiento = deshacerSeguimiento(sesionSeguimiento);
+      } else if (accion === 'seguir-rama' && sesionSeguimiento) {
+        const paso = buscarPasoOptimo(d.resultado, sesionSeguimiento.actual);
+        const ramas = ramasSeguimiento(sesionSeguimiento.actual, objetivos, maxPorLado(d.crafteo), paso);
+        const rama = ramas.find((r) => r.id === target.dataset.ramaId);
+        if (rama) sesionSeguimiento = aplicarRama(sesionSeguimiento, rama, paso);
+      }
+      const zona = contenedor.querySelector<HTMLElement>('[data-plan-zona="seguimiento"]');
+      if (zona) zona.outerHTML = renderSeguimientoHtml(d, objetivos);
       return;
     }
 

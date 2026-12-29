@@ -2697,5 +2697,22 @@
   "No se pudo cambiar el registro: {0}": "Could not change logging setting: {0}",
   "Informe de diagnóstico copiado al portapapeles": "Diagnostic report copied to clipboard",
   "No se pudo copiar el informe: {0}": "Could not copy report: {0}",
-  "No se pudo abrir la carpeta de logs: {0}": "Could not open logs folder: {0}"
+  "No se pudo abrir la carpeta de logs: {0}": "Could not open logs folder: {0}",
+  "Reiniciar con base nueva": "Restart with a new base",
+  "Salió {0} (T{1}+)": "Hit {0} (T{1}+)",
+  "Salió otro prefijo": "Hit another prefix",
+  "Salió otro sufijo": "Hit another suffix",
+  "Quité un prefijo sobrante": "Removed an extra prefix",
+  "Quité un sufijo sobrante": "Removed an extra suffix",
+  "Reiniciar base": "Restart base",
+  "Seguir paso a paso": "Follow along step by step",
+  "¡Objetivos conseguidos!": "Target mods complete!",
+  "Sin paso exacto en la ruta; ajusta el estado o reinicia base.": "No exact step on the route; adjust state or restart base.",
+  "Bases": "Bases",
+  "Gastado": "Spent",
+  "plan pasos coste base blueprint seguir": "plan steps cost base blueprint follow along",
+  "Craft › Recetas (Instilling y Runeforging)": "Craft › Recipes (Instilling & Runeforging)",
+  "instilling runeforging recetas emociones pasivas verisium": "instilling runeforging recipes emotions passives verisium",
+  "Recetas": "Recipes",
+  "Tipo de receta": "Recipe type"
 }

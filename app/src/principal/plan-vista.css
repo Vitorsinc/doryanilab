@@ -505,3 +505,77 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* Modo «Seguir paso a paso» (Follow-Along Blueprint) */
+.plan-seguir-bar {
+  margin-top: 10px;
+  display: flex;
+}
+.plan-btn-seguir {
+  width: 100%;
+  padding: 6px 10px;
+  font-weight: 600;
+}
+.plan-seguir-caja {
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.plan-seguir-cab {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.plan-seguir-meta {
+  display: flex;
+  gap: 10px;
+  font-size: var(--fs-sm);
+}
+.plan-seguir-estado {
+  font-size: var(--fs-sm);
+}
+.plan-seguir-accion {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.plan-seguir-accion.is-reinicio {
+  border-left: 3px solid var(--warn, #e0a84b);
+}
+.plan-seguir-exito {
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: rgba(76, 175, 80, 0.15);
+  color: var(--ok, #7bd88f);
+  font-weight: 600;
+}
+.plan-seguir-ramas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.plan-seguir-rama {
+  font-size: var(--fs-sm);
+  padding: 4px 8px;
+}
+.plan-seguir-rama.is-exito {
+  border-color: rgba(123, 216, 143, 0.5);
+}
+.plan-seguir-rama.is-reinicio {
+  border-color: rgba(224, 168, 75, 0.5);
+}
+.plan-seguir-controles {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
