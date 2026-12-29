@@ -119,7 +119,7 @@ export const deltaPieza = (p: ComparacionPieza): string => huecoCambio(
       : tx('Una pieza con los mods que pone la guía y tus runas, frente a lo que llevas'),
 );
 
-export const ETIQUETA_SKILL: Record<ComparacionSkill['estado'], string> = { falta: tx('te falta'), distinta: tx('otros supports'), igual: tx('igual'), sobra: tx('te sobra') };
+export const ETIQUETA_SKILL: Record<ComparacionSkill['estado'], string> = { falta: tx('te falta'), distinta: tx('otras supports'), igual: tx('igual'), sobra: tx('te sobra') };
 
 function skillsHtml(c: ComparacionGuia, icono: Icono): string {
   const deGuia = c.skills.filter((s) => s.estado !== 'sobra');

@@ -120,20 +120,22 @@ export function minutosSegundos(segundos: number): string {
 
 // ---- Beneficio: diferencia de Patrimonio desde la primera lectura hecha en esta sesión ----
 
-export const CLAVE_BASE_SESION = 'onmypath.sesion.base';
+export const CLAVE_BASE_SESION = 'onmypath.sesion.base.v2';
 
 export interface BaseSesion {
   /** Hora de inicio de la sesión del registro a la que pertenece («2026/12/19 00:14:38»). */
   inicio: string;
   liga: string;
+  /** Divisa primaria en la que está expresado `total` (p. ej. 'divine', 'chaos', 'exalted'). */
+  primaria?: string;
   total: number;
   /** ISO de la lectura de Patrimonio usada como punto de partida. */
   fecha: string;
 }
 
 /**
- * Decide el punto de partida tras una lectura de Patrimonio: se conserva el de la misma sesión y liga,
- * y si no hay (sesión nueva o liga distinta) esta lectura pasa a serlo.
+ * Decide el punto de partida tras una lectura de Patrimonio: se conserva el de la misma sesión, liga y divisa,
+ * y si no hay (sesión nueva, liga distinta o cambio de divisa) esta lectura pasa a serlo.
  */
 export function actualizarBase(
   base: BaseSesion | null,
@@ -141,9 +143,17 @@ export function actualizarBase(
   liga: string,
   total: number,
   fecha: string,
+  primaria?: string,
 ): BaseSesion {
-  if (base && base.inicio === inicioSesion && base.liga === liga) return base;
-  return { inicio: inicioSesion, liga, total, fecha };
+  if (
+    base
+    && base.inicio === inicioSesion
+    && base.liga === liga
+    && (!primaria || base.primaria === primaria)
+  ) {
+    return base;
+  }
+  return { inicio: inicioSesion, liga, ...(primaria ? { primaria } : {}), total, fecha };
 }
 
 /** Cuánto aportaba a Patrimonio una pestaña (o el conjunto de las públicas) antes y después de una lectura. */
@@ -168,6 +178,7 @@ export function ajustarBase(base: BaseSesion, cambios: readonly CambioFuente[], 
 export interface LecturaBase {
   inicio: string;
   liga: string;
+  primaria?: string;
   total: number;
   fecha: string;
   cambios?: readonly CambioFuente[];
@@ -185,7 +196,7 @@ export function siguienteBase(
   if (!Number.isFinite(inicioMs) || Date.parse(lectura.fecha) < inicioMs) {
     return { base, procesada: false };
   }
-  let nueva = actualizarBase(base, lectura.inicio, lectura.liga, lectura.total, lectura.fecha);
+  let nueva = actualizarBase(base, lectura.inicio, lectura.liga, lectura.total, lectura.fecha, lectura.primaria);
   if (nueva === base && lectura.cambios) nueva = ajustarBase(base, lectura.cambios, inicioMs);
   return { base: nueva, procesada: true };
 }
@@ -203,8 +214,15 @@ export function calcularBeneficio(
   liga: string,
   totalActual: number | undefined,
   fechaActualMs: number,
+  primaria?: string,
 ): BeneficioSesion {
-  if (!base || base.inicio !== inicioSesion || base.liga !== liga || totalActual === undefined) {
+  if (
+    !base
+    || base.inicio !== inicioSesion
+    || base.liga !== liga
+    || (primaria && base.primaria !== primaria)
+    || totalActual === undefined
+  ) {
     return { valor: null, porHora: null };
   }
   const valor = totalActual - base.total;

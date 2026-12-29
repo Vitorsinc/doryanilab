@@ -70,6 +70,7 @@ import {
   leerMapa,
   normalizarMapasPeligro,
   PATRONES_MAPA_DEFECTO,
+  patronesDeMod,
   buscarModsMapa,
   modsDePatron,
   patronesEvitables,
@@ -150,7 +151,7 @@ import {
   avisoPocosRolls, avisoUnicoSinPrecio, buscaRolls, buscaSola, type ResumenOfertas, resumirOfertas, textoApartados, textoSinOfertas,
   type Valoracion, valorar,
 } from './precio';
-import { cantidadHtml, precioHtml as precioConMoneda, restaurarSigla, urlMonedaTrade } from './precio-html';
+import { aplicarModoRendimiento, cantidadHtml, precioHtml as precioConMoneda, restaurarSigla, urlMonedaTrade } from './precio-html';
 import { admiteSockets, formatearPropiedades, leerPropiedades } from './propiedades';
 import { claseDeRareza, partesCabecera, tituloOferta } from './cabecera-item';
 import { filtrosDerivados } from './pseudo';
@@ -199,13 +200,15 @@ interface Ajustes {
   lecturaStashAutomatica: boolean;
   /** Lectura del inventario para el loot de cada mapa: apagada, con el atajo de captura o automática. */
   lecturaInventario: ModoLoot;
+  /** Sustituye los iconos de divisa por abreviaturas (ex, ch, div) para aligerar el renderizado. */
+  modoRendimiento: boolean;
 }
 
 const POR_DEFECTO: Ajustes = {
   ligaNinja: '', ligaTrade: '', opacidad: 0.94, soloJuego: true, tomarFoco: false, fijado: true,
   tolerancia: 0, estado: 'securable', mismaBase: false, modoPrecio: 'rapido', divisa: '', tiempo: '', buildPob: '',
   mapasPeligro: idsPeligroPorDefecto(), lecturaLibroAutomatica: false, lecturaRitualAutomatica: false, lecturaVendedorAutomatica: false, lecturaPozoAutomatica: false, lecturaTemploAutomatica: false, lecturaStashAutomatica: false,
-  lecturaInventario: 'no',
+  lecturaInventario: 'no', modoRendimiento: false,
 };
 
 type EstadoTrade = 'available' | 'securable' | 'onlineleague' | 'online' | 'any';
@@ -275,6 +278,7 @@ ajustes.lecturaPozoAutomatica = guardados.lecturaPozoAutomatica === true;
 ajustes.lecturaTemploAutomatica = guardados.lecturaTemploAutomatica === true;
 ajustes.lecturaStashAutomatica = guardados.lecturaStashAutomatica === true;
 ajustes.lecturaInventario = leerModoLoot(guardados.lecturaInventario);
+ajustes.modoRendimiento = guardados.modoRendimiento === true;
 let ninja: Ninja | undefined;
 let trade: Trade | undefined;
 let ligasNinja: Liga[] = [];
@@ -342,6 +346,7 @@ const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.ch
 
 function guardar() {
   localStorage.setItem('ajustes', JSON.stringify(conservarSoloApp(ajustes, localStorage.getItem('ajustes'))));
+  aplicarModoRendimiento();
   document.documentElement.style.setProperty('--opacidad', String(ajustes.opacidad));
   // El panel nunca más alto que la pantalla (o 900 px con su relleno exterior de 12 px): lo que sobre se desplaza dentro.
   document.documentElement.style.setProperty('--alto-max', `${Math.min(886, screen.availHeight - 36)}px`);
@@ -1390,8 +1395,14 @@ function seccionMapa(): string {
     : '';
   const modsHtml = ev.mods.length
     ? `<div class="mapa-mods">${ev.mods.map((m) => {
-      const ayuda = m.patrones.map((p) => p.etiqueta).join(' · ');
-      return `<div class="mapa-mod n-${m.nivel}"${ayuda ? ` title="${esc(ayuda)}"` : ''}>${esc(m.texto)}</div>`;
+      const evitables = patronesDeMod(m.texto);
+      const ids = evitables.map((p) => p.id);
+      const ayudaBase = m.patrones.map((p) => p.etiqueta).join(' · ') || evitables.map((p) => p.etiqueta).join(' · ');
+      const ayuda = ids.length
+        ? `${ayudaBase ? `${ayudaBase} · ` : ''}${m.nivel === 'peligro' ? tx('Clic para quitar de Mods a evitar') : tx('Clic para añadir a Mods a evitar')}`
+        : ayudaBase;
+      const attrs = ids.length ? ` data-toggle-mod-mapa="${esc(ids.join(','))}" role="button" tabindex="0"` : '';
+      return `<div class="mapa-mod n-${m.nivel}${ids.length ? ' es-clicable' : ''}"${attrs}${ayuda ? ` title="${esc(ayuda)}"` : ''}>${esc(m.texto)}</div>`;
     }).join('')}</div>`
     : `<div class="mapa-vacio">${item.sinIdentificar ? tx('Identifica el mapa para ver sus mods.') : tx('Sin mods de mapa.')}</div>`;
   return `<div class="sec mapa">
@@ -1613,6 +1624,7 @@ function selectorModo(): string {
 /** Un desplegable propio de la barra del trade: botón con la opción elegida y, si está abierto, su menú. */
 /** Iconos de divisa (trade2 /data/static) para una opción del desplegable Divisa. '' = equivalente en Exalted. */
 function iconosDivisa(v: string): string {
+  if (ajustes.modoRendimiento) return '';
   const ids = v === '' ? ['exalted'] : v === 'exalted_divine' ? ['exalted', 'divine'] : [v];
   return ids.map((id) => urlIconoSegura(iconosCargados().get(id)?.url))
     .map((u) => (u ? `<img class="desp-ico" src="${esc(u)}" alt="" draggable="false">` : '')).join('');
@@ -1878,7 +1890,7 @@ function listaOfertas(ofertas: Oferta[], mejoras = ofertasPob?.mejoras): string 
 function checksMapaHtml(): string {
   const activos = new Set(ajustes.mapasPeligro);
   return buscarModsMapa(busquedaModsMapa).map(({ patron: p, lineas }) =>
-    `<label class="mapa-check" title="${esc(modsDePatron(p).join('\n'))}"><span class="mapa-check-izq"><input type="checkbox" data-mapa-peligro="${esc(p.id)}" ${activos.has(p.id) ? 'checked' : ''}><span>${esc(p.etiqueta)}${lineas.map((l) => `<small class="mapa-check-linea">${esc(l)}</small>`).join('')}</span></span><span class="mapa-check-cat">${esc(p.categoria)}</span></label>`,
+    `<label class="mapa-check" title="${esc(modsDePatron(p).join('\n'))}"><span class="mapa-check-izq"><input type="checkbox" data-mapa-peligro="${esc(p.id)}" ${activos.has(p.id) ? 'checked' : ''}><span class="mapa-check-nivel n-${p.nivel}" aria-hidden="true"></span><span>${esc(p.etiqueta)}${lineas.map((l) => `<small class="mapa-check-linea">${esc(l)}</small>`).join('')}</span></span><span class="mapa-check-cat">${esc(p.categoria)}</span></label>`,
   ).join('') || `<div class="nota">${tx`Ningún mod coincide.`}</div>`;
 }
 
@@ -1919,6 +1931,7 @@ function seccionAjustes(): string {
       ${check('soloJuego', tx('Solo con el juego activo'))}
       ${check('fijado', tx('Mantener el panel abierto al mover el ratón'))}
       ${check('tomarFoco', tx('El panel toma el foco (si los clics no funcionan)'))}
+      ${check('modoRendimiento', tx('Modo rendimiento'), tx('Muestra abreviaturas (ex, ch, div) en lugar de iconos de divisa.'))}
       <div class="nota">${tx`Arrastra por la cabecera para mover el panel; se recuerda por monitor`}</div>
       <div class="acciones">
         <button data-accion="restablecer-posicion">${tx`Restablecer posición`}</button>
@@ -2220,6 +2233,19 @@ app.addEventListener('click', (e) => {
       else void copiar();
     }
     return;
+  }
+  const toggleModMapa = el.closest('[data-toggle-mod-mapa]')?.getAttribute('data-toggle-mod-mapa');
+  if (toggleModMapa) {
+    const ids = toggleModMapa.split(',').filter(Boolean);
+    const set = new Set(ajustes.mapasPeligro);
+    const todosActivos = ids.every((id) => set.has(id));
+    for (const id of ids) {
+      if (todosActivos) set.delete(id);
+      else set.add(id);
+    }
+    ajustes.mapasPeligro = [...set];
+    guardar();
+    return pintarSinMover();
   }
   const textoStash = el.closest('[data-copiar-stash]')?.getAttribute('data-copiar-stash');
   if (textoStash) {
@@ -2550,6 +2576,12 @@ async function arrancar() {
           ajustes.opacidad = Math.min(1, Math.max(0.4, nuevos.opacidad));
           document.documentElement.style.setProperty('--opacidad', String(ajustes.opacidad));
           repintar = vista === 'ajustes';
+        }
+        // Modo rendimiento cambiado desde los Ajustes de la ventana principal.
+        if (typeof nuevos.modoRendimiento === 'boolean' && nuevos.modoRendimiento !== ajustes.modoRendimiento) {
+          ajustes.modoRendimiento = nuevos.modoRendimiento;
+          aplicarModoRendimiento();
+          repintar = true;
         }
         // Divisa por defecto cambiada en la ventana principal.
         if (typeof nuevos.divisa === 'string' && nuevos.divisa !== ajustes.divisa && DIVISAS_TRADE.some(([v]) => v === nuevos.divisa)) {

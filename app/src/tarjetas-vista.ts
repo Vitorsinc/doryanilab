@@ -3,7 +3,7 @@ import type { AvisoFavorito, AvisosFavoritos } from './favoritos';
 import { tx } from './i18n';
 import type { IconoDivisa } from './iconos';
 import { urlIconoPermitida, urlIconoSegura } from './iconos';
-import { precioHtml as precioConIcono } from './precio-html';
+import { modoRendimientoActivo, precioHtml as precioConIcono, siglaDivisa } from './precio-html';
 import { ACCIONES, siguientePaso, type Accion, type Trato } from './whispers';
 
 export interface EstadoTarjeta {
@@ -51,7 +51,9 @@ function precioHtml(t: Trato, iconos: ReadonlyMap<string, IconoDivisa>): string 
   const icono = iconos.get(divisa) ?? [...iconos.values()].find((i) => i.texto === divisa);
   const url = urlIconoSegura(icono?.url);
   const texto = icono?.texto ?? divisa;
-  const imagen = url ? `<img src="${esc(url)}" alt="${esc(texto)}" title="${esc(texto)}">` : `<small>${esc(texto)}</small>`;
+  const imagen = !modoRendimientoActivo() && url
+    ? `<img src="${esc(url)}" alt="${esc(texto)}" title="${esc(texto)}">`
+    : `<small title="${esc(texto)}">${esc(modoRendimientoActivo() ? siglaDivisa(texto, divisa) : texto)}</small>`;
   return `<span class="tj-precio">${esc(cantidad)} ${imagen}</span>`;
 }
 

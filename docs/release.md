@@ -6,6 +6,38 @@ Versión de prueba de DoryaniLab: overlay de precios para Path of Exile 2 (Windo
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/doryanilab/blob/main/docs/instalacion.md).
 
+Novedades de la 0.13.0:
+### Craft
+- Menú simplificado a Planificador y Recetas, con árbol visual Blueprint y modo paso a paso.
+- «Craftear uno igual» unificado dentro del Planificador y accesible también desde Guía.
+- Selector de base siempre visible con iconos, propiedades base e implícitos, y buscador de mods en vivo.
+- El menú de Craft solo muestra objetos crafteables y se retira el panel obsoleto «Cómo conseguir un mod».
+
+### Mapas
+- Perfiles guardados de mods a evitar, filtros por peligro/aviso, maldiciones y suelos separados, y aviso cuando la búsqueda del stash se divide en bloques.
+- Histórico renovado con resumen de sesión (mapas medidos, tiempo, loot, neto/h y ritmo), filtro «Solo fiables (≥3)», borrado de mapas individuales y exportación a CSV.
+
+### Templo
+- Planificador actualizado con mejoras en las rutas Snake y Rush, mensajes de captura más claros y mejor soporte para recompensas del Arquitecto.
+
+### Price Check
+- Consultas favoritas para guardar y reutilizar búsquedas en el trade.
+- Arreglado: cálculo de precios con divisas secundarias, mínimos con tolerancia y reintentos con poe.ninja.
+
+### Inicio
+- Buscador de Currency y únicos en Favoritos con iconos.
+- Arreglado: el beneficio de la sesión ya no se descuadra al cambiar de divisa primaria.
+
+### Ritual
+- Arreglado: mejor detección de objetos multicelda sin marco y esquinas parciales.
+
+### Ajustes
+- Modo rendimiento: muestra abreviaturas (`ex`, `ch`, `div`) en lugar de iconos de divisa en la app y el overlay.
+
+### General
+- Menú de la bandeja renovado con iconos, acceso rápido al último item, «Más vistas», interruptores de lectura automática y aviso de actualización disponible.
+- Identificador de la app actualizado a `com.doryanilab.app`, con copia automática de los datos anteriores al arrancar.
+
 Novedades de la 0.12.3:
 ### Personaje
 - Importa otro personaje (PoB2, poe.ninja, pobb.in o pastebin) o un archivo `.build` como guía para comparar equipo, skills y pasivas desde un único panel con dos pestañas (Mi personaje y Guía para comparar).

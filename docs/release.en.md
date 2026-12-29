@@ -1,3 +1,35 @@
+New in 0.13.0:
+### Craft
+- Simplified menu to Planner and Recipes, with a visual Blueprint tree and step-by-step mode.
+- “Craft one like this” unified inside the Planner and also accessible from Guide.
+- Base selector always visible with icons, base properties and implicits, plus live mod search.
+- Craft menu now only shows craftable items and removes the old “How to get a mod” panel.
+
+### Maps
+- Saved presets for mods to avoid, danger/warning filters, separate curses and ground effects, and a notice when the stash search splits into blocks.
+- Revamped History with summary metrics (measured maps, time, loot, avg net/h and map pace), “Reliable only (≥3)” filter, removing individual maps and CSV export.
+
+### Temple
+- Updated planner with improved Snake and Rush routes, clearer capture warnings and better Architect reward handling.
+
+### Price Check
+- Favorite queries to save and reuse trade searches.
+- Fixed: pricing with secondary currencies, minimums with tolerance and poe.ninja retries.
+
+### Home
+- Currency and uniques search in Favorites with icons.
+- Fixed: session profit no longer breaks when switching the primary currency.
+
+### Ritual
+- Fixed: better detection of frameless multi-cell items and partial corners.
+
+### Settings
+- Performance mode: shows abbreviations (`ex`, `ch`, `div`) instead of currency icons across the app and overlay.
+
+### General
+- Revamped tray menu with icons, quick access to the last item, “More views”, automatic reading toggles and update notification.
+- App identifier updated to `com.doryanilab.app`, with automatic migration of previous data on startup.
+
 New in 0.12.3:
 ### Character
 - Import another character (PoB2, poe.ninja, pobb.in or pastebin) or a `.build` file as a guide to compare gear, skills and passives from a single two-tab panel (My character and Guide to compare).

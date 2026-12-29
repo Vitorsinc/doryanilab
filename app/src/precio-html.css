@@ -15,3 +15,6 @@
   object-fit: contain;
 }
 .moneda { margin-left: 0.15em; }
+html.modo-rendimiento img.moneda,
+html.modo-rendimiento img.desp-ico { display: none; }
+html.modo-rendimiento .precio-moneda[data-sigla-corta]::after { content: " " attr(data-sigla-corta); }

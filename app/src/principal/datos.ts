@@ -502,6 +502,11 @@ export function leerCuentaPoeOverlay(storage: AlmacenamientoAjustes | undefined 
   }
 }
 
+/** Indica si al abrir la app debe actualizarse Patrimonio automáticamente (solo con cuenta configurada). */
+export function debeActualizarStashAlInicio(cuentaPoe: string): boolean {
+  return cuentaPoe.trim().length > 0;
+}
+
 /** Guarda solo la clave `cuentaPoe` dentro del objeto JSON de localStorage ("ajustes"). */
 export function guardarCuentaPoeOverlay(
   cuenta: string,
@@ -1607,12 +1612,17 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       const clave = p.captura?.id ?? `publicas:${cuentaPoe}`;
       valores.set(clave, { valor: (valores.get(clave)?.valor ?? 0) + p.valor, fecha: p.captura?.fecha ?? publicas?.fecha ?? '' });
     }
-    const antes = aportaciones.liga === ligaTrade ? aportaciones.valores : new Map<string, { valor: number; fecha: string }>();
-    const cambios = [...new Set([...antes.keys(), ...valores.keys()])].map((k): CambioFuente => ({
-      antes: antes.get(k),
-      valor: valores.get(k)?.valor ?? 0,
-      ajeno: motivo === 'correccion' || !valores.has(k),
-    }));
+    const primeraEnMemoria = aportaciones.liga !== ligaTrade;
+    const antes = primeraEnMemoria ? new Map<string, { valor: number; fecha: string }>() : aportaciones.valores;
+    // Al recargar la ventana (Ctrl+R), `aportaciones` empieza vacío en memoria: no emitir `cambios`
+    // o `ajustarBase` sumaría todo el Patrimonio otra vez a `base.total` en cada recarga.
+    const cambios = primeraEnMemoria
+      ? undefined
+      : [...new Set([...antes.keys(), ...valores.keys()])].map((k): CambioFuente => ({
+          antes: antes.get(k),
+          valor: valores.get(k)?.valor ?? 0,
+          ajeno: motivo === 'correccion' || !valores.has(k),
+        }));
     if (registrar) ligaPorRegistrar = null;
     // Sin apuntar el total, lo que cambie se compara en la próxima lectura con la última apuntada.
     if (registrar || aportaciones.liga !== ligaTrade) aportaciones = { liga: ligaTrade, valores };
@@ -2510,7 +2520,9 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   });
 
   // Cargar divisas reales, iconos estáticos de divisas y estado de PoB2 en segundo plano.
-  void refrescarDivisas();
+  void refrescarDivisas().finally(() => {
+    if (debeActualizarStashAlInicio(cuentaPoe)) void actualizarStash().catch(() => {});
+  });
   void cargarIconos(peticion).then(() => notificarTrade());
   void recargarEstadoPob();
   setInterval(() => void revisarPob().catch(() => {}), REVISAR_POB_MS);

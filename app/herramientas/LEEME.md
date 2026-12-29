@@ -7,8 +7,9 @@ PoB2 en el equipo de quien usa la app. Salen de Path of Building PoE2 (MIT; dato
 
 1. Actualiza Path of Building 2 (suele tardar algunos días en incluir lo nuevo).
 2. En `app/`: `npm run datos:bases`. Muestra las bases nuevas y quitadas.
-3. `npm test` y `npm run typecheck`.
-4. Los usuarios reciben los datos con la siguiente versión de la app.
+3. En `app/`: `npm run datos:toolkit` para completar desde el servidor oficial de parches de GGG (`@poe2-toolkit`) las esencias y mods que PoB2 aún no traiga.
+4. `npm test` y `npm run typecheck`.
+5. Los usuarios reciben los datos con la siguiente versión de la app.
 
 Una clase de objeto nueva hay que añadirla además en `src/bases.ts` y en `TIPOS` de `generar-bases.py`.
 

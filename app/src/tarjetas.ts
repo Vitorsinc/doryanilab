@@ -167,6 +167,7 @@ if (esTauri) {
   void enviarChat(invoke, ajustes).catch(() => {});
   void cargarIconos(peticion).then(pintar);
   window.addEventListener('storage', (ev) => {
+    if (ev.key === 'ajustes') return pintar();
     if (ev.key === CLAVE_AVISO_JUEGO && !avisoEnJuego()) {
       favoritos = [];
       return pintar();

@@ -1129,10 +1129,17 @@
                 <div id="mapas-buscador-textos"></div>
                 <div class="c-muted">Pégalo en el buscador del stash con el juego en inglés: se iluminan los waystones que llevan mods marcados.</div>
               </div>
+              <div class="mapas-presets-barra" id="mapas-presets-barra"></div>
               <div class="mapas-evitar-barra">
                 <input type="search" class="mapas-evitar-buscar" id="mapas-evitar-buscar" placeholder="Buscar mod" aria-label="Buscar en los mods de mapa a evitar" autocomplete="off" spellcheck="false">
                 <button type="button" class="btn-link" id="btn-ninguno-mapas-vista" title="Desmarca todos los mods">Desmarcar todos</button>
                 <button type="button" class="btn-link" id="btn-reset-mapas-vista" title="Vuelve a marcar los que vienen de serie">Por defecto</button>
+              </div>
+              <div class="mapas-cats-barra" id="mapas-cats-barra"></div>
+              <div class="mapas-nivel-leyenda">
+                <span><i class="mapas-nivel-dot n-peligro"></i>Peligro</span>
+                <span><i class="mapas-nivel-dot n-aviso"></i>Aviso</span>
+                <span><i class="mapas-nivel-dot n-opcional"></i>Opcional</span>
               </div>
               <div class="mapas-evitar-grid" id="mapas-evitar-list"></div>
             </article>
@@ -1211,7 +1218,7 @@
                 </div>
               </span>
             </div>
-            <div class="mapas-loot-barra" id="mapas-loot-barra" hidden>
+            <div class="mapas-config-resumen" id="mapas-config-resumen" hidden>
               <label>Registrar el loot
                 <select id="mapas-lectura-inventario">
                   <option value="no">No</option>
@@ -1219,9 +1226,15 @@
                   <option value="auto">Al abrir el inventario</option>
                 </select>
               </label>
+              <span class="c-muted" id="mapas-config-loot-estado"></span>
+              <span class="mapas-config-sep" aria-hidden="true">|</span>
+              <span>Coste: <strong class="num" id="mapas-config-coste-texto"></strong></span>
+              <button type="button" class="btn-link" id="mapas-coste-toggle">Editar</button>
+            </div>
+            <div class="mapas-loot-barra" id="mapas-loot-barra" hidden>
               <span class="c-muted" id="mapas-loot-estado"></span>
             </div>
-            <div class="mapas-loot-barra" id="mapas-coste-barra" hidden title="El juego no dice qué waystone ni qué tablets gastas: se usa lo que pongas aquí y puedes corregirlo en cada mapa.">
+            <div class="mapas-loot-barra mapas-coste-editor" id="mapas-coste-barra" hidden title="El juego no dice qué waystone ni qué tablets gastas: se usa lo que pongas aquí y puedes corregirlo en cada mapa.">
               <span>Coste por mapa</span>
               <label>Waystone <input type="number" id="mapas-coste-waystone" min="0" step="any"></label>
               <label title="Lo que cuestan en total las tablets que pones. Una normal dura 10 mapas.">Tablets <input type="number" id="mapas-coste-tablets" min="0" step="any"></label>
@@ -1614,6 +1627,10 @@
                   <label class="setting-row">
                     <span>Arrancar con Windows <span class="setting-desc">sin ventana, en la bandeja</span></span>
                     <input type="checkbox" id="setting-arranque">
+                  </label>
+                  <label class="setting-row">
+                    <span>Modo rendimiento <span class="setting-desc aj-linea">Muestra abreviaturas (ex, ch, div) en lugar de iconos de divisa.</span></span>
+                    <input type="checkbox" id="setting-modo-rendimiento">
                   </label>
                   <div class="setting-row" title="Se comprueba al abrir la app y cada media hora. Solo se instala cuando tú lo pides.">
                     <div id="ajustes-update-estado" role="status">Comprobando…</div>

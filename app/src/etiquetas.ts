@@ -188,6 +188,9 @@ async function arrancar(): Promise<void> {
   await listen('etiquetas-ocultas', () => {
     limpiar();
   });
+  window.addEventListener('storage', (ev) => {
+    if (ev.key === 'ajustes' && ultimoPayload) pintar(ultimoPayload);
+  });
 }
 
 void arrancar();

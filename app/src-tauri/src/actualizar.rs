@@ -37,9 +37,20 @@ pub fn vigilar(app: AppHandle) {
         tokio::time::sleep(Duration::from_secs(60)).await;
         loop {
             if let Ok(Some(d)) = buscar(&app).await {
+                crate::notificar_actualizacion_bandeja(&app, Some(d.version.clone()));
                 let _ = app.emit("actualizacion-disponible", d);
             }
             tokio::time::sleep(Duration::from_secs(30 * 60)).await;
+        }
+    });
+}
+
+/// Comprobación manual lanzada desde el menú de la bandeja: actualiza el menú y abre Ajustes.
+pub fn comprobar_ahora(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        if let Ok(Some(d)) = buscar(&app).await {
+            crate::notificar_actualizacion_bandeja(&app, Some(d.version.clone()));
+            let _ = app.emit("actualizacion-disponible", d);
         }
     });
 }

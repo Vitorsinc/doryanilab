@@ -98,12 +98,28 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     busqueda: ['ess re'],
   },
   {
-    id: 'maldicion',
-    texto: 'Players are (?:periodically )?Cursed with',
-    etiqueta: tx('Maldición en jugadores'),
+    id: 'maldicion-elemental',
+    texto: 'Players are (?:periodically )?Cursed with Elemental Weakness',
+    etiqueta: tx('Maldición: Elemental Weakness'),
     categoria: tx('Maldiciones'),
     nivel: 'peligro',
-    busqueda: ['cursed'],
+    busqueda: ['tal wea'],
+  },
+  {
+    id: 'maldicion-enfeeble',
+    texto: 'Players are (?:periodically )?Cursed with Enfeeble',
+    etiqueta: tx('Maldición: Enfeeble'),
+    categoria: tx('Maldiciones'),
+    nivel: 'peligro',
+    busqueda: ['enfeeble'],
+  },
+  {
+    id: 'maldicion-temporal',
+    texto: 'Players are (?:periodically )?Cursed with Temporal Chains',
+    etiqueta: tx('Maldición: Temporal Chains'),
+    categoria: tx('Maldiciones'),
+    nivel: 'peligro',
+    busqueda: ['al cha'],
   },
 
   // Avisos: ámbar aunque no estén marcados; si el jugador los marca, pasan a peligro/Evitar
@@ -140,12 +156,20 @@ export const PATRONES_MAPA_DEFECTO: readonly PatronModMapa[] = [
     busqueda: ['flask'],
   },
   {
-    id: 'suelo-danino',
-    texto: 'Area has patches of (?:Ignited|Chilled|Shocked|Mana Siphoning) Ground',
-    etiqueta: tx('Suelo elemental / drena maná'),
+    id: 'suelo-elemental',
+    texto: 'Area has patches of (?:Ignited|Chilled|Shocked) Ground',
+    etiqueta: tx('Suelo elemental'),
     categoria: tx('Terreno'),
     nivel: 'aviso',
-    busqueda: ['patches'],
+    busqueda: ['chilled g', 'ignited g', 'shocked g'],
+  },
+  {
+    id: 'suelo-mana',
+    texto: 'Area has patches of Mana Siphoning Ground',
+    etiqueta: tx('Suelo que drena maná'),
+    categoria: tx('Terreno'),
+    nivel: 'aviso',
+    busqueda: ['siphoning g'],
   },
   {
     id: 'menos-critico',
@@ -389,10 +413,16 @@ export function idsPeligroPorDefecto(patrones: readonly PatronModMapa[] = PATRON
   return patrones.filter((p) => p.nivel === 'peligro').map((p) => p.id);
 }
 
+const MIGRACION_IDS_MAPA: Readonly<Record<string, readonly string[]>> = {
+  maldicion: ['maldicion-elemental', 'maldicion-enfeeble', 'maldicion-temporal'],
+  'suelo-danino': ['suelo-elemental', 'suelo-mana'],
+};
+
 /**
  * Normaliza el ajuste guardado en `localStorage.ajustes.mapasPeligro`.
  * Si nunca se guardó (`undefined` / `null` / no array), devuelve los peligros por defecto;
  * si el usuario desmarcó todos (`[]`), respeta el array vacío.
+ * Migra automáticamente ids antiguos que se separaron en patrones individuales.
  */
 export function normalizarMapasPeligro(
   valor: unknown,
@@ -403,11 +433,105 @@ export function normalizarMapasPeligro(
   const vistos = new Set<string>();
   const salida: string[] = [];
   for (const v of valor) {
-    if (typeof v !== 'string' || !validos.has(v) || vistos.has(v)) continue;
-    vistos.add(v);
-    salida.push(v);
+    if (typeof v !== 'string') continue;
+    const expandidos = MIGRACION_IDS_MAPA[v] ?? [v];
+    for (const id of expandidos) {
+      if (!validos.has(id) || vistos.has(id)) continue;
+      vistos.add(id);
+      salida.push(id);
+    }
   }
   return salida;
+}
+
+/** Patrones evitables (peligro/aviso/opcional) que coinciden con una línea de mod del juego. */
+export function patronesDeMod(
+  texto: string,
+  patrones: readonly PatronModMapa[] = PATRONES_MAPA_DEFECTO,
+): PatronModMapa[] {
+  return patronesEvitables(patrones).filter((p) => {
+    const re = compilarPatron(p);
+    return re !== null && re.test(texto);
+  });
+}
+
+/** Categorías únicas de los patrones evitables, en el orden en que aparecen. */
+export function categoriasPatronesMapa(
+  patrones: readonly PatronModMapa[] = PATRONES_MAPA_DEFECTO,
+): string[] {
+  return [...new Set(patronesEvitables(patrones).map((p) => p.categoria))];
+}
+
+export const CLAVE_PRESETS_MAPA = 'onmypath.mapas.presets';
+const MAX_PRESETS_MAPA = 12;
+
+export interface PresetMapa {
+  id: string;
+  nombre: string;
+  ids: string[];
+}
+
+type AlmacenMapa = Pick<Storage, 'getItem' | 'setItem'>;
+
+function almacenMapaPorDefecto(): AlmacenMapa | undefined {
+  return typeof localStorage !== 'undefined' ? localStorage : undefined;
+}
+
+export function leerPresetsMapa(
+  almacen: AlmacenMapa | undefined = almacenMapaPorDefecto(),
+  patrones: readonly PatronModMapa[] = PATRONES_MAPA_DEFECTO,
+): PresetMapa[] {
+  try {
+    const crudo = JSON.parse(almacen?.getItem(CLAVE_PRESETS_MAPA) ?? '[]');
+    if (!Array.isArray(crudo)) return [];
+    const vistos = new Set<string>();
+    const out: PresetMapa[] = [];
+    for (const item of crudo) {
+      if (!item || typeof item !== 'object') continue;
+      const o = item as Record<string, unknown>;
+      const id = typeof o.id === 'string' ? o.id.trim() : '';
+      const nombre = typeof o.nombre === 'string' ? o.nombre.trim().slice(0, 40) : '';
+      if (!id || !nombre || vistos.has(id) || !Array.isArray(o.ids)) continue;
+      vistos.add(id);
+      out.push({ id, nombre, ids: normalizarMapasPeligro(o.ids, patrones) });
+      if (out.length >= MAX_PRESETS_MAPA) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export function guardarPresetsMapa(
+  presets: readonly PresetMapa[],
+  almacen: AlmacenMapa | undefined = almacenMapaPorDefecto(),
+): void {
+  try {
+    almacen?.setItem(CLAVE_PRESETS_MAPA, JSON.stringify(presets.slice(0, MAX_PRESETS_MAPA)));
+  } catch {
+    // Sin espacio
+  }
+}
+
+export function crearPresetMapa(
+  presets: readonly PresetMapa[],
+  nombre: string,
+  ids: readonly string[],
+  patrones: readonly PatronModMapa[] = PATRONES_MAPA_DEFECTO,
+): PresetMapa[] {
+  const limpio = nombre.trim().slice(0, 40);
+  if (!limpio) return [...presets];
+  const normalizados = normalizarMapasPeligro([...ids], patrones);
+  const existente = presets.find((p) => p.nombre.toLowerCase() === limpio.toLowerCase());
+  if (existente) {
+    return presets.map((p) => (p.id === existente.id ? { ...p, nombre: limpio, ids: normalizados } : p));
+  }
+  const id = `preset-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  return [...presets, { id, nombre: limpio, ids: normalizados }].slice(-MAX_PRESETS_MAPA);
+}
+
+export function eliminarPresetMapa(presets: readonly PresetMapa[], id: string): PresetMapa[] {
+  return presets.filter((p) => p.id !== id);
 }
 
 function esTablet(item: Item): boolean {
@@ -638,10 +762,13 @@ export function textosBuscadorStash(
   patrones: readonly PatronModMapa[] = PATRONES_MAPA_DEFECTO,
 ): string[] {
   const activos = new Set(elegidos);
+  const todasMaldiciones =
+    activos.has('maldicion-elemental') && activos.has('maldicion-enfeeble') && activos.has('maldicion-temporal');
   const trozos = patronesEvitables(patrones)
-    .filter((p) => activos.has(p.id))
-    .flatMap((p) => p.busqueda ?? [])
-    .sort((a, b) => b.length - a.length);
+    .filter((p) => activos.has(p.id) && !(todasMaldiciones && p.id.startsWith('maldicion-')))
+    .flatMap((p) => p.busqueda ?? []);
+  if (todasMaldiciones) trozos.push('cursed');
+  trozos.sort((a, b) => b.length - a.length);
   const grupos: string[] = [];
   for (const trozo of new Set(trozos)) {
     // +1 por la barra y +2 por las comillas.

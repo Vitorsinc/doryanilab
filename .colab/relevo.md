@@ -1,4 +1,4 @@
-﻿# Relevo de Claude a Gemini (2026-12-25)
+# Relevo de Claude a Gemini (2026-12-25)
 
 Claude no está disponible por ahora. Gemini coordina y escribe código; Vitor decide. Si este archivo y el tablero se contradicen, vale este. El repo es público: no apuntes aquí claves ni nada privado, y no subas este archivo sin preguntar a Vitor.
 
@@ -39,7 +39,7 @@ Pide el sí a Vitor y que cierre la app de desarrollo (cambia Rust). En PowerShe
 
 ## Cómo trabaja Vitor
 - Los cambios se hacen en la copia local y Vitor los ve en vivo con la app de desarrollo. Lo visual lo revisa él: cambia, pasa los tests y avísale.
-- **Logs de desarrollo:** el registro detallado (Debug) está activado en la app de desarrollo (`%LOCALAPPDATA%\com.vitorsinc.onmypath\logs\doryanilab.log`) para consultas y depuración futuras.
+- **Logs de desarrollo:** el registro detallado (Debug) está activado en la app de desarrollo (`%LOCALAPPDATA%\com.doryanilab.app\logs\doryanilab.log`) para consultas y depuración futuras.
 - **Git, solo cuando lo pida.** Ramas cortas desde `develop`; `main`, solo para versiones (`CONTRIBUTING.md`).
 - **App de desarrollo**: siempre puedes reiniciarla si está abierta (también al tocar Rust en `app/src-tauri`, sin preguntar antes), cerrando la instancia previa para no tener dos abiertas a la vez. No puede estar abierta a la vez que la instalada, y cada una guarda sus datos por separado.
 - Todo cambio cubre la app **y** el overlay.
@@ -55,7 +55,7 @@ Pide el sí a Vitor y que cierre la app de desarrollo (cambia Rust). En PowerShe
 
 ## No tocar
 - El identificador interno de Tauri: de él dependen los ajustes y el historial. Tampoco crear otro repo `on-my-path`.
-- `D:\source\OnmyPath\abrir-desarrollo.ps1`: no borrar.
+- `D:\source\DoryaniLab\abrir-desarrollo.ps1`: no borrar.
 - La rama `claude/project-thread-uqqob6`: es la web (https://vitorsinc.github.io/doryanilab/). Se genera con `generador/build.py`, sin perder `googlefd5b0953f87c3ffd.html` ni `.nojekyll`.
 - El vídeo del tráiler y sus subtítulos en `docs/`: están sin subir a propósito.
 

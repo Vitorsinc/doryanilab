@@ -1,0 +1,229 @@
+/* Estilos específicos de la vista Mapas (ventana principal). */
+
+.mapas-presets-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: var(--fs-sm);
+}
+
+.mapas-preset-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+  background: var(--bg-soft);
+  color: var(--text-main);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.mapas-preset-chip:hover {
+  border-color: var(--gold-dim);
+}
+
+.mapas-preset-chip.is-active {
+  border-color: var(--gold);
+  color: var(--text-strong);
+  background: rgba(200, 169, 106, 0.14);
+}
+
+.mapas-preset-del {
+  background: none;
+  border: 0;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.mapas-preset-del:hover {
+  color: var(--bad);
+}
+
+.mapas-preset-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mapas-preset-input {
+  width: 120px;
+  padding: 2px 6px;
+  font-size: var(--fs-sm);
+}
+
+.mapas-cats-barra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.mapas-cat-btn {
+  padding: 2px 7px;
+  font-size: 11.5px;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.mapas-cat-btn:hover {
+  color: var(--text-main);
+  border-color: var(--gold-dim);
+}
+
+.mapas-cat-btn.is-active {
+  color: var(--text-strong);
+  border-color: var(--gold);
+  background: rgba(200, 169, 106, 0.14);
+}
+
+.mapas-nivel-leyenda {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.mapas-nivel-leyenda span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mapas-nivel-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.mapas-nivel-dot.n-peligro { background: #e5736b; }
+.mapas-nivel-dot.n-aviso { background: #e0b463; }
+.mapas-nivel-dot.n-opcional { background: #6b6355; }
+
+.mapas-mod-item.es-clicable {
+  cursor: pointer;
+  transition: filter 0.12s ease;
+}
+
+.mapas-mod-item.es-clicable:hover {
+  filter: brightness(1.16);
+}
+
+.mapas-buscador-len {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mapas-buscador-aviso {
+  font-size: 11.5px;
+  color: var(--warn);
+  margin-top: 4px;
+}
+
+/* Barra compacta de configuración de sesión (loot + coste) */
+.mapas-config-resumen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-soft);
+  font-size: var(--fs-sm);
+}
+
+.mapas-config-sep {
+  color: var(--border);
+}
+
+.mapas-coste-editor {
+  margin-bottom: 8px;
+}
+
+.mapas-agrupado-tag {
+  display: inline-block;
+  padding: 0 5px;
+  font-size: 11px;
+  border-radius: 2px;
+  border: 1px dashed var(--border);
+  color: var(--text-muted);
+}
+
+/* Columnas ordenables */
+th.mapas-ordenable {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+th.mapas-ordenable:hover {
+  color: var(--text-strong);
+}
+
+th.mapas-ordenable.is-sorted {
+  color: var(--gold);
+}
+
+/* Resumen global del histórico */
+.mapas-hist-resumen {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.mapas-hist-kpi {
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-soft);
+}
+
+.mapas-hist-kpi-etq {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+.mapas-hist-kpi-val {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.mapas-hist-controles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: var(--fs-sm);
+}
+
+.mapas-hist-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.mapas-hist-export {
+  margin-left: auto;
+}

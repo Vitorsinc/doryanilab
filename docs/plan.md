@@ -36,11 +36,9 @@ https://claude.ai/artifact/RCYHc1DGRZAj935QbHd9F5
 ## Ideas anotadas para versiones futuras
 
 - **Loadouts múltiples en Personaje**: selector de loadouts (p. ej. *Mapping* / *Bossing* / *Leveling*) con conjuntos independientes de equipo, skills, árbol y cálculo dentro de una misma build de PoB2.
-- **Comparar con otros personajes**: importar la build de otro personaje (código de PoB2, Pastebin, pobb.in, etc.) para comparar equipo, skills, árbol y estadísticas con el tuyo.
 - **Creación de regex**: generador de expresiones regulares (p. ej. para filtrar waystones, mapas, vendedores o el stash).
-- **Overlay para el templo**: mostrar la ayuda o planificación del templo directamente sobre el juego.
+- **Overlay para el templo**: mostrar la ayuda o planificación del templo directamente sobre el juego (la lectura automática de la consola ya está implementada).
 - **Mejorar y planificar mejor Craft**: rediseñar y ampliar la planificación de crafteo en la app.
-- **Gestión de consultas al trade favoritas**: guardar, organizar y relanzar búsquedas favoritas en el trade.
 - **Mejora y planificación del menú Mapas**: rediseñar y mejorar las funciones y el flujo del menú Mapas.
 - **Total de mapas por sesión**: mostrar el contador total de mapas completados en la sesión actual.
 - **Histórico de sesiones**: poder consultar el historial de sesiones anteriores con su resumen y estadísticas.
@@ -54,5 +52,10 @@ https://claude.ai/artifact/RCYHc1DGRZAj935QbHd9F5
   - *Menú contextual de objetos*: acceso rápido por atajo a herramientas y webs de terceros.
   - *Hojas de referencia (cheat sheets) y temporizadores*: paneles informativos rápidos de mecánicas.
 - **Ajuste para mostrar texto en lugar de iconos de currency**: opción en Ajustes para usar el nombre/texto de la currency en vez de su icono.
-- **Adaptar el menú de Templo al estilo de la app**: unificar submenús, fuentes, colores y componentes de Templo con el resto de la interfaz de DoryaniLab.
 - **Captura de pantalla con Windows Graphics Capture (WGC)**: valorar añadir WGC como backend opcional (con GDI como respaldo) para reducir el coste de CPU en lecturas automáticas, capturar directamente el `HWND` del juego sin ver nuestro overlay y mejorar la compatibilidad con HDR.
+
+## Ideas ya implementadas
+
+- **Comparar con otros personajes** (v0.12.3): importación de builds de PoB2 / poe.ninja / pobb.in / Pastebin (y archivos `.build`) como Guía en *Personaje › Guía* para comparar equipo, skills, árbol y estadísticas (DPS/EHP).
+- **Adaptar el menú de Templo al estilo de la app** (v0.12.3): cabecera, submenús y diálogos de Templo unificados con el estilo de DoryaniLab.
+- **Gestión de consultas al trade favoritas** (`develop`): guardar con nombre y grupo, editar, borrar y abrir en el trade oficial desde Price Check y la estrella del overlay.

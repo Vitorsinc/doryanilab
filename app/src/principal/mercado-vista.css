@@ -356,8 +356,11 @@
 }
 
 #view-mercado .mer-ficha {
+  position: static;
   width: 100%;
   max-width: 460px;
+  max-height: none;
+  overflow: visible;
 }
 
 #view-mercado .mer-ficha > .guia-carta {

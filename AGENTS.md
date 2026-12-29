@@ -4,9 +4,7 @@ DoryaniLab es una herramienta de escritorio para Path of Exile 2 (Windows 10/11,
 
 ## Antes de empezar
 - Lee `.colab/relevo.md` (estado, normas de Vitor y pendientes; puede no existir fuera del PC de Vitor) y mira `git status`.
-- En `.colab/tablero.md` mira «En curso» y «Para Codex». El archivo es muy largo: no lo leas entero.
-- No toques archivos que otro agente tenga «En curso» ni cambios sin commitear que no sean tuyos: deja una nota en «Para Claude» o «Para Gemini» y avisa a Vitor.
-- Al empezar, apunta en «En curso» qué haces y qué archivos tocas. Al terminar, quita esa línea y añade en «Hecho, pendiente de revisar» qué cambiaste y cómo probarlo.
+- No hace falta usar `.colab/tablero.md`: el trabajo habitual va desde Antigravity con Smart Router. No toques cambios sin commitear que no sean tuyos: avisa a Vitor.
 - Lo delicado (arquitectura, seguridad, migraciones) consúltalo con Vitor antes de hacerlo.
 
 ## Git

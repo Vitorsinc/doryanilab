@@ -112,6 +112,27 @@
   background: rgba(111, 191, 115, 0.09);
 }
 
+.mapa-mod.es-clicable {
+  cursor: pointer;
+  transition: filter 0.12s ease;
+}
+
+.mapa-mod.es-clicable:hover {
+  filter: brightness(1.16);
+}
+
+.mapa-check-nivel {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.mapa-check-nivel.n-peligro { background: #e5736b; }
+.mapa-check-nivel.n-aviso { background: #e0b463; }
+.mapa-check-nivel.n-opcional { background: #6b6355; }
+
 .mapa-vacio {
   text-align: center;
   font-size: 12px;

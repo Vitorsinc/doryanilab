@@ -1,4 +1,4 @@
-import { adj, coord, reachable } from './connections.mjs'
+import { adj, coord, needsAnchor, reachable } from './connections.mjs'
 
 export const entrance = 76
 const symbols = [
@@ -79,14 +79,19 @@ export const layoutOf = ({ custom, layout, rush, smithies }) =>
 
 export const isMatch = (id, c) => !!c && baseRoom(c.id) === id && !c.converted
 
+const holdsRoad = (board, cells, i) =>
+  cells[i] === 'path' && board[i]?.id === 'path' && adj[i].every((j) => board[j] || !needsAnchor(cells[j]))
+
+export const fits = (board, cells, i) => isMatch(cells[i], board[i]) || holdsRoad(board, cells, i)
+
 export function layoutStatus(board, cells) {
   const boss = board.findIndex((c) => c?.id === 'architect')
   const home = cells.indexOf('architect')
   const wanted = roomsIn(cells)
   const missing = wanted.filter((i) => !board[i])
-  const blocked = wanted.filter((i) => board[i] && !isMatch(cells[i], board[i]))
+  const blocked = wanted.filter((i) => board[i] && !fits(board, cells, i))
   const active = reachable(board)
-  const works = (i) => active.has(i) && isMatch(cells[i], board[i])
+  const works = (i) => active.has(i) && fits(board, cells, i)
   const done = wanted.filter(works).length
   const landing = new Set()
   if (home >= 0 && boss !== home) {
@@ -119,6 +124,11 @@ export function layoutGuide(board, cells) {
   const taken = blocked.filter((i) => board[i].id !== 'path' || board[i].converted)
   if (!taken.length) return null
   const tiles = taken.slice(0, 4).map(coord).join(', ') + (taken.length > 4 ? ' and more' : '')
+  if (taken.every((i) => cells[i] === 'path' && board[i].id === 'path'))
+    return {
+      label: tiles + (taken.length === 1 ? ' was' : ' were') + ' rebuilt after a run',
+      detail: 'New Paths and Generators don’t fit beside a rebuilt tile, so this part of your layout takes longer.',
+    }
   return {
     label: taken.length === 1 ? 'One layout tile is taken' : taken.length + ' layout tiles are taken',
     detail: 'Your layout can’t use what’s on ' + tiles + '. It can fill the space once that clears.',
