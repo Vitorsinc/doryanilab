@@ -102,7 +102,7 @@ import { iniciarChatVista } from './chat-vista';
 import { formatearAtajo, leerAtajos, teclaAnalizar } from '../atajos';
 import { DIVISAS_TRADE, ESTADOS_TRADE, guardarAjustesTrade, leerAjustesTrade, renderCabeceraItemTrade, renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosTrade } from './trade-vista';
 import { guardarPlan, leerPlan } from "../planificador";
-import { modsDeBase, textoCopiado, textoDeBase } from '../bases';
+import { modsDeBase, propiedadesDeBase, textoCopiado, textoDeBase } from '../bases';
 import { crearBuscarMejora } from './buscar-mejora-vista';
 import { crearCalculo, nombreEnemigo } from './calculo-vista';
 import { crearPersonaje } from './personaje-vista';
@@ -4046,6 +4046,17 @@ traducirPagina();
         .join("");
       const lineaBase = it.corrupto ? `${meta} · <span class="c-bad">${tx`Corrupto: no admite crafteo`}</span>` : meta;
       noteEl.innerHTML = `${lineaBase}${props ? `<div>${props}</div>` : ""}${implicitos}`;
+      if (!props && !implicitos && it.base) {
+        const textoRef = it.texto;
+        void propiedadesDeBase(it.base).then((info) => {
+          if (!info || realCrafteo?.estado !== "listo" || realCrafteo.item.texto !== textoRef) return;
+          const pBase = info.props?.length ? `<div>${info.props.map(escHtml).join(" · ")}</div>` : "";
+          const iBase = info.implicito
+            ? info.implicito.split("\n").map((l) => `<div class="c-mod">${escHtml(l)}</div>`).join("")
+            : "";
+          noteEl.innerHTML = `${lineaBase}${pBase}${iBase}`;
+        });
+      }
     }
     // Una base normal aún no tiene huecos que contar.
     if (huecosEl) huecosEl.hidden = h.maxPrefijos + h.maxSufijos <= 0;
