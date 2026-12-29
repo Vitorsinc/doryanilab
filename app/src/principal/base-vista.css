@@ -1,8 +1,8 @@
-/* Selector de base: una línea bajo el item, que se despliega. */
+/* Selector de base: barra superior siempre visible con iconos de cada base. */
 .craft-base {
-  margin-top: 10px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border-subtle);
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
   font-size: var(--fs-sm);
   color: var(--text-muted);
 }
@@ -11,24 +11,15 @@
   display: none;
 }
 
-.craft-base summary {
-  width: max-content;
-  cursor: pointer;
-}
-
-.craft-base summary:hover {
-  color: var(--text-main);
-}
-
 .base-campos {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
-  margin-top: 8px;
+  gap: 10px 16px;
 }
 
-.base-campos label {
+.base-campos label,
+.base-campo-picker {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -41,4 +32,80 @@
   background: var(--bg-control);
   border: 1px solid var(--border-bronze);
   border-radius: var(--t-radius, var(--radius));
+}
+
+.base-picker {
+  position: relative;
+}
+
+.base-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 190px;
+  padding: 4px 10px;
+  color: var(--text-main);
+  background: var(--bg-control);
+  border: 1px solid var(--border-bronze);
+  border-radius: var(--t-radius, var(--radius));
+  cursor: pointer;
+}
+
+.base-trigger-txt {
+  flex: 1;
+  text-align: left;
+}
+
+.base-caret {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.base-ico {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.base-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 230px;
+  max-height: 280px;
+  overflow-y: auto;
+  z-index: 50;
+  background: var(--bg-panel, #181a20);
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.2));
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.base-menu[hidden] {
+  display: none;
+}
+
+.base-opcion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-main);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.base-opcion:hover,
+.base-opcion.is-activo {
+  background: rgba(212, 160, 55, 0.18);
 }
