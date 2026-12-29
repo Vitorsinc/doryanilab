@@ -75,7 +75,7 @@ import { equipoDeBuild, huecosCambiados, pareceCodigo } from '../pob-codigo';
 import { botonesEquipar, etiquetaBasica, guardarEquipado, guardarPieza, itemFrenteAEquipadoHtml, leerEquipado, modsComparadosHtml, nombrePieza } from '../equipado';
 import { esHuecoPropio, traducirHueco, etiquetaHueco, etiquetaVeredicto, nombreHuecoComparado, selectorHuecoHtml, formatearValorLinea, marcaPropiedad, marcasEquipado, mejorHueco, perdidosHtml, referenciaEquipado } from '../mejora';
 import { abreviar, precioEn, redondear, redondearCorto } from '../ninja';
-import { cantidadHtml, precioHtml, restaurarSigla, urlMonedaTrade } from '../precio-html';
+import { aplicarModoRendimiento, cantidadHtml, modoRendimientoActivo, precioHtml, restaurarSigla, siglaDivisa, urlMonedaTrade } from '../precio-html';
 import {
   CLAVE_AVISADOS, CLAVE_AVISO_JUEGO, avisoEnJuego, evaluarFavorito, leerFavoritos, parsearObjetivo, ponerFavorito,
   quitarFavorito, revisarAvisados,
@@ -115,6 +115,7 @@ import { crearCopia } from './copia-principal';
 import { decodificarBase64 } from '../ritual';
 import { LADO_IMAGEN_STASH } from '../stash-capturas';
 import { peticionDeOferta, planDeVisto, type PeticionVisto } from '../item-visto';
+import { formatearPropiedades, leerPropiedades } from '../propiedades';
 import { crearRecetas } from './recetas-vista';
 import { crearSelectorBase } from './base-vista';
 import { crearEmulador } from './emulador-vista';
@@ -417,6 +418,9 @@ traducirPagina();
   function iconoDivisa(unidad, tamano = 17) {
     const key = DIVISA_NOMBRE[unidad] || unidad;
     const safe = escHtml(key);
+    if (modoRendimientoActivo()) {
+      return `<span class="curr-ico-texto" title="${safe}">${escHtml(siglaDivisa(key, unidad))}</span>`;
+    }
     const url = ICONOS[key];
     if (!url) {
       return `<span class="curr-ico-empty" style="width:${tamano}px;height:${tamano}px" title="${safe}" aria-hidden="true"></span>`;
@@ -4033,7 +4037,15 @@ traducirPagina();
     }
     if (noteEl) {
       const meta = [it.clase || c.modsPob.tipo, ilvl ? `iLvl ${ilvl}` : ""].filter(Boolean).map(escHtml).join(" · ");
-      noteEl.innerHTML = it.corrupto ? `${meta} · <span class="c-bad">${tx`Corrupto: no admite crafteo`}</span>` : meta;
+      const props = formatearPropiedades(leerPropiedades(it.texto), it.texto, { incluirRareza: false, incluirNiveles: false })
+        .map((p) => `${escHtml(p.etiqueta)}: ${escHtml(p.valor)}`)
+        .join(" · ");
+      const implicitos = it.mods
+        .filter((m) => m.tipo === "implicit")
+        .map((m) => `<div class="c-mod">${escHtml(m.texto)}</div>`)
+        .join("");
+      const lineaBase = it.corrupto ? `${meta} · <span class="c-bad">${tx`Corrupto: no admite crafteo`}</span>` : meta;
+      noteEl.innerHTML = `${lineaBase}${props ? `<div>${props}</div>` : ""}${implicitos}`;
     }
     // Una base normal aún no tiene huecos que contar.
     if (huecosEl) huecosEl.hidden = h.maxPrefijos + h.maxSufijos <= 0;
@@ -5733,6 +5745,8 @@ traducirPagina();
     if (ev.key !== "ajustes") return;
     pintarDivisaDefecto();
     leerOpacidad();
+    pintarModoRendimiento();
+    hydrateStaticCurrencyIcons();
     pintarLecturaLibro();
     pintarLecturaRitual();
     pintarLecturaVendedor();
@@ -5766,6 +5780,24 @@ traducirPagina();
       a.opacidad = Math.round(val) / 100;
       localStorage.setItem("ajustes", JSON.stringify(a));
     }
+  });
+
+  // Modo rendimiento: sustituye iconos de divisa por abreviaturas (ex, ch, div) en app y overlay.
+  const chkModoRendimiento = document.getElementById("setting-modo-rendimiento");
+  const pintarModoRendimiento = () => {
+    if (chkModoRendimiento) chkModoRendimiento.checked = leerAjustesOverlay().modoRendimiento === true;
+    aplicarModoRendimiento();
+  };
+  pintarModoRendimiento();
+  chkModoRendimiento?.addEventListener("change", () => {
+    const raw = leerAjustesOverlay();
+    const a = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    a.modoRendimiento = chkModoRendimiento.checked;
+    localStorage.setItem("ajustes", JSON.stringify(a));
+    aplicarModoRendimiento();
+    hydrateStaticCurrencyIcons();
+    renderHistorico();
+    renderVistaMapasReal();
   });
 
   // Lectura automática del libro de runas (compartida con el overlay en localStorage 'ajustes').
