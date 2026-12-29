@@ -3908,13 +3908,9 @@ traducirPagina();
     if (huecosEl) huecosEl.hidden = !listo;
     // De estas cifras sale la marca del menú lateral: sin item, ninguna.
     if (!listo) for (const c of [preCount, sufCount]) if (c) c.textContent = "";
-    const plegarBase = Boolean(est) && est.estado !== "sin-item" && est.estado !== "sin-pob" && est.estado !== "no-crafteable";
-    const baseEl = document.getElementById("craft-base");
-    // Solo al pasar de un caso a otro: si se ha abierto a mano, se queda como estaba.
-    if (baseEl && plegarBase !== craftBasePlegada) {
-      baseEl.open = !plegarBase;
-      craftBasePlegada = plegarBase;
-    }
+    const sinItem = !est || est.estado === "sin-item";
+    const headerBar = document.getElementById("craft-header-bar");
+    if (headerBar) headerBar.hidden = sinItem;
     const ponerEstadoSimple = (titulo, notaHtml, itemRef = null) => {
       if (iconEl) {
         iconEl.hidden = !itemRef;

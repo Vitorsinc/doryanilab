@@ -12,16 +12,24 @@ export function crearSelectorBase(contenedor: HTMLElement, usar: (texto: string)
     return (porClase.get(clase) ?? []).map((b) => `<option>${esc(b.nombre)}</option>`).join('');
   }
 
-  contenedor.addEventListener('change', (e) => {
-    const sel = e.target as HTMLSelectElement;
-    if (sel.name !== 'clase') return;
-    contenedor.querySelector<HTMLSelectElement>('[name="base"]')!.innerHTML = opcionesBase(sel.value);
-  });
-  contenedor.addEventListener('click', (e) => {
-    if (!(e.target as HTMLElement).closest('button')) return;
+  const aplicar = () => {
     const valor = (n: string) => contenedor.querySelector<HTMLInputElement>(`[name="${n}"]`)!.value;
     const nivel = Math.min(100, Math.max(1, Math.round(Number(valor('nivel'))) || 82));
     if (valor('base')) usar(textoDeBase(valor('clase'), valor('base'), nivel));
+  };
+
+  contenedor.addEventListener('change', (e) => {
+    const sel = e.target as HTMLSelectElement;
+    if (sel.name === 'clase') {
+      contenedor.querySelector<HTMLSelectElement>('[name="base"]')!.innerHTML = opcionesBase(sel.value);
+    }
+    if (sel.name === 'clase' || sel.name === 'base' || sel.name === 'nivel') {
+      aplicar();
+    }
+  });
+  contenedor.addEventListener('click', (e) => {
+    if (!(e.target as HTMLElement).closest('button')) return;
+    aplicar();
   });
 
   return {
@@ -35,8 +43,8 @@ export function crearSelectorBase(contenedor: HTMLElement, usar: (texto: string)
       }
       const clases = [...porClase.keys()].sort();
       contenedor.hidden = clases.length === 0;
-      contenedor.innerHTML = `<summary title="${tx`Datos del juego: ${esc(version)}`}">${tx`Elegir base`}</summary>
-        <div class="base-campos"><label>${tx`Clase`} <select name="clase">${clases.map((c) => `<option>${esc(c)}</option>`).join('')}</select></label>
+      contenedor.innerHTML = `<div class="base-campos" title="${tx`Datos del juego: ${esc(version)}`}">
+        <label>${tx`Clase`} <select name="clase">${clases.map((c) => `<option>${esc(c)}</option>`).join('')}</select></label>
         <label>${tx`Base`} <select name="base">${opcionesBase(clases[0] ?? '')}</select></label>
         <label>iLvl <input name="nivel" type="number" min="1" max="100" value="82"></label>
         <button type="button">${tx`Usar`}</button></div>`;
