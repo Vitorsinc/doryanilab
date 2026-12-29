@@ -25,6 +25,21 @@ export interface RamaSeguimiento {
   tipo: 'exito' | 'neutro' | 'reinicio';
   siguiente: EstadoPlan;
   reiniciaBase?: boolean;
+  /** Probabilidad estimada (0..1) si se conoce para esta rama. */
+  prob?: number;
+  /** Acción recomendada en el estado siguiente (para mostrar «Siguiente: …»). */
+  siguienteAccion?: string;
+}
+
+export interface NodoRuta {
+  clave: string;
+  paso: PasoPlan;
+  ramas: RamaSeguimiento[];
+}
+
+export interface ArbolRuta {
+  principales: NodoRuta[];
+  ocultos: NodoRuta[];
 }
 
 export const ESTADO_NORMAL_INICIAL: EstadoPlan = {
@@ -235,5 +250,49 @@ export function deshacerSeguimiento(sesion: SesionSeguimiento): SesionSeguimient
     historial: sesion.historial.slice(0, -1),
     gastoAcumulado: Math.max(0, sesion.gastoAcumulado - ultima.coste),
     basesUsadas: ultima.basesUsadas,
+  };
+}
+
+/** Construye los nodos visuales del árbol de ramas (estado → acción → ramas de resultado), separando los principales de los casos raros. */
+export function nodosRuta(
+  resultado: ResultadoPlan,
+  objetivos: readonly ObjetivoPlan[],
+  maxLado: number,
+  maxPrincipales = 6,
+): ArbolRuta {
+  const vistos = new Set<string>();
+  const todos: NodoRuta[] = [];
+
+  for (const paso of resultado.pasos) {
+    const clave = claveEstado(paso.estado);
+    if (vistos.has(clave)) continue;
+    vistos.add(clave);
+
+    const ramasBase = ramasSeguimiento(paso.estado, objetivos, maxLado, paso);
+    const numExitos = ramasBase.filter((r) => r.tipo === 'exito').length;
+    const probExito = paso.probObjetivo > 0 && numExitos > 0 ? paso.probObjetivo / numExitos : undefined;
+    const numNeutros = ramasBase.filter((r) => r.tipo === 'neutro').length;
+    const probNeutro =
+      paso.probObjetivo > 0 && paso.probObjetivo < 1 && numNeutros > 0
+        ? (1 - paso.probObjetivo) / numNeutros
+        : undefined;
+
+    const ramas: RamaSeguimiento[] = ramasBase.map((r) => {
+      const completo = esObjetivoCompleto(r.siguiente, objetivos.length);
+      const sigPaso = completo ? undefined : buscarPasoOptimo(resultado, r.siguiente);
+      return {
+        ...r,
+        ...(r.tipo === 'exito' && probExito !== undefined ? { prob: probExito } : {}),
+        ...(r.tipo === 'neutro' && probNeutro !== undefined ? { prob: probNeutro } : {}),
+        siguienteAccion: completo ? tx('¡Hecho!') : sigPaso?.accion,
+      };
+    });
+
+    todos.push({ clave, paso, ramas });
+  }
+
+  return {
+    principales: todos.slice(0, maxPrincipales),
+    ocultos: todos.slice(maxPrincipales),
   };
 }

@@ -269,7 +269,7 @@ function siguienteHtml(s: Siguiente, icono: Icono, equipo: readonly ComparacionP
   const url = (p.unico && icono(p.unico, 'Unique')) || iconoBase(p.base) || iconoBase(p.puesta?.base, p.puesta?.nombre);
   const i = equipo.indexOf(p);
   return `<li>${verPieza(i, img(url, 'is-grande'))}<div>${verPieza(i, `<strong${p.unico ? ' class="guia-unico"' : ''}>${esc(p.unico ?? traducirHueco(p.hueco))}</strong>`)} ${p.unico
-    ? tx`Consíguelo para ${traducirHueco(p.hueco)}` : tx`Busca una con estos mods`} ${i >= 0 ? botonTrade(p, i) : ''}${deltaPieza(p)}${faltan.length ? `<ul>${faltan.join('')}</ul>` : ''}</div></li>`;
+    ? tx`Consíguelo para ${traducirHueco(p.hueco)}` : tx`Busca una con estos mods`}${deltaPieza(p)}${faltan.length ? `<ul>${faltan.join('')}</ul>` : ''}</div></li>`;
 }
 
 export function siguientesHtml(c: ComparacionGuia, icono: Icono = () => undefined, principal = ''): string {

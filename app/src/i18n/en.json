@@ -2716,5 +2716,14 @@
   "Recetas": "Recipes",
   "Tipo de receta": "Recipe type",
   "Los objetos únicos no se pueden craftear.": "Unique items cannot be crafted.",
-  "Esta pieza no tiene base reconocible para craftear.": "This item has no recognizable base for crafting."
+  "Esta pieza no tiene base reconocible para craftear.": "This item has no recognizable base for crafting.",
+  "¡Hecho!": "Done!",
+  "Siguiente": "Next",
+  "{0} de media": "{0} on average",
+  "Hacer": "Do",
+  "Acierto": "Good",
+  "Neutro": "No gain",
+  "Nueva base": "New base",
+  "Ver {0} situaciones más": "Show {0} more situations",
+  "Salir": "Stop following"
 }

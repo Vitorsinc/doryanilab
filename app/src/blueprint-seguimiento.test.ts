@@ -6,6 +6,7 @@ import {
   esObjetivoCompleto,
   ESTADO_NORMAL_INICIAL,
   iniciarSeguimiento,
+  nodosRuta,
   ramasSeguimiento,
 } from './blueprint-seguimiento';
 import type { ObjetivoPlan, PasoPlan, ResultadoPlan } from './planificador';
@@ -103,5 +104,15 @@ describe('blueprint-seguimiento', () => {
   it('detecta cuando todos los objetivos están completados', () => {
     expect(esObjetivoCompleto({ ...ESTADO_NORMAL_INICIAL, mascara: 0b11 }, 2)).toBe(true);
     expect(esObjetivoCompleto({ ...ESTADO_NORMAL_INICIAL, mascara: 0b01 }, 2)).toBe(false);
+  });
+
+  it('construye nodos visuales del árbol con probabilidades y acción siguiente', () => {
+    const arbol = nodosRuta(RESULTADO, OBJETIVOS, 3, 2);
+    expect(arbol.principales).toHaveLength(2);
+    expect(arbol.ocultos).toHaveLength(1);
+    const inicial = arbol.principales[0];
+    const ramaExito = inicial.ramas.find((r) => r.id === 'obj-0');
+    expect(ramaExito?.prob).toBeCloseTo(0.04);
+    expect(ramaExito?.siguienteAccion).toBe('Orb of Augmentation');
   });
 });
