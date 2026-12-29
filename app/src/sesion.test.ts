@@ -76,6 +76,16 @@ describe('beneficio con Patrimonio', () => {
     expect(r.porHora).toBe(1.5);
     expect(calcularBeneficio(base, 'S2', 'Liga', 13, 0).valor).toBeNull();
   });
+
+  it('reinicia la base y evita mezclar monedas si cambia la divisa primaria', () => {
+    const baseChaos = actualizarBase(null, 'S1', 'Liga', 2500, '2026-12-19T00:00:00.000Z', 'chaos');
+    expect(calcularBeneficio(baseChaos, 'S1', 'Liga', 127, Date.parse('2026-12-19T02:00:00.000Z'), 'divine').valor).toBeNull();
+    const baseDiv = actualizarBase(baseChaos, 'S1', 'Liga', 127, '2026-12-19T02:00:00.000Z', 'divine');
+    expect(baseDiv).toMatchObject({ total: 127, primaria: 'divine' });
+    // Base antigua sin primaria: tampoco se mezcla con una lectura que ya declara primaria.
+    const baseAntigua = { inicio: 'S1', liga: 'Liga', total: 2500, fecha: '2026-12-19T00:00:00.000Z' };
+    expect(calcularBeneficio(baseAntigua, 'S1', 'Liga', 127, Date.parse('2026-12-19T02:00:00.000Z'), 'divine').valor).toBeNull();
+  });
 });
 
 describe('mapas de la sesión', () => {

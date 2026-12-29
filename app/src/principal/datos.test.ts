@@ -10,6 +10,7 @@ import { Trade } from '../trade';
 import {
   type AlmacenamientoAjustes,
   construirItemVista,
+  debeActualizarStashAlInicio,
   extraerAmbientacion,
   formatearPropiedades,
   guardarAjustesTrade,
@@ -380,18 +381,25 @@ describe('ajustes compartidos de Stash (ligaTrade y cuentaPoe)', () => {
     });
   });
 
+  it('solo actualiza Patrimonio al abrir la app si hay una cuenta configurada', () => {
+    expect(debeActualizarStashAlInicio('')).toBe(false);
+    expect(debeActualizarStashAlInicio('   ')).toBe(false);
+    expect(debeActualizarStashAlInicio('Vitor#1234')).toBe(true);
+    expect(debeActualizarStashAlInicio('  Vitor#1234  ')).toBe(true);
+  });
+
   it('lee y guarda mapasPeligro en localStorage.ajustes sin tocar las demás claves y respetando []', () => {
     const storage = crearStorage({
       ajustes: JSON.stringify({ ligaTrade: 'Standard', opacidad: 0.94 }),
     });
     expect(leerMapasPeligroOverlay(storage)).toEqual(idsPeligroPorDefecto());
 
-    guardarMapasPeligroOverlay(['maldicion', 'menos-frascos'], storage);
-    expect(leerMapasPeligroOverlay(storage)).toEqual(['maldicion', 'menos-frascos']);
+    guardarMapasPeligroOverlay(['maldicion-enfeeble', 'menos-frascos'], storage);
+    expect(leerMapasPeligroOverlay(storage)).toEqual(['maldicion-enfeeble', 'menos-frascos']);
     expect(JSON.parse(storage.datos.get('ajustes')!)).toEqual({
       ligaTrade: 'Standard',
       opacidad: 0.94,
-      mapasPeligro: ['maldicion', 'menos-frascos'],
+      mapasPeligro: ['maldicion-enfeeble', 'menos-frascos'],
     });
 
     guardarMapasPeligroOverlay([], storage);

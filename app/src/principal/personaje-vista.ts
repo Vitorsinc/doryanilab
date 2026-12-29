@@ -282,6 +282,7 @@ export interface OpcionesPersonaje {
   compararGuia: (archivo: string) => Promise<RespuestaGuia>;
   calcularCambiosGuia: (cambios: CambioGuia[]) => Promise<ResultadoCambio[]>;
   buscarPiezaGuia: (pieza: ComparacionPieza, opciones?: OpcionesEnlaceTradeGuia) => Promise<void>;
+  craftearPiezaGuia?: (pieza: ComparacionPieza) => Promise<void>;
   leerImpactoEquipo?: () => Promise<ImpactoEquipoPersonaje | null>;
   leerImpactoGema?: (grupo: number, gema: number) => Promise<ImpactoGemaPersonaje | null>;
   leerOptimizador?: (prioridad: 'equilibrado' | 'dano' | 'defensa') => Promise<ResultadoOptimizador | null>;
@@ -1211,22 +1212,30 @@ export function skillsHtml(
     const etiquetas: string[] = [];
     if (gr.principal) etiquetas.push(`<span class="tag tag-gold">${tx`Principal`}</span>`);
     if (gr.fullDps) etiquetas.push(`<span class="tag tag-good">Full DPS</span>`);
-    if (gr.deEquipo) etiquetas.push(`<span class="tag">${tx`Del equipo`}</span>`);
     if (!gr.activa) etiquetas.push(`<span class="tag">${tx`Desactivada`}</span>`);
+
+    const metaInline: string[] = [];
+    if (gr.deEquipo) metaInline.push(tx`Del equipo`);
     if (d.sets > 1 && gr.sets && gr.sets.length > 0 && gr.sets.length < d.sets) {
-      etiquetas.push(`<span class="tag">${esc(gr.sets.map((n) => tx`Set ${n}`).join(' · '))}</span>`);
+      metaInline.push(gr.sets.map((n) => tx`Set ${n}`).join(' · '));
     }
-    if (guiaS) {
-      const clsGuia = guiaS.estado === 'igual' ? 'tag-good' : guiaS.estado === 'distinta' ? 'tag-warn' : '';
-      etiquetas.push(`<span class="tag ${clsGuia}">${esc(ETIQUETA_SKILL[guiaS.estado])}</span>`);
-    }
+    const metaInlineHtml = metaInline.length
+      ? `<span class="pj-skill-meta-inline">${esc(metaInline.join(' · '))}</span>`
+      : '';
+    const matchGuiaHtml = guiaS?.estado === 'igual'
+      ? `<span class="pj-skill-match">✓ ${esc(ETIQUETA_SKILL.igual)}</span>`
+      : '';
 
     const botonGema = ({ g, idx }: { g: GemaPersonaje; idx: number }, esCabeza = false): string => {
       const ico = urlGema(g.nombre, g.iconoRuta);
       const colorCls = colorGemaCss(g.color);
+      const mostrarMeta = esCabeza || g.nivel !== 1 || Boolean(g.calidad) || Boolean(g.corrupto);
+      const metaHtml = mostrarMeta
+        ? `<span class="pj-gem-meta num">${esc(metaGema(g))}${g.corrupto ? ' · <span class="c-bad">C</span>' : ''}</span>`
+        : '';
       const contenido = `${ico ? `<img src="${esc(ico)}" alt="" loading="lazy" draggable="false">` : `<span class="pj-gem-dot ${colorCls}" aria-hidden="true"></span>`}
         <span class="pj-gem-name ${colorCls}">${esc(g.nombre)}</span>
-        <span class="pj-gem-meta num">${esc(metaGema(g))}${g.corrupto ? ' · <span class="c-bad">C</span>' : ''}</span>`;
+        ${metaHtml}`;
       const cls = `${esCabeza ? `pj-skill-head-btn ${colorCls}` : `pj-gem-pill ${colorCls}`}${g.activa ? '' : ' is-off'}`;
       if (g.ficha) {
         return `<button type="button" class="${cls}" data-pj-gema="${esc(g.ficha)}" data-pj-gema-nombre="${esc(g.nombre)}" data-pj-gema-color="${g.color ?? ''}" data-pj-gema-efecto="${esc(g.efectoId ?? '')}" data-pj-gema-origen="${esc(g.origen ?? '')}" data-pj-gema-ruta="${esc(g.iconoRuta ?? '')}" data-pj-gema-grupo="${gr.indice}" data-pj-gema-idx="${idx}" data-pj-gema-activa="${g.activa ? '1' : ''}" aria-haspopup="dialog">${contenido}</button>`;
@@ -1238,7 +1247,15 @@ export function skillsHtml(
     const dpsTxt = (gr.dps ?? 0) > 0 ? `<div class="pj-skill-dps num${gr.principal ? ' c-gold' : ''}">${entero(gr.dps!)} <span>DPS</span></div>` : '';
     const cambiosGuia = guiaS ? supportsHtml(guiaS, iconoGemaExtra) : '';
     const bloqueGuia = guiaS && (guiaS.estado === 'distinta' || cambiosGuia)
-      ? `<div class="pj-skill-guia">${deltaSkill(guiaS)}${cambiosGuia ? `<ul class="guia-supports">${cambiosGuia}</ul>` : ''}</div>`
+      ? (cambiosGuia
+        ? `<details class="pj-skill-guia">
+            <summary class="pj-skill-guia-sum">
+              <span class="pj-skill-guia-label">${tx`Guía`}: ${esc(ETIQUETA_SKILL[guiaS.estado])}</span>
+              ${deltaSkill(guiaS)}
+            </summary>
+            <ul class="guia-supports">${cambiosGuia}</ul>
+          </details>`
+        : `<div class="pj-skill-guia-flat">${deltaSkill(guiaS)}</div>`)
       : '';
 
     return `<article class="panel pj-skill-card${gr.principal ? ' is-main' : ''}${gr.activa ? '' : ' is-disabled'}">
@@ -1247,6 +1264,8 @@ export function skillsHtml(
           ${cabeza ? botonGema(cabeza, true) : (url ? `<img src="${esc(url)}" alt="">` : '')}
           ${tituloExtra}
           ${etiquetas.length ? `<div class="pj-skill-tags">${etiquetas.join('')}</div>` : ''}
+          ${metaInlineHtml}
+          ${matchGuiaHtml}
         </div>
         ${dpsTxt}
       </div>
@@ -1268,19 +1287,13 @@ export function skillsHtml(
   const bloqueFaltan = faltantes.length
     ? `<section class="panel pj-skills-faltan">
         <div class="panel-title"><span>${tx`Skills que te faltan de la guía`}</span><span class="panel-title-right c-muted num">${faltantes.length}</span></div>
-        <ul class="guia-tarjetas">${faltantes.map((sk) => {
-          const cambios = supportsHtml(sk, iconoGemaExtra);
+        <ul class="pj-faltan-chips">${faltantes.map((sk) => {
           const url = urlGema(sk.nombre);
-          return `<li class="guia-tarjeta is-falta"${sk.nota ? ` title="${esc(sk.nota)}"` : ''}>
-            <div class="guia-cab">
-              <button type="button" class="guia-ver" data-guia-gema="${esc(sk.nombre)}" aria-haspopup="dialog">
-                <span class="guia-ico is-grande">${url ? `<img src="${esc(url)}" alt="" loading="lazy" draggable="false">` : ''}</span>
-                <strong>${esc(sk.nombre)}</strong>
-              </button>
-              <span class="tag tag-warn">${esc(ETIQUETA_SKILL.falta)}</span>
-            </div>
-            ${deltaSkill(sk)}
-            ${cambios ? `<ul class="guia-supports">${cambios}</ul>` : ''}
+          return `<li class="pj-falta-chip"${sk.nota ? ` title="${esc(sk.nota)}"` : ''}>
+            <button type="button" class="guia-ver" data-guia-gema="${esc(sk.nombre)}" aria-haspopup="dialog">
+              ${url ? `<img src="${esc(url)}" alt="" loading="lazy" draggable="false">` : ''}
+              <span>${esc(sk.nombre)}</span>
+            </button>
           </li>`;
         }).join('')}</ul>
       </section>`
@@ -2435,6 +2448,17 @@ export function crearPersonaje(
         btnSelGuia.title = excluido
           ? tx('Pulsa para volver a incluir en la búsqueda en Trade')
           : tx('Pulsa para tachar y excluir de la búsqueda en Trade');
+      }
+      return;
+    }
+    // Clic en craftear uno igual de una pieza de la guía -> carga base y mods en el Planificador
+    const btnCraftGuia = t.closest<HTMLButtonElement>('[data-guia-craft]');
+    if (btnCraftGuia && guiaActual) {
+      const idx = Number(btnCraftGuia.dataset.guiaCraft);
+      const pieza = guiaActual.c.equipo[idx];
+      if (pieza && op.craftearPiezaGuia) {
+        btnCraftGuia.disabled = true;
+        void op.craftearPiezaGuia(pieza).finally(() => { btnCraftGuia.disabled = false; });
       }
       return;
     }

@@ -16,7 +16,7 @@ import { contarImplicitos, type Item, type Mod, valorMod } from '../item';
 import { sePuedeCraftear } from '../item-visto';
 import { limitesHtml } from '../limites';
 import { abreviar, type Divisas, precioEn, redondear } from '../ninja';
-import { cantidadHtml } from '../precio-html';
+import { cantidadHtml, modoRendimientoActivo } from '../precio-html';
 import { busquedaVisible, type EstadoBase } from '../base-crafteo';
 import { cabeceraBaseHtml, modoBase, precioBaseHtml } from '../base-vista';
 import { origenPrecioHtml, precioCortoHtml } from '../origen-precio';
@@ -261,6 +261,7 @@ export function claseDivisa(divisa: string): string {
 
 /** Iconos de divisa (trade2 /data/static) para el desplegable Divisa. '' = equivalente en Exalted. */
 export function iconosDivisaHtml(v: string): string {
+  if (modoRendimientoActivo()) return '';
   const ids = v === '' ? ['exalted'] : v === 'exalted_divine' ? ['exalted', 'divine'] : [v];
   return ids
     .map((id) => urlIconoSegura(iconosCargados().get(id)?.url))

@@ -1,0 +1,54 @@
+#consultas-favoritas::before { content: '☆'; margin-right: 6px; }
+.fila-buscar button[data-accion="favoritas"] { padding-inline: 5px; font-size: 17px; }
+dialog.consultas-trade {
+  width: min(590px, 94vw);
+  max-height: 90vh;
+  box-sizing: border-box;
+  padding: 14px;
+  margin: auto;
+  background: var(--bg-base, #171411);
+  color: var(--text-main, #eee1ca);
+  border: 1px solid var(--border-bronze, #826640);
+  border-radius: 6px;
+  font: 14px/1.35 var(--font-body, var(--cuerpo, sans-serif));
+  text-align: left;
+  overflow: auto;
+}
+.consultas-trade::backdrop { background: #0009; }
+.consultas-trade header, .consultas-trade footer, .consultas-trade article {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.consultas-trade header { justify-content: space-between; margin-bottom: 12px; font-size: 17px; }
+.consultas-trade footer { justify-content: end; }
+.consultas-trade form, .consultas-trade > div:last-child { display: grid; gap: 10px; }
+.consultas-trade input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--omp-sunken, #100e0b);
+  color: inherit;
+  font: inherit;
+  padding: 7px;
+  border-radius: 3px;
+  border: 1px solid var(--omp-line-mid, #64543d);
+  user-select: text;
+}
+.consultas-trade label input { margin-top: 4px; }
+.consultas-trade h3 { margin: 10px 0 4px; font-size: 14px; color: var(--omp-gold-accent, #dfc07c); overflow-wrap: anywhere; }
+.consultas-trade article { border-top: 1px solid var(--omp-line-soft, #524431); padding: 8px 0; }
+.consultas-trade article div { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.consultas-trade small { display: block; color: var(--text-muted, #bba98e); }
+.consultas-trade button, #consultas-favoritas {
+  font-size: 13px;
+  border: 1px solid var(--omp-line-mid, #806544);
+  border-radius: 3px;
+  color: var(--text-main, #eee1ca);
+  background: var(--bg-control, #292118);
+  padding: 5px 9px;
+  cursor: pointer;
+}
+.consultas-trade button:hover, #consultas-favoritas:hover { background: var(--bg-control-hover, #443427); }
+.consultas-trade [role="alert"] { color: var(--bad, #ef8989); }

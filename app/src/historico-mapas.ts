@@ -235,14 +235,134 @@ export interface Comparacion {
   sinCoste: number;
 }
 
+export type RangoHistorico = 'todo' | 'hoy' | '7d';
+
+export interface ResumenHistorico {
+  mapas: number;
+  medidos: number;
+  segundos: number;
+  muertes: number;
+  loot: number;
+  conCoste: number;
+  coste: number;
+  neto: number | null;
+  netoHora: number | null;
+}
+
+function inicioRangoMs(rango: RangoHistorico, ahoraMs: number): number {
+  if (rango === '7d') return ahoraMs - 7 * 86_400_000;
+  if (rango === 'hoy') {
+    const d = new Date(ahoraMs);
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  }
+  return 0;
+}
+
+/** Elimina un mapa del histórico por liga y clave. */
+export function eliminarMapaHistorico(
+  historico: readonly MapaGuardado[],
+  liga: string,
+  clave: string,
+): MapaGuardado[] {
+  const filtrado = historico.filter((m) => !(m.liga === liga && m.clave === clave));
+  return filtrado.length === historico.length ? [...historico] : filtrado;
+}
+
+/** Resumen global de la liga (opcionalmente filtrado por rango temporal). */
+export function resumenHistorico(
+  historico: readonly MapaGuardado[],
+  liga: string,
+  primaria: string,
+  rango: RangoHistorico = 'todo',
+  ahoraMs = Date.now(),
+): ResumenHistorico {
+  const desde = inicioRangoMs(rango, ahoraMs);
+  const deLiga = historico.filter((m) => m.liga === liga && m.primaria === primaria && m.inicioMs >= desde);
+  let medidos = 0;
+  let segundos = 0;
+  let muertes = 0;
+  let loot = 0;
+  let conCoste = 0;
+  let coste = 0;
+  let neto = 0;
+  let segundosCoste = 0;
+
+  for (const m of deLiga) {
+    const partes = Object.values(m.sesiones);
+    const sMapa = partes.reduce((t, s) => t + s.segundos, 0);
+    segundos += sMapa;
+    muertes += partes.reduce((t, s) => t + s.muertes, 0);
+    const loots = partes.flatMap((s) => (s.loot ? [s.loot] : []));
+    if (!loots.length) continue;
+    medidos++;
+    const valor = loots.reduce((t, l) => t + l.valor, 0);
+    loot += valor;
+    if (m.coste !== null) {
+      conCoste++;
+      coste += m.coste;
+      neto += valor - m.coste;
+      segundosCoste += sMapa;
+    }
+  }
+
+  return {
+    mapas: deLiga.length,
+    medidos,
+    segundos,
+    muertes,
+    loot,
+    conCoste,
+    coste,
+    neto: conCoste ? neto : null,
+    netoHora: conCoste && segundosCoste >= 1 ? neto / (segundosCoste / 3600) : null,
+  };
+}
+
+/** Exporta el histórico de la liga a CSV. */
+export function exportarHistoricoCsv(
+  historico: readonly MapaGuardado[],
+  liga: string,
+  primaria: string,
+): string {
+  const escCsv = (v: string | number | null) => {
+    const s = v === null ? '' : String(v);
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const filas = [['Fecha', 'Mapa', 'Nivel', 'Segundos', 'Muertes', `Loot (${primaria})`, `Coste (${primaria})`, `Neto (${primaria})`].join(',')];
+  const deLiga = historico.filter((m) => m.liga === liga && m.primaria === primaria);
+  for (const m of deLiga) {
+    const partes = Object.values(m.sesiones);
+    const segs = partes.reduce((t, s) => t + s.segundos, 0);
+    const muertes = partes.reduce((t, s) => t + s.muertes, 0);
+    const loots = partes.flatMap((s) => (s.loot ? [s.loot] : []));
+    const lootVal = loots.length ? loots.reduce((t, l) => t + l.valor, 0) : null;
+    const netoVal = lootVal !== null && m.coste !== null ? lootVal - m.coste : null;
+    filas.push([
+      new Date(m.inicioMs).toISOString(),
+      m.nombre,
+      m.nivel,
+      Math.round(segs),
+      muertes,
+      lootVal !== null ? Number(lootVal.toFixed(4)) : null,
+      m.coste !== null ? Number(m.coste.toFixed(4)) : null,
+      netoVal !== null ? Number(netoVal.toFixed(4)) : null,
+    ].map(escCsv).join(','));
+  }
+  return filas.join('\n');
+}
+
 /** Medias por nombre de mapa o por nivel, solo con los mapas cuyo loot es únicamente suyo. */
 export function compararMapas(
   historico: readonly MapaGuardado[],
   liga: string,
   primaria: string,
   por: 'nombre' | 'nivel',
+  rango: RangoHistorico = 'todo',
+  ahoraMs = Date.now(),
 ): Comparacion {
-  const deLiga = historico.filter((m) => m.liga === liga && m.primaria === primaria);
+  const desde = inicioRangoMs(rango, ahoraMs);
+  const deLiga = historico.filter((m) => m.liga === liga && m.primaria === primaria && m.inicioMs >= desde);
   const juntos = new Set(deLiga.flatMap((m) => Object.values(m.sesiones).flatMap((s) => (s.loot && s.loot.mapas.length > 1 ? s.loot.mapas : []))));
 
   interface Suma { n: number; segundos: number; muertes: number; loot: number; sinSumar: number; conCoste: number; coste: number; neto: number; segundosCoste: number }
@@ -291,8 +411,8 @@ export function compararMapas(
     sinSumar: g.sinSumar,
     fiable: g.conCoste >= MIN_FIABLE,
   }));
-  const rango = (g: GrupoMapas) => (g.fiable ? 0 : g.conCoste ? 1 : 2);
+  const prioridad = (g: GrupoMapas) => (g.fiable ? 0 : g.conCoste ? 1 : 2);
   const ritmo = (g: GrupoMapas) => (g.conCoste ? g.netoHora : g.lootHora) ?? -Infinity;
-  grupos.sort((a, b) => rango(a) - rango(b) || ritmo(b) - ritmo(a));
+  grupos.sort((a, b) => prioridad(a) - prioridad(b) || ritmo(b) - ritmo(a));
   return { grupos, agrupados, sinCoste };
 }

@@ -1,4 +1,6 @@
 // @ts-nocheck
+import { iniciarHistorialRaton } from './historial-raton';
+import { abrirConsultas } from '../consultas-favoritas';
 import { ICO_BALANZA } from '../ico-balanza';
 import { CLAVE_BUSQUEDA_PRECIOS, leerBusquedaPrecios, opcionesBusquedaPrecios } from '../busqueda-precios';
 import { busquedaVisible, CLAVE_NIVEL_BASE, guardarNivelBase, leerNivelBase } from '../base-crafteo';
@@ -40,40 +42,28 @@ import retratosClase from '../datos-retratos-clase.json';
 import { calcularBeneficio, CLAVE_BASE_SESION, formatearDuracion, leerBase, mapasDeSesion, mapasMedidos, minutosSegundos, resumirSesion, siguienteBase } from '../sesion';
 import { CLAVE_LOOT, leerModoLoot, leerRegistroLoot, lootDeSesion, lootPorHora } from '../loot';
 import { contarImplicitos, parsearItem } from '../item';
+import { iniciarVistaMapas } from './mapas-vista';
 import {
-  aplicarCosteASesion,
-  compararMapas,
   costeEnPrimaria,
   costePorMapa,
-  guardarConfigCoste,
   guardarHistorico,
   leerConfigCoste,
   leerHistorico,
-  netoDeLoot,
-  ponerCosteManual,
   registrarMapas,
 } from '../historico-mapas';
 import {
   esMapa,
   etiquetaVeredictoMapa,
   evaluarMapa,
-  formatearPropiedadesMapa,
-  idsPeligroPorDefecto,
-  leerLimiteBuscador,
   leerMapa,
   PATRONES_MAPA_DEFECTO,
-  buscarModsMapa,
-  modsDePatron,
-  patronesEvitables,
   resumenEvaluacionMapa,
-  simboloVeredictoMapa,
-  textosBuscadorStash,
 } from '../mapas';
 import { equipoDeBuild, huecosCambiados, pareceCodigo } from '../pob-codigo';
 import { botonesEquipar, etiquetaBasica, guardarEquipado, guardarPieza, itemFrenteAEquipadoHtml, leerEquipado, modsComparadosHtml, nombrePieza } from '../equipado';
 import { esHuecoPropio, traducirHueco, etiquetaHueco, etiquetaVeredicto, nombreHuecoComparado, selectorHuecoHtml, formatearValorLinea, marcaPropiedad, marcasEquipado, mejorHueco, perdidosHtml, referenciaEquipado } from '../mejora';
 import { abreviar, precioEn, redondear, redondearCorto } from '../ninja';
-import { cantidadHtml, precioHtml, restaurarSigla, urlMonedaTrade } from '../precio-html';
+import { aplicarModoRendimiento, cantidadHtml, modoRendimientoActivo, precioHtml, restaurarSigla, siglaDivisa, urlMonedaTrade } from '../precio-html';
 import {
   CLAVE_AVISADOS, CLAVE_AVISO_JUEGO, avisoEnJuego, evaluarFavorito, leerFavoritos, parsearObjetivo, ponerFavorito,
   quitarFavorito, revisarAvisados,
@@ -100,7 +90,7 @@ import { iniciarChatVista } from './chat-vista';
 import { formatearAtajo, leerAtajos, teclaAnalizar } from '../atajos';
 import { DIVISAS_TRADE, ESTADOS_TRADE, guardarAjustesTrade, leerAjustesTrade, renderCabeceraItemTrade, renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosTrade } from './trade-vista';
 import { guardarPlan, leerPlan } from "../planificador";
-import { modsDeBase, textoCopiado, textoDeBase } from '../bases';
+import { modsDeBase, propiedadesDeBase, textoCopiado, textoDeBase } from '../bases';
 import { crearBuscarMejora } from './buscar-mejora-vista';
 import { crearCalculo, nombreEnemigo } from './calculo-vista';
 import { crearPersonaje } from './personaje-vista';
@@ -112,7 +102,8 @@ import { crearGuardados } from './guardados-vista';
 import { crearCopia } from './copia-principal';
 import { decodificarBase64 } from '../ritual';
 import { LADO_IMAGEN_STASH } from '../stash-capturas';
-import { peticionDeOferta, type PeticionVisto } from '../item-visto';
+import { peticionDeOferta, planDeVisto, type PeticionVisto } from '../item-visto';
+import { formatearPropiedades, leerPropiedades } from '../propiedades';
 import { crearRecetas } from './recetas-vista';
 import { crearSelectorBase } from './base-vista';
 import { crearEmulador } from './emulador-vista';
@@ -415,6 +406,9 @@ traducirPagina();
   function iconoDivisa(unidad, tamano = 17) {
     const key = DIVISA_NOMBRE[unidad] || unidad;
     const safe = escHtml(key);
+    if (modoRendimientoActivo()) {
+      return `<span class="curr-ico-texto" title="${safe}">${escHtml(siglaDivisa(key, unidad))}</span>`;
+    }
     const url = ICONOS[key];
     if (!url) {
       return `<span class="curr-ico-empty" style="width:${tamano}px;height:${tamano}px" title="${safe}" aria-hidden="true"></span>`;
@@ -884,6 +878,7 @@ traducirPagina();
      ESTADO DE LA APLICACIÓN
      ======================================================================= */
   let activeView = "inicio";
+  iniciarHistorialRaton(() => activeView, switchView);
   let currentItemIndex = 0;
   let selectedStashId = "currency";
   let craftOpenAffix = false;
@@ -1012,21 +1007,37 @@ traducirPagina();
   let uiModerna = null;
   let mercado = null;
 
-  /** Lleva un item visto a «Copiar un item». */
+  /** Carga un item visto (de Trade o de Guía) directamente en el Planificador. */
   async function craftearVisto(peticion: PeticionVisto): Promise<void> {
     if (!controladorReal) {
       vistoPendiente = peticion;
       return;
     }
-    const error = await copia?.copiar(peticion);
-    if (error) return showToast(error);
+    const res = await planDeVisto(peticion);
+    if ("error" in res) return showToast(res.error);
+    guardarPlan(res.plan);
+    const c = realCrafteo?.estado === "listo" ? realCrafteo.crafteo : null;
+    if (c && coincidePlan(res.plan, c)) planPrincipal?.mostrar(c);
+    else controladorReal.usarBase(res.texto);
     switchView("crafteo");
-    document.querySelector<HTMLElement>('#craft-subtabs [data-craft-tab="copiar"]')?.click();
+    document.querySelector<HTMLElement>('#craft-subtabs [data-craft-tab="planificador"]')?.click();
   }
   const craftearOferta = (o) => {
     const peticion = o && peticionDeOferta(o);
     if (peticion) void craftearVisto(peticion);
   };
+  async function craftearPiezaGuia(pieza: { unico?: string; base?: string; fichaGuia?: { nombre?: string; base?: string; rareza?: string; mods?: Array<{ texto: string; implicito?: boolean }> }; mods: Array<{ texto: string }> }): Promise<void> {
+    if (pieza.unico) return showToast(tx("Los objetos únicos no se pueden craftear."));
+    const base = pieza.fichaGuia?.base ?? pieza.base;
+    if (!base) return showToast(tx("Esta pieza no tiene base reconocible para craftear."));
+    const nombre = pieza.fichaGuia?.nombre ?? base;
+    const rareza = (pieza.fichaGuia?.rareza ?? "RARE").toUpperCase();
+    const explicitos = pieza.fichaGuia?.mods
+      ? pieza.fichaGuia.mods.filter((m) => !m.implicito).map((m) => m.texto)
+      : pieza.mods.map((m) => m.texto);
+    const texto = `Rarity: ${rareza === "MAGIC" ? "MAGIC" : "RARE"}\n${nombre}\n${base}\nItem Level: 82\nImplicits: 0\n${explicitos.join("\n")}`;
+    await craftearVisto({ texto });
+  }
 
   // El overlay pide abrir una vista (p. ej. «Crafteo ›»): escribe 'onmypath.irA' en localStorage.
   const irA = (valor: string | null) => {
@@ -2284,13 +2295,9 @@ traducirPagina();
       badge.title = tx("Favoritos en tu precio objetivo");
     }
     // Sugerencias del formulario: todo lo que poe.ninja conoce en la liga.
-    const sug = document.getElementById("fav-sugerencias");
-    if (n && sug && sug.dataset.cargado !== "1") {
+    if (n) {
       const nombres = n.nombresConocidos();
-      if (nombres.length) {
-        sug.innerHTML = nombres.map((x) => `<option value="${escHtml(x)}"></option>`).join("");
-        sug.dataset.cargado = "1";
-      }
+      if (nombres.length) favNombresConocidos = nombres;
     }
     if (!lista.length) {
       container.innerHTML = `<div class="c-muted" style="padding: 8px 0;">${tx`Sin favoritos. Pulsa «+ Añadir favorito» para vigilar el precio de una currency o un único.`}</div>`;
@@ -2359,6 +2366,63 @@ traducirPagina();
   // Divisa del objetivo: se elige con su icono; en el campo solo se escribe la cantidad.
   document.querySelectorAll("[data-fav-ico]").forEach((el) => {
     el.innerHTML = iconoDivisa(el.getAttribute("data-fav-ico"), 20);
+  });
+
+  let favNombresConocidos: string[] = [
+    "Omen of Dextral Erasure",
+    "Orb of Annulment",
+    "Mirror of Kalandra",
+    "Divine Orb",
+    "Chaos Orb",
+    "Exalted Orb",
+    "Headhunter",
+    "Ingenuity",
+  ];
+
+  const pintarSugerenciasFav = (texto: string): void => {
+    const lista = document.getElementById("fav-resultados");
+    if (!lista) return;
+    const palabras = texto.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const filtrados = palabras.length
+      ? favNombresConocidos.filter((n) => {
+          const t = n.toLowerCase();
+          return palabras.every((p) => t.includes(p));
+        })
+      : favNombresConocidos;
+    const visibles = filtrados.slice(0, 25);
+    if (!visibles.length) {
+      lista.innerHTML = `<div class="fav-vacio c-muted">${tx("Sin coincidencias")}</div>`;
+    } else {
+      const n = controladorReal?.obtenerNinja();
+      const buscarIcono = iconoDeNinja(n);
+      lista.innerHTML = visibles
+        .map((nombre) => {
+          const url = urlIconoPermitida(buscarIcono(nombre) ?? n?.icono({ rareza: "Unique", nombre, base: "" }));
+          const img = url ? `<img class="fav-opcion-ico" src="${escHtml(url)}" alt="" loading="lazy">` : "";
+          return `<button type="button" class="fav-opcion" data-fav-opcion="${escHtml(nombre)}">${img}<span>${escHtml(nombre)}</span></button>`;
+        })
+        .join("");
+    }
+    lista.hidden = false;
+  };
+
+  const favInputEl = document.getElementById("fav-item-select") as HTMLInputElement | null;
+  const favResultadosEl = document.getElementById("fav-resultados");
+  favInputEl?.addEventListener("focus", () => pintarSugerenciasFav(favInputEl.value));
+  favInputEl?.addEventListener("input", () => pintarSugerenciasFav(favInputEl.value));
+  favInputEl?.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && favResultadosEl) favResultadosEl.hidden = true;
+  });
+  favResultadosEl?.addEventListener("click", (e) => {
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-fav-opcion]");
+    if (!btn || !favInputEl) return;
+    favInputEl.value = btn.dataset.favOpcion ?? "";
+    favResultadosEl.hidden = true;
+    (document.getElementById("fav-target-input") as HTMLInputElement | null)?.focus();
+  });
+  document.addEventListener("click", (e) => {
+    if ((e.target as HTMLElement | null)?.closest?.(".fav-buscador")) return;
+    if (favResultadosEl) favResultadosEl.hidden = true;
   });
 
   document.getElementById("btn-add-fav").addEventListener("click", () => {
@@ -3426,6 +3490,7 @@ traducirPagina();
     const { base: nueva, procesada } = siguienteBase(base, {
       inicio,
       liga: realStash.ligaTrade,
+      primaria: divisaPrimariaActual(),
       total: lectura.total,
       fecha: lectura.fecha,
       cambios: realStash.cambios,
@@ -3490,6 +3555,7 @@ traducirPagina();
       realStash?.ligaTrade || "",
       lectura?.total,
       lectura ? Date.parse(lectura.fecha) : Date.now(),
+      divisaPrimariaActual(),
     );
     const profitEl = $("home-session-profit");
     const rateEl = $("home-session-rate");
@@ -3543,7 +3609,7 @@ traducirPagina();
     const horas = resumen ? resumen.totalS / 3600 : 0;
     const muertes = mapas.reduce((a, m) => a + m.muertes, 0);
     const lectura = lecturaPatrimonioActual();
-    const ben = resumen ? calcularBeneficio(leerBase(localStorage), sesionRust.sesion.inicio, realStash?.ligaTrade || "", lectura?.total, lectura ? Date.parse(lectura.fecha) : Date.now()) : { valor: null };
+    const ben = resumen ? calcularBeneficio(leerBase(localStorage), sesionRust.sesion.inicio, realStash?.ligaTrade || "", lectura?.total, lectura ? Date.parse(lectura.fecha) : Date.now(), divisaPrimariaActual()) : { valor: null };
     const medidos = ben.valor !== null ? mapasMedidos(mapas, leerBase(localStorage), Date.parse(lectura.fecha)).length : 0;
     const celda = (label, valor, sub = "", cls = "") => `<div class="ses-dato"><div class="ses-etiqueta">${label}</div><div class="ses-valor num ${cls}">${valor}</div>${sub ? `<div class="ses-sub num">${sub}</div>` : ""}</div>`;
     const pctMapas = resumen ? Math.round((resumen.porTipo.mapas / Math.max(1, resumen.totalS)) * 100) : 0;
@@ -3741,7 +3807,8 @@ traducirPagina();
       }
     ];
 
-    document.getElementById("craft-currency-body").innerHTML = rows
+    const currBodyDemo = document.getElementById("craft-currency-body");
+    if (currBodyDemo) currBodyDemo.innerHTML = rows
       .map((r) => {
         const iconsHtml = r.icons.map((ic) => icono(ic, 32)).join('<span class="icon-combo-plus">+</span>');
         return `
@@ -3888,13 +3955,9 @@ traducirPagina();
     if (huecosEl) huecosEl.hidden = !listo;
     // De estas cifras sale la marca del menú lateral: sin item, ninguna.
     if (!listo) for (const c of [preCount, sufCount]) if (c) c.textContent = "";
-    const plegarBase = Boolean(est) && est.estado !== "sin-item" && est.estado !== "sin-pob" && est.estado !== "no-crafteable";
-    const baseEl = document.getElementById("craft-base");
-    // Solo al pasar de un caso a otro: si se ha abierto a mano, se queda como estaba.
-    if (baseEl && plegarBase !== craftBasePlegada) {
-      baseEl.open = !plegarBase;
-      craftBasePlegada = plegarBase;
-    }
+    const ocultarCabecera = !est || est.estado === "sin-item" || est.estado === "no-crafteable";
+    const headerBar = document.getElementById("craft-header-bar");
+    if (headerBar) headerBar.hidden = ocultarCabecera;
     const ponerEstadoSimple = (titulo, notaHtml, itemRef = null) => {
       if (iconEl) {
         iconEl.hidden = !itemRef;
@@ -3965,7 +4028,29 @@ traducirPagina();
     }
     if (noteEl) {
       const meta = [it.clase || c.modsPob.tipo, ilvl ? `iLvl ${ilvl}` : ""].filter(Boolean).map(escHtml).join(" · ");
-      noteEl.innerHTML = it.corrupto ? `${meta} · <span class="c-bad">${tx`Corrupto: no admite crafteo`}</span>` : meta;
+      const props = formatearPropiedades(leerPropiedades(it.texto), it.texto, { incluirRareza: false, incluirNiveles: false })
+        .filter((p) => p.etiqueta && p.valor)
+        .map((p) => `<span class="craft-prop">${escHtml(p.etiqueta)}: <strong>${escHtml(p.valor)}</strong></span>`)
+        .join("");
+      const implicitos = it.mods
+        .filter((m) => m.tipo === "implicit")
+        .map((m) => `<div class="c-mod">${escHtml(m.texto)}</div>`)
+        .join("");
+      const lineaBase = it.corrupto ? `${meta} · <span class="c-bad">${tx`Corrupto: no admite crafteo`}</span>` : meta;
+      noteEl.innerHTML = `${lineaBase}${props ? `<div class="craft-props">${props}</div>` : ""}${implicitos}`;
+      if (!props && !implicitos && it.base) {
+        const textoRef = it.texto;
+        void propiedadesDeBase(it.base).then((info) => {
+          if (!info || realCrafteo?.estado !== "listo" || realCrafteo.item.texto !== textoRef) return;
+          const pBase = info.props?.length
+            ? `<div class="craft-props">${info.props.map((x) => `<span class="craft-prop">${escHtml(x)}</span>`).join("")}</div>`
+            : "";
+          const iBase = info.implicito
+            ? info.implicito.split("\n").map((l) => `<div class="c-mod">${escHtml(l)}</div>`).join("")
+            : "";
+          noteEl.innerHTML = `${lineaBase}${pBase}${iBase}`;
+        });
+      }
     }
     // Una base normal aún no tiene huecos que contar.
     if (huecosEl) huecosEl.hidden = h.maxPrefijos + h.maxSufijos <= 0;
@@ -4706,441 +4791,46 @@ traducirPagina();
     }
   }
 
-  function renderChecklistMapas(containerId, countId) {
-    const container = document.getElementById(containerId);
-    const countEl = document.getElementById(countId);
-    if (!container) return;
-    const lista = patronesEvitables();
-    const activos = new Set(mapasPeligroActual);
-    if (countEl) countEl.textContent = tx`${activos.size}/${lista.length} activos`;
-
-    const vistos = buscarModsMapa(document.getElementById("mapas-evitar-buscar")?.value ?? "");
-    container.innerHTML = vistos
-      .map(({ patron: p, lineas }) => {
-        const checked = activos.has(p.id);
-        return `
-          <label class="mapas-evitar-item${checked ? " is-checked" : ""}" title="${escHtml(modsDePatron(p).join("\n"))}">
-            <span class="mapas-evitar-izq">
-              <input type="checkbox" data-mapa-peligro-id="${escHtml(p.id)}" ${checked ? "checked" : ""}>
-              <span>${escHtml(p.etiqueta)}${lineas.map((l) => `<small class="mapas-evitar-linea">${escHtml(l)}</small>`).join("")}</span>
-            </span>
-            <span class="mapas-evitar-cat">${escHtml(p.categoria)}</span>
-          </label>
-        `;
-      })
-      .join("") || `<div class="c-muted">${tx`Ningún mod coincide.`}</div>`;
-
-    container.querySelectorAll("input[data-mapa-peligro-id]").forEach((input) => {
-      input.addEventListener("change", (e) => {
-        const id = e.target.dataset.mapaPeligroId;
-        const set = new Set(mapasPeligroActual);
-        if (e.target.checked) set.add(id);
-        else set.delete(id);
-        actualizarMapasPeligroUi([...set]);
-      });
-    });
-  }
-
-  document.getElementById("btn-ninguno-mapas-vista")?.addEventListener("click", () => actualizarMapasPeligroUi([]));
-  document.getElementById("mapas-evitar-buscar")?.addEventListener("input", () => renderChecklistMapas("mapas-evitar-list", "mapas-evitar-count"));
-
-  function renderBuscadorStash() {
-    const caja = document.getElementById("mapas-buscador-textos");
-    if (!caja) return;
-    const limite = leerLimiteBuscador(leerAjustesOverlay().limiteBuscadorStash);
-    document.getElementById("mapas-buscador-limite").value = String(limite);
-    const textos = textosBuscadorStash(mapasPeligroActual, limite);
-    caja.innerHTML = textos.length
-      ? textos.map((t, i) => `<div class="mapas-buscador-texto">
-          <code>${escHtml(t)}</code>
-          ${textos.length > 1 ? `<span class="c-muted num">${i + 1}/${textos.length}</span>` : ""}
-          <button type="button" class="btn-link" data-copiar-stash="${escHtml(t)}">${tx`Copiar`}</button>
-        </div>`).join("")
-      : `<div class="c-muted">${tx`Marca algún mod para crear el texto.`}</div>`;
-  }
-
-  document.getElementById("mapas-buscador-textos")?.addEventListener("click", (e) => {
-    const b = e.target instanceof Element ? e.target.closest("[data-copiar-stash]") : null;
-    if (!b) return;
-    navigator.clipboard.writeText(b.getAttribute("data-copiar-stash")).then(
-      () => showToast(tx("Texto copiado: pégalo en el buscador del stash.")),
-      () => showToast(tx("No se ha podido copiar.")),
-    );
-  });
-
-  document.getElementById("mapas-buscador-limite")?.addEventListener("change", (e) => {
-    const a = leerAjustesOverlay();
-    a.limiteBuscadorStash = leerLimiteBuscador(e.target.value);
-    localStorage.setItem("ajustes", JSON.stringify(a));
-    renderBuscadorStash();
-  });
-
-  function renderAjustesMapas() {
-    renderChecklistMapas("mapas-evitar-list", "mapas-evitar-count");
-    renderBuscadorStash();
-  }
-
-  function renderChequeoMapa() {
-    const bodyEl = document.getElementById("mapas-check-body");
-    if (!bodyEl) return;
-
-    let itemMapa = null;
-    let horaMapa = "";
-    let infoMapa = null;
-    let evMapa = null;
-
-    if (esTauri) {
-      if (realMapa && realMapa.item && realMapa.mapa && realMapa.evaluacion) {
-        itemMapa = realMapa.item;
-        horaMapa = realMapa.hora || "";
-        infoMapa = realMapa.mapa;
-        evMapa = realMapa.evaluacion;
-      }
-    } else if (demoWaystoneItem) {
-      itemMapa = demoWaystoneItem;
-      infoMapa = leerMapa(demoWaystoneItem);
-      evMapa = evaluarMapa(infoMapa, PATRONES_MAPA_DEFECTO, mapasPeligroActual);
-    }
-
-    if (!itemMapa || !infoMapa || !evMapa) {
-      bodyEl.innerHTML = `
-        <div class="empty-item-box" style="padding: 20px 14px;">
-          <div style="color: var(--text-strong); font-weight: 600; margin-bottom: 4px;">${tx`Aún no has copiado ningún waystone ni tablet`}</div>
-          <div>${tx`Pasa el ratón por un Waystone o Precursor Tablet en Path of Exile 2 y pulsa`} <span class="kbd">${teclaAnalizar()}</span> ${tx`para evaluar sus mods aquí y en el overlay.`}</div>
-        </div>
-      `;
-      return;
-    }
-
-    // El símbolo del veredicto va dentro de la ficha; el menú lo lee de `data-veredicto` (ui-moderna.ts).
-    const v = evMapa.veredicto;
-    const palabra = escHtml(etiquetaVeredictoMapa(v));
-    const detalle = [
-      resumenEvaluacionMapa(evMapa) || (v !== "sin-identificar" && evMapa.mods.length ? tx("Sin mods destacados") : ""),
-      horaMapa ? tx`Copiado a las ${horaMapa}` : "",
-    ].filter(Boolean).join(" · ");
-    const linea = `<span id="mapas-check-verdict" class="${veredictoMapaTagCls(v)} mejora-simbolo" data-veredicto="${v}" role="img" title="${palabra}" aria-label="${palabra}">${simboloVeredictoMapa(v)}</span>${detalle ? `<span class="c-muted num">${escHtml(detalle)}</span>` : ""}`;
-
-    const cifras = formatearPropiedadesMapa(infoMapa);
-    const cifrasHtml = cifras.length
-      ? `<div class="mapas-cifras-row num">${cifras.map((c) =>
-          `<span class="mapas-cifra-pill"><span class="c-muted">${escHtml(c.etiqueta)}</span><strong>${escHtml(c.valor)}</strong></span>`
-        ).join("")}</div>`
-      : "";
-
-    const modsHtml = evMapa.mods.length
-      ? `<div class="mapas-mods-list">${evMapa.mods.map((m) => {
-          const ayuda = m.patrones.map((p) => p.etiqueta).join(" · ");
-          return `<div class="mapas-mod-item is-${m.nivel}"${ayuda ? ` title="${escHtml(ayuda)}"` : ""}>${escHtml(m.texto)}</div>`;
-        }).join("")}</div>`
-      : `<div class="empty-item-box" style="padding: 12px;">${itemMapa.sinIdentificar ? tx("Identifica el mapa para ver sus mods.") : tx("Sin mods de mapa.")}</div>`;
-
-    bodyEl.innerHTML = `
-      <article class="item-card mapas-ficha" data-arte="${arteDeFicha(itemMapa)}"${attrsAdornosArte(adornosDeArte(itemMapa))}>${fichaMejoraHtml(itemMapa, linea)}</article>
-      ${cifrasHtml}
-      ${modsHtml}
-    `;
-  }
-
-  document.getElementById("btn-reset-mapas-vista")?.addEventListener("click", () => {
-    actualizarMapasPeligroUi(idsPeligroPorDefecto());
-    showToast(tx("Mods de mapa a evitar restablecidos por defecto."));
-  });
-
-  /* Vista Mapas con datos reales: Client.txt (mapas, tiempos, muertes) + Patrimonio (beneficio). */
-  let filtroMapasReal = "all";
-  /** Mapa con el detalle del loot desplegado. */
-  let lootAbierto = null;
   let inventarioTapado = false;
-  function renderEstadoLoot(loot) {
-    const barra = document.getElementById("mapas-loot-barra");
-    const estado = document.getElementById("mapas-loot-estado");
-    if (!barra || !estado) return;
-    barra.hidden = false;
-    const modo = leerModoLoot(leerAjustesOverlay().lecturaInventario);
-    const combo = leerAtajos(leerAjustesOverlay()).atajoCaptura;
-    const tecla = combo ? formatearAtajo(combo) : tx("el atajo de captura");
-    if (modo === "no") estado.textContent = tx("Compara tu inventario antes y después de cada mapa.");
-    else if (inventarioTapado) estado.textContent = tx("El ratón tapaba el inventario: apártalo de los objetos y repite.");
-    else if (loot?.ultimaLectura) {
-      const hora = new Date(loot.ultimaLectura).toLocaleTimeString(LOCAL, { hour: "2-digit", minute: "2-digit" });
-      estado.textContent = tx`Última lectura a las ${hora}.`;
-    } else {
-      estado.textContent = modo === "auto"
-        ? tx("Abre el inventario en el escondite antes de salir al mapa y al volver.")
-        : tx`Abre el inventario en el escondite y pulsa ${tecla} antes de salir al mapa y al volver.`;
-    }
-  }
-  /** Importe en la primaria con signo, pasando a exalted por debajo de 1 como el loot. */
-  function conSignoLoot(v) {
-    const n = Math.abs(v) < 1e-9 ? 0 : v;
-    return `${n > 0 ? "+" : n < 0 ? "−" : ""}${formatearLoot(Math.abs(n))}`;
-  }
-  const horaCorta = (ms) => new Date(ms).toLocaleTimeString(LOCAL, { hour: "2-digit", minute: "2-digit" });
-
-  function renderBarraCoste(deSesion) {
-    const barra = document.getElementById("mapas-coste-barra");
-    if (!barra) return;
-    barra.hidden = false;
-    const config = leerConfigCoste();
-    const poner = (id, v) => {
-      const campo = document.getElementById(id);
-      if (campo !== document.activeElement) campo.value = v === null ? "" : String(v);
-    };
-    poner("mapas-coste-waystone", config.waystone);
-    poner("mapas-coste-tablets", config.tablets);
-    poner("mapas-coste-usos", config.usos);
-    poner("mapas-coste-moneda", config.moneda);
-    document.getElementById("mapas-coste-usos-texto").textContent = config.usos === 1 ? tx("mapa") : tx("mapas");
-    const porMapa = costePorMapa(config);
-    document.getElementById("mapas-coste-resultado").textContent = porMapa === null
-      ? tx("Sin coste: el neto no se puede calcular")
-      : tx`= ${redondear(porMapa)} ${abreviar(config.moneda)} por mapa`;
-    const { coste, origenCoste } = costeActualMapas();
-    if (porMapa !== null && coste === null) document.getElementById("mapas-coste-resultado").textContent += ` · ${tx("Aún no hay cambio de divisas.")}`;
-    const distintos = coste === null ? 0 : deSesion.filter((m) => !m.manual && m.coste !== null && m.origen !== origenCoste).length;
-    const aplicar = document.getElementById("mapas-coste-aplicar");
-    aplicar.hidden = !distintos;
-    const n = deSesion.filter((m) => !m.manual).length;
-    aplicar.textContent = n === 1 ? tx("Aplicar al mapa de la sesión") : tx`Aplicar a los ${n} mapas de la sesión`;
-  }
-
-  /** «Coste de este mapa» en el detalle: vacío es el automático. */
-  function campoCosteMapa(clave, guardado) {
-    if (!guardado) return `<span class="c-muted">${tx`Sin liga todavía: no se puede apuntar el coste.`}</span>`;
-    const config = leerConfigCoste();
-    const divisas = divisasMapas();
-    const tasa = divisas ? (config.moneda === divisas.primaria ? 1 : divisas.tasas.get(config.moneda)) : undefined;
-    const enMoneda = guardado.coste !== null && tasa ? Number((guardado.coste * tasa).toFixed(2)) : null;
-    const valor = guardado.manual && enMoneda !== null ? enMoneda : "";
-    const automatico = !guardado.manual && enMoneda !== null ? tx`automático: ${redondear(enMoneda)}` : tx("automático");
-    const sinCambio = tasa ? "" : ` disabled title="${escHtml(tx("Aún no hay cambio de divisas."))}"`;
-    return `<label>${tx`Coste de este mapa`}<input type="number" min="0" step="any" data-coste-mapa="${escHtml(clave)}" value="${valor}" placeholder="${escHtml(automatico)}"${sinCambio}>${abreviar(config.moneda)}</label>`;
-  }
-
-  let historicoPor = "nombre";
-  function renderHistorico() {
-    const cuerpo = document.getElementById("mapas-historico-body");
-    if (!cuerpo) return;
-    const liga = esTauri ? ligaMapas() : "";
-    document.getElementById("mapas-historico-liga").textContent = liga;
-    const { grupos, agrupados, sinCoste } = compararMapas(leerHistorico(), liga, esTauri ? primariaMapas() : "divine", historicoPor);
-    const notas = [
-      agrupados ? (agrupados === 1 ? tx("1 mapa fuera: falta la lectura que separa su loot del de otro.") : tx`${agrupados} mapas fuera: faltan las lecturas que separan el loot de cada uno.`) : "",
-      sinCoste ? (sinCoste === 1 ? tx("1 mapa sin coste: no cuenta en las medias de coste y neto.") : tx`${sinCoste} mapas sin coste: no cuentan en las medias de coste y neto.`) : "",
-      grupos.some((g) => g.sinSumar) ? tx("Hay loot sin precio que no se ha sumado (equipo raro, waystones): el neto real puede ser mayor.") : "",
-    ].filter(Boolean).map((n) => `<div class="c-muted" style="margin-top: 6px; font-size: var(--fs-sm);">${escHtml(n)}</div>`).join("");
-    const th = (texto, cls = "ta-r", ayuda = "") => `<th class="${cls}"${ayuda ? ` title="${escHtml(ayuda)}"` : ""}>${texto}</th>`;
-    const importe = (v) => (v === null ? "—" : precioConIcono(formatearLoot(v)));
-    const neto = (v, sufijo = "") => `<td class="ta-r num ${v === null ? "c-muted" : claseSigno(v)}">${v === null ? "—" : precioConIcono(`${conSignoLoot(v)}${sufijo}`)}</td>`;
-    cuerpo.innerHTML = (grupos.length
-      ? `<div class="table-wrap"><table class="poe-table"><thead><tr>${th(historicoPor === "nivel" ? tx("Nivel") : tx("Mapa"), "")}${th(tx("Medidos"))}${th(tx("Tiempo"))}${th(tx("Loot medio"))}${th(tx("Coste medio"))}${th(tx("Neto medio"))}${th(tx("Neto/h"), "ta-r", tx("Por hora dentro del mapa"))}</tr></thead><tbody>${grupos.map((g) => `<tr${g.fiable ? "" : ` class="mapas-pocos-datos" title="${escHtml(tx("Pocos datos: hacen falta 3 mapas medidos y con coste para fiarse."))}"`}>
-          <td>${escHtml(g.grupo)}</td>
-          <td class="ta-r num">${g.medidos}</td>
-          <td class="ta-r num">${minutosSegundos(g.segundos)}</td>
-          <td class="ta-r num">${importe(g.loot)}</td>
-          <td class="ta-r num">${importe(g.coste)}</td>
-          ${neto(g.neto)}
-          ${neto(g.netoHora, "/h")}
-        </tr>`).join("")}</tbody></table></div>`
-      : `<div class="empty-item-box" style="padding: 14px;">${tx`Aún no hay mapas medidos en esta liga. Activa «Registrar el loot» en Sesión del Atlas y pon el coste por mapa.`}</div>`) + notas;
-  }
-
-  function renderVistaMapasReal() {
-    if (!esTauri) return;
-    for (const id of ["mapas-demo-tag", "mapas-tabla-demo-tag"]) document.getElementById(id)?.remove();
-    const resumen = sesionRust ? resumirSesion(sesionRust) : null;
-    const mapas = sesionRust ? mapasDeSesion(sesionRust) : [];
-    const lectura = lecturaPatrimonioActual();
-    const ben = resumen
-      ? calcularBeneficio(leerBase(localStorage), sesionRust.sesion.inicio, realStash?.ligaTrade || "", lectura?.total, lectura ? Date.parse(lectura.fecha) : Date.now())
-      : { valor: null, porHora: null };
-    const loot = lootActual();
-    renderEstadoLoot(loot);
-    const liga = ligaMapas();
-    const porClave = new Map(leerHistorico().filter((m) => m.liga === liga).map((m) => [m.clave, m]));
-    const costeDe = (clave) => porClave.get(clave)?.coste;
-    renderBarraCoste(mapas.map((m) => porClave.get(m.clave)).filter(Boolean));
-    renderHistorico();
-    const fuente = document.getElementById("mapas-fuente");
-    if (fuente) {
-      fuente.textContent = sesionRust?.archivo ? "" : tx("No se encontró logs/Client.txt de Path of Exile 2.");
-      // Sin aviso que dar, la franja sobra (el título ya está en la pestaña).
-      fuente.parentElement.hidden = !fuente.textContent;
-    }
-
-    const kpis = document.getElementById("mapas-kpis");
-    if (kpis) {
-      const panel = (label, valor, cls, sub, estilo = "") =>
-        `<div class="panel"><div class="kpi-label">${label}</div><div class="kpi-val num ${cls}" style="${estilo}">${valor}</div><div class="c-muted num" style="font-size: var(--fs-sm);">${sub}</div></div>`;
-      // El mismo ritmo que en Inicio: desde la primera lectura de Patrimonio, no desde el inicio de la sesión.
-      const porHora = ben.porHora;
-      const sinRitmo = ben.valor === null ? tx("Actualiza Patrimonio al empezar y al acabar") : tx("Hace falta más tiempo desde la primera lectura");
-      const rapido = mapas.filter((m) => m.segundos >= 30).sort((a, b) => a.segundos - b.segundos)[0];
-      const paneles = [
-        panel(tx("Beneficio por hora"), porHora !== null ? precioConIcono(`${conSigno(porHora)}/h`) : "—", claseSigno(porHora ?? 0),
-          porHora !== null ? tx("Desde la primera lectura de Patrimonio") : sinRitmo),
-        panel(tx("Beneficio de la sesión"), ben.valor !== null ? precioConIcono(conSigno(ben.valor)) : "—", claseSigno(ben.valor ?? 0),
-          resumen ? tx`${formatearDuracion(resumen.totalS)} · ${resumen.muertes} muerte${resumen.muertes === 1 ? "" : "s"}${resumen.enCurso ? tx(" · en curso") : ""}` : tx("Sin sesión en el registro")),
-        panel(tx("Mapa más rápido"), rapido ? escHtml(rapido.nombre) : "—", "c-good",
-          rapido ? tx`${minutosSegundos(rapido.segundos)} · nivel ${rapido.nivel}${rapido.muertes ? ` ${tx`· ${rapido.muertes} muerte${rapido.muertes === 1 ? "" : "s"}`}` : ""}` : tx("Aún sin mapas en esta sesión"),
-          "font-size: var(--fs-md); margin-top: 8px;"),
-      ];
-      const conNeto = [...(loot?.porMapa.values() ?? [])].filter((l) => netoDeLoot(l, costeDe) !== null);
-      if (conNeto.length) {
-        const claves = new Set(conNeto.flatMap((l) => l.mapas));
-        const sumaLoot = conNeto.reduce((s, l) => s + l.valor, 0);
-        const sumaCoste = [...claves].reduce((s, c) => s + costeDe(c), 0);
-        const medidos = claves.size === 1 && mapas.length === 1
-          ? tx("1 de 1 mapa")
-          : tx`${claves.size} de ${mapas.length} mapas`;
-        paneles.push(panel(tx("Neto de los mapas"), precioConIcono(conSignoLoot(sumaLoot - sumaCoste)), claseSigno(sumaLoot - sumaCoste),
-          `${tx`loot ${formatearLoot(sumaLoot)} − coste ${formatearLoot(sumaCoste)}`} · ${medidos}`));
-      } else if (loot?.cubiertos.size) {
-        const ritmo = lootPorHora(loot, mapas);
-        paneles.push(panel(tx("Loot de los mapas"), precioConIcono(formatearLoot(loot.total)), "c-rare",
-          `${ritmo !== null ? tx`${formatearLoot(ritmo)}/h dentro del mapa · ` : ""}${tx`${loot.cubiertos.size} de ${mapas.length} mapas medidos`}`));
-      }
-      kpis.classList.toggle("con-loot", paneles.length > 3);
-      kpis.innerHTML = paneles.join("");
-    }
-
-    // En lugar de Tablets (el registro no las recoge), reparto del tiempo de la sesión por tipo de zona.
-    const titulo = document.getElementById("mapas-reparto-titulo");
-    if (titulo) titulo.textContent = tx("En qué se fue el tiempo de la sesión");
-    const der = document.getElementById("mapas-reparto-derecha");
-    if (der) der.innerHTML = "";
-    const reparto = document.getElementById("mapas-reparto");
-    if (reparto) {
-      const tipos = [["mapas", tx("Mapas")], ["escondite", tx("Escondite")], ["ciudad", tx("Ciudades")], ["campana", tx("Campaña")], ["otros", tx("Otros")]];
-      const total = resumen ? Math.max(1, resumen.totalS) : 1;
-      const filas = resumen ? tipos.filter(([k]) => (resumen.porTipo[k] ?? 0) > 0) : [];
-      const mayor = filas.length ? filas.reduce((a, b) => (resumen.porTipo[b[0]] > resumen.porTipo[a[0]] ? b : a))[0] : "";
-      reparto.innerHTML = filas.length
-        ? filas.map(([k, nombre]) => {
-            const s = resumen.porTipo[k];
-            return `<div class="tablet-card ${k === mayor ? "is-best" : ""}">
-                <strong style="color: var(--text-strong);">${nombre}</strong>
-                <div class="num" style="margin-top: 4px; font-weight: 600;">${escHtml(formatearDuracion(s))}</div>
-                <div class="c-muted num">${tx`${Math.round((s / total) * 100)} % de la sesión`}</div>
-              </div>`;
-          }).join("")
-        : `<div class="c-muted" style="padding: 8px 0;">${tx`Sin actividad registrada en esta sesión.`}</div>`;
-    }
-
-    const head = document.getElementById("maps-table-head");
-    if (head) head.innerHTML = `<tr><th>${tx`Mapa`}</th><th>${tx`Nivel`}</th><th>${tx`Entrada`}</th><th class="ta-r">${tx`Tiempo`}</th><th class="ta-c">${tx`Muertes`}</th><th class="ta-r">${tx`Loot`}</th><th class="ta-r">${tx`Coste`}</th><th class="ta-r">${tx`Neto`}</th></tr>`;
-    const filtros = document.getElementById("mapas-filtros");
-    if (filtros) {
-      const conMuertes = mapas.filter((m) => m.muertes > 0).length;
-      const boton = (k, txt) => `<button type="button" class="${filtroMapasReal === k ? "is-active" : ""}" data-map-filter="${k}">${txt}</button>`;
-      filtros.innerHTML = boton("all", tx`Todos (${mapas.length})`) + boton("limpios", tx`Sin muertes (${mapas.length - conMuertes})`) + boton("muertes", tx`Con muertes (${conMuertes})`);
-    }
-    const lista = mapas
-      .filter((m) => (filtroMapasReal === "limpios" ? m.muertes === 0 : filtroMapasReal === "muertes" ? m.muertes > 0 : true))
-      .reverse();
-    const body = document.getElementById("maps-table-body");
-    // Mientras se escribe un coste no se repinta: se perdería lo escrito.
-    if (body && !body.querySelector("input:focus")) {
-      body.innerHTML = lista.length
-        ? lista.map((m) => {
-            const l = loot?.porMapa.get(m.clave);
-            const abierto = lootAbierto === m.clave;
-            const guardado = porClave.get(m.clave);
-            const coste = guardado?.coste ?? null;
-            const celdaCoste = `<button type="button" class="btn-link num" data-loot-mapa="${escHtml(m.clave)}" aria-expanded="${abierto}"${coste === null ? ` title="${escHtml(tx("Sin coste: ponlo arriba o despliega este mapa."))}"` : ""}>${coste === null ? "—" : precioConIcono(formatearLoot(coste))}</button>`;
-            const neto = l ? netoDeLoot(l, costeDe) : null;
-            const ayudaNeto = !l ? tx("Sin loot medido") : neto === null ? tx("Falta el coste de algún mapa") : l.mapas.length > 1 ? tx`Resta el coste de los ${l.mapas.length} mapas que cubre este loot` : "";
-            const celdaNeto = `<td class="ta-r num ${neto === null ? "c-muted" : claseSigno(neto)}" title="${escHtml(ayudaNeto)}">${neto === null ? "—" : precioConIcono(conSignoLoot(neto))}</td>`;
-            const celda = l
-              ? `<button type="button" class="btn-link num" data-loot-mapa="${escHtml(m.clave)}" aria-expanded="${abierto}">${precioConIcono(formatearLoot(l.valor))}</button>`
-              : `<span class="c-muted" title="${loot?.cubiertos.has(m.clave) ? tx("Sumado en el mapa siguiente") : tx("Falta la lectura de antes o la de después")}">—</span>`;
-            const detalle = abierto
-              ? `<tr><td colspan="8"><div class="loot-detalle">${
-                  l
-                    ? (l.objetos.map((o) => `<span>${o.cantidad} × ${escHtml(o.nombre)} <span class="num c-muted">${precioConIcono(formatearLoot(o.valor * o.cantidad))}</span></span>`).join("")
-                      || tx("Nada con precio."))
-                      + notasLoot(l).map((n) => `<span class="c-muted">${escHtml(n)}</span>`).join("")
-                    : `<span class="c-muted">${tx`Sin loot medido`}</span>`
-                }${campoCosteMapa(m.clave, guardado)}</div></td></tr>`
-              : "";
-            return `<tr>
-            <td><strong style="color: var(--text-strong);">${escHtml(m.nombre)}</strong></td>
-            <td><span class="tag num">${m.nivel}</span></td>
-            <td class="c-muted num">${horaCorta(m.inicioMs)}</td>
-            <td class="ta-r num">${minutosSegundos(m.segundos)}</td>
-            <td class="ta-c num ${m.muertes ? "c-bad" : "c-muted"}">${m.muertes}</td>
-            <td class="ta-r">${celda}</td>
-            <td class="ta-r">${celdaCoste}</td>
-            ${celdaNeto}
-          </tr>${detalle}`;
-          }).join("")
-        : `<tr><td colspan="8" class="ta-c c-muted" style="padding: 12px;">${sesionRust?.archivo ? tx("Aún no has entrado en ningún mapa en esta sesión.") : tx("No se encontró logs/Client.txt.")}</td></tr>`;
-    }
-  }
-
-  document.getElementById("mapas-filtros")?.addEventListener("click", (e) => {
-    if (!esTauri || !(e.target instanceof Element)) return;
-    const b = e.target.closest("[data-map-filter]");
-    if (!b) return;
-    filtroMapasReal = b.getAttribute("data-map-filter");
-    renderVistaMapasReal();
+  const vistaMapas = iniciarVistaMapas({
+    esTauri,
+    local: LOCAL,
+    escHtml,
+    showToast,
+    teclaAnalizar,
+    veredictoMapaTagCls,
+    arteDeFicha,
+    adornosDeArte,
+    attrsAdornosArte,
+    fichaMejoraHtml,
+    leerAjustesOverlay,
+    getMapasPeligro: () => mapasPeligroActual,
+    actualizarMapasPeligroUi,
+    getRealMapa: () => realMapa,
+    getDemoWaystoneItem: () => demoWaystoneItem,
+    getSesionRust: () => sesionRust,
+    getLigaTrade: () => realStash?.ligaTrade || "",
+    lecturaPatrimonioActual,
+    lootActual,
+    formatearLoot,
+    notasLoot,
+    precioConIcono,
+    conSigno,
+    claseSigno,
+    fmtComma,
+    redondear,
+    abreviar,
+    ligaMapas,
+    primariaMapas,
+    divisasMapas,
+    costeActualMapas,
+    cambiarHistorico,
+    registrarHistorico,
+    getInventarioTapado: () => inventarioTapado,
   });
-
-  document.getElementById("maps-table-body")?.addEventListener("click", (e) => {
-    const b = e.target instanceof Element ? e.target.closest("[data-loot-mapa]") : null;
-    if (!b) return;
-    const clave = b.getAttribute("data-loot-mapa");
-    lootAbierto = lootAbierto === clave ? null : clave;
-    // El foco de un coste a medio escribir impediría repintar.
-    document.activeElement?.blur();
-    renderVistaMapasReal();
-    document.querySelector(`[data-loot-mapa="${CSS.escape(clave)}"]`)?.focus();
-  });
-
-  document.getElementById("maps-table-body")?.addEventListener("change", (e) => {
-    const campo = e.target instanceof HTMLInputElement && e.target.dataset.costeMapa ? e.target : null;
-    if (!campo) return;
-    const config = leerConfigCoste();
-    const escrito = campo.value === "" ? NaN : Number(campo.value);
-    const valor = escrito >= 0 ? divisasMapas()?.aPrimaria(escrito, config.moneda) ?? null : null;
-    cambiarHistorico((h) => ponerCosteManual(h, ligaMapas(), campo.dataset.costeMapa, valor));
-    registrarHistorico(); // si vuelve a automático, se le pone el coste actual
-    campo.blur();
-    renderVistaMapasReal();
-  });
-
-  document.getElementById("mapas-coste-barra")?.addEventListener("change", () => {
-    const numero = (id) => {
-      const v = document.getElementById(id).value;
-      return v !== "" && Number(v) >= 0 ? Number(v) : null;
-    };
-    guardarConfigCoste({
-      waystone: numero("mapas-coste-waystone"),
-      tablets: numero("mapas-coste-tablets"),
-      usos: Math.max(1, numero("mapas-coste-usos") ?? 10),
-      moneda: document.getElementById("mapas-coste-moneda").value,
-    });
-    registrarHistorico();
-    renderVistaMapasReal();
-  });
-
-  document.getElementById("mapas-coste-aplicar")?.addEventListener("click", () => {
-    const { coste, origenCoste } = costeActualMapas();
-    const inicioSesion = sesionRust?.sesion?.inicio;
-    if (coste === null || !inicioSesion) return;
-    cambiarHistorico((h) => aplicarCosteASesion(h, { liga: ligaMapas(), inicioSesion, coste, origenCoste }));
-    renderVistaMapasReal();
-  });
-
-  document.getElementById("mapas-historico-por")?.addEventListener("click", (e) => {
-    const b = e.target instanceof Element ? e.target.closest("[data-historico-por]") : null;
-    if (!b) return;
-    historicoPor = b.getAttribute("data-historico-por");
-    for (const otro of b.parentElement.children) otro.classList.toggle("is-active", otro === b);
-    renderHistorico();
-  });
-  renderHistorico();
+  const renderAjustesMapas = () => vistaMapas.renderAjustesMapas();
+  const renderChequeoMapa = () => vistaMapas.renderChequeoMapa();
+  const renderVistaMapasReal = () => vistaMapas.renderVistaMapasReal();
 
   function renderMaps(filterMode) {
     if (esTauri) { renderVistaMapasReal(); return; }
@@ -5665,6 +5355,8 @@ traducirPagina();
     if (ev.key !== "ajustes") return;
     pintarDivisaDefecto();
     leerOpacidad();
+    pintarModoRendimiento();
+    hydrateStaticCurrencyIcons();
     pintarLecturaLibro();
     pintarLecturaRitual();
     pintarLecturaVendedor();
@@ -5698,6 +5390,24 @@ traducirPagina();
       a.opacidad = Math.round(val) / 100;
       localStorage.setItem("ajustes", JSON.stringify(a));
     }
+  });
+
+  // Modo rendimiento: sustituye iconos de divisa por abreviaturas (ex, ch, div) en app y overlay.
+  const chkModoRendimiento = document.getElementById("setting-modo-rendimiento");
+  const pintarModoRendimiento = () => {
+    if (chkModoRendimiento) chkModoRendimiento.checked = leerAjustesOverlay().modoRendimiento === true;
+    aplicarModoRendimiento();
+  };
+  pintarModoRendimiento();
+  chkModoRendimiento?.addEventListener("change", () => {
+    const raw = leerAjustesOverlay();
+    const a = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    a.modoRendimiento = chkModoRendimiento.checked;
+    localStorage.setItem("ajustes", JSON.stringify(a));
+    aplicarModoRendimiento();
+    hydrateStaticCurrencyIcons();
+    renderHistorico();
+    renderVistaMapasReal();
   });
 
   // Lectura automática del libro de runas (compartida con el overlay en localStorage 'ajustes').
@@ -6172,6 +5882,14 @@ traducirPagina();
       controladorReal?.limpiarItemActual();
       uiModerna?.cerrarInspector();
     });
+    document.getElementById("consultas-favoritas")?.addEventListener("click", () => {
+      const st = realTrade;
+      const url = controladorReal?.calcularEnlaceWebTrade();
+      const actual = st?.item && url && !st.cargandoStats
+        ? { nombre: st.item.nombre || st.item.base, url }
+        : undefined;
+      abrirConsultas(url => controladorReal?.abrirUrl(url), actual);
+    });
     document.getElementById("btn-limpiar-precio")?.addEventListener("click", () => {
       realTradeUltimoTexto = "";
       controladorReal?.limpiarPrecio();
@@ -6220,13 +5938,40 @@ traducirPagina();
         if (c && coincidePlan(plan, c)) planPrincipal?.mostrar(c);
         else controladorReal?.usarBase(textoDeBase(plan.clase, plan.base, nivel));
         document.querySelector('#craft-subtabs [data-craft-tab="planificador"]')?.click();
+        const panelGuardados = document.getElementById("craft-guardados");
+        if (panelGuardados) panelGuardados.hidden = true;
+        document.getElementById("btn-craft-guardados-toggle")?.setAttribute("aria-expanded", "false");
       },
+    });
+    document.getElementById("btn-craft-guardados-toggle")?.addEventListener("click", () => {
+      const panel = document.getElementById("craft-guardados");
+      const btn = document.getElementById("btn-craft-guardados-toggle");
+      if (!panel) return;
+      const abrir = panel.hidden;
+      panel.hidden = !abrir;
+      btn?.setAttribute("aria-expanded", String(abrir));
+      if (abrir) {
+        document.querySelector<HTMLElement>('#craft-subtabs [data-craft-tab="planificador"]')?.click();
+        guardados.pintar();
+      }
+    });
+    document.getElementById("craft-recetas-toggle")?.addEventListener("click", (e) => {
+      const btn = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-receta-tab]") : null;
+      const tipo = btn?.dataset.recetaTab;
+      if (!tipo) return;
+      document.querySelectorAll<HTMLElement>("#craft-recetas-toggle [data-receta-tab]").forEach((b) => {
+        const activo = b.dataset.recetaTab === tipo;
+        b.classList.toggle("is-active", activo);
+        b.setAttribute("aria-selected", String(activo));
+      });
+      const inst = document.getElementById("craft-instilling");
+      const forja = document.getElementById("craft-forja");
+      if (inst) inst.hidden = tipo !== "instilling";
+      if (forja) forja.hidden = tipo !== "forja";
     });
     document.getElementById("craft-subtabs")?.addEventListener("click", (e) => {
       const tab = e.target instanceof Element ? e.target.closest("[data-craft-tab]")?.getAttribute("data-craft-tab") : null;
-      if (tab === "guardados") guardados.pintar();
-      if (tab === "copiar") copia.abrir();
-      if (tab === "instilling" || tab === "forja") void recetas.abrir();
+      if (tab === "recetas") void recetas.abrir();
     });
     exchange = crearExchange(document.getElementById("price-exchange-panel"), {
       entradas: () => controladorReal.entradasExchange(),
@@ -6334,6 +6079,7 @@ traducirPagina();
         compararGuia: (archivo) => controladorReal.compararConGuia(archivo),
         calcularCambiosGuia: (cambios) => controladorReal.calcularCambiosGuia(cambios),
         buscarPiezaGuia: (pieza, opciones) => controladorReal.buscarPiezaGuia(pieza, opciones).catch((e) => showToast(e instanceof Error ? e.message : String(e))),
+        craftearPiezaGuia: (pieza) => craftearPiezaGuia(pieza).catch((e) => showToast(e instanceof Error ? e.message : String(e))),
         leerImpactoEquipo: async () => (await controladorReal?.leerImpactoEquipo()) ?? null,
         leerImpactoGema: async (grupo, gema) => (await controladorReal?.leerImpactoGema(grupo, gema)) ?? null,
         leerOptimizador: async (prioridad) => (await controladorReal?.leerOptimizador(prioridad)) ?? null,

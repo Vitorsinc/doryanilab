@@ -303,7 +303,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
 
   // 3. Submenús de Personaje, Crafteo, Mapas y Ajustes
   let tabPersonajeActual = 'equipo';
-  let tabCrafteoElegida = 'afijos'; // la que eligió el usuario: se recupera cuando vuelve a estar disponible
+  let tabCrafteoElegida = 'planificador'; // la que eligió el usuario: se recupera cuando vuelve a estar disponible
   let tabMapasActual = 'sesion';
   let tabAjustesActual = 'overlay';
 
@@ -320,16 +320,10 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     opciones.alCambiarSubtabPersonaje?.(tab);
   };
 
-  /** Planificador y Emulador solo tienen pestaña con un item crafteable; mientras tanto se ve Afijos. El resto no necesita item. */
+  /** Crafteo se resume en Planificador y Recetas; el panel del item solo se enseña en Planificador. */
   const sincronizarTabsCrafteo = () => {
-    const disponibles: Record<string, boolean> = { afijos: true, copiar: true, guardados: true, instilling: true, forja: true };
-    for (const [tab, idPanel] of [['planificador', 'craft-planner-grid'], ['emulador', 'craft-emulador']]) {
-      const panel = document.getElementById(idPanel);
-      const boton = document.querySelector<HTMLElement>(`#craft-subtabs [data-craft-tab="${tab}"]`);
-      disponibles[tab] = Boolean(panel && !panel.hidden);
-      if (boton) boton.hidden = !disponibles[tab];
-    }
-    mostrarTabCrafteo(disponibles[tabCrafteoElegida] ? tabCrafteoElegida : 'afijos');
+    const disponibles: Record<string, boolean> = { planificador: true, recetas: true };
+    mostrarTabCrafteo(disponibles[tabCrafteoElegida] ? tabCrafteoElegida : 'planificador');
   };
 
   const activarSubtabCrafteo = (tab: string) => {
@@ -345,8 +339,12 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
       'data-craft-panel',
       tab,
     );
-    // El item y su base solo cuentan aquí: el resto de pestañas va por su lado.
-    document.getElementById('craft-item-panel')?.classList.toggle('is-subtab-hidden', !['afijos', 'planificador', 'emulador'].includes(tab));
+    document.getElementById('craft-top-row')?.classList.toggle('is-subtab-hidden', tab !== 'planificador');
+    if (tab !== 'planificador') {
+      const panelGuardados = document.getElementById('craft-guardados');
+      if (panelGuardados) panelGuardados.hidden = true;
+      document.getElementById('btn-craft-guardados-toggle')?.setAttribute('aria-expanded', 'false');
+    }
   };
 
   const activarSubtabMapas = (tab: string) => {
@@ -618,10 +616,8 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     { id: 'v-pj-opt', titulo: tx('Personaje › Optimizador'), categoria: tx('Personaje'), palabrasClave: tx('optimizador lab pasivas supports mejoras dps ehp'), ejecutar: () => { opciones.irAVista('personaje'); activarSubtabPersonaje('optimizador'); } },
     { id: 'v-guia', titulo: tx('Personaje › Guía'), categoria: tx('Personaje'), palabrasClave: tx('comparar build planificador guia pasivas skills supports'), ejecutar: () => { opciones.irAVista('personaje'); activarSubtabPersonaje('guia'); } },
     { id: 'v-precio', titulo: tx('Ir a Price Check'), categoria: tx('Item activo'), palabrasClave: tx('trade ofertas mercado'), ejecutar: () => opciones.irAVista('precio') },
-    { id: 'v-craft-afijos', titulo: tx('Craft › Afijos'), categoria: 'Craft', palabrasClave: 'tiers mods currency omen', ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('afijos'); } },
-    { id: 'v-craft-plan', titulo: tx('Craft › Planificador'), categoria: 'Craft', palabrasClave: tx('plan pasos coste base'), ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('planificador'); } },
-    { id: 'v-craft-copiar', titulo: tx('Craft › Copiar un item'), categoria: 'Craft', palabrasClave: tx('craftear igual visto trade fases receta'), ejecutar: () => { opciones.irAVista('crafteo'); document.querySelector<HTMLElement>('#craft-subtabs [data-craft-tab="copiar"]')?.click(); } },
-    { id: 'v-craft-emu', titulo: tx('Craft › Emulador'), categoria: 'Craft', palabrasClave: tx('simular tirar orbes'), ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('emulador'); } },
+    { id: 'v-craft-plan', titulo: tx('Craft › Planificador'), categoria: 'Craft', palabrasClave: tx('plan pasos coste base blueprint seguir'), ejecutar: () => { opciones.irAVista('crafteo'); activarSubtabCrafteo('planificador'); } },
+    { id: 'v-craft-recetas', titulo: tx('Craft › Recetas (Instilling y Runeforging)'), categoria: 'Craft', palabrasClave: tx('instilling runeforging recetas emociones pasivas verisium'), ejecutar: () => { opciones.irAVista('crafteo'); document.querySelector<HTMLElement>('#craft-subtabs [data-craft-tab="recetas"]')?.click(); } },
     { id: 'v-mapas-chequeo', titulo: tx('Mapas › Chequeo de Waystones y filtros'), categoria: tx('Mapas'), palabrasClave: tx('waystone tablet peligro evitar'), ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('chequeo'); } },
     { id: 'v-mapas-historico', titulo: tx('Mapas › Histórico'), categoria: tx('Mapas'), palabrasClave: tx('neto coste beneficio nivel'), ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('historico'); } },
     { id: 'v-mapas-sesion', titulo: tx('Mapas › Sesión del Atlas'), categoria: tx('Mapas'), palabrasClave: tx('beneficio hora kpis tabla'), ejecutar: () => { opciones.irAVista('mapas'); activarSubtabMapas('sesion'); } },

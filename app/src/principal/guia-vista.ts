@@ -119,7 +119,7 @@ export const deltaPieza = (p: ComparacionPieza): string => huecoCambio(
       : tx('Una pieza con los mods que pone la guía y tus runas, frente a lo que llevas'),
 );
 
-export const ETIQUETA_SKILL: Record<ComparacionSkill['estado'], string> = { falta: tx('te falta'), distinta: tx('otros supports'), igual: tx('igual'), sobra: tx('te sobra') };
+export const ETIQUETA_SKILL: Record<ComparacionSkill['estado'], string> = { falta: tx('te falta'), distinta: tx('otras supports'), igual: tx('igual'), sobra: tx('te sobra') };
 
 function skillsHtml(c: ComparacionGuia, icono: Icono): string {
   const deGuia = c.skills.filter((s) => s.estado !== 'sobra');
@@ -165,6 +165,12 @@ function botonTrade(p: ComparacionPieza, i: number): string {
   return `<button type="button" class="trade-whisper-btn btn-trade" data-guia-trade="${i}" title="${ayuda}" aria-label="${ayuda}">${ICO_BALANZA}</button>`;
 }
 
+function botonCraft(p: ComparacionPieza, i: number): string {
+  if (p.unico || (!p.base && !p.fichaGuia?.base)) return '';
+  const ayuda = tx('Craftear uno igual');
+  return `<button type="button" class="trade-whisper-btn btn-craft" data-guia-craft="${i}" title="${ayuda}" aria-label="${ayuda}">⚒</button>`;
+}
+
 function rarezaCssGuia(p: ComparacionPieza, ficha?: FichaItem): { arte: string; cls: string; etiqueta: string } {
   const r = (p.unico ? 'UNIQUE' : (ficha?.rareza ?? 'RARE')).toUpperCase();
   if (r === 'RELIC') return { arte: rarezaDeArte('foil'), cls: 'unique', etiqueta: tx('Único') };
@@ -205,6 +211,7 @@ function piezaHtml(
     <div class="upg-rotulo">
       ${marca}
       <button type="button" class="guia-ver guia-rotulo-btn" data-guia-pieza="${i}" aria-haspopup="dialog">${esc(traducirHueco(p.hueco))}</button>
+      ${botonCraft(p, i)}
       ${botonTrade(p, i)}
     </div>
     <div class="item-header rarity-${rarityCls} guia-ver guia-header-click" data-guia-pieza="${i}" aria-haspopup="dialog">
@@ -262,7 +269,7 @@ function siguienteHtml(s: Siguiente, icono: Icono, equipo: readonly ComparacionP
   const url = (p.unico && icono(p.unico, 'Unique')) || iconoBase(p.base) || iconoBase(p.puesta?.base, p.puesta?.nombre);
   const i = equipo.indexOf(p);
   return `<li>${verPieza(i, img(url, 'is-grande'))}<div>${verPieza(i, `<strong${p.unico ? ' class="guia-unico"' : ''}>${esc(p.unico ?? traducirHueco(p.hueco))}</strong>`)} ${p.unico
-    ? tx`Consíguelo para ${traducirHueco(p.hueco)}` : tx`Busca una con estos mods`} ${i >= 0 ? botonTrade(p, i) : ''}${deltaPieza(p)}${faltan.length ? `<ul>${faltan.join('')}</ul>` : ''}</div></li>`;
+    ? tx`Consíguelo para ${traducirHueco(p.hueco)}` : tx`Busca una con estos mods`}${deltaPieza(p)}${faltan.length ? `<ul>${faltan.join('')}</ul>` : ''}</div></li>`;
 }
 
 export function siguientesHtml(c: ComparacionGuia, icono: Icono = () => undefined, principal = ''): string {

@@ -42,7 +42,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::image::Image;
-use tauri::menu::{IconMenuItem, Menu, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, IconMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, Monitor, PhysicalPosition, PhysicalSize, Position, Size, WebviewWindow, WindowEvent};
@@ -98,6 +98,8 @@ struct Estado {
     panel: Mutex<EstadoPanel>,
     /// Texto del último item enseñado: «Mostrar el último item» lo usa si después se ha copiado otra cosa.
     ultimo_item: Mutex<String>,
+    /// Versión nueva detectada por `actualizar.rs` (para mostrar aviso en el menú y tooltip de la bandeja).
+    version_disponible: Mutex<Option<String>>,
     /// true mientras nuestra propia llamada a `set_position` está en curso.
     moviendo_app: AtomicBool,
     /// Ventana que tenía el teclado antes de escribir en un campo del panel; None = el panel no lo tiene.
@@ -1506,30 +1508,35 @@ fn leer_libro(rect: (i32, i32, i32, i32)) -> Option<LecturaLibro> {
 #[tauri::command]
 fn configurar_lectura_libro(app: AppHandle, automatica: bool) {
     app.state::<Arc<Estado>>().lectura_libro_auto.store(automatica, Ordering::Relaxed);
+    refrescar_bandeja(&app);
 }
 
 /// Activa o desactiva la lectura automática del altar de Ritual («FAVOURS»).
 #[tauri::command]
 fn configurar_lectura_ritual(app: AppHandle, automatica: bool) {
     app.state::<Arc<Estado>>().lectura_ritual_auto.store(automatica, Ordering::Relaxed);
+    refrescar_bandeja(&app);
 }
 
 /// Activa o desactiva la lectura automática del vendedor de Moment of Zen (Nameless Seer).
 #[tauri::command]
 fn configurar_lectura_vendedor(app: AppHandle, automatica: bool) {
     app.state::<Arc<Estado>>().lectura_vendedor_auto.store(automatica, Ordering::Relaxed);
+    refrescar_bandeja(&app);
 }
 
 /// Activa o desactiva la lectura automática del Well of Souls.
 #[tauri::command]
 fn configurar_lectura_pozo(app: AppHandle, automatica: bool) {
     app.state::<Arc<Estado>>().lectura_pozo_auto.store(automatica, Ordering::Relaxed);
+    refrescar_bandeja(&app);
 }
 
 /// Activa o desactiva la lectura automática de la consola del templo.
 #[tauri::command]
 fn configurar_lectura_templo(app: AppHandle, automatica: bool) {
     app.state::<Arc<Estado>>().lectura_templo_auto.store(automatica, Ordering::Relaxed);
+    refrescar_bandeja(&app);
 }
 
 /// Activa la vigilancia de cambios en la consola de Xipocado (pulsar carta o rellenar casillas verdes).
@@ -1595,6 +1602,7 @@ fn leer_pozo(rect: (i32, i32, i32, i32)) -> Option<Vec<ocr::Linea>> {
 #[tauri::command]
 fn configurar_lectura_stash(app: AppHandle, automatica: bool) {
     app.state::<Arc<Estado>>().lectura_stash_auto.store(automatica, Ordering::Relaxed);
+    refrescar_bandeja(&app);
 }
 
 /// Cada cuánto se mira si el inventario está abierto y si ha cambiado.
@@ -2049,34 +2057,175 @@ fn mostrar_o_principal(app: &AppHandle, copiado: String, origen: &'static str) {
 
 /// Último item del historial, al arrancar. No pisa uno ya visto en esta sesión.
 #[tauri::command]
-fn recordar_item(estado: tauri::State<'_, Arc<Estado>>, texto: String) {
-    let mut ultimo = estado.ultimo_item.lock().unwrap();
-    if ultimo.is_empty() {
-        *ultimo = texto;
+fn recordar_item(app: AppHandle, estado: tauri::State<'_, Arc<Estado>>, texto: String) {
+    let cambio = {
+        let mut ultimo = estado.ultimo_item.lock().unwrap();
+        if ultimo.is_empty() && !texto.is_empty() {
+            *ultimo = texto;
+            true
+        } else {
+            false
+        }
+    };
+    if cambio {
+        refrescar_bandeja(&app);
     }
+}
+
+/// Extrae el nombre corto del texto de un item de PoE2 para mostrarlo en el menú de la bandeja.
+fn nombre_corto_item(texto: &str) -> Option<String> {
+    let linea = texto
+        .lines()
+        .map(str::trim)
+        .find(|l| {
+            !l.is_empty()
+                && !l.starts_with("Item Class:")
+                && !l.starts_with("Rarity:")
+                && !l.starts_with("--------")
+        })?;
+    let mut chars = linea.chars();
+    let corto: String = chars.by_ref().take(26).collect();
+    if chars.next().is_some() {
+        Some(format!("{}…", corto.trim_end()))
+    } else {
+        Some(corto)
+    }
+}
+
+fn tooltip_bandeja(app: &AppHandle) -> String {
+    let version = app.package_info().version.to_string();
+    let disponible = app.state::<Arc<Estado>>().version_disponible.lock().unwrap().clone();
+    match disponible {
+        Some(v) => tr!(
+            "DoryaniLab v{} — Actualización disponible (v{})",
+            "DoryaniLab v{} — Update available (v{})",
+            version,
+            v
+        ),
+        None => format!("DoryaniLab v{version}"),
+    }
+}
+
+fn refrescar_bandeja(app: &AppHandle) {
+    if let Some(bandeja) = app.tray_by_id("bandeja") {
+        if let Ok(menu) = menu_bandeja(app) {
+            let _ = bandeja.set_menu(Some(menu));
+        }
+        let _ = bandeja.set_tooltip(Some(tooltip_bandeja(app)));
+    }
+}
+
+pub fn notificar_actualizacion_bandeja(app: &AppHandle, version: Option<String>) {
+    *app.state::<Arc<Estado>>().version_disponible.lock().unwrap() = version;
+    refrescar_bandeja(app);
 }
 
 /// Menú del icono de la bandeja. Las entradas «vista-…» abren la ventana principal en esa vista (evento `ir-a`).
 fn menu_bandeja(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let estado = app.state::<Arc<Estado>>();
     let entrada = |id: &str, texto: &str, png: &[u8]| {
         IconMenuItem::with_id(app, id, texto, true, Some(Image::from_bytes(png)?), None::<&str>)
     };
     let separador = || PredefinedMenuItem::separator(app);
-    Menu::with_items(
+
+    let etiqueta_ultimo = {
+        let ultimo = estado.ultimo_item.lock().unwrap();
+        match nombre_corto_item(&ultimo) {
+            Some(nombre) => tr!("Último: {}", "Last: {}", nombre),
+            None => tr!("Mostrar el último item", "Show the last item"),
+        }
+    };
+
+    let sub_mas_vistas = Submenu::with_id_and_items(
         app,
+        "mas-vistas",
+        &tr!("Más vistas", "More views"),
+        true,
         &[
-            &entrada("principal", &tr!("Abrir DoryaniLab", "Open DoryaniLab"), include_bytes!("../icons/menu/abrir.png"))?,
-            &entrada("mostrar", &tr!("Mostrar el último item", "Show the last item"), include_bytes!("../icons/menu/ultimo.png"))?,
-            &separador()?,
-            &entrada("vista-precio", &tr!("Precio", "Price"), include_bytes!("../icons/menu/precio.png"))?,
-            &entrada("vista-crafteo", &tr!("Crafteo", "Craft"), include_bytes!("../icons/menu/crafteo.png"))?,
-            &entrada("vista-stash", &tr!("Stash", "Stash"), include_bytes!("../icons/menu/stash.png"))?,
-            &entrada("vista-mapas", &tr!("Mapas", "Maps"), include_bytes!("../icons/menu/mapas.png"))?,
-            &separador()?,
-            &entrada("vista-ajustes", &tr!("Ajustes", "Settings"), include_bytes!("../icons/menu/ajustes.png"))?,
-            &entrada("salir", &tr!("Salir", "Quit"), include_bytes!("../icons/menu/salir.png"))?,
+            &entrada("vista-templo", &tr!("Templo", "Temple"), include_bytes!("../icons/menu/templo.png"))?,
+            &entrada("vista-historial", &tr!("Historial", "History"), include_bytes!("../icons/menu/historial.png"))?,
         ],
-    )
+    )?;
+
+    let check = |id: &str, texto: &str, activo: bool| {
+        CheckMenuItem::with_id(app, id, texto, true, activo, None::<&str>)
+    };
+    let sub_lecturas = Submenu::with_id_and_items(
+        app,
+        "lecturas-auto",
+        &tr!("Lectura automática", "Auto-read"),
+        true,
+        &[
+            &check("auto-stash", &tr!("Stash", "Stash"), estado.lectura_stash_auto.load(Ordering::Relaxed))?,
+            &check("auto-ritual", &tr!("Ritual", "Ritual"), estado.lectura_ritual_auto.load(Ordering::Relaxed))?,
+            &check("auto-libro", &tr!("Expedición", "Expedition"), estado.lectura_libro_auto.load(Ordering::Relaxed))?,
+            &check("auto-vendedor", &tr!("Vendedor (Zen)", "Vendor (Zen)"), estado.lectura_vendedor_auto.load(Ordering::Relaxed))?,
+            &check("auto-pozo", &tr!("Well of Souls", "Well of Souls"), estado.lectura_pozo_auto.load(Ordering::Relaxed))?,
+            &check("auto-templo", &tr!("Templo", "Temple"), estado.lectura_templo_auto.load(Ordering::Relaxed))?,
+        ],
+    )?;
+
+    let version_texto = format!("DoryaniLab v{}", app.package_info().version);
+    let item_version = MenuItem::with_id(app, "version-info", &version_texto, false, None::<&str>)?;
+    let sub_soporte = Submenu::with_id_and_items(
+        app,
+        "soporte",
+        &tr!("Soporte", "Support"),
+        true,
+        &[
+            &entrada("soporte-logs", &tr!("Abrir carpeta de logs", "Open logs folder"), include_bytes!("../icons/menu/logs.png"))?,
+            &entrada("soporte-actualizar", &tr!("Comprobar actualizaciones", "Check for updates"), include_bytes!("../icons/menu/actualizar.png"))?,
+            &separador()?,
+            &item_version,
+        ],
+    )?;
+
+    let disponible = estado.version_disponible.lock().unwrap().clone();
+    let item_actualizar = match disponible {
+        Some(v) => Some(entrada(
+            "actualizar",
+            &tr!("Actualizar a v{}", "Update to v{}", v),
+            include_bytes!("../icons/menu/actualizar.png"),
+        )?),
+        None => None,
+    };
+
+    let abrir = entrada("principal", &tr!("Abrir DoryaniLab", "Open DoryaniLab"), include_bytes!("../icons/menu/abrir.png"))?;
+    let ultimo = entrada("mostrar", &etiqueta_ultimo, include_bytes!("../icons/menu/ultimo.png"))?;
+    let sep1 = separador()?;
+    let precio = entrada("vista-precio", &tr!("Precio", "Price"), include_bytes!("../icons/menu/precio.png"))?;
+    let personaje = entrada("vista-personaje", &tr!("Personaje", "Character"), include_bytes!("../icons/menu/personaje.png"))?;
+    let crafteo = entrada("vista-crafteo", &tr!("Crafteo", "Craft"), include_bytes!("../icons/menu/crafteo.png"))?;
+    let stash = entrada("vista-stash", &tr!("Stash", "Stash"), include_bytes!("../icons/menu/stash.png"))?;
+    let mapas = entrada("vista-mapas", &tr!("Mapas", "Maps"), include_bytes!("../icons/menu/mapas.png"))?;
+    let mercado = entrada("vista-mercado", &tr!("Mercado", "Market"), include_bytes!("../icons/menu/mercado.png"))?;
+    let sep2 = separador()?;
+    let ocultar = entrada("ocultar-todo", &tr!("Ocultar overlay y etiquetas", "Hide overlay and labels"), include_bytes!("../icons/menu/ocultar.png"))?;
+    let sep3 = separador()?;
+    let ajustes = entrada("vista-ajustes", &tr!("Ajustes", "Settings"), include_bytes!("../icons/menu/ajustes.png"))?;
+    let salir = entrada("salir", &tr!("Salir", "Quit"), include_bytes!("../icons/menu/salir.png"))?;
+
+    let mut items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = vec![
+        &abrir,
+        &ultimo,
+        &sep1,
+        &precio,
+        &personaje,
+        &crafteo,
+        &stash,
+        &mapas,
+        &mercado,
+        &sub_mas_vistas,
+        &sep2,
+        &ocultar,
+        &sub_lecturas,
+    ];
+    if let Some(ref act) = item_actualizar {
+        items.push(act);
+    }
+    items.extend_from_slice(&[&sep3, &ajustes, &sub_soporte, &salir]);
+
+    Menu::with_items(app, &items)
 }
 
 /// Idioma de la interfaz («es» o «en»): rehace el menú de la bandeja y cierra PoB2, que arranca con el nuevo.
@@ -2117,6 +2266,8 @@ fn main() {
         pob::ejecutar_trabajador();
         return;
     }
+    // Antes de iniciar Tauri/WebView2: conserva datos de versiones anteriores (com.vitorsinc.onmypath).
+    archivos::migrar_datos_identificador();
     let estado = Arc::new(Estado {
         ajustes: Ajustes {
             solo_juego: AtomicBool::new(true),
@@ -2126,6 +2277,7 @@ fn main() {
         atajos: Mutex::new(Atajos { cerrar: Some(Shortcut::new(None, Code::Escape)), principal: None, ultimo: None, analizar: None }),
         panel: Mutex::default(),
         ultimo_item: Mutex::default(),
+        version_disponible: Mutex::default(),
         moviendo_app: AtomicBool::new(false),
         teclado_de: Mutex::new(None),
         copia_pedida: Mutex::new(None),
@@ -2272,7 +2424,7 @@ fn main() {
 
             let menu = menu_bandeja(app.handle())?;
             let mut bandeja = TrayIconBuilder::with_id("bandeja")
-                .tooltip("DoryaniLab")
+                .tooltip(tooltip_bandeja(app.handle()))
                 .menu(&menu)
                 // Clic izquierdo: abre la app. El menú sale con el derecho.
                 .show_menu_on_left_click(false)
@@ -2287,6 +2439,58 @@ fn main() {
                         mostrar_o_principal(app, texto, "bandeja");
                     }
                     "principal" => mostrar_principal(app),
+                    "ocultar-todo" => {
+                        ocultar_panel(app);
+                        ocultar_etiquetas(app);
+                    }
+                    "auto-stash" => {
+                        let e = app.state::<Arc<Estado>>();
+                        let v = !e.lectura_stash_auto.load(Ordering::Relaxed);
+                        e.lectura_stash_auto.store(v, Ordering::Relaxed);
+                        refrescar_bandeja(app);
+                    }
+                    "auto-ritual" => {
+                        let e = app.state::<Arc<Estado>>();
+                        let v = !e.lectura_ritual_auto.load(Ordering::Relaxed);
+                        e.lectura_ritual_auto.store(v, Ordering::Relaxed);
+                        refrescar_bandeja(app);
+                    }
+                    "auto-libro" => {
+                        let e = app.state::<Arc<Estado>>();
+                        let v = !e.lectura_libro_auto.load(Ordering::Relaxed);
+                        e.lectura_libro_auto.store(v, Ordering::Relaxed);
+                        refrescar_bandeja(app);
+                    }
+                    "auto-vendedor" => {
+                        let e = app.state::<Arc<Estado>>();
+                        let v = !e.lectura_vendedor_auto.load(Ordering::Relaxed);
+                        e.lectura_vendedor_auto.store(v, Ordering::Relaxed);
+                        refrescar_bandeja(app);
+                    }
+                    "auto-pozo" => {
+                        let e = app.state::<Arc<Estado>>();
+                        let v = !e.lectura_pozo_auto.load(Ordering::Relaxed);
+                        e.lectura_pozo_auto.store(v, Ordering::Relaxed);
+                        refrescar_bandeja(app);
+                    }
+                    "auto-templo" => {
+                        let e = app.state::<Arc<Estado>>();
+                        let v = !e.lectura_templo_auto.load(Ordering::Relaxed);
+                        e.lectura_templo_auto.store(v, Ordering::Relaxed);
+                        refrescar_bandeja(app);
+                    }
+                    "actualizar" => {
+                        mostrar_principal(app);
+                        let _ = app.emit_to("principal", "ir-a", "ajustes");
+                    }
+                    "soporte-logs" => {
+                        let _ = logs::logs_abrir_carpeta(app.clone());
+                    }
+                    "soporte-actualizar" => {
+                        actualizar::comprobar_ahora(app.clone());
+                        mostrar_principal(app);
+                        let _ = app.emit_to("principal", "ir-a", "ajustes");
+                    }
                     "salir" => {
                         guardar_posiciones_si_cambiaron(app);
                         app.exit(0);

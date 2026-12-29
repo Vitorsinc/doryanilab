@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parsearItem } from './item';
-import { Ninja, redondearCorto } from './ninja';
+import { Ninja, redondear, redondearCorto } from './ninja';
 import type { Peticion } from './red';
 import { ANILLO_RARO, EXALTED } from './test/ejemplos';
 
@@ -247,5 +247,31 @@ describe('acotado de shards de currency', () => {
     const artificersShard = ninja.buscarExchange("Artificer's Shard")!;
     expect(artificersShard.valor).toBeCloseTo(0.0003044, 8);
     expect(ninja.todosLosExchange().some((p) => p.nombre === "Artificer's Shard")).toBe(false);
+  });
+
+  it('cargarDivisas reintenta tras un fallo transitorio de poe.ninja', async () => {
+    let intentos = 0;
+    const http: Peticion = async () => {
+      intentos++;
+      if (intentos === 1) return { estado: 502, cuerpo: null, cache: false };
+      return {
+        estado: 200,
+        cuerpo: { core: { primary: 'divine', secondary: 'exalted', rates: { exalted: 300 } }, items: [], lines: [] },
+        cache: false,
+      };
+    };
+    const ninja = new Ninja(http, 'Fate of the Vaal');
+    await ninja.cargarDivisas();
+    expect(ninja.divisas.tasas.get('exalted')).toBeUndefined();
+    await ninja.cargarDivisas();
+    expect(ninja.divisas.tasas.get('exalted')).toBe(300);
+    expect(intentos).toBe(2);
+  });
+
+  it('redondear y redondearCorto respetan negativos y valores muy pequeños', () => {
+    expect(redondear(-150.25)).toBe('-150');
+    expect(redondear(-12.34)).toBe('-12,3');
+    expect(redondear(0.0026)).toBe('0,0026');
+    expect(redondearCorto(-1500)).toBe('-1,5k');
   });
 });

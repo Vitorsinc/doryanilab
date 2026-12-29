@@ -14,8 +14,10 @@ function outline(cells) {
   const board = cells.map((id) => (id && id !== 'architect' ? tile(id) : null))
   for (let i = 0; i < 81; i++) {
     if (cells[i] !== 'garrison') continue
-    if (adj[i].some((j) => cells[j] === 'synth')) board[i] = tile('transcendent', 2)
-    else if (adj[i].some((j) => cells[j] === 'spymaster')) board[i] = tile('legion', 2)
+    const beside = (...ids) => adj[i].some((j) => ids.includes(cells[j]))
+    if (beside('synth')) board[i] = tile('transcendent', 2)
+    else if (beside('spymaster')) board[i] = tile('legion', 2)
+    else if (beside(...rooms.garrison.upgrades)) board[i] = tile('garrison', 2)
   }
   return board
 }
@@ -116,6 +118,15 @@ export function takeRoom(cells, i) {
 }
 
 export function buildOrder(cells) {
+  const raisers = rooms.garrison.upgrades
+  for (const last of [[], raisers, ['garrison'], ['garrison', ...raisers]]) {
+    const order = takeApart(cells, last)
+    if (order) return order
+  }
+  return null
+}
+
+function takeApart(cells, first) {
   const left = cells.slice()
   const order = []
   for (let count = roomsIn(left).length; count > 0; count--) {
@@ -123,7 +134,8 @@ export function buildOrder(cells) {
     const board = outline(left)
     for (const i of depth) for (const j of linked(board, i)) depth.add(j)
     if (depth.size !== count + 1) return null
-    const next = [...depth].reverse().find((i) => {
+    const inward = [...depth].reverse()
+    const next = [...inward.filter((i) => first.includes(left[i])), ...inward].find((i) => {
       if (i === entrance) return false
       const id = left[i]
       left[i] = null
@@ -141,5 +153,9 @@ export function buildOrder(cells) {
 export function layoutError(cells) {
   for (const id of ['sacrifice', 'architect'])
     if (cells.filter((c) => c === id).length > 1) return { error: 'That layout has two of ' + rooms[id].name + '.' }
-  return buildOrder(cells) ? null : { error: 'That layout can’t be built in game.' }
+  if (buildOrder(cells)) return null
+  const without = (i) => cells.map((id, j) => (j === i ? null : id))
+  const lab = roomsIn(cells).find((i) => cells[i] === 'synth' && buildOrder(without(i)))
+  const reason = lab === undefined ? '' : ' Check the Synthflesh Lab at ' + coord(lab) + '.'
+  return { error: 'That layout can’t be built in game.' + reason }
 }

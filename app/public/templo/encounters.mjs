@@ -14,21 +14,21 @@ import {
   growthTiles,
   blocksGrowth,
   snakeProfile,
-  sacrificePlan,
 } from './engine.mjs'
 
-export function chamber(board, active = reachable(board)) {
-  return board.findIndex((c, i) => c?.id === 'sacrifice' && c.t < 3 && active.has(i))
-}
 export const architect = (board) => board.findIndex((c) => c?.id === 'architect')
 export const newEncounter = (kind, atlasReady) => ({
   kind,
   area: '75+',
   secrets: atlasReady,
-  cards: kind === 'altar' ? [{ id: 'sacrificial' }] : [],
+  cards: [],
   tiles: [],
   review: false,
 })
+
+export function canUseConsole({ board, run, rush, redraw, consoleUsed }) {
+  return !redraw && !consoleUsed && (!!run || !rush || !board.some((c) => c?.id === 'access'))
+}
 
 export function pool(board, event) {
   if (event.kind !== 'console' || !reachable(board).has(architect(board))) return []
@@ -40,22 +40,12 @@ export function pool(board, event) {
   })
 }
 
-export function canMark(board, kind, i) {
-  if (!Number.isInteger(i) || i < 0 || i >= board.length || i === 76) return false
-  const c = board[i]
-  if (kind === 'console') return !c
-  return (
-    !!c &&
-    !c.locked &&
-    !c.converted &&
-    !['architect', 'sacrifice', 'sacrificial', ...restricted].includes(c.id)
-  )
-}
+export const canMark = (board, i) => Number.isInteger(i) && i >= 0 && i < board.length && i !== 76 && !board[i]
 
 export function restoreEncounter(board, event) {
   if (
     !event ||
-    !['console', 'altar'].includes(event.kind) ||
+    event.kind !== 'console' ||
     !Array.isArray(event.cards) ||
     event.cards.length > 12
   )
@@ -63,9 +53,7 @@ export function restoreEncounter(board, event) {
   const next = newEncounter(event.kind, event.secrets === true)
   if (['Present', 'Below 75', '75+'].includes(event.area)) next.area = event.area
   const allowed = pool(board, next)
-  if (event.kind === 'altar') {
-    if (chamber(board) < 0 || event.cards.length !== 1 || event.cards[0]?.id !== 'sacrificial') return null
-  } else if (
+  if (
     !allowed.length ||
     event.cards.some((c) => !allowed.includes(c?.id)) ||
     event.cards.filter((c) => c.id === 'access').length > 1
@@ -75,14 +63,14 @@ export function restoreEncounter(board, event) {
   if (
     groups.some(
       (tiles) =>
-        !Array.isArray(tiles) || tiles.length > 81 || !tiles.every((i) => canMark(board, event.kind, i)),
+        !Array.isArray(tiles) || tiles.length > 81 || !tiles.every((i) => canMark(board, i)),
     )
   )
     return null
   next.cards = event.cards.map(({ id }) => ({ id }))
   next.tiles = [...new Set(groups.flat())]
   next.review = event.review === true && !!next.cards.length && !!next.tiles.length && groups.length === 1
-  if (next.review && next.kind === 'console' && Array.isArray(event.picks)) {
+  if (next.review && Array.isArray(event.picks)) {
     const picks = [...new Set(event.picks.filter((i) => Number.isInteger(i) && next.cards[i]))]
     if (picks.length) next.picks = picks
   }
@@ -124,7 +112,7 @@ function rushRewards(board, projected, cards, open) {
     }
     choices.sort(
       (a, b) =>
-        a.route.gaps.length - b.route.gaps.length ||
+        a.route.steps - b.route.steps ||
         Number(a.route.detour) - Number(b.route.detour) ||
         a.moves.length - b.moves.length ||
         a.route.cost - b.route.cost ||
@@ -278,10 +266,9 @@ function optionalRewards(board, projected, base, cards, picks, open, optionalKey
 }
 
 export function planEncounter(state) {
-  const { board, encounter, atlasReady, rush, recovering, farm } = state
-  const rules = { ...atlasRules(recovering ? { ...state, rush: false } : state), layout: layoutOf(state) }
-  const farmAltar = recovering && encounter.kind === 'altar'
-  return encounterPlan(board, encounter, atlasReady, rush && !farmAltar, rules, farm)
+  const { board, encounter, atlasReady, rush, farm } = state
+  const rules = { ...atlasRules(state), layout: layoutOf(state) }
+  return encounterPlan(board, encounter, atlasReady, rush, rules, farm)
 }
 
 export function encounterPlan(
@@ -292,9 +279,8 @@ export function encounterPlan(
   rules = atlasRules({ atlasReady }),
   farm = defaultFarm,
 ) {
-  if (event.kind === 'altar') return sacrificePlan(board, event.tiles, rules.cap, rules, rush ? null : farm)
   const allowed = pool(board, event)
-  const slots = [...new Set(event.tiles)].filter((i) => canMark(board, 'console', i))
+  const slots = [...new Set(event.tiles)].filter((i) => canMark(board, i))
   const projected = afterRun(board, { ...rules, architectDefeated: event.area !== 'Present' }).board
   const active = reachable(projected)
   const open = growthTiles(projected, active)

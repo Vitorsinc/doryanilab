@@ -278,19 +278,19 @@ describe('planHtml: estados, ruta, métricas y avisos', () => {
     const html = planHtml(datosBase({ plan: planActivo, resultado: res }));
 
     expect(html).toContain('Siguiente: Exalted Orb (13 %)');
-    expect(html).toContain('<ol class="step-list">');
+    expect(html).toContain('class="bp-contenedor"');
     expect(html).toContain('Raro con 1 de 2 objetivos y de sobra 1 sufijo');
     expect(html).toContain('12,5 %');
-    expect(html).toContain('×3,4');
+    expect(html).toContain('3,4× de media');
     expect(html).toContain('0,2 div');
     // Un paso con probabilidad 0 o reinicio no muestra porcentaje.
     const bloqueAnul = html.slice(html.indexOf('Orb of Annulment'), html.indexOf('Empezar con otra base'));
-    expect(bloqueAnul).not.toContain('plan-paso-prob');
-    expect(bloqueAnul).toContain('×1,0');
+    expect(bloqueAnul).not.toContain('bp-prob');
+    expect(html).toContain('1,0× de media');
 
     const bloqueReinicio = html.slice(html.indexOf('Empezar con otra base'));
-    expect(bloqueReinicio.slice(0, 260)).not.toContain('plan-paso-prob');
-    expect(bloqueReinicio).toContain('×1,2');
+    expect(bloqueReinicio.slice(0, 260)).not.toContain('bp-prob');
+    expect(html).toContain('1,2× de media');
 
     // Panel derecho
     expect(html).toContain('2,5 div');

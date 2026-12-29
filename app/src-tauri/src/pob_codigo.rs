@@ -40,7 +40,7 @@ pub struct BuildPlanificador {
     resumen: Value,
 }
 
-/// Carpeta de las builds pegadas (`%APPDATA%\com.vitorsinc.onmypath\builds`). Puede no existir todavía.
+/// Carpeta de las builds pegadas (`%APPDATA%\com.doryanilab.app\builds`). Puede no existir todavía.
 pub fn carpeta(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_data_dir().ok().map(|d| d.join("builds"))
 }

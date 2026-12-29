@@ -35,7 +35,7 @@ describe('datos de materiales', () => {
     const nombres = [...new Set((datos.esencias as unknown as Array<Array<[string]>>).flat().map(([n]) => n))];
     expect(nombres.filter(esAleacion)).toHaveLength(13);
     expect(nombres.filter(esLiquido)).toHaveLength(26);
-    expect(nombres.filter((n) => !esAleacion(n) && !esLiquido(n))).toHaveLength(82);
+    expect(nombres.filter((n) => !esAleacion(n) && !esLiquido(n))).toHaveLength(84);
   });
 
   it('todas las clases salvo garras y las que no admiten tienen esencias', () => {

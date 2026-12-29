@@ -382,6 +382,24 @@ impl MotorRitual {
         }
         let detectados = self.identificar(&escena);
         let con_memoria = self.aplicar_memoria(&escena, detectados);
+        let n_ocupadas = escena.ocupadas.iter().filter(|&&o| o).count();
+        let resumen: Vec<String> = con_memoria
+            .iter()
+            .map(|it| format!("({},{}) {}x{} {} [{:.2}{}]", it.col, it.fila, it.cw, it.ch, it.nombre, it.puntuacion, if it.incierto { "?" } else { "" }))
+            .collect();
+        crate::logs::debug(
+            "rust/ritual",
+            &format!(
+                "Escena {}x{} ({} filas): {} celdas ocupadas, {} cajas_marco, {} ítems [{}]",
+                escena.ancho,
+                escena.alto,
+                escena.cuadricula.filas,
+                n_ocupadas,
+                escena.cajas_marco.len(),
+                con_memoria.len(),
+                resumen.join(", "),
+            ),
+        );
         escena.items = con_memoria.clone();
         let res = ResultadoRitual {
             ancho: escena.ancho,
@@ -470,9 +488,12 @@ impl MotorRitual {
                 valor_min: info.valor * cantidad as f64,
                 valor_max: info.valor * cantidad as f64,
                 puntuacion: 1.0,
-                x: (escena.cuadricula.x0 + caja.col as f32 * escena.cuadricula.celda).round() as i32,
+                x: (escena.cuadricula.x0 + caja.col as f32 * escena.cuadricula.celda).round() as i32
+                    + if escena.cuadricula.filas == FILAS_VENDEDOR { 2 } else { 0 },
                 y: (escena.cuadricula.y0 + caja.fila as f32 * escena.cuadricula.celda).round() as i32,
-                ancho: (caja.cw as f32 * escena.cuadricula.celda).round() as i32,
+                ancho: ((caja.cw as f32 * escena.cuadricula.celda).round() as i32
+                    - if escena.cuadricula.filas == FILAS_VENDEDOR { 2 } else { 0 })
+                    .max(1),
                 alto: (caja.ch as f32 * escena.cuadricula.celda).round() as i32,
             };
             escena.items.push(nuevo.clone());
@@ -494,10 +515,101 @@ impl MotorRitual {
                 valor_min: info.valor * cantidad as f64,
                 valor_max: info.valor * cantidad as f64,
                 puntuacion: 1.0,
-                x: (escena.cuadricula.x0 + col as f32 * escena.cuadricula.celda).round() as i32,
+                x: (escena.cuadricula.x0 + col as f32 * escena.cuadricula.celda).round() as i32
+                    + if escena.cuadricula.filas == FILAS_VENDEDOR { 2 } else { 0 },
                 y: (escena.cuadricula.y0 + fila as f32 * escena.cuadricula.celda).round() as i32,
-                ancho: escena.cuadricula.celda.round() as i32,
+                ancho: (escena.cuadricula.celda.round() as i32
+                    - if escena.cuadricula.filas == FILAS_VENDEDOR { 2 } else { 0 })
+                    .max(1),
                 alto: escena.cuadricula.celda.round() as i32,
+            };
+            escena.items.push(nuevo.clone());
+            (false, nuevo)
+        } else if info.cw * info.ch > 1 {
+            // Objeto multicelda sin marco detectado: busca qué colocación válida de tamaño (cw, ch)
+            // contiene (col, fila) sin solapar otros ítems ni marcos, y elige la que mejor encaja con su icono.
+            let filas = escena.cuadricula.filas;
+            let c_min = col.saturating_sub(info.cw - 1);
+            let f_min = fila.saturating_sub(info.ch - 1);
+            let mut candidatas: Vec<(usize, usize)> = Vec::new();
+            for f0 in f_min..=fila {
+                if f0 + info.ch > filas {
+                    continue;
+                }
+                for c0 in c_min..=col {
+                    if c0 + info.cw > COLUMNAS {
+                        continue;
+                    }
+                    let mut ok = true;
+                    'celdas: for dy in 0..info.ch {
+                        for dx in 0..info.cw {
+                            if !escena.ocupadas[(f0 + dy) * COLUMNAS + (c0 + dx)] {
+                                ok = false;
+                                break 'celdas;
+                            }
+                        }
+                    }
+                    if !ok {
+                        continue;
+                    }
+                    let caja_cand = CajaMarco { col: c0, fila: f0, cw: info.cw, ch: info.ch };
+                    if escena.items.iter().any(|it| caja_cand.solapa(it.col, it.fila, it.cw, it.ch))
+                        || escena.cajas_marco.iter().any(|c| c.solapa(c0, f0, info.cw, info.ch))
+                    {
+                        continue;
+                    }
+                    candidatas.push((c0, f0));
+                }
+            }
+            if candidatas.is_empty() {
+                return None;
+            }
+            let (c0, f0) = if candidatas.len() == 1 {
+                candidatas[0]
+            } else {
+                let grid_w = COLUMNAS * RES_CELDA;
+                let refs = self
+                    .por_tamano
+                    .iter()
+                    .find(|((cw, ch), _)| *cw == info.cw && *ch == info.ch)
+                    .map(|(_, rs)| rs.as_slice())
+                    .unwrap_or(&[]);
+                candidatas
+                    .into_iter()
+                    .max_by(|&(ca, fa), &(cb, fb)| {
+                        let puntuar = |c: usize, f: usize| -> f32 {
+                            let sub = extraer_sub_rgb(&escena.mini_rgb, grid_w, c, f, info.cw, info.ch);
+                            let roi = describir_rgb(&sub, info.cw * RES_CELDA, info.ch * RES_CELDA);
+                            refs.iter()
+                                .filter(|r| r.idx_item == idx_item)
+                                .map(|r| puntuar_referencia(&roi, r))
+                                .fold(f32::NEG_INFINITY, f32::max)
+                        };
+                        puntuar(ca, fa).partial_cmp(&puntuar(cb, fb)).unwrap_or(std::cmp::Ordering::Equal)
+                    })
+                    .unwrap()
+            };
+            let nuevo = ItemDetectado {
+                col: c0,
+                fila: f0,
+                cw: info.cw,
+                ch: info.ch,
+                nombre: info.nombre.clone(),
+                tipo: info.tipo.clone(),
+                valor_unitario: info.valor,
+                cantidad: 1,
+                valor_total: info.valor,
+                incierto: false,
+                valor_min: info.valor,
+                valor_max: info.valor,
+                puntuacion: 1.0,
+                x: (escena.cuadricula.x0 + c0 as f32 * escena.cuadricula.celda).round() as i32
+                    + if escena.cuadricula.filas == FILAS_VENDEDOR { 2 } else { 0 },
+                y: (escena.cuadricula.y0 + f0 as f32 * escena.cuadricula.celda).round() as i32,
+                ancho: ((info.cw as f32 * escena.cuadricula.celda).round() as i32
+                    - if escena.cuadricula.filas == FILAS_VENDEDOR { 2 } else { 0 })
+                    .max(1),
+                alto: (info.ch as f32 * escena.cuadricula.celda).round() as i32,
             };
             escena.items.push(nuevo.clone());
             (false, nuevo)
@@ -758,6 +870,7 @@ impl MotorRitual {
                 let max_v = posibles.iter().map(valor).fold(v0, f64::max);
                 let incierto = max_v > (min_v * 2.5).max(VALOR_CALDERILLA / cantidad as f64);
 
+                let recorte_izq = if escena.cuadricula.filas == FILAS_VENDEDOR { 2 } else { 0 };
                 let info = &self.items[idx_ganador];
                 ItemDetectado {
                     col: p.col,
@@ -773,9 +886,9 @@ impl MotorRitual {
                     valor_min: min_v * cantidad as f64,
                     valor_max: max_v * cantidad as f64,
                     puntuacion: p.score,
-                    x: (escena.cuadricula.x0 + p.col as f32 * escena.cuadricula.celda).round() as i32,
+                    x: (escena.cuadricula.x0 + p.col as f32 * escena.cuadricula.celda).round() as i32 + recorte_izq,
                     y: (escena.cuadricula.y0 + p.fila as f32 * escena.cuadricula.celda).round() as i32,
-                    ancho: (p.cw as f32 * escena.cuadricula.celda).round() as i32,
+                    ancho: ((p.cw as f32 * escena.cuadricula.celda).round() as i32 - recorte_izq).max(1),
                     alto: (p.ch as f32 * escena.cuadricula.celda).round() as i32,
                 }
             })
@@ -1765,7 +1878,7 @@ pub fn detectar_cajas_marco(rgb: &[u8], ancho: usize, alto: usize, q: Cuadricula
                     }
                 }
             }
-            tl[idx] = total_tl >= 6 && warm_tl * 100 >= total_tl * 75;
+            tl[idx] = total_tl >= 6 && warm_tl * 100 >= total_tl * 70;
             br[idx] = total_br >= 6 && warm_br * 100 >= total_br * 70;
         }
     }
@@ -3014,5 +3127,86 @@ mod tests {
 
         let cajas = detectar_cajas_marco(&rgb, ancho, alto, q, &ocupadas);
         assert_eq!(cajas, vec![CajaMarco { col: 2, fila: 0, cw: 2, ch: 3 }]);
+    }
+
+    #[test]
+    fn resolver_y_aprender_descubre_multicelda_sin_marco() {
+        let mut motor = MotorRitual::default();
+        let pechera = crear_rgba(2, 3, 5.0);
+        motor.cargar_indice(
+            vec![EntradaIndice {
+                nombre: "Gloomform".into(),
+                tipo: "UniqueArmours".into(),
+                valor: 0.0025,
+                icono: "https://web.poecdn.com/GatheringGloom.png".into(),
+                cw: 2,
+                ch: 3,
+                rgba_b64: codificar_base64(&pechera),
+            }],
+            Vec::new(),
+        );
+
+        let grid_w = COLUMNAS * RES_CELDA;
+        let mini_rgb = vec![20u8; grid_w * FILAS_VENDEDOR * RES_CELDA * 3];
+        let mut ocupadas = vec![false; COLUMNAS * FILAS_VENDEDOR];
+        for f in 7..10 {
+            for c in 0..2 {
+                ocupadas[f * COLUMNAS + c] = true;
+            }
+        }
+        let escena = EscenaRitual {
+            ancho: 2000,
+            alto: 1123,
+            cuadricula: Cuadricula { x0: 323.0, y0: 287.0, celda: 54.8, filas: FILAS_VENDEDOR },
+            ocupadas,
+            pilas: vec![0; COLUMNAS * FILAS_VENDEDOR],
+            mini_rgb,
+            cajas_marco: Vec::new(),
+            items: Vec::new(),
+        };
+        motor.ultima = Some(escena);
+
+        let (res, _) = motor
+            .resolver_y_aprender(1, 8, &["Gloomform".into(), "Waxed Jacket".into()])
+            .expect("debe descubrir la pechera 2x3 aunque no tenga CajaMarco");
+        assert_eq!(res.items.len(), 1);
+        assert_eq!(res.items[0].nombre, "Gloomform");
+        assert_eq!((res.items[0].col, res.items[0].fila, res.items[0].cw, res.items[0].ch), (0, 7, 2, 3));
+    }
+
+    #[test]
+    fn detectar_cajas_marco_acepta_esquina_tl_al_70_por_ciento() {
+        let (ancho, alto) = (1000, 900);
+        let q = Cuadricula { x0: 100.0, y0: 100.0, celda: 55.0, filas: FILAS_VENDEDOR };
+        let mut rgb = vec![10u8; ancho * alto * 3];
+        let mut ocupadas = vec![false; COLUMNAS * FILAS_VENDEDOR];
+        for f in 7..10 {
+            for c in 0..2 {
+                ocupadas[f * COLUMNAS + c] = true;
+            }
+        }
+        let x_ini = q.x0.round() as usize;
+        let y_ini = (q.y0 + 7.0 * q.celda).round() as usize;
+        let x_fin = (q.x0 + 2.0 * q.celda).round() as usize;
+        let y_fin = (q.y0 + 10.0 * q.celda).round() as usize;
+        // Con celda 55: d_min=2, d_max=7, d_sum_max=9 -> 21 píxeles. Pintamos 15 cálidos (71.4%).
+        let mut pintados = 0usize;
+        for d1 in 2..=7 {
+            for d2 in 2..=7 {
+                if d1 + d2 > 9 {
+                    continue;
+                }
+                if pintados < 15 {
+                    let itl = ((y_ini + d2) * ancho + (x_ini + d1)) * 3;
+                    rgb[itl..itl + 3].copy_from_slice(&[165, 88, 34]);
+                    pintados += 1;
+                }
+                let ibr = ((y_fin - d2) * ancho + (x_fin - d1)) * 3;
+                rgb[ibr..ibr + 3].copy_from_slice(&[69, 33, 14]);
+            }
+        }
+
+        let cajas = detectar_cajas_marco(&rgb, ancho, alto, q, &ocupadas);
+        assert_eq!(cajas, vec![CajaMarco { col: 0, fila: 7, cw: 2, ch: 3 }]);
     }
 }

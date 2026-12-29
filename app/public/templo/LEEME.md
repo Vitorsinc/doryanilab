@@ -1,7 +1,7 @@
 # Temple Solver
 
 Copia sin modificar de [Temple Solver](https://github.com/HonorCodes/a-temple-solver), de HonorCodes, en el commit
-`45422652a713f40597ca743b122a71b6b4d27788` (2026-12-26). Licencia [MPL-2.0](LICENSE); los iconos de `assets/` son arte
+`00d6c4e8c7a2f346e90d263b0861d9dfc0cd3ca9` (2026-12-29). Licencia [MPL-2.0](LICENSE); los iconos de `assets/` son arte
 de _Path of Exile 2_, © Grinding Gear Games, y no están cubiertos por ella.
 
 Solo faltan sus tests, su `index.html` y su hoja de estilos. La página, los colores y el español los pone la app:

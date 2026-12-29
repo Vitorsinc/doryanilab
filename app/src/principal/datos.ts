@@ -44,7 +44,8 @@ import {
 import type { BuildPegada, BuildPlanificador } from '../pob-codigo';
 import { piezasDePob, piezasGuardadas, type CraftPob, type PiezaEquipada } from '../comparar-craft';
 import { alCambiarEquipado, compararBasica, huecosPosibles, leerEquipado } from '../equipado';
-import { type Divisas, monedaPreferida, Ninja, precioEn, redondear } from '../ninja';
+import { abreviar, type Divisas, monedaPreferida, Ninja, precioEn, redondear } from '../ninja';
+import { divisasConExchange } from '../runeshape';
 import {
   buscarMejoras, gruposDeMods, type HuecoMejora, type OpcionesMejora, precioParaTrade, type RespuestaPesosPob, sinEvitados, sinRepetidas,
   type EstadoPoesessid,
@@ -348,6 +349,7 @@ export interface ControladorPrincipal {
   actualizarMinFiltroTrade: (indice: number, valorTexto: string) => Filtro | undefined;
   actualizarMaxFiltroTrade: (indice: number, valorTexto: string) => Filtro | undefined;
   buscarEnTrade: () => Promise<void>;
+  calcularEnlaceWebTrade: () => string | undefined;
   buscarBase: () => Promise<void>;
   elegirModoBase: (ver: boolean) => void;
   buscarHistorialEnTrade: (indice: number) => Promise<void>;
@@ -498,6 +500,11 @@ export function leerCuentaPoeOverlay(storage: AlmacenamientoAjustes | undefined 
   } catch {
     return '';
   }
+}
+
+/** Indica si al abrir la app debe actualizarse Patrimonio automáticamente (solo con cuenta configurada). */
+export function debeActualizarStashAlInicio(cuentaPoe: string): boolean {
+  return cuentaPoe.trim().length > 0;
 }
 
 /** Guarda solo la clave `cuentaPoe` dentro del objeto JSON de localStorage ("ajustes"). */
@@ -1042,7 +1049,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       busqueda: busquedaTrade,
       comoBase: activo ? comoBase : null,
       enlaceWeb: calcularEnlaceWebTrade(),
-      divisas: ninja?.divisas,
+      divisas: ninja ? divisasConExchange(ninja) : undefined,
       ...(ofertasPob && ofertasPob.de === busquedaTrade ? { ofertasPob: { estado: ofertasPob.estado, mejoras: ofertasPob.mejoras } } : {}),
     });
   }
@@ -1245,11 +1252,12 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     const texto = (await textoCopiado(o).catch(() => undefined)) ?? o.textoJuego;
     const item = texto ? parsearItem(texto) : null;
     if (!item) return;
+    const enPrimaria = o.cantidad !== undefined && o.divisa ? ninja?.divisas.aPrimaria(o.cantidad, o.divisa) : undefined;
     const precio =
       o.cantidad !== undefined && o.divisa
-        ? ninja
-          ? precioEn(ninja.divisas, o.cantidad, o.divisa).texto
-          : `${o.cantidad} ${o.divisa}`
+        ? enPrimaria !== undefined && ninja
+          ? precioEn(ninja.divisas, enPrimaria, o.divisa).texto
+          : `${redondear(o.cantidad)} ${abreviar(o.divisa)}`
         : undefined;
     const nueva = entradaDeItem(item, { precio, fuentePrecio: 'trade', icono: o.icono });
     historial = anadirAlHistorial(historial, nueva);
@@ -1259,12 +1267,13 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
 
   /** Guarda en el historial el precio obtenido al consultar el trade para un item. */
   function registrarPrecioTrade(res: ResultadoTrade, objetivo: Item, n: Ninja): void {
-    const resumen = resumirOfertas(res.ofertas, n.divisas);
+    const divisas = divisasConExchange(n);
+    const resumen = resumirOfertas(res.ofertas, divisas);
     if (
       resumen.estimado !== undefined &&
       (objetivo.rareza === 'Rare' || objetivo.rareza === 'Magic' || objetivo.rareza === 'Normal' || objetivo.rareza === 'Gem')
     ) {
-      const precioFmt = precioEn(n.divisas, resumen.estimado, resumen.moneda).texto;
+      const precioFmt = precioEn(divisas, resumen.estimado, resumen.moneda).texto;
       historial = guardarPrecioTradeEnHistorial(historial, entradaDeItem(objetivo), precioFmt);
       guardarHistorial(historial);
       cb.alCambiarHistorial(historial);
@@ -1502,7 +1511,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     const filtros = crearFiltrosItem(t, objetivo, { tolerancia: 0, modoPrecio: 'rapido' });
     const res = await t.buscar(t.consulta(objetivo, filtros, { ...ajustesTrade, mismaBase: true, filtrarCategoria: true, filtrarRareza: false }));
     return {
-      precio: resumirOfertas(res.ofertas, n.divisas).estimado,
+      precio: resumirOfertas(res.ofertas, divisasConExchange(n)).estimado,
       total: res.total,
       enlace: res.enlace,
       sinReconocer: filtros.filter((f) => !f.propiedad && f.mod.tipo === 'explicit' && !f.statId).length,
@@ -1520,7 +1529,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     const ajustes = { ...leerAjustesTrade(), filtrarCategoria: true, filtrarRareza: false };
     const filtros = marcarPorPeso(crearFiltrosItem(t, objetivo, ajustes), objetivo, pool, variantes);
     const res = await t.buscar(t.consulta(objetivo, filtros, ajustes), 10, t.consulta(objetivo, filtros, { ...ajustes, web: true }));
-    const resumen = resumirOfertas(ofertasAjenas(res.ofertas, cuenta), n.divisas);
+    const resumen = resumirOfertas(ofertasAjenas(res.ofertas, cuenta), divisasConExchange(n));
     return {
       ...(resumen.estimado !== undefined ? { estimado: resumen.estimado } : {}),
       confianza: resumen.confianza,
@@ -1603,12 +1612,17 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
       const clave = p.captura?.id ?? `publicas:${cuentaPoe}`;
       valores.set(clave, { valor: (valores.get(clave)?.valor ?? 0) + p.valor, fecha: p.captura?.fecha ?? publicas?.fecha ?? '' });
     }
-    const antes = aportaciones.liga === ligaTrade ? aportaciones.valores : new Map<string, { valor: number; fecha: string }>();
-    const cambios = [...new Set([...antes.keys(), ...valores.keys()])].map((k): CambioFuente => ({
-      antes: antes.get(k),
-      valor: valores.get(k)?.valor ?? 0,
-      ajeno: motivo === 'correccion' || !valores.has(k),
-    }));
+    const primeraEnMemoria = aportaciones.liga !== ligaTrade;
+    const antes = primeraEnMemoria ? new Map<string, { valor: number; fecha: string }>() : aportaciones.valores;
+    // Al recargar la ventana (Ctrl+R), `aportaciones` empieza vacío en memoria: no emitir `cambios`
+    // o `ajustarBase` sumaría todo el Patrimonio otra vez a `base.total` en cada recarga.
+    const cambios = primeraEnMemoria
+      ? undefined
+      : [...new Set([...antes.keys(), ...valores.keys()])].map((k): CambioFuente => ({
+          antes: antes.get(k),
+          valor: valores.get(k)?.valor ?? 0,
+          ajeno: motivo === 'correccion' || !valores.has(k),
+        }));
     if (registrar) ligaPorRegistrar = null;
     // Sin apuntar el total, lo que cambie se compara en la próxima lectura con la última apuntada.
     if (registrar || aportaciones.liga !== ligaTrade) aportaciones = { liga: ligaTrade, valores };
@@ -2506,7 +2520,9 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   });
 
   // Cargar divisas reales, iconos estáticos de divisas y estado de PoB2 en segundo plano.
-  void refrescarDivisas();
+  void refrescarDivisas().finally(() => {
+    if (debeActualizarStashAlInicio(cuentaPoe)) void actualizarStash().catch(() => {});
+  });
   void cargarIconos(peticion).then(() => notificarTrade());
   void recargarEstadoPob();
   setInterval(() => void revisarPob().catch(() => {}), REVISAR_POB_MS);
@@ -2619,6 +2635,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     actualizarMinFiltroTrade,
     actualizarMaxFiltroTrade,
     buscarEnTrade,
+    calcularEnlaceWebTrade,
     buscarBase,
     elegirModoBase,
     buscarHistorialEnTrade,

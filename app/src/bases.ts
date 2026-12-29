@@ -12,6 +12,10 @@ export interface BasePob {
   subtipo?: string;
   /** Nivel de personaje que pide, para ordenar. */
   nivel?: number;
+  /** Propiedades base (daño físico, crítico, APS, armadura, evasión, ES, bloqueo). */
+  props?: string[];
+  /** Mod implícito de la base, si tiene. */
+  implicito?: string;
 }
 
 const CLASES: Record<string, string> = {
@@ -86,6 +90,11 @@ export const versionDatos = async (): Promise<string> => (await datos()).version
 
 export async function listarBasesIncluidas(): Promise<BasePob[]> {
   return (await datos()).bases;
+}
+
+export async function propiedadesDeBase(nombre: string): Promise<Pick<BasePob, 'props' | 'implicito'> | undefined> {
+  const b = (await datos()).bases.find((x) => x.nombre === nombre);
+  return b && (b.props?.length || b.implicito) ? { props: b.props, implicito: b.implicito } : undefined;
 }
 
 let cachePoolsPozo: Array<Pick<RespuestaModsPob, 'pool' | 'abyss'>> | undefined;

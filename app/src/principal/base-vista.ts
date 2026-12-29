@@ -1,28 +1,92 @@
-// Selector de base en Crafteo: clase, base y nivel de item.
+// Selector de base en Crafteo: clase, base (con imagen en cada opción) y nivel de item.
 import { tx } from '../i18n';
 import { claseDeBase, textoDeBase, type BasePob } from '../bases';
+import { iconoBase } from '../iconos-bases';
 import './base-vista.css';
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+function imgBase(nombre: string): string {
+  const url = iconoBase(nombre);
+  return url ? `<img class="base-ico" src="${esc(url)}" alt="" loading="lazy">` : '';
+}
+
 export function crearSelectorBase(contenedor: HTMLElement, usar: (texto: string) => void) {
   let porClase = new Map<string, BasePob[]>();
+  let claseActual = '';
+  let baseActual = '';
 
-  function opcionesBase(clase: string): string {
-    return (porClase.get(clase) ?? []).map((b) => `<option>${esc(b.nombre)}</option>`).join('');
+  const aplicar = () => {
+    const nivelInput = contenedor.querySelector<HTMLInputElement>('[name="nivel"]');
+    const nivel = Math.min(100, Math.max(1, Math.round(Number(nivelInput?.value)) || 82));
+    if (claseActual && baseActual) usar(textoDeBase(claseActual, baseActual, nivel));
+  };
+
+  function pintarMenuBases(): void {
+    const lista = porClase.get(claseActual) ?? [];
+    const menu = contenedor.querySelector<HTMLElement>('[data-base-menu]');
+    const trigger = contenedor.querySelector<HTMLElement>('[data-base-trigger]');
+    if (trigger) {
+      trigger.innerHTML = `${imgBase(baseActual)}<span class="base-trigger-txt">${esc(baseActual)}</span><span class="base-caret" aria-hidden="true">▾</span>`;
+    }
+    if (menu) {
+      menu.innerHTML = lista
+        .map(
+          (b) =>
+            `<button type="button" class="base-opcion${b.nombre === baseActual ? ' is-activo' : ''}" data-base-opcion="${esc(b.nombre)}">${imgBase(b.nombre)}<span>${esc(b.nombre)}</span></button>`,
+        )
+        .join('');
+    }
   }
 
   contenedor.addEventListener('change', (e) => {
-    const sel = e.target as HTMLSelectElement;
-    if (sel.name !== 'clase') return;
-    contenedor.querySelector<HTMLSelectElement>('[name="base"]')!.innerHTML = opcionesBase(sel.value);
+    const el = e.target as HTMLInputElement | HTMLSelectElement;
+    if (el.name === 'clase') {
+      claseActual = el.value;
+      baseActual = porClase.get(claseActual)?.[0]?.nombre ?? '';
+      pintarMenuBases();
+      aplicar();
+      return;
+    }
+    if (el.name === 'nivel') {
+      aplicar();
+    }
   });
+
   contenedor.addEventListener('click', (e) => {
-    if (!(e.target as HTMLElement).closest('button')) return;
-    const valor = (n: string) => contenedor.querySelector<HTMLInputElement>(`[name="${n}"]`)!.value;
-    const nivel = Math.min(100, Math.max(1, Math.round(Number(valor('nivel'))) || 82));
-    if (valor('base')) usar(textoDeBase(valor('clase'), valor('base'), nivel));
+    const target = e.target as HTMLElement;
+    const trigger = target.closest<HTMLElement>('[data-base-trigger]');
+    if (trigger) {
+      const menu = contenedor.querySelector<HTMLElement>('[data-base-menu]');
+      if (menu) {
+        const abrir = menu.hidden;
+        menu.hidden = !abrir;
+        trigger.setAttribute('aria-expanded', String(abrir));
+      }
+      return;
+    }
+    const opcion = target.closest<HTMLElement>('[data-base-opcion]');
+    if (opcion) {
+      baseActual = opcion.dataset.baseOpcion ?? '';
+      const menu = contenedor.querySelector<HTMLElement>('[data-base-menu]');
+      const btn = contenedor.querySelector<HTMLElement>('[data-base-trigger]');
+      if (menu) menu.hidden = true;
+      btn?.setAttribute('aria-expanded', 'false');
+      pintarMenuBases();
+      aplicar();
+      return;
+    }
   });
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement | null)?.closest?.('.base-picker')) return;
+      const menu = contenedor.querySelector<HTMLElement>('[data-base-menu]');
+      const btn = contenedor.querySelector<HTMLElement>('[data-base-trigger]');
+      if (menu) menu.hidden = true;
+      btn?.setAttribute('aria-expanded', 'false');
+    });
+  }
 
   return {
     cargar(bases: BasePob[], version: string): void {
@@ -35,11 +99,20 @@ export function crearSelectorBase(contenedor: HTMLElement, usar: (texto: string)
       }
       const clases = [...porClase.keys()].sort();
       contenedor.hidden = clases.length === 0;
-      contenedor.innerHTML = `<summary title="${tx`Datos del juego: ${esc(version)}`}">${tx`Elegir base`}</summary>
-        <div class="base-campos"><label>${tx`Clase`} <select name="clase">${clases.map((c) => `<option>${esc(c)}</option>`).join('')}</select></label>
-        <label>${tx`Base`} <select name="base">${opcionesBase(clases[0] ?? '')}</select></label>
+      claseActual = clases[0] ?? '';
+      baseActual = porClase.get(claseActual)?.[0]?.nombre ?? '';
+      contenedor.innerHTML = `<div class="base-campos" title="${tx`Datos del juego: ${esc(version)}`}">
+        <label>${tx`Clase`} <select name="clase">${clases.map((c) => `<option>${esc(c)}</option>`).join('')}</select></label>
+        <div class="base-campo-picker">
+          <span>${tx`Base`}</span>
+          <div class="base-picker">
+            <button type="button" class="base-trigger" data-base-trigger aria-expanded="false"></button>
+            <div class="base-menu" data-base-menu hidden></div>
+          </div>
+        </div>
         <label>iLvl <input name="nivel" type="number" min="1" max="100" value="82"></label>
-        <button type="button">${tx`Usar`}</button></div>`;
+      </div>`;
+      pintarMenuBases();
     },
   };
 }

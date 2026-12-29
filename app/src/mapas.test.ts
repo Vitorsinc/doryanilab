@@ -184,13 +184,16 @@ describe('evaluarMapa', () => {
     expect(ev.peligros).toBe(1);
   });
 
-  it('normaliza mapasPeligro preservando el array vacío y descartando ids desconocidos', () => {
+  it('normaliza mapasPeligro preservando el array vacío, migrando ids antiguos y descartando desconocidos', () => {
     expect(normalizarMapasPeligro(undefined)).toEqual(idsPeligroPorDefecto());
     expect(normalizarMapasPeligro([])).toEqual([]);
     expect(normalizarMapasPeligro(['maldicion', 'reflect', 'sin-regeneracion', 'maldicion', 'packs-extra', 'menos-frascos'])).toEqual([
-      'maldicion',
+      'maldicion-elemental',
+      'maldicion-enfeeble',
+      'maldicion-temporal',
       'menos-frascos',
     ]);
+    expect(normalizarMapasPeligro(['suelo-danino'])).toEqual(['suelo-elemental', 'suelo-mana']);
   });
 });
 
@@ -269,8 +272,11 @@ describe('texto para el buscador del stash', () => {
     expect(textos[0]).toMatch(/^"[^"]+"$/);
   });
 
-  it('con todos marcados respeta el límite y no pierde trozos', () => {
-    const esperados = evitables.flatMap((p) => p.busqueda!).sort();
+  it('con todos marcados respeta el límite y no pierde trozos (compactando las 3 maldiciones en cursed)', () => {
+    const esperados = [
+      ...evitables.filter((p) => !p.id.startsWith('maldicion-')).flatMap((p) => p.busqueda!),
+      'cursed',
+    ].sort();
     for (const limite of [50, 250]) {
       const textos = textosBuscadorStash(todos, limite);
       for (const t of textos) expect(t.length).toBeLessThanOrEqual(limite);
@@ -318,12 +324,12 @@ describe('buscador de mods a evitar', () => {
   const busca = (q: string) => buscarModsMapa(q).map((r) => [r.patron.id, r.lineas]);
 
   it('encuentra un mod por su texto en el juego y enseña su línea', () => {
-    expect(busca('elemental weakness')).toEqual([['maldicion', ['Players are periodically Cursed with Elemental Weakness']]]);
+    expect(busca('elemental weakness')).toEqual([['maldicion-elemental', ['Players are periodically Cursed with Elemental Weakness']]]);
     expect(busca('  WEAKNESS elemental ')).toEqual(busca('elemental weakness'));
   });
 
   it('encuentra también por el nombre de la app, sin tildes', () => {
-    expect(busca('maldicion en jug')).toEqual([['maldicion', []]]);
+    expect(busca('maldicion: enfeeble')).toEqual([['maldicion-enfeeble', []]]);
   });
 
   it('vacío los enseña todos; sin coincidencias, ninguno', () => {

@@ -33,6 +33,18 @@ import {
   type PlanGuardado,
   type ResultadoPlan,
 } from '../planificador';
+import {
+  aplicarRama,
+  buscarPasoOptimo,
+  claveEstado,
+  deshacerSeguimiento,
+  esObjetivoCompleto,
+  iniciarSeguimiento,
+  nodosRuta,
+  ramasSeguimiento,
+  type NodoRuta,
+  type SesionSeguimiento,
+} from '../blueprint-seguimiento';
 
 export type Compra =
   | { estado: 'libre' }
@@ -66,6 +78,125 @@ interface AccionesPlan {
 const maxPorLado = (c: EstadoCrafteo): number => maxAfijosPorLado('Rare', c.item.clase);
 const maxMods = (c: EstadoCrafteo): number => Math.min(MAX_OBJETIVOS, 2 * maxPorLado(c));
 let compartirAbierto = false;
+let seguimientoAbierto = false;
+let seguimientoClave = '';
+let sesionSeguimiento: SesionSeguimiento | null = null;
+
+function claveSeguimiento(d: DatosPlan, objetivos: ObjetivoPlan[]): string {
+  return `${d.crafteo.modsPob.base}|${objetivos.map((o) => `${o.tipo}:${o.grupo}:${o.tierMin}`).join(',')}`;
+}
+
+function renderNodoBlueprint(
+  nodo: NodoRuta,
+  d: DatosPlan,
+  nObj: number,
+  desc: DescripcionMoneda,
+  activo: boolean,
+  interactivo: boolean,
+): string {
+  const { paso, ramas } = nodo;
+  const rarezaCls = paso.estado.rareza.toLowerCase();
+  const usosTxt = paso.usos >= 10 ? `${Math.round(paso.usos)}×` : `${formatearUno(paso.usos)}×`;
+
+  const ramasHtml = ramas
+    .map((r) => {
+      const probHtml = r.prob !== undefined ? `<strong class="bp-prob num">${esc(formatearProbabilidad(r.prob))}</strong>` : '';
+      const sigHtml = r.siguienteAccion ? `<span class="bp-sig c-muted">${tx`Siguiente`}: ${esc(r.siguienteAccion)}</span>` : '';
+      const inner = `<div class="bp-rama-cab">${probHtml}<span class="bp-rama-txt">${esc(r.etiqueta)}</span></div>${sigHtml}`;
+      if (interactivo) {
+        return `<button type="button" class="bp-rama is-${r.tipo} is-click" data-plan="seguir-rama" data-rama-id="${esc(r.id)}">${inner}</button>`;
+      }
+      return `<div class="bp-rama is-${r.tipo}">${inner}</div>`;
+    })
+    .join('');
+
+  return `<div class="bp-nodo${activo ? ' is-activo' : ''}" data-bp-estado="${esc(nodo.clave)}">
+    <div class="bp-estado">
+      <span class="bp-rareza is-${rarezaCls}">${esc(paso.estado.rareza)}</span>
+      <div class="bp-estado-txt">${esc(textoEstado(paso.estado, nObj))}</div>
+      <div class="bp-usos c-muted">${tx`${usosTxt} de media`}</div>
+    </div>
+    <span class="bp-flecha" aria-hidden="true">→</span>
+    <div class="bp-accion${paso.reinicio ? ' is-reinicio' : ''}">
+      <div class="bp-accion-cab">${imagenesMonedas(paso.monedas, d.icono, desc)}<strong>${esc(paso.accion)}</strong></div>
+      <div class="bp-accion-coste num">${conIcono(d.formatear(paso.coste), d.icono)}</div>
+    </div>
+    <span class="bp-flecha" aria-hidden="true">→</span>
+    <div class="bp-ramas">${ramasHtml}</div>
+  </div>`;
+}
+
+function renderArbolBlueprintHtml(d: DatosPlan, objetivos: ObjetivoPlan[], desc: DescripcionMoneda): string {
+  const res = d.resultado;
+  if (!esResultadoOk(res) || !objetivos.length) return '';
+
+  const clave = claveSeguimiento(d, objetivos);
+  if (clave !== seguimientoClave) {
+    seguimientoClave = clave;
+    sesionSeguimiento = null;
+    seguimientoAbierto = false;
+  }
+
+  const maxLado = maxPorLado(d.crafteo);
+  const nObj = objetivos.length;
+  const etiquetas = objetivos.map((o) => etiquetaObjetivo(d.crafteo, o));
+  const arbol = nodosRuta(res, objetivos, maxLado, 6, etiquetas);
+
+  if (seguimientoAbierto && !sesionSeguimiento) {
+    sesionSeguimiento = iniciarSeguimiento(res);
+  }
+  const sesion = seguimientoAbierto ? sesionSeguimiento : null;
+  const completo = sesion ? esObjetivoCompleto(sesion.actual, nObj) : false;
+  const pasoActivo = sesion && !completo ? buscarPasoOptimo(res, sesion.actual) : undefined;
+  const claveActiva = pasoActivo ? claveEstado(pasoActivo.estado) : '';
+
+  const barraHtml = seguimientoAbierto && sesion
+    ? `<div class="bp-dock">
+        <div class="bp-dock-stats">
+          <span>${tx`Usos`}: <strong class="num">${sesion.historial.length}</strong></span>
+          <span>${tx`Bases`}: <strong class="num">${sesion.basesUsadas}</strong></span>
+          <span>${tx`Gastado`}: <strong class="num">${conIcono(d.formatear(sesion.gastoAcumulado), d.icono)}</strong></span>
+        </div>
+        <div class="bp-dock-acciones">
+          <button type="button" data-plan="seguir-deshacer"${sesion.historial.length ? '' : ' disabled'}>${tx`Deshacer`}</button>
+          <button type="button" data-plan="seguir-reiniciar">${tx`Reiniciar`}</button>
+          <button type="button" data-plan="seguir-cerrar">${tx`Salir`}</button>
+        </div>
+      </div>`
+    : `<div class="bp-cab">
+        <div class="bp-leyenda">
+          <span><i class="bp-dot is-accion"></i>${tx`Hacer`}</span>
+          <span><i class="bp-dot is-exito"></i>${tx`Acierto`}</span>
+          <span><i class="bp-dot is-neutro"></i>${tx`Neutro`}</span>
+          <span><i class="bp-dot is-reinicio"></i>${tx`Nueva base`}</span>
+        </div>
+        <button type="button" class="bp-btn-seguir" data-plan="seguir-abrir">${tx`Seguir paso a paso`}</button>
+      </div>`;
+
+  const bannerCompleto = completo
+    ? `<div class="plan-seguir-exito">${tx`¡Objetivos conseguidos!`}</div>`
+    : '';
+
+  const principalesHtml = arbol.principales
+    .map((n) => renderNodoBlueprint(n, d, nObj, desc, seguimientoAbierto && n.clave === claveActiva, seguimientoAbierto && n.clave === claveActiva))
+    .join('');
+
+  const ocultosHtml = arbol.ocultos.length
+    ? `<details class="bp-mas"${seguimientoAbierto && arbol.ocultos.some((n) => n.clave === claveActiva) ? ' open' : ''}>
+        <summary>${tx`Ver ${arbol.ocultos.length} situaciones más`}</summary>
+        <div class="bp-lista">${arbol.ocultos
+          .map((n) => renderNodoBlueprint(n, d, nObj, desc, seguimientoAbierto && n.clave === claveActiva, seguimientoAbierto && n.clave === claveActiva))
+          .join('')}</div>
+      </details>`
+    : '';
+
+  return `<div class="bp-contenedor${seguimientoAbierto ? ' is-spotlight' : ''}" data-plan-zona="blueprint">
+    ${barraHtml}
+    ${bannerCompleto}
+    <div class="bp-lista">${principalesHtml}</div>
+    ${ocultosHtml}
+  </div>`;
+}
 
 export const esc = (s: unknown): string =>
   String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -304,8 +435,7 @@ function renderPanelIzquierdo(
     const sigTxt = res.completo || res.siguiente ? textoSiguiente(res) : '';
     const claseSig = res.completo ? ' is-completo' : res.siguiente?.reinicio ? ' is-reinicio' : '';
     const sigHtml = sigTxt ? `<div class="plan-siguiente${claseSig}">${imagenesMonedas(res.siguiente?.monedas ?? [], d.icono, desc)}${esc(sigTxt)}</div>` : '';
-    const nObj = objetivos.length || d.plan?.objetivos.length || 0;
-    rutaHtml = `${sigHtml}${pasosHtml(res.pasos, nObj, d.formatear, d.icono, desc)}`;
+    rutaHtml = `${sigHtml}${renderArbolBlueprintHtml(d, objetivos, desc)}`;
   }
 
   return `
@@ -326,6 +456,10 @@ function renderPanelIzquierdo(
       <div class="plan-controles">
         <label class="plan-campo is-mod">
           <span>${tx`Mod`}</span>
+          <div class="plan-mod-buscador">
+            <input type="search" class="plan-mod-input" data-plan="buscar-mod" placeholder="${tx`Escribe para buscar un mod…`}" value="${esc(grupoInicial?.etiqueta ?? '')}" autocomplete="off"${puedeAnadir ? '' : ' disabled'}>
+            <div class="plan-mod-resultados" data-plan-zona="resultados-mod" hidden></div>
+          </div>
           <select data-plan="grupo"${puedeAnadir ? '' : ' disabled'}>
             ${optgroupsHtml || `<option value="" disabled selected>${tx`Sin mods disponibles`}</option>`}
           </select>
@@ -603,6 +737,21 @@ export function conectarPlan(contenedor: HTMLElement, acciones: AccionesPlan): v
     if (!target || !contenedor.contains(target)) return;
 
     const accion = target.dataset.plan;
+    if (accion === 'elegir-mod') {
+      const valor = target.dataset.valor;
+      const selGrupo = contenedor.querySelector<HTMLSelectElement>('select[data-plan="grupo"]');
+      const inputMod = contenedor.querySelector<HTMLInputElement>('input[data-plan="buscar-mod"]');
+      const listaRes = contenedor.querySelector<HTMLElement>('[data-plan-zona="resultados-mod"]');
+      if (valor && selGrupo) {
+        selGrupo.value = valor;
+        selGrupo.dispatchEvent(new Event('change', { bubbles: true }));
+        const opt = selGrupo.selectedOptions[0];
+        if (inputMod && opt) inputMod.value = opt.textContent ?? '';
+      }
+      if (listaRes) listaRes.hidden = true;
+      return;
+    }
+
     if (accion === 'enlace') {
       e.preventDefault();
       const url = target.dataset.url;
@@ -613,6 +762,42 @@ export function conectarPlan(contenedor: HTMLElement, acciones: AccionesPlan): v
     if (accion === 'comprar-material') {
       const { moneda, cantidad } = target.dataset;
       if (moneda) act.comprarMaterial(moneda, Number(cantidad));
+      return;
+    }
+
+    if (
+      accion === 'seguir-abrir' ||
+      accion === 'seguir-cerrar' ||
+      accion === 'seguir-deshacer' ||
+      accion === 'seguir-reiniciar' ||
+      accion === 'seguir-rama'
+    ) {
+      const d = act.datos();
+      if (!d || !esResultadoOk(d.resultado)) return;
+      const planActivo = coincidePlan(d.plan, d.crafteo) ? d.plan : null;
+      const objetivos = planActivo ? planActivo.objetivos : [];
+      if (!objetivos.length) return;
+      if (accion === 'seguir-abrir') {
+        seguimientoAbierto = true;
+        if (!sesionSeguimiento) sesionSeguimiento = iniciarSeguimiento(d.resultado);
+      } else if (accion === 'seguir-cerrar') {
+        seguimientoAbierto = false;
+      } else if (accion === 'seguir-reiniciar') {
+        sesionSeguimiento = iniciarSeguimiento(d.resultado);
+      } else if (accion === 'seguir-deshacer' && sesionSeguimiento) {
+        sesionSeguimiento = deshacerSeguimiento(sesionSeguimiento);
+      } else if (accion === 'seguir-rama' && sesionSeguimiento) {
+        const paso = buscarPasoOptimo(d.resultado, sesionSeguimiento.actual);
+        const etiquetas = objetivos.map((o) => etiquetaObjetivo(d.crafteo, o));
+        const ramas = ramasSeguimiento(sesionSeguimiento.actual, objetivos, maxPorLado(d.crafteo), paso, etiquetas);
+        const rama = ramas.find((r) => r.id === target.dataset.ramaId);
+        if (rama) sesionSeguimiento = aplicarRama(sesionSeguimiento, rama, paso);
+      }
+      const zona = contenedor.querySelector<HTMLElement>('[data-plan-zona="blueprint"]');
+      if (zona) {
+        const desc: DescripcionMoneda = (m) => descripcionMoneda(m, d.crafteo.modsPob, ilvlDe(d.crafteo));
+        zona.outerHTML = renderArbolBlueprintHtml(d, objetivos, desc);
+      }
       return;
     }
 
@@ -762,6 +947,64 @@ export function conectarPlan(contenedor: HTMLElement, acciones: AccionesPlan): v
       });
     }
   });
+
+  const pintarResultadosMod = (texto: string, mostrarTodos = false): void => {
+    const selGrupo = contenedor.querySelector<HTMLSelectElement>('select[data-plan="grupo"]');
+    const listaRes = contenedor.querySelector<HTMLElement>('[data-plan-zona="resultados-mod"]');
+    if (!selGrupo || !listaRes) return;
+    const palabras = mostrarTodos ? [] : texto.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const opciones = [...selGrupo.options].filter((o) => !o.disabled && o.value);
+    const filtradas = palabras.length
+      ? opciones.filter((o) => {
+          const t = (o.textContent ?? '').toLowerCase();
+          return palabras.every((p) => t.includes(p));
+        })
+      : opciones;
+    const visibles = filtradas.slice(0, 30);
+    if (!visibles.length) {
+      listaRes.innerHTML = `<div class="plan-mod-vacio c-muted">${tx`Sin coincidencias`}</div>`;
+    } else {
+      listaRes.innerHTML = visibles
+        .map((o) => {
+          const tipo: TipoAfijoPob = o.value.startsWith('Prefix:') ? 'Prefix' : 'Suffix';
+          const activo = o.value === selGrupo.value ? ' is-activo' : '';
+          return `<button type="button" class="plan-mod-opcion${activo}" data-plan="elegir-mod" data-valor="${esc(o.value)}">${ladoHtml(tipo)}<span>${esc(o.textContent ?? '')}</span></button>`;
+        })
+        .join('');
+    }
+    listaRes.hidden = false;
+  };
+
+  contenedor.addEventListener('focusin', (e) => {
+    const input = (e.target as HTMLElement | null)?.closest<HTMLInputElement>('input[data-plan="buscar-mod"]');
+    if (!input || !contenedor.contains(input)) return;
+    input.select();
+    pintarResultadosMod('', true);
+  });
+
+  contenedor.addEventListener('input', (e) => {
+    const input = (e.target as HTMLElement | null)?.closest<HTMLInputElement>('input[data-plan="buscar-mod"]');
+    if (!input || !contenedor.contains(input)) return;
+    pintarResultadosMod(input.value, false);
+  });
+
+  contenedor.addEventListener('keydown', (e) => {
+    const input = (e.target as HTMLElement | null)?.closest<HTMLInputElement>('input[data-plan="buscar-mod"]');
+    if (!input || !contenedor.contains(input)) return;
+    if (e.key === 'Escape') {
+      const listaRes = contenedor.querySelector<HTMLElement>('[data-plan-zona="resultados-mod"]');
+      if (listaRes) listaRes.hidden = true;
+    }
+  });
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('click', (e) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.('.plan-mod-buscador')) return;
+      const listaRes = contenedor.querySelector<HTMLElement>('[data-plan-zona="resultados-mod"]');
+      if (listaRes) listaRes.hidden = true;
+    });
+  }
 
   contenedor.addEventListener('change', (e) => {
     const act = conectados.get(contenedor);

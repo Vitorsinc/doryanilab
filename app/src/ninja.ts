@@ -125,15 +125,16 @@ export function abreviar(id: string): string {
 }
 
 export function redondear(n: number): string {
-  const d = n >= 100 ? 0 : n >= 10 ? 1 : 2;
-  return Number(n.toFixed(d)).toLocaleString(LOCAL);
+  const a = Math.abs(n);
+  const d = a >= 100 ? 0 : a >= 10 ? 1 : a > 0 && a < 0.01 ? 4 : 2;
+  return Number(n.toFixed(d)).toLocaleString(LOCAL, { maximumFractionDigits: d });
 }
 
 /** Como `redondear`, con los miles abreviados para donde hay poco sitio: «184», «1,2k», «12k». */
 export function redondearCorto(n: number): string {
-  if (n < 999.5) return redondear(n);
+  if (Math.abs(n) < 999.5) return redondear(n);
   const miles = n / 1000;
-  return `${Number(miles.toFixed(miles >= 9.95 ? 0 : 1)).toLocaleString(LOCAL)}k`;
+  return `${Number(miles.toFixed(Math.abs(miles) >= 9.95 ? 0 : 1)).toLocaleString(LOCAL)}k`;
 }
 
 export interface PrecioNinja {
@@ -312,10 +313,15 @@ export class Ninja {
     this.cargadoExchange ??= (async () => {
       // Currency primero: trae las divisas de referencia y su cambio.
       await this.cargarDivisas();
+      let ok = this.exchange.size > 0;
       await enLotes(TIPOS_EXCHANGE.slice(1), 3, async (tipo) => {
         const cuerpo = await this.get('exchange/current/overview', tipo);
-        if (cuerpo) this.indexarExchange(tipo, cuerpo);
+        if (cuerpo) {
+          this.indexarExchange(tipo, cuerpo);
+          ok = true;
+        }
       });
+      if (!ok) this.cargadoExchange = undefined;
     })();
     return this.cargadoExchange;
   }
@@ -325,6 +331,7 @@ export class Ninja {
     this.cargadoDivisas ??= (async () => {
       const c = await this.get('exchange/current/overview', 'Currency');
       if (c) this.indexarExchange('Currency', c);
+      else this.cargadoDivisas = undefined;
     })();
     return this.cargadoDivisas;
   }
@@ -332,10 +339,15 @@ export class Ninja {
   cargarUnicos(): Promise<void> {
     this.cargadoUnicos ??= (async () => {
       await this.cargarDivisas(); // para medir en exalted el cambio de los baratos
+      let ok = false;
       await enLotes([...TIPOS_UNICOS], 3, async (tipo) => {
         const cuerpo = await this.get('stash/current/item/overview', tipo);
-        if (cuerpo) this.indexarUnicos(tipo, cuerpo);
+        if (cuerpo) {
+          this.indexarUnicos(tipo, cuerpo);
+          ok = true;
+        }
       });
+      if (!ok) this.cargadoUnicos = undefined;
     })();
     return this.cargadoUnicos;
   }
