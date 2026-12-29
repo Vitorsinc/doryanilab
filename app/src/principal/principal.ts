@@ -3908,9 +3908,9 @@ traducirPagina();
     if (huecosEl) huecosEl.hidden = !listo;
     // De estas cifras sale la marca del menú lateral: sin item, ninguna.
     if (!listo) for (const c of [preCount, sufCount]) if (c) c.textContent = "";
-    const sinItem = !est || est.estado === "sin-item";
+    const ocultarCabecera = !est || est.estado === "sin-item" || est.estado === "no-crafteable";
     const headerBar = document.getElementById("craft-header-bar");
-    if (headerBar) headerBar.hidden = sinItem;
+    if (headerBar) headerBar.hidden = ocultarCabecera;
     const ponerEstadoSimple = (titulo, notaHtml, itemRef = null) => {
       if (iconEl) {
         iconEl.hidden = !itemRef;
