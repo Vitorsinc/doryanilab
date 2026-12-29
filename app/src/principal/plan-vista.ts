@@ -455,6 +455,10 @@ function renderPanelIzquierdo(
       <div class="plan-controles">
         <label class="plan-campo is-mod">
           <span>${tx`Mod`}</span>
+          <div class="plan-mod-buscador">
+            <input type="search" class="plan-mod-input" data-plan="buscar-mod" placeholder="${tx`Escribe para buscar un mod…`}" value="${esc(grupoInicial?.etiqueta ?? '')}" autocomplete="off"${puedeAnadir ? '' : ' disabled'}>
+            <div class="plan-mod-resultados" data-plan-zona="resultados-mod" hidden></div>
+          </div>
           <select data-plan="grupo"${puedeAnadir ? '' : ' disabled'}>
             ${optgroupsHtml || `<option value="" disabled selected>${tx`Sin mods disponibles`}</option>`}
           </select>
@@ -732,6 +736,21 @@ export function conectarPlan(contenedor: HTMLElement, acciones: AccionesPlan): v
     if (!target || !contenedor.contains(target)) return;
 
     const accion = target.dataset.plan;
+    if (accion === 'elegir-mod') {
+      const valor = target.dataset.valor;
+      const selGrupo = contenedor.querySelector<HTMLSelectElement>('select[data-plan="grupo"]');
+      const inputMod = contenedor.querySelector<HTMLInputElement>('input[data-plan="buscar-mod"]');
+      const listaRes = contenedor.querySelector<HTMLElement>('[data-plan-zona="resultados-mod"]');
+      if (valor && selGrupo) {
+        selGrupo.value = valor;
+        selGrupo.dispatchEvent(new Event('change', { bubbles: true }));
+        const opt = selGrupo.selectedOptions[0];
+        if (inputMod && opt) inputMod.value = opt.textContent ?? '';
+      }
+      if (listaRes) listaRes.hidden = true;
+      return;
+    }
+
     if (accion === 'enlace') {
       e.preventDefault();
       const url = target.dataset.url;
@@ -926,6 +945,64 @@ export function conectarPlan(contenedor: HTMLElement, acciones: AccionesPlan): v
       });
     }
   });
+
+  const pintarResultadosMod = (texto: string, mostrarTodos = false): void => {
+    const selGrupo = contenedor.querySelector<HTMLSelectElement>('select[data-plan="grupo"]');
+    const listaRes = contenedor.querySelector<HTMLElement>('[data-plan-zona="resultados-mod"]');
+    if (!selGrupo || !listaRes) return;
+    const palabras = mostrarTodos ? [] : texto.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const opciones = [...selGrupo.options].filter((o) => !o.disabled && o.value);
+    const filtradas = palabras.length
+      ? opciones.filter((o) => {
+          const t = (o.textContent ?? '').toLowerCase();
+          return palabras.every((p) => t.includes(p));
+        })
+      : opciones;
+    const visibles = filtradas.slice(0, 30);
+    if (!visibles.length) {
+      listaRes.innerHTML = `<div class="plan-mod-vacio c-muted">${tx`Sin coincidencias`}</div>`;
+    } else {
+      listaRes.innerHTML = visibles
+        .map((o) => {
+          const tipo: TipoAfijoPob = o.value.startsWith('Prefix:') ? 'Prefix' : 'Suffix';
+          const activo = o.value === selGrupo.value ? ' is-activo' : '';
+          return `<button type="button" class="plan-mod-opcion${activo}" data-plan="elegir-mod" data-valor="${esc(o.value)}">${ladoHtml(tipo)}<span>${esc(o.textContent ?? '')}</span></button>`;
+        })
+        .join('');
+    }
+    listaRes.hidden = false;
+  };
+
+  contenedor.addEventListener('focusin', (e) => {
+    const input = (e.target as HTMLElement | null)?.closest<HTMLInputElement>('input[data-plan="buscar-mod"]');
+    if (!input || !contenedor.contains(input)) return;
+    input.select();
+    pintarResultadosMod('', true);
+  });
+
+  contenedor.addEventListener('input', (e) => {
+    const input = (e.target as HTMLElement | null)?.closest<HTMLInputElement>('input[data-plan="buscar-mod"]');
+    if (!input || !contenedor.contains(input)) return;
+    pintarResultadosMod(input.value, false);
+  });
+
+  contenedor.addEventListener('keydown', (e) => {
+    const input = (e.target as HTMLElement | null)?.closest<HTMLInputElement>('input[data-plan="buscar-mod"]');
+    if (!input || !contenedor.contains(input)) return;
+    if (e.key === 'Escape') {
+      const listaRes = contenedor.querySelector<HTMLElement>('[data-plan-zona="resultados-mod"]');
+      if (listaRes) listaRes.hidden = true;
+    }
+  });
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('click', (e) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.('.plan-mod-buscador')) return;
+      const listaRes = contenedor.querySelector<HTMLElement>('[data-plan-zona="resultados-mod"]');
+      if (listaRes) listaRes.hidden = true;
+    });
+  }
 
   contenedor.addEventListener('change', (e) => {
     const act = conectados.get(contenedor);

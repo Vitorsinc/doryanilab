@@ -2725,5 +2725,7 @@
   "Neutro": "No gain",
   "Nueva base": "New base",
   "Ver {0} situaciones más": "Show {0} more situations",
-  "Salir": "Stop following"
+  "Salir": "Stop following",
+  "Escribe para buscar un mod…": "Type to search for a mod…",
+  "Sin coincidencias": "No matches"
 }
