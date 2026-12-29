@@ -13,25 +13,30 @@
 
 .base-campos {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 10px 16px;
+  gap: 8px 10px;
 }
 
 .base-campos label,
 .base-campo-picker {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  white-space: nowrap;
 }
 
 .base-campos input {
-  width: 64px;
-  padding: 4px 8px;
+  width: 56px;
+  padding: 4px 6px;
   color: var(--text-main);
   background: var(--bg-control);
   border: 1px solid var(--border-bronze);
   border-radius: var(--t-radius, var(--radius));
+}
+
+.base-campos > button {
+  flex-shrink: 0;
 }
 
 .base-picker {
@@ -42,9 +47,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 8px;
-  min-width: 190px;
-  padding: 4px 10px;
+  gap: 6px;
+  min-width: 145px;
+  max-width: 210px;
+  padding: 4px 8px;
   color: var(--text-main);
   background: var(--bg-control);
   border: 1px solid var(--border-bronze);
@@ -55,6 +61,9 @@
 .base-trigger-txt {
   flex: 1;
   text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .base-caret {
