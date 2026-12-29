@@ -339,7 +339,7 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
       'data-craft-panel',
       tab,
     );
-    document.getElementById('craft-item-panel')?.classList.toggle('is-subtab-hidden', tab !== 'planificador');
+    document.getElementById('craft-top-row')?.classList.toggle('is-subtab-hidden', tab !== 'planificador');
     if (tab !== 'planificador') {
       const panelGuardados = document.getElementById('craft-guardados');
       if (panelGuardados) panelGuardados.hidden = true;
