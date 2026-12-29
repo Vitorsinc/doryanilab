@@ -1,8 +1,8 @@
 /* Selector de base: barra superior siempre visible con iconos de cada base. */
 .craft-base {
-  margin-bottom: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border-subtle);
+  margin: 0;
+  padding: 0;
+  border: none;
   font-size: var(--fs-sm);
   color: var(--text-muted);
 }

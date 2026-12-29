@@ -2,7 +2,8 @@
 
 /* ---- Item con el que se trabaja y su base ---- */
 #craft-item-panel { margin-bottom: 14px; }
-#craft-item-panel .craft-header-bar { margin-bottom: 0; justify-content: flex-start; gap: 16px 24px; text-align: left; }
+#craft-item-panel { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; }
+#craft-item-panel .craft-header-bar { margin-bottom: 0; justify-content: flex-start; gap: 12px 18px; text-align: left; }
 #craft-item-title { font-family: var(--font-display); font-size: var(--fs-md); }
 #craft-affix-note { margin-top: 2px; font-size: var(--fs-sm); }
 #craft-item-icon[hidden],
