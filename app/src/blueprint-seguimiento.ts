@@ -119,6 +119,7 @@ export function ramasSeguimiento(
   objetivos: readonly ObjetivoPlan[],
   maxLado: number,
   paso?: PasoPlan,
+  etiquetas?: readonly string[],
 ): RamaSeguimiento[] {
   if (esObjetivoCompleto(estado, objetivos.length)) return [];
 
@@ -144,7 +145,7 @@ export function ramasSeguimiento(
     if (nPre > maxLado || nSuf > maxLado) continue;
     ramas.push({
       id: `obj-${i}`,
-      etiqueta: tx`Salió ${obj.grupo} (T${obj.tierMin}+)`,
+      etiqueta: tx`Salió ${etiquetas?.[i] || obj.grupo} (T${obj.tierMin}+)`,
       tipo: 'exito',
       siguiente: {
         ...estado,
@@ -259,6 +260,7 @@ export function nodosRuta(
   objetivos: readonly ObjetivoPlan[],
   maxLado: number,
   maxPrincipales = 6,
+  etiquetas?: readonly string[],
 ): ArbolRuta {
   const vistos = new Set<string>();
   const todos: NodoRuta[] = [];
@@ -268,7 +270,7 @@ export function nodosRuta(
     if (vistos.has(clave)) continue;
     vistos.add(clave);
 
-    const ramasBase = ramasSeguimiento(paso.estado, objetivos, maxLado, paso);
+    const ramasBase = ramasSeguimiento(paso.estado, objetivos, maxLado, paso, etiquetas);
     const numExitos = ramasBase.filter((r) => r.tipo === 'exito').length;
     const probExito = paso.probObjetivo > 0 && numExitos > 0 ? paso.probObjetivo / numExitos : undefined;
     const numNeutros = ramasBase.filter((r) => r.tipo === 'neutro').length;

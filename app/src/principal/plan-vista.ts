@@ -139,7 +139,8 @@ function renderArbolBlueprintHtml(d: DatosPlan, objetivos: ObjetivoPlan[], desc:
 
   const maxLado = maxPorLado(d.crafteo);
   const nObj = objetivos.length;
-  const arbol = nodosRuta(res, objetivos, maxLado);
+  const etiquetas = objetivos.map((o) => etiquetaObjetivo(d.crafteo, o));
+  const arbol = nodosRuta(res, objetivos, maxLado, 6, etiquetas);
 
   if (seguimientoAbierto && !sesionSeguimiento) {
     sesionSeguimiento = iniciarSeguimiento(res);
@@ -787,7 +788,8 @@ export function conectarPlan(contenedor: HTMLElement, acciones: AccionesPlan): v
         sesionSeguimiento = deshacerSeguimiento(sesionSeguimiento);
       } else if (accion === 'seguir-rama' && sesionSeguimiento) {
         const paso = buscarPasoOptimo(d.resultado, sesionSeguimiento.actual);
-        const ramas = ramasSeguimiento(sesionSeguimiento.actual, objetivos, maxPorLado(d.crafteo), paso);
+        const etiquetas = objetivos.map((o) => etiquetaObjetivo(d.crafteo, o));
+        const ramas = ramasSeguimiento(sesionSeguimiento.actual, objetivos, maxPorLado(d.crafteo), paso, etiquetas);
         const rama = ramas.find((r) => r.id === target.dataset.ramaId);
         if (rama) sesionSeguimiento = aplicarRama(sesionSeguimiento, rama, paso);
       }
