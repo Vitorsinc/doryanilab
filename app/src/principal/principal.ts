@@ -3760,7 +3760,8 @@ traducirPagina();
       }
     ];
 
-    document.getElementById("craft-currency-body").innerHTML = rows
+    const currBodyDemo = document.getElementById("craft-currency-body");
+    if (currBodyDemo) currBodyDemo.innerHTML = rows
       .map((r) => {
         const iconsHtml = r.icons.map((ic) => icono(ic, 32)).join('<span class="icon-combo-plus">+</span>');
         return `
