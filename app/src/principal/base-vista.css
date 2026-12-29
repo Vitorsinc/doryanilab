@@ -104,16 +104,17 @@
   background: none;
   box-shadow: none;
   color: var(--text-main);
+  font-family: inherit;
   font-size: var(--fs-sm);
   cursor: pointer;
 }
 
 .base-opcion:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--bg-control-hover);
 }
 
 .base-opcion.is-activo {
-  background: none;
+  background: var(--t-accent-soft);
   color: var(--text-strong);
   font-weight: 600;
 }
