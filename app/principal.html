@@ -389,12 +389,10 @@
                     <!-- Rellenado por JS -->
                   </div>
                   <form class="fav-add-form" id="fav-add-form" aria-label="Añadir favorito">
-                    <input type="text" id="fav-item-select" list="fav-sugerencias" placeholder="Currency o único (ej. Orb of Annulment)" aria-label="Item a vigilar" autocomplete="off">
-                    <datalist id="fav-sugerencias">
-                      <option value="Omen of Dextral Erasure"></option>
-                      <option value="Orb of Annulment"></option>
-                      <option value="Mirror of Kalandra"></option>
-                    </datalist>
+                    <div class="fav-buscador">
+                      <input type="text" id="fav-item-select" placeholder="Currency o único (ej. Orb of Annulment)" aria-label="Item a vigilar" autocomplete="off">
+                      <div class="fav-resultados" id="fav-resultados" hidden></div>
+                    </div>
                     <input type="text" id="fav-target-input" inputmode="decimal" placeholder="Precio objetivo (opcional)" aria-label="Precio objetivo (opcional)" autocomplete="off">
                     <div class="fav-divisas" id="fav-divisas" role="radiogroup" aria-label="Divisa">
                       <label title="Divine Orb"><input type="radio" name="fav-divisa" value="divine" aria-label="Divine Orb" checked><span data-fav-ico="div"></span></label>

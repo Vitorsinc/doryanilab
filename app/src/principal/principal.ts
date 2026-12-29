@@ -2303,13 +2303,9 @@ traducirPagina();
       badge.title = tx("Favoritos en tu precio objetivo");
     }
     // Sugerencias del formulario: todo lo que poe.ninja conoce en la liga.
-    const sug = document.getElementById("fav-sugerencias");
-    if (n && sug && sug.dataset.cargado !== "1") {
+    if (n) {
       const nombres = n.nombresConocidos();
-      if (nombres.length) {
-        sug.innerHTML = nombres.map((x) => `<option value="${escHtml(x)}"></option>`).join("");
-        sug.dataset.cargado = "1";
-      }
+      if (nombres.length) favNombresConocidos = nombres;
     }
     if (!lista.length) {
       container.innerHTML = `<div class="c-muted" style="padding: 8px 0;">${tx`Sin favoritos. Pulsa «+ Añadir favorito» para vigilar el precio de una currency o un único.`}</div>`;
@@ -2378,6 +2374,62 @@ traducirPagina();
   // Divisa del objetivo: se elige con su icono; en el campo solo se escribe la cantidad.
   document.querySelectorAll("[data-fav-ico]").forEach((el) => {
     el.innerHTML = iconoDivisa(el.getAttribute("data-fav-ico"), 20);
+  });
+
+  let favNombresConocidos: string[] = [
+    "Omen of Dextral Erasure",
+    "Orb of Annulment",
+    "Mirror of Kalandra",
+    "Divine Orb",
+    "Chaos Orb",
+    "Exalted Orb",
+    "Headhunter",
+    "Ingenuity",
+  ];
+
+  const pintarSugerenciasFav = (texto: string): void => {
+    const lista = document.getElementById("fav-resultados");
+    if (!lista) return;
+    const palabras = texto.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const filtrados = palabras.length
+      ? favNombresConocidos.filter((n) => {
+          const t = n.toLowerCase();
+          return palabras.every((p) => t.includes(p));
+        })
+      : favNombresConocidos;
+    const visibles = filtrados.slice(0, 25);
+    if (!visibles.length) {
+      lista.innerHTML = `<div class="fav-vacio c-muted">${tx("Sin coincidencias")}</div>`;
+    } else {
+      const buscarIcono = iconoDeNinja(controladorReal?.obtenerNinja());
+      lista.innerHTML = visibles
+        .map((nombre) => {
+          const url = buscarIcono(nombre);
+          const img = url ? `<img class="fav-opcion-ico" src="${escHtml(url)}" alt="" loading="lazy">` : "";
+          return `<button type="button" class="fav-opcion" data-fav-opcion="${escHtml(nombre)}">${img}<span>${escHtml(nombre)}</span></button>`;
+        })
+        .join("");
+    }
+    lista.hidden = false;
+  };
+
+  const favInputEl = document.getElementById("fav-item-select") as HTMLInputElement | null;
+  const favResultadosEl = document.getElementById("fav-resultados");
+  favInputEl?.addEventListener("focus", () => pintarSugerenciasFav(favInputEl.value));
+  favInputEl?.addEventListener("input", () => pintarSugerenciasFav(favInputEl.value));
+  favInputEl?.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && favResultadosEl) favResultadosEl.hidden = true;
+  });
+  favResultadosEl?.addEventListener("click", (e) => {
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-fav-opcion]");
+    if (!btn || !favInputEl) return;
+    favInputEl.value = btn.dataset.favOpcion ?? "";
+    favResultadosEl.hidden = true;
+    (document.getElementById("fav-target-input") as HTMLInputElement | null)?.focus();
+  });
+  document.addEventListener("click", (e) => {
+    if ((e.target as HTMLElement | null)?.closest?.(".fav-buscador")) return;
+    if (favResultadosEl) favResultadosEl.hidden = true;
   });
 
   document.getElementById("btn-add-fav").addEventListener("click", () => {

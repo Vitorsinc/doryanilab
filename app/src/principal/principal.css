@@ -3847,3 +3847,67 @@ table.upg-tabla th.upg-titulo { width: 90px; box-sizing: border-box; }
 /* Encima de las ofertas de una base: qué se busca. */
 .base-cabecera { margin: 6px 0 2px; font-size: 12px; }
 .base-nota { margin-bottom: 4px; font-size: 12px; opacity: 0.75; }
+
+/* Buscador de Currency y únicos en Inicio › Favoritos y alertas (tokens de tema) */
+.fav-buscador {
+  position: relative;
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.fav-buscador > input {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: inherit;
+}
+.fav-resultados {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  min-width: 240px;
+  max-height: 260px;
+  overflow-y: auto;
+  z-index: 60;
+  background: var(--bg-control);
+  border: 1px solid var(--border-bronze);
+  border-radius: var(--t-radius, var(--radius));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.fav-resultados[hidden] {
+  display: none;
+}
+.fav-opcion {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 4px 8px;
+  border: none;
+  border-radius: var(--t-radius, var(--radius));
+  background: none;
+  box-shadow: none;
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.fav-opcion:hover {
+  background: var(--bg-control-hover);
+}
+.fav-opcion-ico {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.fav-vacio {
+  padding: 8px;
+  font-size: var(--fs-sm);
+  text-align: center;
+}
