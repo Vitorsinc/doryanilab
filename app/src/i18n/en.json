@@ -2714,5 +2714,7 @@
   "Craft › Recetas (Instilling y Runeforging)": "Craft › Recipes (Instilling & Runeforging)",
   "instilling runeforging recetas emociones pasivas verisium": "instilling runeforging recipes emotions passives verisium",
   "Recetas": "Recipes",
-  "Tipo de receta": "Recipe type"
+  "Tipo de receta": "Recipe type",
+  "Los objetos únicos no se pueden craftear.": "Unique items cannot be crafted.",
+  "Esta pieza no tiene base reconocible para craftear.": "This item has no recognizable base for crafting."
 }

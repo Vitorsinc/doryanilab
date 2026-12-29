@@ -114,7 +114,7 @@ import { crearGuardados } from './guardados-vista';
 import { crearCopia } from './copia-principal';
 import { decodificarBase64 } from '../ritual';
 import { LADO_IMAGEN_STASH } from '../stash-capturas';
-import { peticionDeOferta, type PeticionVisto } from '../item-visto';
+import { peticionDeOferta, planDeVisto, type PeticionVisto } from '../item-visto';
 import { crearRecetas } from './recetas-vista';
 import { crearSelectorBase } from './base-vista';
 import { crearEmulador } from './emulador-vista';
@@ -1015,25 +1015,37 @@ traducirPagina();
   let uiModerna = null;
   let mercado = null;
 
-  /** Lleva un item visto a «Copiar un item». */
+  /** Carga un item visto (de Trade o de Guía) directamente en el Planificador. */
   async function craftearVisto(peticion: PeticionVisto): Promise<void> {
     if (!controladorReal) {
       vistoPendiente = peticion;
       return;
     }
-    const error = await copia?.copiar(peticion);
-    if (error) return showToast(error);
+    const res = await planDeVisto(peticion);
+    if ("error" in res) return showToast(res.error);
+    guardarPlan(res.plan);
+    const c = realCrafteo?.estado === "listo" ? realCrafteo.crafteo : null;
+    if (c && coincidePlan(res.plan, c)) planPrincipal?.mostrar(c);
+    else controladorReal.usarBase(res.texto);
     switchView("crafteo");
     document.querySelector<HTMLElement>('#craft-subtabs [data-craft-tab="planificador"]')?.click();
-    const panelCopiar = document.getElementById("craft-copiar");
-    if (panelCopiar) panelCopiar.hidden = false;
-    document.getElementById("btn-craft-copiar-toggle")?.setAttribute("aria-expanded", "true");
-    copia?.abrir();
   }
   const craftearOferta = (o) => {
     const peticion = o && peticionDeOferta(o);
     if (peticion) void craftearVisto(peticion);
   };
+  async function craftearPiezaGuia(pieza: { unico?: string; base?: string; fichaGuia?: { nombre?: string; base?: string; rareza?: string; mods?: Array<{ texto: string; implicito?: boolean }> }; mods: Array<{ texto: string }> }): Promise<void> {
+    if (pieza.unico) return showToast(tx("Los objetos únicos no se pueden craftear."));
+    const base = pieza.fichaGuia?.base ?? pieza.base;
+    if (!base) return showToast(tx("Esta pieza no tiene base reconocible para craftear."));
+    const nombre = pieza.fichaGuia?.nombre ?? base;
+    const rareza = (pieza.fichaGuia?.rareza ?? "RARE").toUpperCase();
+    const explicitos = pieza.fichaGuia?.mods
+      ? pieza.fichaGuia.mods.filter((m) => !m.implicito).map((m) => m.texto)
+      : pieza.mods.map((m) => m.texto);
+    const texto = `Rarity: ${rareza === "MAGIC" ? "MAGIC" : "RARE"}\n${nombre}\n${base}\nItem Level: 82\nImplicits: 0\n${explicitos.join("\n")}`;
+    await craftearVisto({ texto });
+  }
 
   // El overlay pide abrir una vista (p. ej. «Crafteo ›»): escribe 'onmypath.irA' en localStorage.
   const irA = (valor: string | null) => {
@@ -6248,26 +6260,8 @@ traducirPagina();
       panel.hidden = !abrir;
       btn?.setAttribute("aria-expanded", String(abrir));
       if (abrir) {
-        const panelCopiar = document.getElementById("craft-copiar");
-        if (panelCopiar) panelCopiar.hidden = true;
-        document.getElementById("btn-craft-copiar-toggle")?.setAttribute("aria-expanded", "false");
         document.querySelector<HTMLElement>('#craft-subtabs [data-craft-tab="planificador"]')?.click();
         guardados.pintar();
-      }
-    });
-    document.getElementById("btn-craft-copiar-toggle")?.addEventListener("click", () => {
-      const panel = document.getElementById("craft-copiar");
-      const btn = document.getElementById("btn-craft-copiar-toggle");
-      if (!panel) return;
-      const abrir = panel.hidden;
-      panel.hidden = !abrir;
-      btn?.setAttribute("aria-expanded", String(abrir));
-      if (abrir) {
-        const panelGuardados = document.getElementById("craft-guardados");
-        if (panelGuardados) panelGuardados.hidden = true;
-        document.getElementById("btn-craft-guardados-toggle")?.setAttribute("aria-expanded", "false");
-        document.querySelector<HTMLElement>('#craft-subtabs [data-craft-tab="planificador"]')?.click();
-        copia.abrir();
       }
     });
     document.getElementById("craft-recetas-toggle")?.addEventListener("click", (e) => {
@@ -6394,6 +6388,7 @@ traducirPagina();
         compararGuia: (archivo) => controladorReal.compararConGuia(archivo),
         calcularCambiosGuia: (cambios) => controladorReal.calcularCambiosGuia(cambios),
         buscarPiezaGuia: (pieza, opciones) => controladorReal.buscarPiezaGuia(pieza, opciones).catch((e) => showToast(e instanceof Error ? e.message : String(e))),
+        craftearPiezaGuia: (pieza) => craftearPiezaGuia(pieza).catch((e) => showToast(e instanceof Error ? e.message : String(e))),
         leerImpactoEquipo: async () => (await controladorReal?.leerImpactoEquipo()) ?? null,
         leerImpactoGema: async (grupo, gema) => (await controladorReal?.leerImpactoGema(grupo, gema)) ?? null,
         leerOptimizador: async (prioridad) => (await controladorReal?.leerOptimizador(prioridad)) ?? null,

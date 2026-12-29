@@ -282,6 +282,7 @@ export interface OpcionesPersonaje {
   compararGuia: (archivo: string) => Promise<RespuestaGuia>;
   calcularCambiosGuia: (cambios: CambioGuia[]) => Promise<ResultadoCambio[]>;
   buscarPiezaGuia: (pieza: ComparacionPieza, opciones?: OpcionesEnlaceTradeGuia) => Promise<void>;
+  craftearPiezaGuia?: (pieza: ComparacionPieza) => Promise<void>;
   leerImpactoEquipo?: () => Promise<ImpactoEquipoPersonaje | null>;
   leerImpactoGema?: (grupo: number, gema: number) => Promise<ImpactoGemaPersonaje | null>;
   leerOptimizador?: (prioridad: 'equilibrado' | 'dano' | 'defensa') => Promise<ResultadoOptimizador | null>;
@@ -2435,6 +2436,17 @@ export function crearPersonaje(
         btnSelGuia.title = excluido
           ? tx('Pulsa para volver a incluir en la búsqueda en Trade')
           : tx('Pulsa para tachar y excluir de la búsqueda en Trade');
+      }
+      return;
+    }
+    // Clic en craftear uno igual de una pieza de la guía -> carga base y mods en el Planificador
+    const btnCraftGuia = t.closest<HTMLButtonElement>('[data-guia-craft]');
+    if (btnCraftGuia && guiaActual) {
+      const idx = Number(btnCraftGuia.dataset.guiaCraft);
+      const pieza = guiaActual.c.equipo[idx];
+      if (pieza && op.craftearPiezaGuia) {
+        btnCraftGuia.disabled = true;
+        void op.craftearPiezaGuia(pieza).finally(() => { btnCraftGuia.disabled = false; });
       }
       return;
     }
