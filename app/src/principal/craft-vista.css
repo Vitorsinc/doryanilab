@@ -7,7 +7,10 @@
 .craft-top-row > [hidden] { display: none; }
 .craft-top-row > .panel,
 .craft-top-row > .craft-afijos > .panel { margin-bottom: 0; height: 100%; box-sizing: border-box; }
-#craft-item-panel { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 10px; }
+#craft-item-panel { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 12px; }
+.craft-props { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 6px; }
+.craft-prop { padding: 2px 6px; border-radius: var(--t-radius, var(--radius)); background: var(--omp-sunken); border: 1px solid var(--border-subtle); font-size: 12px; color: var(--text-muted); }
+.craft-prop strong { color: var(--text-main); font-weight: 600; }
 #craft-item-panel .craft-header-bar { margin-bottom: 0; justify-content: flex-start; gap: 12px 18px; text-align: left; }
 #craft-item-title { font-family: var(--font-display); font-size: var(--fs-md); }
 #craft-affix-note { margin-top: 2px; font-size: var(--fs-sm); }

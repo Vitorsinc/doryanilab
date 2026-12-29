@@ -4038,19 +4038,22 @@ traducirPagina();
     if (noteEl) {
       const meta = [it.clase || c.modsPob.tipo, ilvl ? `iLvl ${ilvl}` : ""].filter(Boolean).map(escHtml).join(" · ");
       const props = formatearPropiedades(leerPropiedades(it.texto), it.texto, { incluirRareza: false, incluirNiveles: false })
-        .map((p) => `${escHtml(p.etiqueta)}: ${escHtml(p.valor)}`)
-        .join(" · ");
+        .filter((p) => p.etiqueta && p.valor)
+        .map((p) => `<span class="craft-prop">${escHtml(p.etiqueta)}: <strong>${escHtml(p.valor)}</strong></span>`)
+        .join("");
       const implicitos = it.mods
         .filter((m) => m.tipo === "implicit")
         .map((m) => `<div class="c-mod">${escHtml(m.texto)}</div>`)
         .join("");
       const lineaBase = it.corrupto ? `${meta} · <span class="c-bad">${tx`Corrupto: no admite crafteo`}</span>` : meta;
-      noteEl.innerHTML = `${lineaBase}${props ? `<div>${props}</div>` : ""}${implicitos}`;
+      noteEl.innerHTML = `${lineaBase}${props ? `<div class="craft-props">${props}</div>` : ""}${implicitos}`;
       if (!props && !implicitos && it.base) {
         const textoRef = it.texto;
         void propiedadesDeBase(it.base).then((info) => {
           if (!info || realCrafteo?.estado !== "listo" || realCrafteo.item.texto !== textoRef) return;
-          const pBase = info.props?.length ? `<div>${info.props.map(escHtml).join(" · ")}</div>` : "";
+          const pBase = info.props?.length
+            ? `<div class="craft-props">${info.props.map((x) => `<span class="craft-prop">${escHtml(x)}</span>`).join("")}</div>`
+            : "";
           const iBase = info.implicito
             ? info.implicito.split("\n").map((l) => `<div class="c-mod">${escHtml(l)}</div>`).join("")
             : "";
