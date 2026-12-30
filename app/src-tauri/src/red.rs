@@ -1,4 +1,4 @@
-//! Acceso a la red para la interfaz. Solo deja hablar con poe.ninja, poe2scout y la API de trade2 de GGG,
+//! Acceso a la red para la interfaz. Solo deja hablar con poe.ninja, poe2economy, poe2scout y la API de trade2 de GGG,
 //! pone un User-Agent identificable, guarda en caché las respuestas que cambian poco y respeta los
 //! límites de peticiones de GGG (ver `limites.rs`).
 
@@ -233,6 +233,9 @@ fn duracion_cache(url: &str) -> Option<Duration> {
     if url.starts_with("https://poe.ninja/") {
         // poe.ninja actualiza los datos de PoE2 más o menos cada hora y pide no pedirlos más a menudo.
         Some(Duration::from_secs(15 * 60))
+    } else if url.starts_with("https://poe2economy.com/data/v1/") {
+        // POE 2 Economy actualiza prices.json cada ~15 min y pide no descargarlo más de una vez cada 5 min.
+        Some(Duration::from_secs(15 * 60))
     } else if url.starts_with("https://api.poe2scout.com/") {
         // El histórico cambia una vez al día y la lista de objetos, casi nunca.
         Some(Duration::from_secs(3 * 3600))
@@ -266,6 +269,7 @@ fn permitida(url: &str) -> bool {
         && u.port().is_none()
         && match u.host_str() {
             Some("poe.ninja") => ruta.starts_with("/poe2/api/"),
+            Some("poe2economy.com") => ruta.starts_with("/data/v1/"),
             Some("api.poe2scout.com") => ruta.starts_with("/poe2/Leagues/"),
             Some("www.pathofexile.com") => ruta.starts_with("/api/trade2/"),
             _ => false,
@@ -403,6 +407,10 @@ mod tests {
         assert!(!permitida("https://www.pathofexile.com/api/trade2/%2e%2e/profile"));
         assert!(!permitida("https://www.pathofexile.com@evil.com/api/trade2/search/"));
         assert!(!permitida("http://www.pathofexile.com/api/trade2/search/poe2/X"));
+        assert!(permitida("https://poe2economy.com/data/v1/leagues.json"));
+        assert!(permitida("https://poe2economy.com/data/v1/conquerors-of-wraeclast/prices.json"));
+        assert!(!permitida("https://poe2economy.com/economy/currency/"));
+        assert!(!permitida("https://poe2economy.com/data/v1/../economy/currency/"));
     }
 
     #[test]

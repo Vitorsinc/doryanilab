@@ -36,10 +36,7 @@ https://claude.ai/artifact/RCYHc1DGRZAj935QbHd9F5
 ## Ideas anotadas para versiones futuras
 
 - **Loadouts múltiples en Personaje**: selector de loadouts (p. ej. *Mapping* / *Bossing* / *Leveling*) con conjuntos independientes de equipo, skills, árbol y cálculo dentro de una misma build de PoB2.
-- **Creación de regex**: generador de expresiones regulares (p. ej. para filtrar waystones, mapas, vendedores o el stash).
 - **Overlay para el templo**: mostrar la ayuda o planificación del templo directamente sobre el juego (la lectura automática de la consola ya está implementada).
-- **Mejorar y planificar mejor Craft**: rediseñar y ampliar la planificación de crafteo en la app.
-- **Mejora y planificación del menú Mapas**: rediseñar y mejorar las funciones y el flujo del menú Mapas.
 - **Total de mapas por sesión**: mostrar el contador total de mapas completados en la sesión actual.
 - **Histórico de sesiones**: poder consultar el historial de sesiones anteriores con su resumen y estadísticas.
 - **Revisar la tasación de «Tu Tienda»**: comprobar y afinar cómo se tasan los objetos en Tu Tienda.
@@ -59,3 +56,5 @@ https://claude.ai/artifact/RCYHc1DGRZAj935QbHd9F5
 - **Comparar con otros personajes** (v0.12.3): importación de builds de PoB2 / poe.ninja / pobb.in / Pastebin (y archivos `.build`) como Guía en *Personaje › Guía* para comparar equipo, skills, árbol y estadísticas (DPS/EHP).
 - **Adaptar el menú de Templo al estilo de la app** (v0.12.3): cabecera, submenús y diálogos de Templo unificados con el estilo de DoryaniLab.
 - **Gestión de consultas al trade favoritas** (`develop`): guardar con nombre y grupo, editar, borrar y abrir en el trade oficial desde Price Check y la estrella del overlay.
+- **Rediseño de Craft y Mapas** (`develop`): planificación y flujo rediseñados en ambos menús.
+- **Creación de regex** (`develop`): generador de expresiones regulares en *Mapas › Regex* para Waystones, Tablets, Vendedores, Stash / Ítems y Reliquias.

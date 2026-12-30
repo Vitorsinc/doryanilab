@@ -200,22 +200,26 @@ async function main() {
     console.log(`Actualizado src/datos-bases.json: +${esenciasNuevas.length} esencias (${esenciasNuevas.join(', ')}), +${modsNuevos} mods.`);
   }
 
-  // Completar iconos de bases faltantes en src/datos-iconos-bases.json
+  // Completar iconos faltantes en src/datos-iconos-bases.json (bases y objetos del mercado desde el GGPK)
   const iconos = JSON.parse(fs.readFileSync(ICONOS_BASES_PATH, 'utf8'));
   const iconosNuevos = [];
-  for (const base of datos.bases) {
-    if (iconos[base.nombre]) continue;
-    const ruta = itemData[base.nombre]?.icon;
+  const nombresIcono = new Set([
+    ...datos.bases.map((b) => b.nombre),
+    ...Object.keys(itemData),
+  ]);
+  for (const nombre of nombresIcono) {
+    if (!nombre || iconos[nombre]) continue;
+    const ruta = itemData[nombre]?.icon;
     if (!ruta || !ruta.startsWith('Art/2DItems/')) continue;
-    iconos[base.nombre] = ruta.slice('Art/2DItems/'.length).replace(/\.dds$/i, '');
-    iconosNuevos.push(base.nombre);
+    iconos[nombre] = ruta.slice('Art/2DItems/'.length).replace(/\.dds$/i, '');
+    iconosNuevos.push(nombre);
   }
   if (iconosNuevos.length === 0) {
-    console.log('Sin iconos de bases nuevos que añadir a src/datos-iconos-bases.json.');
+    console.log('Sin iconos nuevos que añadir a src/datos-iconos-bases.json.');
   } else {
     const ordenado = Object.fromEntries(Object.entries(iconos).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
     fs.writeFileSync(ICONOS_BASES_PATH, JSON.stringify(ordenado) + '\n', 'utf8');
-    console.log(`Actualizado src/datos-iconos-bases.json: +${iconosNuevos.length} iconos (${iconosNuevos.join(', ')}).`);
+    console.log(`Actualizado src/datos-iconos-bases.json: +${iconosNuevos.length} iconos.`);
   }
 }
 

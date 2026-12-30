@@ -158,7 +158,21 @@
   text-align: center;
 }
 
+#view-mercado .mer-col-trade {
+  width: 1%;
+  padding-inline: 2px 4px;
+  text-align: center;
+}
+
+#view-mercado .mer-trade-ico {
+  min-height: 0;
+  padding: 4px 5px;
+  border-radius: var(--radius);
+  line-height: 1;
+}
+
 #view-mercado .mer-col-precio,
+#view-mercado .mer-col-24h,
 #view-mercado .mer-col-cambio,
 #view-mercado .mer-col-vol {
   width: 1%;
@@ -260,6 +274,110 @@
   color: var(--good);
 }
 
+#view-mercado .mer-col-24h.is-dudoso {
+  opacity: 0.45;
+  cursor: help;
+}
+
+#view-mercado .mer-thin {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-muted);
+  border: 1px solid var(--border-bronze);
+  vertical-align: middle;
+  cursor: help;
+}
+
+#view-mercado .mer-mercados {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 10px;
+  padding: 7px 10px;
+  border-radius: var(--r-sm, 4px);
+  background: var(--bg-panel, rgba(255, 255, 255, 0.02));
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.07));
+}
+
+#view-mercado .mer-mercados-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+#view-mercado .mer-mercados-tit {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+#view-mercado .mer-div-aviso {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--border-bronze-hover, #d4a04a);
+  border: 1px solid currentColor;
+}
+
+#view-mercado .mer-mercados-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: var(--fs-sm);
+}
+
+#view-mercado .mer-merc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+#view-mercado .mer-merc-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+
+#view-mercado .mer-merc-dot.is-divine { background: #e0b86c; }
+#view-mercado .mer-merc-dot.is-exalted { background: #c97a40; }
+#view-mercado .mer-merc-dot.is-chaos { background: #8f7cc4; }
+
+#view-mercado .mer-vol-bar {
+  display: block;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+#view-mercado .mer-bar-seg.is-divine { fill: #e0b86c; }
+#view-mercado .mer-bar-seg.is-exalted { fill: #c97a40; }
+#view-mercado .mer-bar-seg.is-chaos { fill: #8f7cc4; }
+
+#view-mercado .mer-merc-mon {
+  color: var(--text-muted);
+}
+
+#view-mercado .mer-merc-meta {
+  font-size: 0.92em;
+}
+
+#view-mercado .mer-merc-chip.is-dudoso {
+  opacity: 0.55;
+}
+
 #view-mercado .mer-cambio-wrap {
   display: inline-flex;
   align-items: center;
@@ -318,6 +436,37 @@
 
 #view-mercado .mer-det-graf .graf-dias {
   padding: 8px 46px 24px 62px;
+}
+
+#view-mercado .mer-graf-tabs {
+  display: inline-flex;
+  gap: 2px;
+  margin-bottom: 6px;
+  padding: 2px;
+  border-radius: var(--r-sm, 4px);
+  background: var(--bg-panel, rgba(255, 255, 255, 0.03));
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+}
+
+#view-mercado .mer-graf-tab {
+  min-height: 0;
+  padding: 2px 10px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+}
+
+#view-mercado .mer-graf-tab:hover {
+  color: var(--text-strong);
+}
+
+#view-mercado .mer-graf-tab[aria-pressed='true'] {
+  background: var(--t-accent-soft, rgba(175, 138, 75, 0.2));
+  color: var(--text-strong);
+  font-weight: 600;
 }
 
 #view-mercado .mer-nota {
@@ -445,18 +594,12 @@
   min-height: var(--alto-control);
 }
 
-/* Botón del trade y enlace a poe.ninja, abajo a la derecha. */
+/* Enlaces externos, abajo a la derecha. */
 #view-mercado .mer-det-pie {
   display: flex;
   align-items: center;
   gap: 14px;
   margin-top: auto;
-}
-
-#view-mercado .mer-trade {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
 }
 
 #view-mercado .mer-enlace {

@@ -113,6 +113,9 @@ function mensajeErrorStash(paso: string, estado: number, cuerpo: unknown): strin
   if (estado === 429) {
     return tx`Trade: demasiadas peticiones (HTTP 429), espera un poco antes de volver a intentarlo${msg ? ` · ${msg}` : ''}.`;
   }
+  if (estado === 401 || (estado === 400 && msg && /logging in|too complex/i.test(msg))) {
+    return tx('El trade de GGG pide iniciar sesión para buscar tu cuenta: añade tu POESESSID en Ajustes › Sistema.');
+  }
   return `Trade (${paso}): HTTP ${estado}${msg ? ` · ${msg}` : ''}`;
 }
 
@@ -166,7 +169,7 @@ export async function leerListados(
   if (!ligaLimpia) throw new Error(tx('No hay liga de trade configurada.'));
 
   const buscar = async (orden: 'asc' | 'desc') => {
-    const r = await http('POST', `${API}/search/poe2/${encodeURIComponent(ligaLimpia)}`, consultaCuenta(cuentaLimpia, orden));
+    const r = await http('POST', `${API}/search/poe2/${encodeURIComponent(ligaLimpia)}`, consultaCuenta(cuentaLimpia, orden), true);
     if (r.estado !== 200) throw new Error(mensajeErrorStash(tx('búsqueda'), r.estado, r.cuerpo));
     const cuerpo = (r.cuerpo ?? {}) as { id?: unknown; result?: unknown; total?: unknown };
     const ids = Array.isArray(cuerpo.result)
@@ -205,7 +208,7 @@ export async function leerListados(
     const url = `${API}/fetch/${lote.join(',')}?query=${encodeURIComponent(query)}`;
     let f: RespuestaHttp;
     try {
-      f = await http('GET', url);
+      f = await http('GET', url, undefined, true);
       if (f.estado !== 200) throw new Error(mensajeErrorStash('detalle', f.estado, f.cuerpo));
     } catch (e) {
       if (extra) break;

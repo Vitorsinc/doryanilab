@@ -82,7 +82,7 @@ export function filasMercado(ninja: Ninja): FilaMercado[] {
   return filas;
 }
 
-export type OrdenMercado = 'nombre' | 'precio' | 'cambio' | 'volumen';
+export type OrdenMercado = 'nombre' | 'precio' | 'cambio24h' | 'cambio' | 'volumen';
 
 export interface FiltroMercado {
   texto: string;
@@ -211,6 +211,18 @@ export function ordenarMercado(
         ? valorVolumen(b.precio) - valorVolumen(a.precio)
         : valorVolumen(a.precio) - valorVolumen(b.precio);
       return dif || a.precio.nombre.localeCompare(b.precio.nombre);
+    }
+    if (orden === 'cambio24h') {
+      const ca = a.precio.economia?.change24h;
+      const cb = b.precio.economia?.change24h;
+      const ta = typeof ca === 'number' && Number.isFinite(ca);
+      const tb = typeof cb === 'number' && Number.isFinite(cb);
+      if (ta !== tb) return ta ? -1 : 1;
+      if (ta && tb) {
+        const dif = descendente ? cb! - ca! : ca! - cb!;
+        if (dif) return dif;
+      }
+      return a.precio.nombre.localeCompare(b.precio.nombre);
     }
     const r = rangoCambio(a) - rangoCambio(b);
     if (r) return r;

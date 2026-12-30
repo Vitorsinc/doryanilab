@@ -7,13 +7,15 @@ const API = 'https://api.poe2scout.com/poe2/Leagues';
 /** Días que se piden como mucho: más de lo que dura una liga. */
 const MAX_DIAS = 200;
 
-export interface PuntoHistorico { dia: string; total: number }
+export interface PuntoHistorico { dia: string; total: number; volumen?: number }
+
+interface DiaScout { precio: number; volumen?: number }
 
 const norm = (s: string): string => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
 export class HistoricoLiga {
   private ids?: Promise<Map<string, number>>;
-  private dias = new Map<string, Promise<Map<string, number>>>();
+  private dias = new Map<string, Promise<Map<string, DiaScout>>>();
 
   constructor(private http: Peticion, private liga: string) {}
 
@@ -40,19 +42,22 @@ export class HistoricoLiga {
     }
   }
 
-  /** Media de cada día en exalted; vacío si poe2scout no sigue ese objeto. */
-  private async enExalted(nombre: string): Promise<Map<string, number>> {
+  /** Media de cada día en exalted (y volumen diario); vacío si poe2scout no sigue ese objeto. */
+  private async enExalted(nombre: string): Promise<Map<string, DiaScout>> {
     const clave = norm(nombre);
     let p = this.dias.get(clave);
     if (!p) {
       p = this.idDe(nombre).then(async (id) => {
-        const dias = new Map<string, number>();
+        const dias = new Map<string, DiaScout>();
         if (id === undefined) return dias;
         const c = await this.get(`Items/${id}/DailyStatsHistory?dayCount=${MAX_DIAS}`) as
-          { BaseCurrencyApiId?: string; DailyStats?: { Time?: string; Average?: number }[] } | null;
+          { BaseCurrencyApiId?: string; DailyStats?: { Time?: string; Average?: number; Volume?: number }[] } | null;
         if (c?.BaseCurrencyApiId !== 'exalted') return dias;
         for (const d of c.DailyStats ?? []) {
-          if (typeof d.Time === 'string' && typeof d.Average === 'number' && d.Average > 0) dias.set(d.Time.slice(0, 10), d.Average);
+          if (typeof d.Time === 'string' && typeof d.Average === 'number' && d.Average > 0) {
+            const volumen = typeof d.Volume === 'number' && Number.isFinite(d.Volume) && d.Volume >= 0 ? Math.round(d.Volume) : undefined;
+            dias.set(d.Time.slice(0, 10), { precio: d.Average, ...(volumen !== undefined ? { volumen } : {}) });
+          }
         }
         return dias;
       });
@@ -77,9 +82,15 @@ export class HistoricoLiga {
       moneda === 'divine' ? this.enExalted(divisas.nombres.get('divine') ?? 'Divine Orb') : undefined,
     ]);
     const puntos: PuntoHistorico[] = [];
-    for (const [dia, ex] of dias) {
-      const cambio = divine ? divine.get(dia) : 1;
-      if (dia < hoy && cambio) puntos.push({ dia, total: ex / cambio });
+    for (const [dia, dato] of dias) {
+      const cambio = divine ? divine.get(dia)?.precio : 1;
+      if (dia < hoy && cambio) {
+        puntos.push({
+          dia,
+          total: dato.precio / cambio,
+          ...(dato.volumen !== undefined ? { volumen: dato.volumen } : {}),
+        });
+      }
     }
     if (puntos.length < 8) return [];
     puntos.sort((a, b) => a.dia.localeCompare(b.dia));

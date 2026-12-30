@@ -27,7 +27,8 @@ import {
   type OrdenMercado,
   serieDesdeInicio,
 } from '../mercado';
-import { abreviar, type Ninja, precioEn, type PrecioNinja, redondear, TIPOS_UNICOS } from '../ninja';
+import { abreviar, type Ninja, precioEn, type PrecioNinja, redondear, redondearCorto, textoRango, TIPOS_UNICOS } from '../ninja';
+import { divergenciaMercados } from '../poe2economy';
 import { ICO_BALANZA } from '../ico-balanza';
 import { peticion } from '../red';
 import { fichaMercado } from '../textos-mercado';
@@ -82,6 +83,7 @@ const MONEDAS: readonly { id: string; nombre: string }[] = [
 const COLUMNAS: readonly { id: OrdenMercado; etiqueta: () => string }[] = [
   { id: 'nombre', etiqueta: () => tx('Item') },
   { id: 'precio', etiqueta: () => tx('Precio') },
+  { id: 'cambio24h', etiqueta: () => tx('24 h') },
   { id: 'cambio', etiqueta: () => tx('7 días') },
   { id: 'volumen', etiqueta: () => tx('Volumen') },
 ];
@@ -94,7 +96,7 @@ function hoyLocal(): string {
 }
 
 function esOrden(v: string | undefined): v is OrdenMercado {
-  return v === 'nombre' || v === 'precio' || v === 'cambio' || v === 'volumen';
+  return v === 'nombre' || v === 'precio' || v === 'cambio24h' || v === 'cambio' || v === 'volumen';
 }
 
 export function crearMercado(o: OpcionesMercado): {
@@ -111,6 +113,7 @@ export function crearMercado(o: OpcionesMercado): {
   let texto = '';
   let limite = PAGINA;
   let abierto = '';
+  let modoGrafico: 'precio' | 'volumen' = 'precio';
   let cargando = false;
   let intentado = false;
   let cargaEnCurso: Promise<void> | null = null;
@@ -135,8 +138,10 @@ export function crearMercado(o: OpcionesMercado): {
                 <th class="mer-col-fav" aria-label="${esc(tx('Favorito'))}"></th>
                 <th data-mer-th="nombre"><button type="button" class="mer-orden" data-mer-orden="nombre"></button></th>
                 <th class="ta-r" data-mer-th="precio"><button type="button" class="mer-orden" data-mer-orden="precio"></button></th>
+                <th class="ta-r" data-mer-th="cambio24h"><button type="button" class="mer-orden" data-mer-orden="cambio24h"></button></th>
                 <th class="ta-r" data-mer-th="cambio"><button type="button" class="mer-orden" data-mer-orden="cambio"></button></th>
                 <th class="ta-r" data-mer-th="volumen"><button type="button" class="mer-orden" data-mer-orden="volumen"></button></th>
+                <th class="mer-col-trade" aria-label="${esc(tx('Trade'))}"></th>
               </tr>
             </thead>
             <tbody data-mer-filas></tbody>
@@ -226,12 +231,42 @@ export function crearMercado(o: OpcionesMercado): {
     const deLiga = historicoLiga(p, ninja);
     const puntos = deLiga ?? historicoDe(p, hoyLocal()).map((x) => ({ dia: x.dia, total: x.total * tasa }));
     const cambio = deLiga ? (deLiga[deLiga.length - 1].total / deLiga[0].total - 1) * 100 : p.serie?.cambio;
-    const nota = deLiga
-      ? tx('Precio medio de cada día de la liga, según poe2scout; el último es el de ahora')
-      : tx('Aproximado: sale del cambio de cada día que da poe.ninja');
-    const grafHtml = puntos.length
-      ? `<div class="graf-dias" title="${esc(nota)}">${o.grafico(puntos, cambio === undefined ? 'igual' : tendencia(cambio), moneda)}</div>`
-      : `<div class="mer-nota c-muted">${esc(tx('Sin histórico de precios.'))}</div>`;
+    const tieneVolumen = Boolean(deLiga?.some((x) => (x.volumen ?? 0) > 0));
+    const modoActivo = modoGrafico === 'volumen' && tieneVolumen ? 'volumen' : 'precio';
+    const selectorGrafHtml = tieneVolumen
+      ? `<div class="mer-graf-tabs" role="group" aria-label="${esc(tx('Tipo de gráfica'))}">
+          <button type="button" class="mer-graf-tab" data-mer-graf="precio" aria-pressed="${modoActivo === 'precio'}">${esc(tx('Precio'))}</button>
+          <button type="button" class="mer-graf-tab" data-mer-graf="volumen" aria-pressed="${modoActivo === 'volumen'}">${esc(tx('Volumen'))}</button>
+        </div>`
+      : '';
+    const nota = modoActivo === 'volumen'
+      ? tx('Volumen diario desde el inicio de la liga, según poe2scout')
+      : deLiga
+        ? tx('Precio medio de cada día de la liga, según poe2scout; el último es el de ahora')
+        : tx('Aproximado: sale del cambio de cada día que da poe.ninja');
+    const crudosVol = modoActivo === 'volumen' && deLiga
+      ? deLiga
+          .filter((x) => typeof x.volumen === 'number' && Number.isFinite(x.volumen))
+          .map((x) => ({ dia: x.dia, total: x.volumen! }))
+      : [];
+    const maxVol = crudosVol.reduce((m, x) => Math.max(m, x.total), 0);
+    const [escalaVol, unidadVol] = maxVol >= 1_000_000
+      ? [1_000_000, 'M']
+      : maxVol >= 1_000
+        ? [1_000, 'k']
+        : [1, 'u.'];
+    const puntosVol = crudosVol.map((x) => ({
+      dia: x.dia,
+      total: Number((x.total / escalaVol).toFixed(escalaVol > 1 ? 1 : 0)),
+    }));
+    const cambioVol = puntosVol.length >= 2 && puntosVol[0].total > 0
+      ? (puntosVol[puntosVol.length - 1].total / puntosVol[0].total - 1) * 100
+      : undefined;
+    const grafHtml = modoActivo === 'volumen' && puntosVol.length
+      ? `${selectorGrafHtml}<div class="graf-dias" title="${esc(nota)}">${o.grafico(puntosVol, cambioVol === undefined ? 'igual' : tendencia(cambioVol), unidadVol)}</div>`
+      : puntos.length
+        ? `${selectorGrafHtml}<div class="graf-dias" title="${esc(nota)}">${o.grafico(puntos, cambio === undefined ? 'igual' : tendencia(cambio), moneda)}</div>`
+        : `<div class="mer-nota c-muted">${esc(tx('Sin histórico de precios.'))}</div>`;
 
     const preciosHtml = MONEDAS
       .filter((m) => m.id === divisas.primaria || Boolean(divisas.tasas.get(m.id)))
@@ -245,8 +280,51 @@ export function crearMercado(o: OpcionesMercado): {
       .map((m) => `<option value="${m.id}"${m.id === divisaObj ? ' selected' : ''}>${esc(m.nombre)}</option>`)
       .join('');
 
-    const enlaceHtml = p.enlace
-      ? `<button type="button" class="btn-link mer-enlace" data-mer-url="${esc(p.enlace)}">${esc(tx('Ver en poe.ninja'))} ↗</button>`
+    const enlaceHtml = [
+      p.enlace
+        ? `<button type="button" class="btn-link mer-enlace" data-mer-url="${esc(p.enlace)}">${esc(p.fuente === 'poe2economy' ? tx('Ver en POE 2 Economy') : tx('Ver en poe.ninja'))} ↗</button>`
+        : '',
+      p.economia?.url && p.fuente !== 'poe2economy'
+        ? `<button type="button" class="btn-link mer-enlace" data-mer-url="${esc(p.economia.url)}">POE 2 Economy ↗</button>`
+        : '',
+    ].filter(Boolean).join('');
+
+    const eco = p.economia;
+    const rango24hHtml = eco?.range24h
+      ? `<div class="mer-precio-par"><dt>${esc(tx('Rango 24 h'))}</dt><dd class="num">${o.precioHtml(textoRango(divisas, eco.range24h[0], eco.range24h[1], moneda))}</dd></div>`
+      : '';
+    const divMerc = eco ? divergenciaMercados(eco.markets) : undefined;
+    const totalVol24h = eco?.markets.reduce((s, m) => s + Math.max(0, m.traded24h), 0) ?? 0;
+    let barraVolHtml = '';
+    if (eco?.markets.length && totalVol24h > 0) {
+      let x = 0;
+      const rects = eco.markets
+        .filter((m) => m.traded24h > 0)
+        .map((m) => {
+          const w = (m.traded24h / totalVol24h) * 100;
+          const pct = Math.round(w);
+          const nombreM = MONEDAS.find((c) => c.id === m.currency)?.nombre ?? m.currency;
+          const seg = `<rect x="${x.toFixed(2)}" y="0" width="${w.toFixed(2)}" height="6" class="mer-bar-seg is-${m.currency}"><title>${esc(`${nombreM}: ${redondearCorto(m.traded24h)} u. (${pct} %)`) }</title></rect>`;
+          x += w;
+          return seg;
+        })
+        .join('');
+      barraVolHtml = `<svg class="mer-vol-bar" viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="${esc(tx('Distribución de volumen 24 h por moneda'))}">${rects}</svg>`;
+    }
+    const mercadosHtml = eco?.markets.length
+      ? `<div class="mer-mercados">
+          <div class="mer-mercados-cab">
+            <span class="mer-mercados-tit">${esc(tx('Mercados (24 h)'))}${divMerc && divMerc >= 1.25 ? ` <span class="mer-div-aviso" title="${esc(tx('Diferencia notable entre monedas en el Currency Exchange'))}">×${divMerc.toFixed(1)}</span>` : ''}</span>
+            <div class="mer-mercados-chips">${eco.markets.map((m) => {
+              const nombreM = MONEDAS.find((c) => c.id === m.currency)?.nombre ?? m.currency;
+              const eq = m.currency !== 'divine' ? ` (≈ ${divisas.formatear(m.divine)})` : '';
+              const vol = m.traded24h > 0 ? `${redondearCorto(m.traded24h)} u.` : '—';
+              const pct = totalVol24h > 0 && m.traded24h > 0 ? `${Math.round((m.traded24h / totalVol24h) * 100)}%` : '';
+              return `<span class="mer-merc-chip${m.fewTrades ? ' is-dudoso' : ''}" title="${esc(`${nombreM}${eq} · ${vol}`)}"><i class="mer-merc-dot is-${m.currency}" aria-hidden="true"></i><span class="mer-merc-mon">${esc(nombreM)}</span><span class="num">${o.precioHtml(`${redondear(m.price)} ${abreviar(m.currency)}`)}</span>${pct ? `<span class="mer-merc-meta c-muted num">${esc(pct)}</span>` : ''}</span>`;
+            }).join('')}</div>
+          </div>
+          ${barraVolHtml}
+        </div>`
       : '';
 
     const variantes = fila.variantes > 1 ? ninja.buscarUnico(p.nombre).slice(0, 8) : [];
@@ -260,11 +338,11 @@ export function crearMercado(o: OpcionesMercado): {
         }).join('')}</ul>`
       : '';
 
-    return `<tr class="mer-detalle"><td colspan="5">
+    return `<tr class="mer-detalle"><td colspan="7">
       <div class="mer-det-cols">
         <div class="mer-det-izq">
           <div class="mer-det-info">
-              ${preciosHtml ? `<dl class="mer-precios">${preciosHtml}</dl>` : ''}
+              ${preciosHtml || rango24hHtml ? `<dl class="mer-precios">${preciosHtml}${rango24hHtml}</dl>` : ''}
               <form class="mer-alerta" data-mer-alerta="${esc(p.nombre)}">
                 <label class="mer-alerta-etq" for="mer-obj-input">${esc(tx('Avisar si baja a'))}</label>
                 <div class="mer-alerta-campos">
@@ -275,9 +353,10 @@ export function crearMercado(o: OpcionesMercado): {
                 </div>
               </form>
           </div>
+          ${mercadosHtml}
           <div class="mer-det-graf">${grafHtml}</div>
         </div>
-        <div class="mer-det-der">${fichaHtml(p)}<div class="mer-det-pie"><button type="button" class="mer-trade btn-trade" data-mer-trade title="${esc(tx('Buscar en el trade'))}">${ICO_BALANZA}${esc(tx('Trade'))}</button>${enlaceHtml}</div></div>
+        <div class="mer-det-der">${fichaHtml(p)}${enlaceHtml ? `<div class="mer-det-pie">${enlaceHtml}</div>` : ''}</div>
       </div>
       ${variantesHtml}
     </td></tr>`;
@@ -302,11 +381,20 @@ export function crearMercado(o: OpcionesMercado): {
       ? `<div class="mer-objetivo c-muted num">${alcanzado ? '✓ ' : ''}${o.precioHtml(`≤ ${redondear(fav.cantidad!)} ${abreviar(fav.divisa!)}`)}</div>`
       : '';
 
+    const c24 = p.economia?.change24h;
+    const cambio24hHtml = typeof c24 === 'number' && Number.isFinite(c24)
+      ? `<td class="ta-r num mer-col-24h${p.economia?.thinMarket ? ' is-dudoso' : ''}" title="${esc(p.economia?.thinMarket ? tx('Mercado poco líquido (POE 2 Economy)') : tx('Cambio en las últimas 24 h (POE 2 Economy)'))}"><span class="mer-cambio ${tendencia(c24)}">${esc(formatearCambio(c24))}</span></td>`
+      : '<td class="ta-r num mer-col-24h"><span class="c-muted">—</span></td>';
+
     const cambioHtml = p.serie
       ? `<td class="ta-r num mer-col-cambio${fila.fiable ? '' : ' is-dudoso'}" title="${esc([textoVentana(p.serie, ninja.divisas.nombres), fila.fiable ? '' : tx('Poco mercado: el cambio es poco fiable')].filter(Boolean).join('. '))}">
           <span class="mer-cambio-wrap">${svgSparkline(serieDesdeInicio(p.serie), '', 72, 22)}<span class="mer-cambio ${tendencia(p.serie.cambio)}">${esc(formatearCambio(p.serie.cambio))}</span></span>
         </td>`
       : '<td class="ta-r num mer-col-cambio"><span class="c-muted">—</span></td>';
+
+    const thinBadge = p.economia?.thinMarket
+      ? ` <span class="mer-thin" title="${esc(p.economia.updatedAt ? tx`Mercado poco líquido · Último trade: ${p.economia.updatedAt.slice(0, 10)}` : tx('Mercado poco líquido'))}">!</span>`
+      : '';
 
     const volumenHtml = p.volumen !== undefined
       ? o.precioHtml(`${redondear(p.volumen)} ${abreviar(ninja.divisas.primaria)}`)
@@ -321,7 +409,7 @@ export function crearMercado(o: OpcionesMercado): {
           <span class="item-cell">
             ${o.icono(p)}
             <span class="mer-item-txt">
-              <span class="mer-nombre ${esc(o.colorNombre(p.tipo))}">${esc(p.nombre)}</span>
+              <span class="mer-nombre ${esc(o.colorNombre(p.tipo))}">${esc(p.nombre)}${thinBadge}</span>
               ${sub ? `<span class="mer-sub c-muted">${esc(sub)}</span>` : ''}
               ${pista ? `<span class="mer-pista" title="${esc(pista)}">${esc(pista)}</span>` : ''}
             </span>
@@ -331,8 +419,10 @@ export function crearMercado(o: OpcionesMercado): {
           <div class="mer-precio">${o.precioHtml(ninja.divisas.formatear(p.valor))}</div>
           ${objHtml}
         </td>
+        ${cambio24hHtml}
         ${cambioHtml}
         <td class="ta-r num mer-col-vol">${volumenHtml}</td>
+        <td class="mer-col-trade"><button type="button" class="mer-trade-ico btn-trade" data-mer-trade="${esc(p.nombre)}" title="${esc(tx('Buscar en el trade'))}" aria-label="${esc(tx('Buscar en el trade'))}">${ICO_BALANZA}</button></td>
       </tr>${estaAbierta ? detalleHtml(fila, ninja, fav) : ''}`;
   }
 
@@ -366,7 +456,7 @@ export function crearMercado(o: OpcionesMercado): {
       const msg = cargando || !intentado
         ? tx('Cargando precios…')
         : tx('No se pudieron cargar los precios.');
-      tbody.innerHTML = `<tr class="mer-vacio"><td colspan="5">${esc(msg)}</td></tr>`;
+      tbody.innerHTML = `<tr class="mer-vacio"><td colspan="7">${esc(msg)}</td></tr>`;
       btnMas.hidden = true;
       return;
     }
@@ -378,7 +468,7 @@ export function crearMercado(o: OpcionesMercado): {
       const msg = categoria === 'favoritos' && !conBusqueda
         ? tx('Sin favoritos. Pulsa la estrella de un item para seguir su precio.')
         : tx('Ningún item coincide.');
-      tbody.innerHTML = `<tr class="mer-vacio"><td colspan="5">${esc(msg)}</td></tr>`;
+      tbody.innerHTML = `<tr class="mer-vacio"><td colspan="7">${esc(msg)}</td></tr>`;
       btnMas.hidden = true;
       return;
     }
@@ -503,6 +593,16 @@ export function crearMercado(o: OpcionesMercado): {
       return;
     }
 
+    const grafBtn = el.closest<HTMLElement>('[data-mer-graf]');
+    if (grafBtn) {
+      const m = grafBtn.dataset.merGraf;
+      if (m === 'precio' || m === 'volumen') {
+        modoGrafico = m;
+        pintar();
+      }
+      return;
+    }
+
     const ordenBtn = el.closest<HTMLElement>('[data-mer-orden]');
     if (ordenBtn && esOrden(ordenBtn.dataset.merOrden)) {
       const col = ordenBtn.dataset.merOrden;
@@ -523,9 +623,11 @@ export function crearMercado(o: OpcionesMercado): {
       return;
     }
 
-    if (el.closest('[data-mer-trade]')) {
+    const tradeBtn = el.closest<HTMLElement>('[data-mer-trade]');
+    if (tradeBtn?.dataset.merTrade) {
       const ninja = o.ninja();
-      const p = ninja && filasMercado(ninja).find((f) => f.precio.nombre.toLowerCase() === abierto)?.precio;
+      const clave = tradeBtn.dataset.merTrade.toLowerCase();
+      const p = ninja && filasMercado(ninja).find((f) => f.precio.nombre.toLowerCase() === clave)?.precio;
       if (p) void enlaceTradeMercado(peticion, leerAjustesTrade().ligaTrade || ninja.liga, p).then(o.abrirUrl);
       return;
     }

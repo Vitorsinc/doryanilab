@@ -78,6 +78,7 @@ import {
   simboloVeredictoMapa,
   textosBuscadorStash,
 } from './mapas';
+import { detectarModsValiososTablet } from './tablets';
 import {
   esEquipableParaPob,
   conHuecoElegido,
@@ -1393,16 +1394,20 @@ function seccionMapa(): string {
   const cifrasHtml = cifras.length
     ? `<div class="mapa-cifras">${cifras.map((c) => `<span class="mapa-cifra"><span class="mapa-cifra-etq">${esc(c.etiqueta)}</span><span class="mapa-cifra-val">${esc(c.valor)}</span></span>`).join('')}</div>`
     : '';
+  const esTablet = /tablet/i.test(item.base ?? '') || /tablet/i.test(item.clase ?? '');
+  const modsValiososTablet = esTablet ? detectarModsValiososTablet(ev.mods.map((m) => m.texto)) : [];
   const modsHtml = ev.mods.length
     ? `<div class="mapa-mods">${ev.mods.map((m) => {
       const evitables = patronesDeMod(m.texto);
       const ids = evitables.map((p) => p.id);
+      const esValioso = modsValiososTablet.some((mv) => new RegExp(mv.regex, 'i').test(m.texto));
       const ayudaBase = m.patrones.map((p) => p.etiqueta).join(' · ') || evitables.map((p) => p.etiqueta).join(' · ');
       const ayuda = ids.length
         ? `${ayudaBase ? `${ayudaBase} · ` : ''}${m.nivel === 'peligro' ? tx('Clic para quitar de Mods a evitar') : tx('Clic para añadir a Mods a evitar')}`
-        : ayudaBase;
+        : esValioso ? tx('Mod valioso de Tablet') : ayudaBase;
       const attrs = ids.length ? ` data-toggle-mod-mapa="${esc(ids.join(','))}" role="button" tabindex="0"` : '';
-      return `<div class="mapa-mod n-${m.nivel}${ids.length ? ' es-clicable' : ''}"${attrs}${ayuda ? ` title="${esc(ayuda)}"` : ''}>${esc(m.texto)}</div>`;
+      const estrella = esValioso ? '<span class="mapa-mod-estrella" aria-hidden="true">★</span> ' : '';
+      return `<div class="mapa-mod n-${m.nivel}${ids.length ? ' es-clicable' : ''}"${attrs}${ayuda ? ` title="${esc(ayuda)}"` : ''}>${estrella}${esc(m.texto)}</div>`;
     }).join('')}</div>`
     : `<div class="mapa-vacio">${item.sinIdentificar ? tx('Identifica el mapa para ver sus mods.') : tx('Sin mods de mapa.')}</div>`;
   return `<div class="sec mapa">
