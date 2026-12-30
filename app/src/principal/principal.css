@@ -380,6 +380,7 @@ select:disabled:hover {
   gap: 16px;
   z-index: 10;
   user-select: none;
+  min-width: 0; /* sin esto, a 1100 px el botón de cerrar queda fuera de la ventana */
 }
 
 /* Botones de ventana integrados en la barra superior (la ventana no lleva la barra de Windows) */
@@ -387,7 +388,7 @@ select:disabled:hover {
   display: flex;
   align-self: stretch;
   flex-shrink: 0;
-  margin: 0 -16px 0 -4px;
+  margin: 0 -14px 0 -4px;
 }
 .window-buttons[hidden] { display: none; }
 .window-buttons button {
@@ -444,6 +445,8 @@ select:disabled:hover {
   display: flex;
   align-items: center;
   gap: 14px;
+  flex: 0 1 auto;
+  min-width: 0;
   flex-wrap: nowrap;
   overflow: hidden;
 }
@@ -1797,7 +1800,7 @@ html:is([data-tema='papel'], [data-tema='pergamino']) .trade-ofertas-tabla {
   opacity: 0.82;
 }
 .of-mod.is-match {
-  color: #F2CF73;
+  color: var(--gold-t1);
   font-weight: 600;
 }
 .of-mod.is-match .of-mod-txt::before {

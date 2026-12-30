@@ -819,10 +819,10 @@
           </div>
 
           <!-- Paneles auxiliares y Recetas -->
-          <div class="panel" id="craft-emulador" hidden></div>
+          <div class="panel" id="craft-emulador" data-craft-panel="planificador" hidden></div>
           <div class="panel" id="craft-guardados" hidden></div>
           <div id="craft-copiar" hidden></div>
-          <div class="panel" id="craft-recetas" data-craft-panel="recetas" hidden>
+          <div class="panel" id="craft-recetas" data-craft-panel="recetas">
             <div class="omp-subtabs" id="craft-recetas-toggle" role="tablist" aria-label="Tipo de receta" style="margin-bottom:10px;">
               <button type="button" class="omp-subtab is-active" role="tab" aria-selected="true" data-receta-tab="instilling">Instilling</button>
               <button type="button" class="omp-subtab" role="tab" aria-selected="false" data-receta-tab="forja">Runeforging</button>
@@ -1094,7 +1094,7 @@
           <div class="omp-subtabs" id="mapas-subtabs" role="tablist" aria-label="Secciones de mapas">
             <button type="button" class="omp-subtab is-active" role="tab" aria-selected="true" data-mapas-tab="sesion">Sesión del Atlas</button>
             <button type="button" class="omp-subtab" role="tab" aria-selected="false" data-mapas-tab="chequeo">Chequeo y filtros</button>
-            <button type="button" class="omp-subtab" role="tab" aria-selected="false" data-mapas-tab="historico">Histórico</button>
+            <button type="button" class="omp-subtab" role="tab" aria-selected="false" data-mapas-tab="regex">Regex</button>
           </div>
 
           <!-- Chequeo del último Waystone / Tablet copiado + lista de mods a evitar -->
@@ -1116,19 +1116,6 @@
                   <span class="c-muted num" id="mapas-evitar-count" style="font-size: var(--fs-sm);"></span>
                 </span>
               </div>
-              <div class="mapas-buscador">
-                <div class="mapas-buscador-cab">
-                  <span class="mapas-buscador-titulo">Buscador del stash</span>
-                  <label title="El juego puede cortar el texto. Con 250, comprueba que entra entero al pegarlo.">Límite
-                    <select id="mapas-buscador-limite">
-                      <option value="50">50</option>
-                      <option value="250">250</option>
-                    </select>
-                    caracteres</label>
-                </div>
-                <div id="mapas-buscador-textos"></div>
-                <div class="c-muted">Pégalo en el buscador del stash con el juego en inglés: se iluminan los waystones que llevan mods marcados.</div>
-              </div>
               <div class="mapas-presets-barra" id="mapas-presets-barra"></div>
               <div class="mapas-evitar-barra">
                 <input type="search" class="mapas-evitar-buscar" id="mapas-evitar-buscar" placeholder="Buscar mod" aria-label="Buscar en los mods de mapa a evitar" autocomplete="off" spellcheck="false">
@@ -1145,13 +1132,57 @@
             </article>
           </div>
 
-          <div class="mapas-demo-heading" data-mapas-panel="sesion">
+          <!-- Submenú Regex (Waystones, Tablets, Vendedores, Stash / Ítems, Reliquias) -->
+          <div class="mapas-regex-wrap" id="mapas-regex-wrap" data-mapas-panel="regex">
+            <article class="panel" id="mapas-regex-panel" aria-label="Generador de Regex">
+              <div class="panel-title">
+                <span id="mapas-regex-titulo">Regex de Waystones</span>
+                <span class="panel-title-right" style="display: inline-flex; align-items: center; gap: 10px;">
+                  <span class="c-muted num" id="mapas-regex-count" style="font-size: var(--fs-sm);"></span>
+                  <label class="c-muted" style="font-size: var(--fs-sm); font-family: var(--font-body); font-variant: normal;" title="El juego puede cortar el texto. Con 250, comprueba que entra entero al pegarlo.">Límite
+                    <select id="mapas-buscador-limite">
+                      <option value="50">50</option>
+                      <option value="250">250</option>
+                    </select>
+                    caracteres</label>
+                </span>
+              </div>
+              <div class="mapas-filtros-subtabs" id="mapas-filtros-subtabs">
+                <button type="button" class="mapas-subtab-btn" data-mapas-subtab="waystones" aria-pressed="true">Waystones</button>
+                <button type="button" class="mapas-subtab-btn" data-mapas-subtab="tablets" aria-pressed="false">Tablets</button>
+                <button type="button" class="mapas-subtab-btn" data-mapas-subtab="vendedores" aria-pressed="false">Vendedores</button>
+                <button type="button" class="mapas-subtab-btn" data-mapas-subtab="stash" aria-pressed="false">Stash / Ítems</button>
+                <button type="button" class="mapas-subtab-btn" data-mapas-subtab="reliquias" aria-pressed="false">Reliquias</button>
+              </div>
+              <div class="mapas-buscador" id="mapas-rx-salida" aria-live="polite"></div>
+              <div class="c-muted mapas-rx-ayuda" id="mapas-rx-ayuda"></div>
+              <div class="mapas-cats-barra" id="mapas-rx-tipos"></div>
+              <div class="mapas-rx-stash" id="mapas-rx-stash" hidden></div>
+              <div class="mapas-evitar-barra">
+                <input type="search" class="mapas-evitar-buscar" id="mapas-rx-buscar" placeholder="Buscar mod" aria-label="Buscar mod" autocomplete="off" spellcheck="false">
+                <select id="mapas-rx-valor" aria-label="Valor del mod" hidden></select>
+                <button type="button" class="btn-link" id="btn-rx-ninguno">Desmarcar todos</button>
+                <button type="button" class="btn-link" id="btn-rx-defecto">Por defecto</button>
+              </div>
+              <div class="mapas-cats-barra" id="mapas-rx-cats"></div>
+              <div class="mapas-evitar-grid" id="mapas-rx-list"></div>
+            </article>
+          </div>
+
+          <div id="mapas-sesion-wrap" data-mapas-panel="sesion">
+            <div class="mapas-filtros-subtabs" id="mapas-sesion-subtabs" role="tablist" aria-label="Sesión del Atlas">
+              <button type="button" class="mapas-subtab-btn" role="tab" data-sesion-subtab="actual" aria-pressed="true" aria-selected="true">Sesión actual</button>
+              <button type="button" class="mapas-subtab-btn" role="tab" data-sesion-subtab="historico" aria-pressed="false" aria-selected="false">Histórico</button>
+            </div>
+
+            <div id="mapas-sesion-actual-panel">
+          <div class="mapas-demo-heading">
             <span class="tag tag-est" id="mapas-demo-tag">Datos de ejemplo</span>
             <span class="c-muted" id="mapas-fuente" style="font-size: var(--fs-sm); font-variant: normal;"></span>
           </div>
 
           <!-- KPIs de sesión -->
-          <div class="kpi-grid" id="mapas-kpis" data-mapas-panel="sesion">
+          <div class="kpi-grid" id="mapas-kpis">
             <div class="panel">
               <div class="kpi-label">Beneficio por hora</div>
               <div class="kpi-val c-good num" data-currency-text="4,8 div/h">4,8 div/h</div>
@@ -1170,7 +1201,7 @@
           </div>
 
           <!-- Rendimiento por tipo de Tablet -->
-          <div class="panel" style="margin-bottom: 14px;" id="mapas-reparto-panel" data-mapas-panel="sesion">
+          <div class="panel" style="margin-bottom: 14px;" id="mapas-reparto-panel">
             <div class="panel-title">
               <span id="mapas-reparto-titulo">Rendimiento neto por Tablet (últimos 40 mapas)</span>
               <span class="panel-title-right" id="mapas-reparto-derecha">
@@ -1206,7 +1237,7 @@
           </div>
 
           <!-- Tabla de últimos mapas -->
-          <div class="panel" data-mapas-panel="sesion">
+          <div class="panel">
             <div class="panel-title">
               <span>Mapas de la sesión</span>
               <span class="panel-title-right">
@@ -1267,19 +1298,24 @@
             </div>
           </div>
 
-          <!-- Histórico: beneficio medio por mapa o por nivel (historico-mapas.ts) -->
-          <div class="panel" data-mapas-panel="historico">
-            <div class="panel-title">
-              <span>Histórico de mapas</span>
-              <span class="panel-title-right">
-                <span class="c-muted" id="mapas-historico-liga"></span>
-                <div class="mapas-conmutador" id="mapas-historico-por">
-                  <button type="button" class="is-active" data-historico-por="nombre">Por mapa</button>
-                  <button type="button" data-historico-por="nivel">Por nivel</button>
-                </div>
-              </span>
             </div>
-            <div id="mapas-historico-body"></div>
+
+            <!-- Histórico: beneficio medio por mapa o por nivel (historico-mapas.ts) -->
+            <div id="mapas-sesion-historico-panel" hidden>
+              <div class="panel">
+                <div class="panel-title">
+                  <span>Histórico de mapas</span>
+                  <span class="panel-title-right">
+                    <span class="c-muted" id="mapas-historico-liga"></span>
+                    <div class="mapas-conmutador" id="mapas-historico-por">
+                      <button type="button" class="is-active" data-historico-por="nombre">Por mapa</button>
+                      <button type="button" data-historico-por="nivel">Por nivel</button>
+                    </div>
+                  </span>
+                </div>
+                <div id="mapas-historico-body"></div>
+              </div>
+            </div>
           </div>
         </section>
 

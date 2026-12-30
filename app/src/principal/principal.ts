@@ -217,6 +217,12 @@ traducirPagina();
   document.addEventListener("error", (e) => {
     const img = e.target;
     if (!(img instanceof HTMLImageElement)) return;
+    if (img.dataset.fallback) {
+      const fb = img.dataset.fallback;
+      delete img.dataset.fallback;
+      img.src = fb;
+      return;
+    }
     if (restaurarSigla(img)) return;
     if (img.classList.contains("curr-ico")) {
       const s = document.createElement("span");
@@ -2349,10 +2355,11 @@ traducirPagina();
         return n ? new Date(n.creado).toLocaleTimeString(LOCAL, { hour: "2-digit", minute: "2-digit" }) : "";
       },
       icono: (p, px = 32) => {
-        const url = urlIconoPermitida(p.icono);
-        return url
-          ? `<span class="item-slot" style="width:${px}px;height:${px}px"><img src="${escHtml(url)}" alt="" loading="lazy" width="${px - 6}" height="${px - 6}"></span>`
-          : icono(p.nombre, px);
+        const respaldo = iconoBase(p.base, p.nombre);
+        const url = urlIconoPermitida(p.icono) ?? respaldo;
+        if (!url) return icono(p.nombre, px);
+        const fb = respaldo && respaldo !== url ? ` data-fallback="${escHtml(respaldo)}"` : "";
+        return `<span class="item-slot" style="width:${px}px;height:${px}px"><img src="${escHtml(url)}"${fb} alt="" loading="lazy" width="${px - 6}" height="${px - 6}"></span>`;
       },
       colorNombre: claseColorNinja,
       precioHtml: precioConIcono,
@@ -3908,7 +3915,12 @@ traducirPagina();
 
     if (!basesPedidas && selectorBase && controladorReal) {
       basesPedidas = true;
-      Promise.all([controladorReal.listarBases(), controladorReal.versionBases()]).then(([bases, version]) => selectorBase.cargar(bases, version)).catch((e) => {
+      Promise.all([controladorReal.listarBases(), controladorReal.versionBases()]).then(([bases, version]) => {
+        selectorBase.cargar(bases, version);
+        if (realCrafteo?.estado === "listo") {
+          selectorBase.seleccionar(realCrafteo.item.clase, realCrafteo.item.base, realCrafteo.item.nivelItem);
+        }
+      }).catch((e) => {
         basesPedidas = false;
         console.warn(tx("No se pudieron cargar las bases:"), e);
       });
@@ -3951,6 +3963,9 @@ traducirPagina();
     const est = realCrafteo;
     // Sin item con el que trabajar solo queda su panel, con el selector de base abierto.
     const listo = est?.estado === "listo";
+    if (listo) {
+      selectorBase?.seleccionar(est.item.clase, est.item.base, est.item.nivelItem);
+    }
     if (afijosEl) afijosEl.hidden = !listo;
     if (huecosEl) huecosEl.hidden = !listo;
     // De estas cifras sale la marca del menú lateral: sin item, ninguna.
