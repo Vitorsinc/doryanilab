@@ -621,7 +621,8 @@ describe('búsqueda en el trade desde la ventana principal (trade-vista)', () =>
     expect(htmlOk).toContain('de 12');
     expect(htmlOk).toContain('abrir en el trade');
     expect(htmlOk).toContain('https://www.pathofexile.com/trade2/search/poe2/Standard/abc123');
-    expect(htmlOk).toContain('i80');
+    expect(htmlOk).toContain('title="Nivel de objeto: 80"');
+    expect(htmlOk).toContain('<span class="of-etq">iLvl</span>80');
     expect(htmlOk).toContain('ExileTrader');
     expect(htmlOk).toContain('punto online');
     expect(htmlOk).toContain('data-trade-whisper="0"');

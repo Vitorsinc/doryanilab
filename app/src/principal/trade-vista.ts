@@ -1,7 +1,7 @@
 // Vista y lógica compartida de búsqueda en el trade oficial para la ventana principal.
 // Reutiliza los mismos módulos puros y convenciones del overlay (main.ts) sin modificar main.ts.
 import { ICO_BALANZA } from '../ico-balanza';
-import { partesCabecera } from '../cabecera-item';
+import { claseDeRareza, partesCabecera } from '../cabecera-item';
 import { LOCAL, tx } from '../i18n';
 import { teclaAnalizar } from '../atajos';
 import { aplicarModo, type ModoPrecio } from '../amplio';
@@ -607,7 +607,7 @@ const ICONO_METRICA: Record<string, string | undefined> = { DPS: ICO_DPS, Crit: 
 /** Nombre completo de cada propiedad, al apuntar a su símbolo o a su valor. */
 const NOMBRE_METRICA: Record<string, string | undefined> = {
   DPS: tx('Daño por segundo (DPS) a máxima calidad'), Crit: tx('Probabilidad de crítico'), APS: tx('Ataques por segundo'), Sockets: tx('Sockets de runa'),
-  Armour: tx('Armadura a máxima calidad'), Evasion: tx('Evasión a máxima calidad'), ES: tx('Escudo de energía a máxima calidad'), Block: tx('Probabilidad de bloqueo'), Lvl: tx('Nivel de gema'), Q: tx('Calidad'),
+  Armour: tx('Armadura a máxima calidad'), Evasion: tx('Evasión a máxima calidad'), ES: tx('Escudo de energía a máxima calidad'), Block: tx('Probabilidad de bloqueo'), iLvl: tx('Nivel de objeto'), Lvl: tx('Nivel de gema'), Q: tx('Calidad'),
 };
 
 const ICO_COPIAR = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 5.5V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h.5"/></svg>';
@@ -631,15 +631,17 @@ export function tablaOfertasHtml(opts: OpcionesTablaOfertas): string {
     .map((i) => {
       const o = ofertas[i];
       const pila = o.cantidadPila ? `<span class="trade-tag pila">×${o.cantidadPila}</span>` : '';
-      const badges = [
-        o.ilvl ? `<span class="trade-ilvl" title="${tx`Nivel de objeto`}">i${o.ilvl}</span>` : '',
+      const badgesItem = [
         o.corrupto ? `<span class="trade-tag corrupto" title="${tx`Corrupto`}">C</span>` : '',
         o.sinIdentificar ? `<span class="trade-tag sin-id" title="${tx`Sin identificar`}">?</span>` : '',
-        o.vendida ? `<span class="trade-tag vendida" title="${tx`Ya no está a la venta a ese precio: se han abierto las parecidas`}">${tx`vendida`}</span>` : '',
       ]
         .filter(Boolean)
-        .join(' ');
+        .join('');
+      const vendida = o.vendida
+        ? `<span class="trade-tag vendida" title="${tx`Ya no está a la venta a ese precio: se han abierto las parecidas`}">${tx`vendida`}</span> `
+        : '';
       const nombreItem = o.nombreItem || o.baseItem || '';
+      const rarezaCss = claseDeRareza(o.rareza ?? '');
       const iconoItem = urlIconoSegura(o.icono);
       const estado = o.estado ?? 'online';
       const estadoTitulo = {
@@ -684,8 +686,10 @@ export function tablaOfertasHtml(opts: OpcionesTablaOfertas): string {
             <div class="trade-item-cell">
               ${iconoItem ? `<img class="trade-item-ico" src="${esc(iconoItem)}" alt="" draggable="false">` : ''}
               <div class="trade-item-meta">
-                ${nombreItem ? `<div class="trade-item-nombre" title="${esc(nombreItem)}">${esc(nombreItem)}</div>` : ''}
-                <div class="trade-item-badges num">${precioOfertaHtml(o, divisas)}${pila}${badges}</div>
+                <div class="of-titulo">
+                  ${nombreItem || badgesItem ? `<div class="of-nombre-wrap">${nombreItem ? `<span class="trade-item-nombre${rarezaCss ? ` c-${rarezaCss}` : ''}" title="${esc(nombreItem)}">${esc(nombreItem)}</span>` : ''}${badgesItem}</div>` : ''}
+                  <span class="of-precio num">${vendida}${precioOfertaHtml(o, divisas)}${pila}</span>
+                </div>
               </div>
             </div>
           </th>
@@ -721,8 +725,8 @@ export function tablaOfertasHtml(opts: OpcionesTablaOfertas): string {
     return Math.max(ancho, 8 + 6 * debajo);
   });
   // Lo que pide la tabla en columnas: las de datos, las fijas en compacto (vendedor 88 + acciones 104, y 66 de «Build»)
-  // y 70 para el nombre. Con menos sitio se apila. Va en el font-size del contenedor (20em) porque @container no lee variables.
-  const minimo = anchos.reduce((a, b) => a + b, 0) + 88 + 104 + (opts.itemCopiado !== undefined ? 28 : 0) + (mejoras ? 66 : 0) + 70;
+  // y 150 para el nombre y el precio. Con menos sitio se apila. Va en el font-size del contenedor (20em) porque @container no lee variables.
+  const minimo = anchos.reduce((a, b) => a + b, 0) + 88 + 104 + (opts.itemCopiado !== undefined ? 28 : 0) + (mejoras ? 66 : 0) + 150;
   return `
     <div class="table-wrap of-caja" style="font-size:${minimo / 20}px">
       <table class="poe-table trade-ofertas-tabla">

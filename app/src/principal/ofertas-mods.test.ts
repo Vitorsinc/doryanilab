@@ -39,6 +39,13 @@ describe('repartirMods', () => {
 });
 
 describe('metricasOfertas', () => {
+  it('añade el iLvl como columna, antes de la calidad y los sockets', () => {
+    const r = metricasOfertas([{ ilvl: 82, propiedades: ['ES 100', 'Q +20%', '2S'] }, {}]);
+    expect(r.columnas).toEqual(['ES', 'iLvl', 'Q', 'Sockets']);
+    expect(r.valores[0].get('iLvl')).toBe('82');
+    expect(r.valores[1].has('iLvl')).toBe(false);
+  });
+
   it('une las métricas de todas las ofertas en un orden estable', () => {
     const r = metricasOfertas([{ propiedades: ['Q +20%', '2S'] }, { propiedades: ['DPS 300', 'APS 1.20', 'Crit 5.00%'] }, {}]);
     expect(r.columnas).toEqual(['DPS', 'Crit', 'APS', 'Q', 'Sockets']);
@@ -63,6 +70,17 @@ describe('tablaOfertasHtml', () => {
     expect(html).toContain('(−30)');
     expect(html).not.toContain('<b>x</b>');
     expect(html).not.toContain(' data-perdidos');
+  });
+
+  it('pone el precio en la línea del nombre, corrupto junto al item y el iLvl en su columna', () => {
+    const h = tablaOfertasHtml({
+      ofertas: [{ cantidad: 3, divisa: 'divine', nombreItem: 'Doom Loop', rareza: 'Rare', ilvl: 82, corrupto: true }, { cantidad: 1, divisa: 'divine' }],
+      orden: 'precio', whisperCopiado: null, buscados: [], misMods: [],
+    });
+    expect(h).toMatch(/<div class="of-titulo">\s*<div class="of-nombre-wrap"><span class="trade-item-nombre c-rare"[^>]*>Doom Loop<\/span><span class="trade-tag corrupto"[^>]*>C<\/span><\/div>\s*<span class="of-precio num"><span class="oferta-precio/);
+    expect(h).toContain('title="Nivel de objeto: 82"');
+    expect(h).toContain('title="Nivel de objeto: —"');
+    expect(h).not.toContain('i82');
   });
 });
 
