@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extraerSerie, formatearCambio, graficoDias, preciosDeSerie, puntosPolilinea, svgSparkline, tendencia } from './grafico';
+import { extraerSerie, formatearCambio, graficoDias, posicionEnRango, preciosDeSerie, puntosPolilinea, svgSparkline, tendencia } from './grafico';
 import { Ninja } from './ninja';
 
 describe('extraerSerie', () => {
@@ -49,11 +49,19 @@ describe('formato', () => {
     const p = preciosDeSerie({ datos: [0, 50, 100], cambio: 100 }, 2);
     expect(p).toEqual([1, 1.5, 2]);
   });
-  it('svg incluye polilínea y tooltip escapado', () => {
+  it('svg incluye polilínea, línea base y tooltip escapado', () => {
     const svg = svgSparkline({ datos: [0, 2, 1], cambio: -1 }, 'a<b');
     expect(svg).toContain('<polyline');
+    expect(svg).toContain('class="spark-base"');
     expect(svg).toContain('class="spark baja"');
     expect(svg).toContain('<title>a&lt;b</title>');
+  });
+  it('calcula posición normalizada dentro de un rango 24 h', () => {
+    expect(posicionEnRango(15, 10, 20)).toBe(0.5);
+    expect(posicionEnRango(5, 10, 20)).toBe(0);
+    expect(posicionEnRango(30, 10, 20)).toBe(1);
+    expect(posicionEnRango(10, 10, 10)).toBe(0.5);
+    expect(posicionEnRango(10, 20, 10)).toBeUndefined();
   });
 });
 
