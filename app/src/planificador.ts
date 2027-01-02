@@ -4,6 +4,7 @@
 // y si ya está profanado (hueso de Abyss). Cada orbe, esencia, hueso u omen es una acción con su precio y sus
 // resultados posibles. Se busca la política de menor coste esperado (proceso de decisión de Markov) y se simula
 // para dar el rango típico y cuánta currency se gasta. Todo son estimaciones: GGG no publica los pesos reales.
+import { conNivelMinimo } from './forgemarks';
 import { tx } from './i18n';
 import {
   afijosDistintos,
@@ -1053,7 +1054,7 @@ function crearAcciones(mod: Modelo, ctx: Contexto, todas = false): string[] {
     };
     for (const [nombre, min] of forja?.marcas ?? []) {
       if (min > ctx.ilvl || (min === 0 && nombre !== 'Raw Bloodstone' && ctx.ilvl > NIVEL_MAX_FORJA_BASE)) continue;
-      const p = pesos(min);
+      const p = calcularPesos(conNivelMinimo(ctx.mods.pool, min, ctx.ilvl), ctx.objetivos, ctx.aceptados, ctx.ilvl, 0, ctx.evitar);
       for (let np = 0; np <= mod.maxRaro; np++) {
         for (let ns = np ? 0 : 1; ns <= mod.maxRaro; ns++) {
           poner(np + ns === 1 ? nombre : `${np + ns}× ${nombre}`, Array<string>(np + ns).fill(nombre), si(R, (s) => reforjar(s, np, ns, (e, lado) => mod.anadir(e, p, lado))));

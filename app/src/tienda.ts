@@ -1,7 +1,9 @@
 // «Tu tienda»: compara lo que tienes a la venta con el mercado y dice qué hacer con cada precio.
 // Lógica sin red: los precios vienen de poe.ninja y de las tasaciones ya hechas en el trade.
 import { tx } from './i18n';
-import type { Divisas, Ninja } from './ninja';
+import { parsearItem } from './item';
+import type { Divisas, Ninja, PrecioNinja } from './ninja';
+import { tiradasDeUnico, varia } from './rolls-unico';
 import type { AlmacenamientoStash, ListadoStash } from './stash';
 import type { Oferta } from './trade';
 
@@ -29,8 +31,18 @@ export interface Tasacion {
   vendedores: number;
   /** Ofertas sospechosamente baratas que no cuentan. */
   apartados: number;
+  /** Entre qué precios está seguramente, si se ha comparado con parecidos. */
+  rango?: [number, number];
+  /** Todas las ofertas eran claramente mejores (o peores): el precio es solo un tope (o un suelo). */
+  todas?: 'mejores' | 'peores';
   /** Es un único y se ha buscado con sus rolls. */
   rolls?: boolean;
+  /** Las ofertas de los demás que se han mirado, para desglosarlas en la app. Las tasaciones antiguas no las traen. */
+  ofertas?: Oferta[];
+  /** Con qué se comparan: los mods de tu item, cuántos de los primeros no son explícitos y los que se han buscado. */
+  misMods?: string[];
+  nMios?: number;
+  buscados?: string[][];
   enlace: string;
   fecha: string;
 }
@@ -85,6 +97,11 @@ export function claveAnuncio(item: Pick<ListadoStash, 'textoJuego' | 'rareza' | 
   return hash(item.textoJuego ?? `${item.rareza ?? ''}|${item.nombre}|${item.base}`);
 }
 
+/** Lo que se guarda de una oferta: sin lo que solo sirve a los botones de Price Check, que aquí no están. */
+export function ofertaGuardada({ whisper: _w, personaje: _p, textoPob: _t, textoJuego: _j, enlace: _e, baseCrafteable: _b, ...resto }: Oferta): Oferta {
+  return resto;
+}
+
 /** Las ofertas de los demás: tus propios anuncios no pueden decir cuánto vale lo tuyo. */
 export function ofertasAjenas(ofertas: readonly Oferta[], cuenta: string): Oferta[] {
   const yo = cuenta.trim().toLowerCase();
@@ -137,6 +154,21 @@ function comparar(item: ListadoStash, tuyo: number, mercado: number, margen: num
   return { tipo: caro ? 'baja' : 'sube', a };
 }
 
+/**
+ * La media de un único no cuenta los rolls: con los tuyos por encima de la mitad del rango no vale para decirte que bajes,
+ * y por debajo tampoco para que subas. Sin rangos conocidos no se sabe, y vale la media.
+ */
+function rollsContradicen(item: ListadoStash, variantes: readonly PrecioNinja[], tipo: Consejo['tipo']): boolean {
+  if ((tipo !== 'baja' && tipo !== 'sube') || !item.textoJuego) return false;
+  // Solo hace falta leer los mods: la clase del item no viene en la lectura y aquí da igual.
+  const leido = parsearItem(`Item Class: -\n${item.textoJuego}`);
+  if (!leido) return false;
+  const rolls = [...tiradasDeUnico(leido, variantes).values()].filter(varia);
+  if (!rolls.length) return false;
+  const media = rolls.reduce((n, r) => n + r.pos, 0) / rolls.length;
+  return tipo === 'baja' ? media > 0.5 : media < 0.5;
+}
+
 export function analizarTienda(
   items: readonly ListadoStash[],
   ninja: Pick<Ninja, 'divisas' | 'buscarExchange' | 'buscarUnico'>,
@@ -154,17 +186,22 @@ export function analizarTienda(
     const desde = Date.parse(item.indexado);
 
     let consejo: Consejo;
+    // Si hay mejores por menos de lo que pides, sobra saber el precio exacto: hay que bajar.
+    const pasado = tasacion?.todas === 'mejores' && tuyo && mercado && comparar(item, tuyo, mercado, MARGENES.trade, ninja.divisas).tipo === 'baja';
     if (fuente === 'trade' && !tasacion) {
       // Lo que no es un item con mods y no está en poe.ninja no se puede buscar por parecido.
       const conTexto = item.rareza === 'rare' || item.rareza === 'magic' || item.rareza === 'normal' || item.rareza === 'unique';
       consejo = { tipo: item.textoJuego ? 'tasar' : conTexto ? 'releer' : 'sin-datos' };
     } else if (
-      !tuyo || !mercado || (tasacion && (tasacion.confianza === 'baja' || tasacion.estimado === undefined))
+      !tuyo || !mercado || (!pasado && tasacion && (tasacion.confianza === 'baja' || tasacion.estimado === undefined))
       || (!tasacion && n?.fuente === 'unico' && n.precio.ofertas !== undefined && n.precio.ofertas < MINIMO_OFERTAS_UNICO)
     ) {
       consejo = { tipo: 'sin-datos' };
     } else {
       consejo = comparar(item, tuyo, mercado, MARGENES[tasacion ? 'trade' : fuente], ninja.divisas);
+      if (!tasacion && fuente === 'unico' && rollsContradicen(item, ninja.buscarUnico(item.nombre, item.base), consejo.tipo)) {
+        consejo = { tipo: 'tasar' };
+      }
     }
 
     return {
@@ -205,6 +242,9 @@ function esTasacion(v: unknown): v is Tasacion {
   return esObjeto(v) && typeof v.enlace === 'string' && typeof v.vendedores === 'number' && typeof v.apartados === 'number'
     && ['alta', 'media', 'baja'].includes(v.confianza as string)
     && (v.estimado === undefined || (typeof v.estimado === 'number' && Number.isFinite(v.estimado)))
+    && (v.ofertas === undefined || (Array.isArray(v.ofertas) && v.ofertas.every((o) => esObjeto(o) && typeof o.cantidad === 'number' && typeof o.divisa === 'string')))
+    && (v.rango === undefined || (Array.isArray(v.rango) && v.rango.length === 2 && v.rango.every((n) => typeof n === 'number' && Number.isFinite(n))))
+    && (v.todas === undefined || v.todas === 'mejores' || v.todas === 'peores')
     && typeof v.fecha === 'string' && Number.isFinite(Date.parse(v.fecha));
 }
 
@@ -232,6 +272,11 @@ export function guardarTasacion(liga: string, clave: string, t: Tasacion, almace
   try {
     almacen?.setItem(CLAVE_TASACIONES, JSON.stringify(vigentes));
   } catch {
-    // Sin sitio para guardarla: se pierde al volver a leer.
+    // Sin sitio: los precios importan más que los desgloses, que se recuperan volviendo a tasar.
+    try {
+      almacen?.setItem(CLAVE_TASACIONES, JSON.stringify(vigentes, (k, v) => (k === 'ofertas' ? undefined : v)));
+    } catch {
+      // Ni así: se pierde al volver a leer.
+    }
   }
 }

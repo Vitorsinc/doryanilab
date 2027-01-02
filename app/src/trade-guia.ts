@@ -1,10 +1,12 @@
 // Enlace y preparación de búsqueda en el trade oficial para una pieza de una guía (o personaje PoB2).
 // Abre la búsqueda en la web: no gasta peticiones de búsqueda.
 import { claseDeNombre } from './bases';
+import type { ModPedido, PrecioTrade } from './buscar-mejora';
+import { PASOS_APROXIMADOS, type Paso } from './busqueda-aproximada';
 import type { ComparacionPieza, FichaItem } from './comparar-guia';
 import { tx } from './i18n';
 import { type Item, type Mod, parsearItem } from './item';
-import { type Filtro, puedeElegirBase, puedeElegirClase, type PropiedadTrade, type Trade } from './trade';
+import { type EntradaCatalogoStat, type Filtro, puedeElegirBase, puedeElegirClase, type PropiedadTrade, type Trade } from './trade';
 
 export type ModoBusquedaGuia = 'base' | 'categoria' | 'cualquiera' | 'unico';
 export type GrupoFiltroGuia = 'propiedad' | 'runa' | 'implicito' | 'explicito';
@@ -49,10 +51,11 @@ export interface TradeGuiaPreparado {
   minPctInicial: number;
   estadoInicial: string;
   filas: FilaFiltroTradeGuia[];
+  catalogo?: EntradaCatalogoStat[];
   construirEnlace: (op: { modo: ModoBusquedaGuia; filas: readonly FilaFiltroTradeGuia[]; estado?: string }) => string;
 }
 
-type TradeMinimo = Pick<Trade, 'cargarStats' | 'filtros' | 'consulta' | 'enlaceWeb'> & Partial<Pick<Trade, 'emparejarHabilidad'>>;
+type TradeMinimo = Pick<Trade, 'cargarStats' | 'filtros' | 'consulta' | 'enlaceWeb'> & Partial<Pick<Trade, 'emparejarHabilidad' | 'catalogoStats'>>;
 
 const PROPS_TRADE: Readonly<Record<string, { propiedad: PropiedadTrade; decimales?: number; exacto?: boolean }>> = {
   DPS: { propiedad: { grupo: 'equipment_filters', id: 'dps' } },
@@ -290,6 +293,7 @@ export async function prepararTradeGuia(
     minPctInicial,
     estadoInicial: ajustes.estado,
     filas: [...filasProp, ...filasMod],
+    catalogo: trade.catalogoStats?.(),
     construirEnlace,
   };
 }
@@ -344,4 +348,96 @@ export async function enlaceTradeGuia(
     ...(/ to Level of /.test(f.mod.texto) ? { min: f.mod.valores[0] } : {}),
   }));
   return trade.enlaceWeb(trade.consulta(item, filtros, { estado: ajustes.estado, mismaBase: false, web: true }));
+}
+
+export interface ConsultaParecidasGuia {
+  item: Item;
+  filtros: Filtro[];
+  consulta: ReturnType<Trade['consulta']>;
+}
+
+/** Prepara el item, los filtros activos (con roll original como `minBase`) y la consulta base para buscar ofertas parecidas de una pieza de la guía. */
+export async function prepararConsultaParecidasGuia(
+  trade: TradeMinimo,
+  pieza: ComparacionPieza,
+  ajustes: { estado: string; tolerancia: number },
+  opciones?: OpcionesEnlaceTradeGuia,
+): Promise<ConsultaParecidasGuia | undefined> {
+  if (pieza.unico) return undefined;
+  const prep = await prepararTradeGuia(trade, pieza, undefined, ajustes);
+  if (!prep) return undefined;
+  const desmarcadas = opciones?.desmarcadas;
+  const filtros = prep.filas.map((f) => ({
+    ...f.filtro,
+    activo: Boolean(f.filtro.statId || f.filtro.propiedad)
+      && (desmarcadas ? !desmarcadas.has(f.clave) : f.filtro.activo),
+  }));
+  const consulta = trade.consulta(prep.item, filtros, {
+    estado: ajustes.estado,
+    mismaBase: prep.modoInicial === 'base',
+    filtrarCategoria: prep.modoInicial === 'categoria',
+    web: false,
+  });
+  return { item: prep.item, filtros, consulta };
+}
+
+/** Con los mods de la guía solo se afloja cuántos hay que cumplir: los mínimos son los que se ven y se pueden editar. */
+export const PASOS_GUIA: readonly Paso[] = PASOS_APROXIMADOS.map((p) => ({ ...p, factor: 1 }));
+
+/** Los explícitos de la pieza de la guía, como los mods que se eligen en «Buscar mejora». */
+export function modsDeGuia(prep: Pick<TradeGuiaPreparado, 'filas'>): ModPedido[] {
+  const bloques = new Set<number>();
+  return prep.filas.flatMap(({ grupo, filtro, clave }) => {
+    if (grupo !== 'explicito' || !filtro.statId) return [];
+    if (filtro.bloque !== undefined) {
+      if (bloques.has(filtro.bloque)) return [];
+      bloques.add(filtro.bloque);
+    }
+    const tipo = filtro.mod.tipo === 'fractured' || filtro.mod.tipo === 'desecrated' || filtro.mod.tipo === 'crafted' ? filtro.mod.tipo : undefined;
+    return [{
+      texto: (filtro.statTexto ?? filtro.mod.texto).replace(/\s*\(Local\)$/i, ''),
+      ...(filtro.min !== undefined ? { min: filtro.min } : {}),
+      ...(tipo ? { tipo } : {}),
+      ids: [filtro.statId, ...(filtro.statAlternativas ?? [])],
+      clave,
+    }];
+  });
+}
+
+/** La búsqueda de «Buscar mejora» sobre una pieza de la guía: su categoría o base y los mods elegidos. */
+export function consultaGuiaElegida(
+  trade: Pick<Trade, 'consulta' | 'idsDeModConTipo'>,
+  prep: Pick<TradeGuiaPreparado, 'item' | 'modoInicial'>,
+  op: { conMods: readonly ModPedido[]; sinMods: ReadonlyArray<string | ModPedido>; estado: string; precio?: PrecioTrade },
+): { filtros: Filtro[]; consulta: ReturnType<Trade['consulta']> } {
+  const idsDe = (texto: string, tipo?: ModPedido['tipo'], puestos?: string[]): string[] => {
+    const ids = puestos?.length ? puestos : trade.idsDeModConTipo(texto, tipo);
+    if (!ids.length) throw new Error(tx`El trade no tiene el mod «${texto}». Quítalo para buscar.`);
+    return ids;
+  };
+  const filtro = (texto: string, [statId, ...resto]: string[], min?: number, max?: number): Filtro => ({
+    mod: { texto, tipo: 'explicit', valores: min !== undefined ? [min] : [] },
+    statId,
+    ...(resto.length ? { statAlternativas: resto } : {}),
+    statTexto: texto,
+    ...(min !== undefined ? { min, minBase: min } : {}),
+    ...(max !== undefined ? { max } : {}),
+    activo: true,
+  });
+  const filtros = op.conMods.filter((m) => !m.desactivado).map((m) => filtro(m.texto, idsDe(m.texto, m.tipo, m.ids), m.min, m.max));
+  const evitados = op.sinMods
+    .map((m): ModPedido => (typeof m === 'string' ? { texto: m } : m))
+    .filter((m) => !m.desactivado)
+    .map((m) => ({ ...filtro(m.texto, idsDe(m.texto, m.tipo, m.ids)), excluir: true }));
+  const consulta = trade.consulta(prep.item, [...filtros, ...evitados], {
+    estado: op.estado,
+    mismaBase: prep.modoInicial === 'base',
+    filtrarCategoria: prep.modoInicial === 'categoria',
+    web: false,
+  });
+  if (op.precio) {
+    const fs = consulta.query.filters as Record<string, { filters?: Record<string, unknown> }>;
+    fs.trade_filters = { filters: { ...(fs.trade_filters?.filters ?? {}), price: op.precio } };
+  }
+  return { filtros, consulta };
 }

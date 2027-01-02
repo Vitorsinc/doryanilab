@@ -16,6 +16,8 @@ import {
   type MapaGuardado,
   type RangoHistorico,
 } from '../historico-mapas';
+import { borrarSesion, cambiarSesiones, exportarSesionesCsv, leerSesiones, sesionesDeRango } from '../historico-sesiones';
+import { htmlSesiones } from './sesiones-vista';
 import {
   buscarModsMapa,
   categoriasPatronesMapa,
@@ -49,7 +51,7 @@ import {
   type MapaSesion,
 } from '../sesion';
 import type { Item } from '../item';
-import { detectarModsValiososTablet } from '../tablets';
+import { detectarModsValiososTablet, type TipoTablet } from '../tablets';
 import { iniciarRegexVista } from './regex-vista';
 import './mapas-vista.css';
 
@@ -168,6 +170,7 @@ export interface ControladorVistaMapas {
   renderChequeoMapa: () => void;
   renderVistaMapasReal: () => void;
   renderHistorico: () => void;
+  abrirRegexTablet: (tipo: TipoTablet) => void;
 }
 
 export function iniciarVistaMapas(ctx: ContextoVistaMapas): ControladorVistaMapas {
@@ -178,7 +181,8 @@ export function iniciarVistaMapas(ctx: ContextoVistaMapas): ControladorVistaMapa
   let ordenSesion: DireccionOrden<OrdenSesionCol> = { col: 'inicio', dir: 'desc' };
   let lootAbierto: string | null = null;
 
-  let historicoPor: 'nombre' | 'nivel' = 'nombre';
+  let historicoPor: 'sesion' | 'nombre' | 'nivel' = 'sesion';
+  let sesionAbierta: string | null = null;
   let historicoRango: RangoHistorico = 'todo';
   let historicoSoloFiables = false;
   let ordenHistorico: DireccionOrden<OrdenHistoricoCol> = { col: 'netoHora', dir: 'desc' };
@@ -447,7 +451,22 @@ export function iniciarVistaMapas(ctx: ContextoVistaMapas): ControladorVistaMapa
     const liga = ctx.esTauri ? ctx.ligaMapas() : '';
     const primaria = ctx.esTauri ? ctx.primariaMapas() : 'divine';
     const ligaEl = document.getElementById('mapas-historico-liga');
-    if (ligaEl) ligaEl.textContent = liga;
+    // Las sesiones no se separan por liga: la de cada una sale en su detalle.
+    if (ligaEl) ligaEl.textContent = historicoPor === 'sesion' ? '' : liga;
+
+    if (historicoPor === 'sesion') {
+      cuerpo.innerHTML = htmlSesiones(sesionesDeRango(leerSesiones(), historicoRango), historicoRango, sesionAbierta, {
+        local: ctx.local,
+        escHtml: ctx.escHtml,
+        precioConIcono: ctx.precioConIcono,
+        formatearLoot: ctx.formatearLoot,
+        conSignoLoot,
+        claseSigno: ctx.claseSigno,
+        fmtComma: ctx.fmtComma,
+        enActual: (valor, de) => (de === primaria ? valor : ctx.divisasMapas()?.aPrimaria(valor, de)),
+      });
+      return;
+    }
 
     const historico = leerHistorico();
     const res = resumenHistorico(historico, liga, primaria, historicoRango);
@@ -868,7 +887,7 @@ export function iniciarVistaMapas(ctx: ContextoVistaMapas): ControladorVistaMapa
   document.getElementById('mapas-historico-por')?.addEventListener('click', (e) => {
     const b = e.target instanceof Element ? e.target.closest('[data-historico-por]') : null;
     if (!b) return;
-    historicoPor = (b.getAttribute('data-historico-por') as 'nombre' | 'nivel') || 'nombre';
+    historicoPor = (b.getAttribute('data-historico-por') as typeof historicoPor) || 'sesion';
     if (b.parentElement) {
       for (const otro of b.parentElement.children) otro.classList.toggle('is-active', otro === b);
     }
@@ -878,6 +897,23 @@ export function iniciarVistaMapas(ctx: ContextoVistaMapas): ControladorVistaMapa
   document.getElementById('mapas-historico-body')?.addEventListener('click', (e) => {
     const target = e.target instanceof Element ? e.target : null;
     if (!target) return;
+    const abrir = target.closest('[data-sesion-abrir]');
+    if (abrir) {
+      const inicio = abrir.getAttribute('data-sesion-abrir')!;
+      sesionAbierta = sesionAbierta === inicio ? null : inicio;
+      renderHistorico();
+      (document.querySelector(`[data-sesion-abrir="${CSS.escape(inicio)}"]`) as HTMLElement | null)?.focus();
+      return;
+    }
+    const borrar = target.closest('[data-sesion-borrar]');
+    if (borrar) {
+      cambiarSesiones((h) => borrarSesion(h, borrar.getAttribute('data-sesion-borrar')!));
+      sesionAbierta = null;
+      renderHistorico();
+      ctx.showToast(tx('Sesión quitada del histórico.'));
+      return;
+    }
+
     const rango = target.closest('[data-historico-rango]');
     if (rango) {
       historicoRango = (rango.getAttribute('data-historico-rango') as RangoHistorico) || 'todo';
@@ -895,12 +931,15 @@ export function iniciarVistaMapas(ctx: ContextoVistaMapas): ControladorVistaMapa
     }
     if (target.closest('[data-historico-exportar]')) {
       const liga = ctx.ligaMapas();
-      const csv = exportarHistoricoCsv(leerHistorico(), liga, ctx.primariaMapas());
+      const sesiones = historicoPor === 'sesion';
+      const csv = sesiones
+        ? exportarSesionesCsv(sesionesDeRango(leerSesiones(), historicoRango))
+        : exportarHistoricoCsv(leerHistorico(), liga, ctx.primariaMapas());
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `doryanilab-mapas-${(liga || 'liga').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`;
+      a.download = sesiones ? 'doryanilab-sesiones.csv' : `doryanilab-mapas-${(liga || 'liga').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`;
       a.click();
       URL.revokeObjectURL(url);
       ctx.showToast(tx('Histórico exportado a CSV.'));
@@ -916,10 +955,17 @@ export function iniciarVistaMapas(ctx: ContextoVistaMapas): ControladorVistaMapa
 
   renderHistorico();
 
+  function abrirRegexTablet(tipo: TipoTablet) {
+    const tab = document.querySelector<HTMLButtonElement>('#mapas-subtabs [data-mapas-tab="regex"]');
+    tab?.click();
+    regex.abrirTablet(tipo);
+  }
+
   return {
     renderAjustesMapas,
     renderChequeoMapa,
     renderVistaMapasReal,
     renderHistorico,
+    abrirRegexTablet,
   };
 }

@@ -35,7 +35,7 @@ pub struct Red {
     limites: Mutex<Limites>,
     /// Dónde se guardan, para que no se olviden al cerrar la app.
     archivo_limites: Mutex<Option<PathBuf>>,
-    /// Cookie opcional POESESSID: solo va en las búsquedas ponderadas de «Buscar mejora» (ver `lleva_sesion`).
+    /// Cookie opcional POESESSID: solo va en «Buscar mejora» y en un precio rechazado por complejo (ver `lleva_sesion`).
     poesessid: Mutex<Option<String>>,
     /// true si el trade ha contestado al POESESSID guardado como si no hubiera sesión: ha caducado o no es válido.
     poesessid_caducado: AtomicBool,
@@ -112,6 +112,12 @@ impl Red {
         String::from_utf8(bytes.to_vec()).map_err(|_| tr!("El enlace no contiene un código de PoB2 válido", "The link doesn't contain a valid PoB2 code"))
     }
 
+    /// Una búsqueda sin poder pedir después sus anuncios se gasta para nada: si el detalle está en pausa, no se envía.
+    fn detalle_disponible(&self, sesion: bool) -> Result<(), String> {
+        let ms = self.limites.lock().unwrap().espera("fetch", sesion, ahora_ms());
+        if Duration::from_millis(ms) <= ESPERA_MAXIMA { Ok(()) } else { Err(aviso_espera(ms)) }
+    }
+
     /// Espera el turno de una petición al trade. Si falta mucho, da error en vez de dejar la búsqueda colgada.
     async fn esperar_turno(&self, grupo: &str, sesion: bool) -> Result<(), String> {
         let tope = Instant::now() + ESPERA_MAXIMA;
@@ -120,12 +126,16 @@ impl Red {
             let Err(ms) = resultado else { return Ok(()) };
             let espera = Duration::from_millis(ms);
             if Instant::now() + espera > tope {
-                let s = ms.div_ceil(1000);
-                return Err(tr!("Límite de peticiones del trade: espera {s} s", "Trade request limit: wait {s} s"));
+                return Err(aviso_espera(ms));
             }
             tokio::time::sleep(espera).await;
         }
     }
+}
+
+fn aviso_espera(ms: u64) -> String {
+    let s = ms.div_ceil(1000);
+    tr!("Límite de peticiones del trade: espera {s} s", "Trade request limit: wait {s} s")
 }
 
 const LIMITES_TRADE: &str = "limites-trade.json";
@@ -299,6 +309,8 @@ pub struct EstadoLimites {
     periodo: Option<u64>,
     /// Segundos hasta poder buscar otra vez (0 si se puede, o si la espera es tan corta que la hace la app).
     bloqueado: u64,
+    /// Queda poco: se avisa y no se busca solo al analizar un item.
+    poco: bool,
 }
 
 /// Cuántas búsquedas del trade quedan, contando todas las de la app.
@@ -306,10 +318,11 @@ pub struct EstadoLimites {
 pub fn trade_limites(red: tauri::State<'_, Red>) -> EstadoLimites {
     let ahora = ahora_ms();
     let limites = red.limites.lock().unwrap();
-    let espera = limites.espera("search", false, ahora);
+    // Sin anuncios no hay precios: la pausa del detalle también detiene las búsquedas.
+    let espera = limites.espera("search", false, ahora).max(limites.espera("fetch", false, ahora));
     let bloqueado = if Duration::from_millis(espera) > ESPERA_MAXIMA { espera.div_ceil(1000) } else { 0 };
     let cupo = limites.cupo("search", ahora);
-    EstadoLimites { restantes: cupo.map(|c| c.0), maximo: cupo.map(|c| c.1), periodo: cupo.map(|c| c.2), bloqueado }
+    EstadoLimites { restantes: cupo.map(|c| c.0), maximo: cupo.map(|c| c.1), periodo: cupo.map(|c| c.2), bloqueado, poco: limites.poco("search", ahora) }
 }
 
 #[tauri::command]
@@ -338,7 +351,11 @@ pub async fn http_json(
     let grupo = grupo_trade(&url);
     let sesion = if con_sesion == Some(true) && lleva_sesion(&url) { red.poesessid.lock().unwrap().clone() } else { None };
     if let Some(g) = grupo {
-        if let Err(err) = red.esperar_turno(g, sesion.is_some()).await {
+        let turno = match if g == "search" { red.detalle_disponible(sesion.is_some()) } else { Ok(()) } {
+            Ok(()) => red.esperar_turno(g, sesion.is_some()).await,
+            e => e,
+        };
+        if let Err(err) = turno {
             crate::logs::warn("rust/red", &format!("Límite de peticiones ({metodo} {url}): {err}"));
             return Err(err);
         }

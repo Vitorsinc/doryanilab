@@ -593,6 +593,61 @@ describe('resumirOfertas', () => {
     expect(await resumen([1, 'a'], [40, 'b'], [42, 'c'])).toMatchObject({ minimo: 1, apartados: 0, confianza: 'baja' });
   });
 
+  describe('con ofertas comparadas con tu item', () => {
+    const ahora = Date.parse('2026-12-31T12:00:00Z');
+    const comparar = async (lista: Array<[precio: number, diferencia: number, similitud?: number, dias?: number]>) => {
+      const ninja = new Ninja(falsa([]), 'Liga');
+      await ninja.cargarDivisas();
+      const uno = ninja.divisas.aPrimaria(1, 'exalted')!;
+      const r = resumirOfertas(lista.map(([cantidad, diferencia, similitud = 80, dias = 1], i) => ({
+        cantidad, divisa: 'exalted', vendedor: `v${i}`, diferencia, similitud, hace: new Date(ahora - dias * 86_400_000).toISOString(),
+      })), ninja.divisas, ahora);
+      return { ...r, estimado: r.estimado! / uno, rango: r.rango?.map((v) => v / uno) };
+    };
+    const precio = (d: number) => 100 * 1.3 ** d;
+    const alrededor = [-3, -2, -1, -0.5, 0.5, 1, 2, 3];
+
+    it('las que son peores y las mejores se corrigen: sale el precio del tuyo', async () => {
+      const r = await comparar(alrededor.map((d) => [precio(d), d]));
+      expect(r.estimado).toBeGreaterThan(90);
+      expect(r.estimado).toBeLessThan(110);
+      expect(r.rango![0]).toBeLessThanOrEqual(r.estimado);
+      expect(r.rango![1]).toBeGreaterThanOrEqual(r.estimado);
+      expect(r).toMatchObject({ comparadas: true, confianza: 'alta' });
+      expect(r.todas).toBeUndefined();
+    });
+
+    it('si todas son mejores, el precio no pasa de la más barata y la confianza es baja', async () => {
+      const r = await comparar([5, 5.5, 6, 6, 6.5, 7, 7, 8].map((d) => [100 + d, d]));
+      expect(r.estimado).toBeLessThanOrEqual(105);
+      expect(r).toMatchObject({ todas: 'mejores', confianza: 'baja' });
+    });
+
+    it('avisa también si todas son peores', async () => {
+      expect(await comparar([-5, -5.5, -6, -6, -7].map((d) => [100, d]))).toMatchObject({ todas: 'peores', confianza: 'baja' });
+    });
+
+    it('los anuncios viejos o poco parecidos quitan confianza', async () => {
+      expect((await comparar(alrededor.map((d) => [precio(d), d, 80, 40]))).confianza).toBe('media');
+      expect((await comparar(alrededor.map((d) => [precio(d), d, 45]))).confianza).toBe('media');
+      expect((await comparar(alrededor.map((d) => [precio(d), d, 20]))).confianza).toBe('baja');
+    });
+
+    it('cuenta más la que más se parece', async () => {
+      const base: Array<[number, number, number?]> = [[100, 0, 90], [105, 0, 90], [110, 0, 90], [400, 0, 20], [420, 0, 20], [440, 0, 20], [460, 0, 20]];
+      expect((await comparar(base)).estimado).toBeLessThan(150);
+    });
+  });
+
+  it('con anuncios de hace semanas la confianza baja un escalón', async () => {
+    const ninja = new Ninja(falsa([]), 'Liga');
+    await ninja.cargarDivisas();
+    const ahora = Date.parse('2026-12-31T12:00:00Z');
+    const lista = (dias: number) => [40, 42, 45, 50, 52, 55, 55, 60].map((cantidad, i) => ({ cantidad, divisa: 'exalted', vendedor: `v${i}`, hace: new Date(ahora - dias * 86_400_000).toISOString() }));
+    expect(resumirOfertas(lista(1), ninja.divisas, ahora).confianza).toBe('alta');
+    expect(resumirOfertas(lista(30), ninja.divisas, ahora).confianza).toBe('media');
+  });
+
   it('la confianza alta pide ocho vendedores que coincidan', async () => {
     const ocho = (...p: number[]) => resumen(...p.map((v, i): [number, string] => [v, `v${i}`]));
     expect((await ocho(40, 42, 45, 50, 52, 55, 55, 60)).confianza).toBe('alta');

@@ -107,6 +107,7 @@ local STATS = {
   "FullDPS", "CombinedDPS", "TotalDPS", "Life", "EnergyShield", "Mana", "Spirit", "Armour", "Evasion",
   "FireResist", "ColdResist", "LightningResist", "ChaosResist", "TotalEHP", "EffectiveMovementSpeedMod",
   "Str", "Dex", "Int",
+  "FireResistMax", "ColdResistMax", "LightningResistMax", "ChaosResistMax",
 }
 
 local STATS_PERSONAJE = {
@@ -212,12 +213,53 @@ local function recalcular()
 end
 
 aplicarAjustes = function(ajustes)
+  local cambia = false
+  -- Loadout activo: ItemSet, SkillSet y TreeSpec de PoB2.
+  if type(ajustes.itemSet) == "number" and build.itemsTab and build.itemsTab.itemSets and build.itemsTab.itemSets[ajustes.itemSet] then
+    if build.itemsTab.activeItemSetId ~= ajustes.itemSet then
+      pcall(function() build.itemsTab:SetActiveItemSet(ajustes.itemSet) end)
+      cambia = true
+    end
+  end
+  if type(ajustes.skillSet) == "number" and build.skillsTab and build.skillsTab.skillSets and build.skillsTab.skillSets[ajustes.skillSet] then
+    if build.skillsTab.activeSkillSetId ~= ajustes.skillSet then
+      pcall(function() build.skillsTab:SetActiveSkillSet(ajustes.skillSet) end)
+      cambia = true
+    end
+  end
+  if type(ajustes.treeSpec) == "number" and build.treeTab and build.treeTab.specList and build.treeTab.specList[ajustes.treeSpec] then
+    if build.treeTab.activeSpec ~= ajustes.treeSpec then
+      pcall(function() build.treeTab:SetActiveSpec(ajustes.treeSpec) end)
+      cambia = true
+    end
+  end
+  -- Piezas equipadas temporalmente desde el inventario propio o el carrito.
+  if type(ajustes.itemsOverride) == "table" and build.itemsTab then
+    for hueco, texto in pairs(ajustes.itemsOverride) do
+      if type(texto) == "string" and texto ~= "" then
+        local slot = build.itemsTab.slots and build.itemsTab.slots[hueco]
+        if slot then
+          local okItem, item = pcall(function() return new("Item", texto) end)
+          -- Una prueba antigua puede traer una pieza que no encaja (una joya en Botas): no se equipa.
+          if okItem and item and item.base and build.itemsTab:IsItemValidForSlot(item, hueco) then
+            pcall(function()
+              build.itemsTab:AddItem(item, true)
+              slot:SetSelItemId(item.id)
+            end)
+            cambia = true
+          end
+        end
+      end
+    end
+  end
+  if cambia then recalcular() end
+
   local puesta = habilidadPuesta(habilidades())
   local salidaCalc = build.calcsTab.mainOutput or {}
   deLaBuild = { habilidad = puesta and puesta.clave, nombre = puesta and puesta.nombre, stats = copiarStats(salidaCalc), config = {} }
   deLaBuild.fullDps = (salidaCalc.FullDPS or 0) > 0 or nil
   local input = build.configTab.configSets[build.configTab.activeConfigSetId].input
-  local cambia = false
+  cambia = false
   for _, var in ipairs(CONFIG) do
     local def = definicion(var)
     if def then
@@ -581,7 +623,13 @@ local function itemCraft(craft, actual)
       if type(m.line) == "string" and m.line:find("^Allocates ") then implicitos[#implicitos + 1] = "{enchant}" .. m.line end
     end
   end
-  for linea in (base.implicit or ""):gmatch("[^\n]+") do implicitos[#implicitos + 1] = "{range:0.5}" .. linea end
+  for linea in (base.implicit or ""):gmatch("[^\n]+") do
+    -- Las líneas «{variant:N}» son alternativas: solo entra la que se haya elegido en Craft.
+    local sinEtiquetas = linea:gsub("%b{}", "")
+    if not linea:find("{variant:", 1, true) or sinEtiquetas == craft.variante then
+      implicitos[#implicitos + 1] = "{range:0.5}" .. sinEtiquetas
+    end
+  end
 
   local texto = { cabecera .. "Item Level: " .. craft.nivel }
   if base.weapon or base.armour then
@@ -815,15 +863,18 @@ end
 local function datosPasiva(nodo, set)
   local tipo = nodo.ascendancyName and "ascendencia" or nodo.isAttribute and "atributo"
     or ({ Keystone = "clave", Notable = "notable", Socket = "joya" })[nodo.type] or "normal"
-  local conInicio
+  local conInicio, opcionDe
   for _, id in ipairs(nodo.linkedId or {}) do
     local otro = build.spec.tree.nodes[id]
     if otro and (otro.type == "ClassStart" or otro.type == "AscendClassStart") then conInicio = true end
+    -- Una opción de un nodo de elección múltiple cuelga de él.
+    if nodo.isMultipleChoiceOption and otro and otro.isMultipleChoice then opcionDe = otro.stringId end
   end
   return {
     id = nodo.stringId, nombre = nodo.dn or nodo.name, tipo = tipo, set = set or 0, stats = nodo.sd and table.concat(nodo.sd, "\n") or nil,
     grande = (nodo.type == "Notable" or nodo.type == "Keystone" or nodo.type == "Socket") or nil,
-    icono = nodo.icon, conInicio = conInicio,
+    icono = nodo.icon, conInicio = conInicio, opcionDe = opcionDe,
+    soloSet = nodo.isOnlyWeaponSet or nil,
   }
 end
 
@@ -1005,6 +1056,30 @@ local function fichaGema(gema, instancia)
   return lineas
 end
 
+-- Fichas de gemas por nombre, al nivel 20 y sin calidad: las habilidades que puede dar una base.
+local function fichasPorNombre(nombres)
+  if not build then
+    -- La ficha la redacta PoB2 con una build delante: vale una vacía, y la siguiente petición carga la suya.
+    __mainObject__.main:SetMode("BUILD", false, "ficha")
+    runCallback("OnFrame")
+    build = __mainObject__.main.modes["BUILD"]
+    buildCargada = nil
+  end
+  local porNombre = {}
+  for _, gema in pairs(data.gems) do porNombre[gema.name] = gema end
+  local fichas, colores = {}, {}
+  for _, nombre in ipairs(nombres or {}) do
+    local gema = porNombre[nombre]
+    if gema and gema.grantedEffect then
+      local instancia = gemaNueva(gema)
+      instancia.level = gema.naturalMaxLevel or 20
+      fichas[nombre] = fichaGema(gema, instancia)
+      colores[nombre] = gema.grantedEffect.color
+    end
+  end
+  return { fichas = fichas, colores = colores }
+end
+
 -- Lo que lleva la ficha de un item: propiedades, requisitos y mods, con cuántos no son explícitos.
 local function fichaItem(item, mods, nImp, tipos)
   local req = item.requirements or {}
@@ -1064,6 +1139,51 @@ local function nombrePrincipal()
   local activa = g and g.displaySkillList and g.displaySkillList[g.mainActiveSkill or 1]
   local efecto = activa and activa.activeEffect and activa.activeEffect.grantedEffect
   return efecto and efecto.name or nil
+end
+
+-- La gema de una habilidad otorgada sin gemData: por su efecto o, si no, por su nombre.
+local function gemaDeEfecto(g)
+  local efecto = g.grantedEffect
+  local porEfecto = efecto and data.gemForSkill and data.gemForSkill[efecto]
+  if porEfecto and data.gems[porEfecto] and data.gems[porEfecto].gameId then return data.gems[porEfecto] end
+  local id = g.skillId or efecto and efecto.id
+  local porNombre
+  for _, gema in pairs(data.gems) do
+    if gema.gameId then
+      if id and gema.grantedEffectId == id then return gema end
+      if efecto and gema.name == efecto.name then porNombre = gema end
+    end
+  end
+  return porNombre
+end
+
+-- Las activas de un grupo, cada una con los supports del grupo. Las que da el equipo o la ascendencia (grupo.source)
+-- van marcadas con deEquipo. `ver` recibe cada gema que sale, con su instancia.
+local function skillsDeGrupo(grupo, ver)
+  local activas, soportes = {}, {}
+  if not grupo.enabled then return activas end
+  for _, g in ipairs(grupo.gemList) do
+    if g.enabled ~= false then
+      local gema, instancia = g.gemData, g
+      if not gema and grupo.source then
+        gema = gemaDeEfecto(g)
+        if gema then
+          instancia = gemaNueva(gema)
+          instancia.level = g.level or instancia.level
+        end
+      end
+      if gema and gema.gameId then
+        local destino = gema.grantedEffect and gema.grantedEffect.support and soportes or activas
+        destino[#destino + 1] = datosGema(gema)
+        ver(gema, instancia)
+      end
+    end
+  end
+  for _, a in ipairs(activas) do
+    a.soportes = soportes
+    a.deEquipo = grupo.source ~= nil or nil
+  end
+  return activas
 end
 
 local function compararGuia(guia)
@@ -1127,22 +1247,12 @@ local function compararGuia(guia)
     end
   end
   for i, grupo in ipairs(build.skillsTab.socketGroupList) do
-    -- Las habilidades que da el equipo (grupo.source) no son gemas.
-    if grupo.enabled and not grupo.source then
-      local activas, soportes = {}, {}
-      for _, g in ipairs(grupo.gemList) do
-        local gema = g.enabled ~= false and g.gemData
-        if gema and gema.gameId then
-          local destino = gema.grantedEffect and gema.grantedEffect.support and soportes or activas
-          destino[#destino + 1] = datosGema(gema)
-          if not (gemas[gema.name] and gemas[gema.name].mia) then gemas[gema.name] = { gema = gema, mia = g } end
-        end
-      end
-      for _, a in ipairs(activas) do
-        a.soportes = soportes
-        a.grupo = i
-        misSkills[#misSkills + 1] = a
-      end
+    local activas = skillsDeGrupo(grupo, function(gema, g)
+      if not (gemas[gema.name] and gemas[gema.name].mia) then gemas[gema.name] = { gema = gema, mia = g } end
+    end)
+    for _, a in ipairs(activas) do
+      a.grupo = i
+      misSkills[#misSkills + 1] = a
     end
   end
   for _, slot in ipairs(build.itemsTab.orderedSlots) do
@@ -1201,21 +1311,10 @@ local function compararGuiaPob(peticion)
     end
   end
   for _, grupo in ipairs(build.skillsTab.socketGroupList) do
-    if grupo.enabled and not grupo.source then
-      local activas, soportes = {}, {}
-      for _, g in ipairs(grupo.gemList) do
-        local gema = g.enabled ~= false and g.gemData
-        if gema and gema.gameId then
-          local destino = gema.grantedEffect and gema.grantedEffect.support and soportes or activas
-          destino[#destino + 1] = datosGema(gema)
-          if not fichasGemasGuia[gema.name] then fichasGemasGuia[gema.name] = fichaGema(gema, g) end
-        end
-      end
-      for _, a in ipairs(activas) do
-        a.soportes = soportes
-        skills[#skills + 1] = a
-      end
-    end
+    local activas = skillsDeGrupo(grupo, function(gema, g)
+      if not fichasGemasGuia[gema.name] then fichasGemasGuia[gema.name] = fichaGema(gema, g) end
+    end)
+    for _, a in ipairs(activas) do skills[#skills + 1] = a end
   end
   for _, slot in ipairs(build.itemsTab.orderedSlots) do
     local _, item = piezaDe(slot.slotName)
@@ -1270,21 +1369,12 @@ local function compararGuiaPob(peticion)
     end
   end
   for i, grupo in ipairs(build.skillsTab.socketGroupList) do
-    if grupo.enabled and not grupo.source then
-      local activas, soportes = {}, {}
-      for _, g in ipairs(grupo.gemList) do
-        local gema = g.enabled ~= false and g.gemData
-        if gema and gema.gameId then
-          local destino = gema.grantedEffect and gema.grantedEffect.support and soportes or activas
-          destino[#destino + 1] = datosGema(gema)
-          if not (gemas[gema.name] and gemas[gema.name].mia) then gemas[gema.name] = { gema = gema, mia = g } end
-        end
-      end
-      for _, a in ipairs(activas) do
-        a.soportes = soportes
-        a.grupo = i
-        misSkills[#misSkills + 1] = a
-      end
+    local activas = skillsDeGrupo(grupo, function(gema, g)
+      if not (gemas[gema.name] and gemas[gema.name].mia) then gemas[gema.name] = { gema = gema, mia = g } end
+    end)
+    for _, a in ipairs(activas) do
+      a.grupo = i
+      misSkills[#misSkills + 1] = a
     end
   end
   for _, slot in ipairs(build.itemsTab.orderedSlots) do
@@ -1862,6 +1952,82 @@ local function personaje()
     parteActiva = (aeMain.srcInstance and aeMain.srcInstance.skillPart) or 1
   end
 
+  -- Loadouts nativos de PoB2 (ItemSets, SkillSets, TreeSpecs).
+  local itemSets, skillSets, treeSpecs = {}, {}, {}
+  if build.itemsTab and build.itemsTab.itemSetOrderList then
+    for _, id in ipairs(build.itemsTab.itemSetOrderList) do
+      local s = build.itemsTab.itemSets and build.itemsTab.itemSets[id]
+      if s then itemSets[#itemSets + 1] = { id = id, nombre = (s.title and s.title ~= "" and s.title) or ("Set " .. tostring(id)) } end
+    end
+  end
+  if build.skillsTab and build.skillsTab.skillSetOrderList then
+    for _, id in ipairs(build.skillsTab.skillSetOrderList) do
+      local s = build.skillsTab.skillSets and build.skillsTab.skillSets[id]
+      if s then skillSets[#skillSets + 1] = { id = id, nombre = (s.title and s.title ~= "" and s.title) or ("Set " .. tostring(id)) } end
+    end
+  end
+  if build.treeTab and build.treeTab.specList then
+    for id, s in ipairs(build.treeTab.specList) do
+      if s then treeSpecs[#treeSpecs + 1] = { id = id, nombre = (s.title and s.title ~= "" and s.title) or ("Tree " .. tostring(id)) } end
+    end
+  end
+
+  -- Ítems no equipados presentes en el XML de la build (para el inventario propio).
+  -- Excluye todo lo equipado (equipo activo, todos los slots y joyas engarzadas en el árbol)
+  -- y cualquier tipo que no sea equipamiento equipable (joyas, frascos, charms).
+  local equipadosIds = {}
+  if build.itemsTab and build.itemsTab.activeItemSet then
+    for _, slotData in pairs(build.itemsTab.activeItemSet) do
+      if type(slotData) == "table" and slotData.selItemId and slotData.selItemId ~= 0 then
+        equipadosIds[slotData.selItemId] = true
+      end
+    end
+  end
+  if build.itemsTab and build.itemsTab.slots then
+    for _, slot in pairs(build.itemsTab.slots) do
+      if type(slot) == "table" and slot.selItemId and slot.selItemId ~= 0 then
+        equipadosIds[slot.selItemId] = true
+      end
+    end
+  end
+  if build.treeTab and build.treeTab.specList then
+    local specActiva = build.treeTab.specList[build.treeTab.activeSpec or 1]
+    if specActiva and type(specActiva.jewels) == "table" then
+      for _, jId in pairs(specActiva.jewels) do
+        if type(jId) == "number" and jId ~= 0 then equipadosIds[jId] = true end
+      end
+    end
+  end
+
+  local inventarioBuild = {}
+  if build.itemsTab and build.itemsTab.itemOrderList then
+    for _, id in ipairs(build.itemsTab.itemOrderList) do
+      local it = build.itemsTab.items and build.itemsTab.items[id]
+      if it and not equipadosIds[id] and it.raw and it.raw ~= "" then
+        local tipoLow = tostring(it.type or ""):lower()
+        local esNoEquipo = tipoLow:find("jewel", 1, true)
+          or tipoLow:find("flask", 1, true)
+          or tipoLow:find("charm", 1, true)
+          or tipoLow:find("tincture", 1, true)
+        if not esNoEquipo then
+          local hv = huecosValidos(it)
+          if #hv > 0 then
+            inventarioBuild[#inventarioBuild + 1] = {
+              id = "pob:" .. tostring(id),
+              nombre = it.title or it.name or it.baseName or "",
+              base = it.baseName or "",
+              rareza = it.rarity or "NORMAL",
+              tipo = it.type or "",
+              hueco = hv[1],
+              huecos = hv,
+              texto = it.raw,
+            }
+          end
+        end
+      end
+    end
+  end
+
   return {
     build = infoBuild(),
     principal = nombrePrincipal(),
@@ -1879,6 +2045,15 @@ local function personaje()
     pasivas = pasivas,
     puntos = puntos,
     arbol = arbol,
+    loadouts = {
+      itemSets = itemSets,
+      skillSets = skillSets,
+      treeSpecs = treeSpecs,
+      activeItemSet = build.itemsTab and build.itemsTab.activeItemSetId or 1,
+      activeSkillSet = build.skillsTab and build.skillsTab.activeSkillSetId or 1,
+      activeSpec = build.treeTab and build.treeTab.activeSpec or 1,
+    },
+    inventarioBuild = inventarioBuild,
   }
 end
 
@@ -2105,6 +2280,8 @@ local function optimizador(peticion)
             dpsPct = dpsPct,
             ehpPct = ehpPct,
             score = score,
+            _gema = gema,
+            _nueva = nueva,
           }
         end
       end
@@ -2112,9 +2289,484 @@ local function optimizador(peticion)
     pcall(function() skillsTab:ProcessSocketGroup(grupo) end)
     table.sort(supportsOut, function(a, b) return a.score > b.score end)
     while #supportsOut > 10 do table.remove(supportsOut) end
+    -- Ficha completa y resumen de efectos solo para los 10 supports recomendados.
+    for _, sup in ipairs(supportsOut) do
+      local gema, nueva = sup._gema, sup._nueva
+      sup._gema, sup._nueva = nil, nil
+      local lineas = gema and fichaGema(gema, nueva) or nil
+      if lineas then
+        sup.ficha = lineas
+        local resumen = {}
+        for _, l in ipairs(lineas) do
+          if l:sub(1, #colorCodes.MAGIC) == colorCodes.MAGIC then
+            local limpia = l:gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", ""):gsub("^%s+", ""):gsub("%s+$", "")
+            if limpia ~= "" then resumen[#resumen + 1] = limpia end
+          end
+        end
+        if #resumen > 0 then sup.stats = table.concat(resumen, "\n") end
+      end
+      if not sup.stats and gema and gema.grantedEffect and gema.grantedEffect.description then
+        sup.stats = gema.grantedEffect.description
+      end
+    end
   end)
 
   return { prioridad = prio, base = base, pasivas = pasivasOut, supports = supportsOut }
+end
+
+-- Simula un conjunto de cambios de equipo (equipar/quitar) sobre la build base limpia,
+-- validando huecos, 2H+offhand, requisitos en cascada, habilidad principal, espíritu y resistencias,
+-- y restaurando siempre el estado original de PoB2 al terminar.
+local function simularEquipo(peticion)
+  local cambios = type(peticion.cambios) == "table" and peticion.cambios or {}
+  local setArmas = type(peticion.setArmas) == "number" and peticion.setArmas or nil
+  local itemsTab = build.itemsTab
+  local nivel = build.characterLevel or 1
+
+  local function leerSalidaActual()
+    if setArmas and setArmas >= 1 and numeroSets() > 1 then
+      local out = conSet(setArmas, nil, function()
+        recalcular()
+        return build.calcsTab.mainOutput or {}
+      end)
+      return out
+    end
+    return build.calcsTab.mainOutput or {}
+  end
+
+  local salidaBase = leerSalidaActual()
+  local base = copiarStats(salidaBase, false, STATS_PERSONAJE)
+  local habilidadBase = nombrePrincipal()
+  local dpsBase = valorDps(salidaBase)
+
+  -- Snapshot de todos los huecos actuales para restauración garantizada.
+  local prevSel = {}
+  if itemsTab and itemsTab.slots then
+    for sName, slot in pairs(itemsTab.slots) do
+      prevSel[sName] = slot.selItemId or 0
+    end
+  end
+  local tempIds = {}
+  local tempIdSet = {}
+
+  local aplicados = {}
+  local retirados = {}
+  local incidencias = {}
+  local huboBloqueoEntrada = false
+  local modificoAlgo = false
+
+  local okSim, errSim = pcall(function()
+    -- Orden determinista: primero quitar, luego equipar.
+    local orden = {}
+    for hueco, c in pairs(cambios) do
+      if type(hueco) == "string" and type(c) == "table" then
+        orden[#orden + 1] = { hueco = hueco, cambio = c }
+      end
+    end
+    table.sort(orden, function(a, b)
+      local pa = a.cambio.accion == "quitar" and 0 or 1
+      local pb = b.cambio.accion == "quitar" and 0 or 1
+      if pa ~= pb then return pa < pb end
+      return a.hueco < b.hueco
+    end)
+
+    for _, entrada in ipairs(orden) do
+      local hueco = entrada.hueco
+      local c = entrada.cambio
+      local slot = itemsTab and itemsTab.slots and itemsTab.slots[hueco]
+      if not slot then
+        huboBloqueoEntrada = true
+        incidencias[#incidencias + 1] = {
+          codigo = "hueco_inexistente",
+          gravedad = "bloqueante",
+          huecos = { hueco },
+          preexistente = false,
+        }
+      elseif c.accion == "quitar" then
+        local _, prevItem = piezaDe(hueco)
+        if prevItem then
+          retirados[#retirados + 1] = {
+            hueco = hueco,
+            nombre = prevItem.title or prevItem.name or prevItem.baseName or "",
+            motivo = "usuario",
+          }
+        end
+        pcall(function() slot:SetSelItemId(0) end)
+        modificoAlgo = true
+        aplicados[#aplicados + 1] = { hueco = hueco, accion = "quitar", ok = true }
+      elseif c.accion == "equipar" and type(c.texto) == "string" and c.texto ~= "" then
+        local okItem, item = pcall(function()
+          return c.copiarRunas and itemOferta(c.texto, hueco) or leerItem(c.texto)
+        end)
+        if not okItem or not item or not item.base then
+          huboBloqueoEntrada = true
+          incidencias[#incidencias + 1] = {
+            codigo = "item_no_reconocido",
+            gravedad = "bloqueante",
+            huecos = { hueco },
+            preexistente = false,
+          }
+        elseif not itemsTab:IsItemValidForSlot(item, hueco) then
+          huboBloqueoEntrada = true
+          incidencias[#incidencias + 1] = {
+            codigo = "hueco_incompatible",
+            gravedad = "bloqueante",
+            huecos = { hueco },
+            piezas = { item.title or item.name or item.baseName or "" },
+            preexistente = false,
+          }
+        else
+          -- Comprobar conflicto de arma 2H con mano secundaria.
+          local otra = otraManoQueSale(item, hueco)
+          local otroHueco = hueco:find("^Weapon 1") and hueco:gsub("^Weapon 1", "Weapon 2") or nil
+          if otra and otroHueco then
+            local cambioOtro = cambios[otroHueco]
+            if cambioOtro and cambioOtro.accion == "equipar" then
+              huboBloqueoEntrada = true
+              incidencias[#incidencias + 1] = {
+                codigo = "conflicto_dos_manos",
+                gravedad = "bloqueante",
+                huecos = { hueco, otroHueco },
+                piezas = { item.title or item.name or item.baseName or "", otra.title or otra.name or otra.baseName or "" },
+                preexistente = false,
+              }
+            elseif not (cambioOtro and cambioOtro.accion == "quitar") then
+              local slotOtro = itemsTab.slots[otroHueco]
+              if slotOtro then
+                pcall(function() slotOtro:SetSelItemId(0) end)
+                retirados[#retirados + 1] = {
+                  hueco = otroHueco,
+                  nombre = otra.title or otra.name or otra.baseName or "",
+                  motivo = "dos_manos",
+                }
+                incidencias[#incidencias + 1] = {
+                  codigo = "otra_mano_retirada",
+                  gravedad = "advertencia",
+                  huecos = { hueco, otroHueco },
+                  piezas = { otra.title or otra.name or otra.baseName or "" },
+                  preexistente = false,
+                }
+              end
+            end
+          end
+
+          itemsTab:AddItem(item, true)
+          if item.id then
+            tempIds[#tempIds + 1] = item.id
+            tempIdSet[item.id] = true
+            slot:SetSelItemId(item.id)
+            modificoAlgo = true
+            aplicados[#aplicados + 1] = {
+              hueco = hueco,
+              accion = "equipar",
+              ok = true,
+              nombre = item.title or item.name or item.baseName or "",
+              base = item.baseName or "",
+            }
+          end
+        end
+      end
+    end
+
+    if modificoAlgo then
+      contextos = {}
+      recalcular()
+    end
+  end)
+
+  local despues = base
+  if okSim and modificoAlgo then
+    local salidaDespues = leerSalidaActual()
+    despues = copiarStats(salidaDespues, false, STATS_PERSONAJE)
+    local dpsDespues = valorDps(salidaDespues)
+
+    -- 1. Habilidad principal inutilizable tras el cambio.
+    if dpsBase > 0 and dpsDespues <= 0 then
+      incidencias[#incidencias + 1] = {
+        codigo = "habilidad_inutilizable",
+        gravedad = "bloqueante",
+        huecos = {},
+        habilidad = habilidadBase,
+        anterior = dpsBase,
+        actual = dpsDespues,
+        preexistente = false,
+      }
+    end
+
+    -- 2. Requisitos de nivel y atributos de TODAS las piezas equipadas (detecta cascada).
+    if itemsTab and itemsTab.slots then
+      local strAct = despues.Str or 0
+      local dexAct = despues.Dex or 0
+      local intAct = despues.Int or 0
+      for sName, slot in pairs(itemsTab.slots) do
+        if not slot.nodeId and not slot.parentSlot and slot.selItemId and slot.selItemId ~= 0 then
+          local it = itemsTab.items and itemsTab.items[slot.selItemId]
+          local req = it and it.requirements
+          if req then
+            local nombreIt = it.title or it.name or it.baseName or sName
+            if type(req.level) == "number" and req.level > nivel then
+              incidencias[#incidencias + 1] = {
+                codigo = "nivel_insuficiente",
+                gravedad = "bloqueante",
+                huecos = { sName },
+                piezas = { nombreIt },
+                actual = nivel,
+                requerido = req.level,
+                preexistente = not tempIdSet[slot.selItemId],
+              }
+            end
+            local attrsPieza = {
+              { "Str", strAct, req.str },
+              { "Dex", dexAct, req.dex },
+              { "Int", intAct, req.int },
+            }
+            for _, ap in ipairs(attrsPieza) do
+              if type(ap[3]) == "number" and ap[3] > ap[2] then
+                incidencias[#incidencias + 1] = {
+                  codigo = "atributo_pieza_insuficiente",
+                  gravedad = "bloqueante",
+                  huecos = { sName },
+                  piezas = { nombreIt },
+                  atributo = ap[1],
+                  actual = math.floor(ap[2]),
+                  requerido = math.ceil(ap[3]),
+                  preexistente = (base[ap[1]] or 0) < ap[3],
+                }
+              end
+            end
+          end
+        end
+      end
+    end
+
+    -- 3. Requisitos agregados de atributos (incluye gemas y habilidades).
+    local attrsAgg = {
+      { "Str", despues.Str, despues.ReqStr, base.Str, base.ReqStr },
+      { "Dex", despues.Dex, despues.ReqDex, base.Dex, base.ReqDex },
+      { "Int", despues.Int, despues.ReqInt, base.Int, base.ReqInt },
+    }
+    for _, a in ipairs(attrsAgg) do
+      if type(a[2]) == "number" and type(a[3]) == "number" and a[2] < a[3] then
+        local pre = type(a[4]) == "number" and type(a[5]) == "number" and a[4] < a[5] or false
+        incidencias[#incidencias + 1] = {
+          codigo = "atributo_insuficiente",
+          gravedad = "bloqueante",
+          huecos = {},
+          atributo = a[1],
+          anterior = a[4] and math.floor(a[4]) or nil,
+          actual = math.floor(a[2]),
+          requerido = math.ceil(a[3]),
+          preexistente = pre,
+        }
+      end
+    end
+
+    -- 4. Espíritu insuficiente.
+    if type(despues.SpiritUnreserved) == "number" and despues.SpiritUnreserved < 0 then
+      local pre = type(base.SpiritUnreserved) == "number" and base.SpiritUnreserved < 0 or false
+      incidencias[#incidencias + 1] = {
+        codigo = "espiritu_insuficiente",
+        gravedad = "advertencia",
+        huecos = {},
+        anterior = base.SpiritUnreserved and math.floor(base.SpiritUnreserved) or nil,
+        actual = math.floor(despues.SpiritUnreserved),
+        requerido = 0,
+        preexistente = pre,
+      }
+    end
+
+    -- 5. Resistencias elementales y caos (cap y bajada de máximo).
+    local resLista = {
+      { "Fire", "FireResist", "FireResistMax" },
+      { "Cold", "ColdResist", "ColdResistMax" },
+      { "Lightning", "LightningResist", "LightningResistMax" },
+      { "Chaos", "ChaosResist", "ChaosResistMax" },
+    }
+    for _, r in ipairs(resLista) do
+      local attr, kVal, kMax = r[1], r[2], r[3]
+      local vD = despues[kVal]
+      local vB = base[kVal]
+      local mD = despues[kMax] or 75
+      local mB = base[kMax] or 75
+      if type(vD) == "number" and vD < mD and (vB == nil or vD < vB) then
+        incidencias[#incidencias + 1] = {
+          codigo = "res_baja_cap",
+          gravedad = "advertencia",
+          huecos = {},
+          atributo = attr,
+          anterior = vB and math.floor(vB + 0.5) or nil,
+          actual = math.floor(vD + 0.5),
+          requerido = math.floor(mD + 0.5),
+          preexistente = type(vB) == "number" and vB < mB or false,
+        }
+      end
+      if type(mD) == "number" and type(mB) == "number" and mD < mB then
+        incidencias[#incidencias + 1] = {
+          codigo = "res_max_baja",
+          gravedad = "advertencia",
+          huecos = {},
+          atributo = attr,
+          anterior = math.floor(mB + 0.5),
+          actual = math.floor(mD + 0.5),
+          preexistente = false,
+        }
+      end
+    end
+  end
+
+  -- Restauración garantizada del estado original de la build en PoB2.
+  local okRest = pcall(function()
+    if itemsTab and itemsTab.slots then
+      for sName, prevId in pairs(prevSel) do
+        local slot = itemsTab.slots[sName]
+        if slot and (slot.selItemId or 0) ~= prevId then
+          slot:SetSelItemId(prevId)
+        end
+      end
+    end
+    if #tempIds > 0 and itemsTab then
+      for _, tid in ipairs(tempIds) do
+        if itemsTab.items then itemsTab.items[tid] = nil end
+      end
+      if itemsTab.itemOrderList then
+        local nuevaLista = {}
+        for _, id in ipairs(itemsTab.itemOrderList) do
+          if not tempIdSet[id] then nuevaLista[#nuevaLista + 1] = id end
+        end
+        itemsTab.itemOrderList = nuevaLista
+      end
+    end
+    if modificoAlgo then
+      contextos = {}
+      recalcular()
+    end
+  end)
+  if not okRest then
+    -- Si la restauración fallase, forzamos recarga limpia en la siguiente petición.
+    buildCargada = nil
+  end
+
+  if not okSim then
+    error(tostring(errSim))
+  end
+
+  return {
+    base = base,
+    despues = despues,
+    aplicados = aplicados,
+    retirados = retirados,
+    incidencias = incidencias,
+    completa = not huboBloqueoEntrada,
+    habilidad = habilidadBase,
+  }
+end
+
+-- Compatibilidad con la orden previa evaluar_conjunto: delega en simularEquipo.
+local function evaluarConjunto(peticion)
+  local huecos = type(peticion.huecos) == "table" and peticion.huecos or {}
+  local cambios = {}
+  for hueco, texto in pairs(huecos) do
+    if type(texto) == "string" and texto ~= "" then
+      cambios[hueco] = { accion = "equipar", texto = texto }
+    end
+  end
+  local res = simularEquipo({ cambios = cambios, setArmas = peticion.setArmas })
+  return {
+    base = res.base,
+    despues = res.despues,
+    aplicados = #res.aplicados,
+    retirados = res.retirados,
+    incidencias = res.incidencias,
+    completa = res.completa,
+    habilidad = res.habilidad,
+  }
+end
+
+-- Calcula el peso (score) de cada notable candidato de una Timeless Jewel sobre la build activa.
+local function puntuarTimeless(prio, dpsPct, ehpPct)
+  if prio == "dps" then return dpsPct
+  elseif prio == "ehp" then return ehpPct
+  else return dpsPct * 0.6 + ehpPct * 0.4 end
+end
+
+local function conModsTemporales(stats, quitarIds, fn)
+  local cfg = build and build.configTab
+  local prev = cfg and cfg.input and cfg.input.customMods or ""
+  local extra = type(stats) == "table" and table.concat(stats, "\n") or ""
+  if cfg and cfg.input and extra ~= "" then
+    cfg.input.customMods = (prev ~= "" and (prev .. "\n") or "") .. extra
+    pcall(function() cfg:BuildModList() end)
+  end
+  local quitar = nil
+  if type(quitarIds) == "table" and #quitarIds > 0 and build.spec and build.spec.nodes then
+    quitar = {}
+    for _, nid in ipairs(quitarIds) do
+      local nodo = build.spec.nodes[tonumber(nid)] or build.spec.nodes[tostring(nid)]
+      if nodo and build.spec.allocNodes and build.spec.allocNodes[nodo.id] then
+        quitar[nodo] = true
+      end
+    end
+  end
+  local ok, res = pcall(fn, quitar)
+  if cfg and cfg.input and extra ~= "" then
+    cfg.input.customMods = prev
+    pcall(function() cfg:BuildModList() end)
+  end
+  if not ok then return nil end
+  return res
+end
+
+local function timelessPesos(peticion)
+  local prio = peticion.prioridad or "equilibrado"
+  local candidatos = type(peticion.candidatos) == "table" and peticion.candidatos or {}
+  local ctx = contextoHueco("")
+  local dpsBase = valorDps(ctx.base)
+  local ehpBase = ctx.base.TotalEHP or 0
+  local pesos = {}
+  for _, c in ipairs(candidatos) do
+    if type(c) == "table" and type(c.name) == "string" and type(c.stats) == "table" and #c.stats > 0 then
+      local st = conModsTemporales(c.stats, nil, function() return ctx.calc({}) end)
+      if st then
+        local dpsPct = pctCambio(dpsBase, valorDps(st))
+        local ehpPct = pctCambio(ehpBase, st.TotalEHP or 0)
+        pesos[c.name] = puntuarTimeless(prio, dpsPct, ehpPct)
+      else
+        pesos[c.name] = 0
+      end
+    end
+  end
+  return { prioridad = prio, pesos = pesos }
+end
+
+local function timelessEvaluar(peticion)
+  local prio = peticion.prioridad or "equilibrado"
+  local seeds = type(peticion.seeds) == "table" and peticion.seeds or {}
+  local ctx = contextoHueco("")
+  local base = copiarStats(ctx.base, false, STATS_PERSONAJE)
+  local dpsBase = valorDps(ctx.base)
+  local ehpBase = ctx.base.TotalEHP or 0
+  local resultados = {}
+  for i, s in ipairs(seeds) do
+    local st = conModsTemporales(s.stats, s.originales, function(quitar)
+      if quitar and next(quitar) ~= nil then
+        return ctx.calc({ removeNodes = quitar })
+      end
+      return ctx.calc({})
+    end)
+    if st then
+      local dpsPct = pctCambio(dpsBase, valorDps(st))
+      local ehpPct = pctCambio(ehpBase, st.TotalEHP or 0)
+      resultados[i] = {
+        seed = s.seed,
+        dpsPct = dpsPct,
+        ehpPct = ehpPct,
+        score = puntuarTimeless(prio, dpsPct, ehpPct),
+      }
+    else
+      resultados[i] = { seed = s.seed, dpsPct = 0, ehpPct = 0, score = 0 }
+    end
+  end
+  return { base = base, resultados = resultados }
 end
 
 for linea in io.lines() do
@@ -2123,6 +2775,7 @@ for linea in io.lines() do
     if type(peticion) ~= "table" then error(tr("petición no válida", "invalid request")) end
     if peticion.cmd == "mods" then return modsPosibles(peticion) end
     if peticion.cmd == "bases" then return listarBases() end
+    if peticion.cmd == "fichas_gema" then return fichasPorNombre(peticion.nombres) end
     if peticion.cmd == "guia_pob" then return compararGuiaPob(peticion) end
     cargar(peticion.build, peticion.mtime, peticion.ajustes)
     if peticion.cmd == "build" then return { build = infoBuild() } end
@@ -2131,6 +2784,10 @@ for linea in io.lines() do
     if peticion.cmd == "impacto_equipo" then return impactoEquipo() end
     if peticion.cmd == "impacto_gema" then return impactoGema(peticion) end
     if peticion.cmd == "optimizador" then return optimizador(peticion) end
+    if peticion.cmd == "evaluar_conjunto" then return evaluarConjunto(peticion) end
+    if peticion.cmd == "simular_equipo" then return simularEquipo(peticion) end
+    if peticion.cmd == "timeless_pesos" then return timelessPesos(peticion) end
+    if peticion.cmd == "timeless_evaluar" then return timelessEvaluar(peticion) end
     if peticion.cmd == "delta" then return delta(peticion) end
     if peticion.cmd == "huecos" then return huecosMejora() end
     if peticion.cmd == "pesos" then return pesosMejora(peticion) end

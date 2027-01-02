@@ -140,7 +140,7 @@ input[type='checkbox'] { accent-color: #b8925a; }
 /* Sin altura propia: solo se desplaza el cuerpo del overlay (.ov-cuerpo). */
 .resultados { margin-top: 4px; }
 
-.tabla-ofertas { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+.tabla-ofertas { width: 100%; border-collapse: collapse; font-size: 13px; }
 .tabla-ofertas thead th { position: sticky; top: 0; background: #120f0b; color: var(--tenue); font: 500 11px var(--titulo);
   letter-spacing: 0.05em; text-align: left; padding: 3px 4px; border-bottom: 1px solid #3a2f1d; z-index: 1; }
 .tabla-ofertas thead th.r { text-align: right; }
@@ -150,10 +150,11 @@ input[type='checkbox'] { accent-color: #b8925a; }
 .oferta-fila.click:hover { background: rgba(184, 146, 90, 0.1); }
 .oferta-fila.abierta { background: rgba(184, 146, 90, 0.14); }
 
-.col-precio { width: 27%; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.col-info { width: 20%; white-space: nowrap; }
-.col-hace { width: 13%; color: var(--tenue); font-size: 12px; }
-.col-vendedor { width: 33%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #bdb5a2; }
+/* Cada columna mide lo que ocupa lo suyo («2 transmute», «12.500 ex»); el vendedor se queda con lo que sobre y se corta. */
+.col-precio { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.col-info { white-space: nowrap; }
+.col-hace { white-space: nowrap; color: var(--tenue); font-size: 12px; }
+.col-vendedor { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #bdb5a2; }
 
 .oferta-precio { font-weight: 700; color: #efe3c2; }
 .oferta-precio.div-divine { color: #f2cf73; }

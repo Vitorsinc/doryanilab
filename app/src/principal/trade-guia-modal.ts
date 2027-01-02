@@ -1,5 +1,8 @@
 // Modal estilo PoE2 para elegir qué propiedades, mods, base/categoría y margen mínimo consultar en Trade desde una pieza de Guía.
 import './trade-guia-modal.css';
+import { opcionesDeCatalogoTrade } from '../buscador-mods';
+import { crearBuscadorMods } from '../buscador-mods-ui';
+import { cargarContextoCompatibilidad, filtrarCatalogoCompatible } from '../compatibilidad-mods';
 import type { ComparacionPieza, FichaItem } from '../comparar-guia';
 import { PCT, tx } from '../i18n';
 import { traducirHueco } from '../mejora';
@@ -132,15 +135,22 @@ export function crearModalTradeGuia(raiz: HTMLElement, op: OpcionesModalTradeGui
       const rows = conIndice.map(({ fila, idx }) => {
         const filtrable = Boolean(fila.filtro.statId || fila.filtro.propiedad);
         const modCls = g === 'propiedad' ? '' : claseTipo(fila.filtro.mod.tipo);
-        const conMin = filtrable && !fila.filtro.invertido && fila.valorBase !== undefined;
+        const conMin = filtrable && !fila.filtro.invertido && (fila.valorBase !== undefined || fila.filtro.anadido);
         const valMin = fila.filtro.min !== undefined ? String(fila.filtro.min) : '';
+        const badgeExtra = fila.filtro.anadido && fila.filtro.tipoStat && fila.filtro.tipoStat !== 'explicit' && !claseTipo(fila.filtro.mod.tipo)
+          ? `<i class="bmod-badge bmod-badge-${esc(fila.filtro.tipoStat)}">${esc(fila.filtro.tipoStat)}</i>`
+          : '';
+        const btnQuitar = fila.filtro.anadido
+          ? `<button type="button" class="trade-quitar-mod" data-tg-quitar="${idx}" title="${esc(tx('Quitar'))}" aria-label="${esc(tx('Quitar'))}">×</button>`
+          : '';
         return `<div class="tg-row${fila.filtro.activo ? ' is-checked' : ''}${filtrable ? '' : ' is-disabled'}" data-tg-row="${idx}">
           <label class="tg-check-label"${filtrable ? '' : ` title="${esc(tx('Este mod no se puede filtrar automáticamente en Trade'))}"`}>
             <input type="checkbox" data-tg-check="${idx}"${fila.filtro.activo ? ' checked' : ''}${filtrable ? '' : ' disabled'}>
-            <span class="tg-mod-txt${modCls}">${esc(fila.etiqueta)}</span>
+            ${badgeExtra}<span class="tg-mod-txt${modCls}">${esc(fila.etiqueta)}</span>
             ${fila.local ? `<span class="tg-local-pill">local</span>` : ''}
           </label>
           ${conMin ? `<input type="text" inputmode="decimal" class="tg-min-input num" data-tg-min="${idx}" value="${esc(valMin)}" placeholder="—" aria-label="${esc(tx`Mínimo para ${fila.etiqueta}`)}">` : ''}
+          ${btnQuitar}
         </div>`;
       }).join('');
       return `<div class="tg-group">
@@ -173,6 +183,7 @@ export function crearModalTradeGuia(raiz: HTMLElement, op: OpcionesModalTradeGui
             </div>
           </div>
           ${gruposHtml}
+          ${prep.catalogo?.length ? `<div class="tg-add-mod" data-tg-buscador-host></div>` : ''}
           <div class="tg-slider-wrap">
             <label for="tg-pct-range">${tx`Mínimo:`} <strong class="num" data-tg-pct-val>${minPct}${PCT}</strong></label>
             <input id="tg-pct-range" type="range" min="50" max="100" step="5" value="${minPct}" data-tg-pct>
@@ -189,6 +200,48 @@ export function crearModalTradeGuia(raiz: HTMLElement, op: OpcionesModalTradeGui
       </div>
     </div>`;
     actualizarBotonBuscar();
+    const host = dlg.querySelector<HTMLElement>('[data-tg-buscador-host]');
+    if (host && prep.catalogo?.length) {
+      const actual = prep;
+      const buscador = crearBuscadorMods({
+        placeholder: tx('+ Añadir filtro de mod compatible…'),
+        ariaLabel: tx('Añadir filtro de mod'),
+        permiteVerTodos: true,
+        obtenerOpciones: async (verTodos) => {
+          const ctx = verTodos
+            ? {}
+            : await cargarContextoCompatibilidad({ base: actual.base, clase: actual.clase, mods: actual.item.mods });
+          const lista = verTodos ? actual.catalogo! : filtrarCatalogoCompatible(actual.catalogo!, ctx).compatibles;
+          const puestos = new Set(actual.filas.map((f) => f.filtro.statTexto).filter(Boolean) as string[]);
+          return opcionesDeCatalogoTrade(lista, puestos);
+        },
+        alElegir: (op) => {
+          const stat = actual.catalogo?.find((s) => `${s.tipo}|${s.texto}` === op.id);
+          if (!stat) return;
+          const grupo: GrupoFiltroGuia = stat.tipo === 'implicit'
+            ? 'implicito'
+            : stat.tipo === 'augment' || stat.tipo === 'enchant'
+              ? 'runa'
+              : 'explicito';
+          actual.filas.push({
+            grupo,
+            etiqueta: stat.texto,
+            clave: `mod:${stat.texto}`,
+            filtro: {
+              mod: { texto: stat.texto, tipo: stat.tipo === 'augment' ? 'rune' : stat.tipo === 'implicit' || stat.tipo === 'enchant' || stat.tipo === 'fractured' || stat.tipo === 'desecrated' || stat.tipo === 'crafted' ? stat.tipo : 'explicit', valores: [] },
+              statId: stat.id,
+              ...(stat.ids.length > 1 ? { statAlternativas: stat.ids.slice(1) } : {}),
+              statTexto: stat.texto,
+              activo: true,
+              anadido: true,
+              tipoStat: stat.tipo,
+            },
+          });
+          pintar();
+        },
+      });
+      host.append(buscador.elemento);
+    }
   }
 
   // Cerrar al hacer clic en el fondo oscuro del <dialog>
@@ -249,6 +302,15 @@ export function crearModalTradeGuia(raiz: HTMLElement, op: OpcionesModalTradeGui
       actualizarBotonBuscar();
       return;
     }
+    const btnQuitar = t.closest<HTMLElement>('[data-tg-quitar]');
+    if (btnQuitar && prep) {
+      const idx = Number(btnQuitar.dataset.tgQuitar);
+      if (prep.filas[idx]?.filtro.anadido) {
+        prep.filas.splice(idx, 1);
+        pintar();
+      }
+      return;
+    }
     if (t.closest('[data-tg-buscar]') && prep) {
       const url = prep.construirEnlace({ modo, filas: prep.filas });
       op.abrirUrl(url);
@@ -265,6 +327,48 @@ export function crearModalTradeGuia(raiz: HTMLElement, op: OpcionesModalTradeGui
     fila.filtro.activo = cb.checked;
     dlg.querySelector<HTMLElement>(`[data-tg-row="${idx}"]`)?.classList.toggle('is-checked', cb.checked);
     actualizarBotonBuscar();
+    const host = dlg.querySelector<HTMLElement>('[data-tg-buscador-host]');
+    if (host && prep.catalogo?.length) {
+      const actual = prep;
+      const buscador = crearBuscadorMods({
+        placeholder: tx('+ Añadir filtro de mod compatible…'),
+        ariaLabel: tx('Añadir filtro de mod'),
+        permiteVerTodos: true,
+        obtenerOpciones: async (verTodos) => {
+          const ctx = verTodos
+            ? {}
+            : await cargarContextoCompatibilidad({ base: actual.base, clase: actual.clase, mods: actual.item.mods });
+          const lista = verTodos ? actual.catalogo! : filtrarCatalogoCompatible(actual.catalogo!, ctx).compatibles;
+          const puestos = new Set(actual.filas.map((f) => f.filtro.statTexto).filter(Boolean) as string[]);
+          return opcionesDeCatalogoTrade(lista, puestos);
+        },
+        alElegir: (op) => {
+          const stat = actual.catalogo?.find((s) => `${s.tipo}|${s.texto}` === op.id);
+          if (!stat) return;
+          const grupo: GrupoFiltroGuia = stat.tipo === 'implicit'
+            ? 'implicito'
+            : stat.tipo === 'augment' || stat.tipo === 'enchant'
+              ? 'runa'
+              : 'explicito';
+          actual.filas.push({
+            grupo,
+            etiqueta: stat.texto,
+            clave: `mod:${stat.texto}`,
+            filtro: {
+              mod: { texto: stat.texto, tipo: stat.tipo === 'augment' ? 'rune' : stat.tipo === 'implicit' || stat.tipo === 'enchant' || stat.tipo === 'fractured' || stat.tipo === 'desecrated' || stat.tipo === 'crafted' ? stat.tipo : 'explicit', valores: [] },
+              statId: stat.id,
+              ...(stat.ids.length > 1 ? { statAlternativas: stat.ids.slice(1) } : {}),
+              statTexto: stat.texto,
+              activo: true,
+              anadido: true,
+              tipoStat: stat.tipo,
+            },
+          });
+          pintar();
+        },
+      });
+      host.append(buscador.elemento);
+    }
   });
 
   dlg.addEventListener('input', (e) => {

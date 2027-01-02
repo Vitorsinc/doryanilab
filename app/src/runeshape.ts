@@ -149,6 +149,12 @@ export function parsearPremio(texto: string): PremioRuneshape {
     const nivel = Number.isInteger(n) && n >= 1 && n <= 40 ? n : undefined;
     if (nombre) return { tipo: 'gema', nombre, ...(nivel !== undefined ? { nivel } : {}) };
   }
+  // El icono de la última runa puede tapar «Skill»: queda «Level 20: X», o restos como «ill Level 20: X».
+  const sinSkill = /^.{0,10}?eve[l1i|]\s*([0-9Oo]{1,2})\s*[:;.]\s*(.+)$/i.exec(limpio);
+  if (sinSkill) {
+    const nivel = Number(sinSkill[1].replace(/[Oo]/g, '0'));
+    return { tipo: 'gema', nombre: sinSkill[2].trim(), ...(nivel >= 1 && nivel <= 40 ? { nivel } : {}) };
+  }
   if (/^Verisium\s+P[il1|]{2}e\b/i.test(limpio)) return { tipo: 'otro', nombre: 'Verisium Pile' };
 
   return { tipo: 'desconocido' };

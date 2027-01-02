@@ -6,6 +6,57 @@ Versión de prueba de DoryaniLab: overlay de precios para Path of Exile 2 (Windo
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/doryanilab/blob/main/docs/instalacion.md).
 
+Novedades de la 0.14.0:
+### Personaje
+- Prueba piezas sin tocar tu build: «Equipar» recalcula con PoB2 y enseña la diferencia en las estadísticas.
+- Carrito de mejoras: junta varias piezas y calcula el cambio de todas a la vez.
+- Inventario propio para guardar piezas copiadas del juego y probarlas cuando quieras.
+- Loadouts: cambia entre combinaciones de equipo, skills y árbol, y guárdalas con nombre.
+- Avisos al probar una pieza: requisitos, Spirit, resistencias y huecos incompatibles.
+- Las piezas de la Guía se buscan igual que en «Buscar mejora», con sus mods editables.
+
+### Price Check
+- Modo «Parecidos» para raros y mágicos: compara con items algo mejores y peores que el tuyo, y da un precio, un rango probable y la confianza.
+- Buscador para añadir mods compatibles a la búsqueda, a incluir o a evitar, en la app y el overlay.
+- Aviso cuando quedan pocas búsquedas del trade: en ese caso ya no se busca solo al copiar un item.
+- Aviso si una pieza te hace perder el cap de una resistencia.
+- Si el trade rechaza una búsqueda por compleja, se repite con tu POESESSID, si lo has guardado.
+- Arreglado: ya se puede escribir en el buscador de mods y en el resto de campos del overlay.
+- Arreglado: los precios del overlay ya no se salen de su columna y todas las monedas llevan su icono.
+
+### Craft
+- Forgemarks, en Recetas: compara normal, Greater y Perfect por probabilidad, intentos y coste medio.
+- En las bases con variantes eliges cuál quieres, con la ficha de cada habilidad.
+- Los materiales Greater y Perfect ya cuentan los mods que no llegan a su nivel mínimo, con su tier más alto.
+- Arreglado: Recetas ya no sale vacía, y vuelven Instilling y Runeforging.
+
+### Mapas
+- Generador de regex para Waystones, Tablets, vendedores, stash y reliquias.
+- Histórico por sesión: duración, mapas, muertes, loot y beneficio.
+
+### Mercado
+- Gráfica interactiva con precio y volumen, rango de fechas y media de 7 días.
+- Pulso del mercado y filtros rápidos: subiendo, bajando, solo líquidos y con alerta.
+- Las alertas de precio también avisan cuando sube.
+- Mejores mods de cada tipo de Tablet, con su regex para copiar.
+- Cambio de 24 horas y liquidez de POE 2 Economy, que también sirve de respaldo si poe.ninja no responde.
+
+### Tu tienda
+- Usa la tasación nueva y enseña las ofertas parecidas de otros vendedores.
+- Lee tus anuncios con tu POESESSID, si lo has guardado: el trade puede pedir sesión para buscar por cuenta.
+
+### Expedición
+- El precio consultado de una gema se guarda una hora, aunque cierres la app.
+- Arreglado: las gemas de nombre largo ya no salen con «?».
+
+### Ajustes
+- Nuevo método de captura opcional (WGC), que lee el juego sin el overlay y mejora con HDR.
+- Se ve mejor si tu POESESSID está guardado o ha caducado.
+
+### General
+- Arreglado: el botón de cerrar ya no se sale en ventanas estrechas y Personaje se ve bien sin build.
+- Arreglado: la app consume menos en reposo.
+
 Novedades de la 0.13.0:
 ### Craft
 - Menú simplificado a Planificador y Recetas, con árbol visual Blueprint y modo paso a paso.

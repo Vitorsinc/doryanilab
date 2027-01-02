@@ -1631,7 +1631,7 @@ table.poe-table.trade-ofertas-tabla tbody th {
   white-space: normal;
   vertical-align: middle;
 }
-/* Dos líneas de 20px comunes a todas las celdas: la del nombre del item y la del precio. */
+/* Líneas de 20px comunes a todas las celdas: la primera, la del nombre y el precio. */
 table.poe-table.trade-ofertas-tabla .of-cabecera > :is(th, td) {
   vertical-align: top;
   line-height: 20px;
@@ -1639,10 +1639,39 @@ table.poe-table.trade-ofertas-tabla .of-cabecera > :is(th, td) {
 .of-cabecera :is(.trade-item-nombre, .of-mejora, .of-dps-desglose) {
   line-height: 20px;
 }
-.of-cabecera .trade-item-badges {
-  min-height: 20px;
-  /* La cifra del precio es mayor: así su base cae en la misma línea que el resto de la fila («1h», «+3,5 %»). */
-  margin-top: -1px;
+/* El icono mide 30px: centrado, bajaría el nombre respecto a las demás columnas. */
+.of-cabecera .trade-item-cell {
+  align-items: flex-start;
+}
+.of-cabecera .trade-item-meta {
+  flex: 1;
+}
+/* Nombre con marcas del item (corrupto, sin identificar) y, a la derecha, el precio. */
+.of-titulo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 6px;
+}
+.of-nombre-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1 1 6em;
+  min-width: 0;
+}
+.of-nombre-wrap .trade-item-nombre {
+  min-width: 0;
+}
+.of-nombre-wrap .trade-tag {
+  flex: none;
+}
+.of-precio {
+  white-space: nowrap;
+}
+.of-precio .oferta-precio {
+  font-size: 17px;
 }
 table.poe-table.trade-ofertas-tabla tbody tr:hover {
   background: none;
@@ -1713,11 +1742,16 @@ table.poe-table.trade-ofertas-tabla .of-mods-fila > td {
   .trade-ofertas-tabla .of-cabecera {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: flex-start;
     column-gap: 6px;
   }
   .trade-ofertas-tabla .of-cabecera > th {
     flex: 1 0 100%;
+    padding-bottom: 2px;
+  }
+  .trade-ofertas-tabla .of-cabecera > td {
+    padding-top: 1px;
+    padding-bottom: 3px;
   }
   .trade-ofertas-tabla .of-col-vendedor {
     flex: 1 1 90px;
@@ -1725,10 +1759,12 @@ table.poe-table.trade-ofertas-tabla .of-mods-fila > td {
   }
   .trade-ofertas-tabla .of-col-accion {
     margin-left: auto;
+    align-self: center;
   }
   .trade-ofertas-tabla .of-etq {
     display: block;
     font-size: 10px;
+    line-height: 1.2;
     color: var(--text-muted);
   }
 }
@@ -1858,30 +1894,15 @@ html:is([data-tema='papel'], [data-tema='pergamino']) .trade-ofertas-tabla {
 .trade-item-meta {
   min-width: 0;
 }
-.trade-item-nombre {
+:where(.trade-item-nombre) {
   color: var(--text-strong);
+}
+.trade-item-nombre {
   font-weight: 600;
   line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.trade-item-badges {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 6px;
-  margin-top: 3px;
-}
-.trade-item-badges .oferta-precio {
-  margin-right: 2px;
-  font-size: 15px;
-  white-space: nowrap;
-}
-.trade-ilvl {
-  color: var(--text-muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
 }
 .trade-tag {
   display: inline-block;
@@ -3785,8 +3806,11 @@ tr.trade-mod-fila .campo-lim .pasos button {
 .mejora-resultado { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 10px 8px; }
 /* Qué es cada ficha: con la misma pieza en las dos no se distinguen. */
 .upg-rotulo { position: relative; padding: 11px 44px; color: var(--text-strong); font-weight: 700; font-size: var(--fs-sm); line-height: 1.25; text-align: center; }
+.upg-rotulo:has(.btn-parecidas) { padding-inline: 104px; }
 .upg-rotulo > .trade-whisper-btn { position: absolute; inset: 0 8px 0 auto; margin: auto 0; height: 26px; min-height: 0; min-width: 0; }
+.upg-rotulo > .btn-parecidas { right: 40px; }
 .upg-rotulo > .btn-craft { right: 40px; }
+.upg-rotulo:has(.btn-parecidas) > .btn-craft { right: 72px; }
 table.upg-tabla td.upg-nota { padding: 9px 14px; white-space: normal; }
 .ficha-cuerpo { padding: 0 10px 10px; font-size: var(--fs-sm); text-align: center; }
 .ficha-cuerpo > .frente { margin-top: 0; }

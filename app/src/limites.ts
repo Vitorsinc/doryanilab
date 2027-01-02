@@ -59,9 +59,17 @@ export function conservarCampo(clave: () => string | undefined): () => void {
 
 const esCampo = (el: EventTarget | null): el is HTMLInputElement => el instanceof HTMLInputElement && !!el.closest('.campo-lim');
 
+const SIN_TEXTO = ['button', 'checkbox', 'color', 'file', 'radio', 'range', 'reset', 'submit'];
+
+/** Si en el elemento se escribe con el teclado: cualquier campo de texto o número, no solo los mín/máx. */
+export function seEscribe(el: unknown): boolean {
+  const e = el as { tagName?: string; type?: string } | null;
+  return e?.tagName === 'TEXTAREA' || (e?.tagName === 'INPUT' && !SIN_TEXTO.includes(e.type ?? 'text'));
+}
+
 /**
  * Da vida a los campos de `raiz` (delegado: vale aunque se repinte). Los cambios salen como el `change` normal del input.
- * `teclado`: en el overlay, pide el teclado al entrar en un campo y lo devuelve al juego al salir.
+ * `teclado`: en el overlay, pide el teclado al entrar en cualquier campo de escribir y lo devuelve al juego al salir.
  */
 export function iniciarLimites(raiz: HTMLElement, teclado?: (activo: boolean) => Promise<unknown>): void {
   const mover = (campo: HTMLInputElement, sentido: 1 | -1, grande: boolean) => {
@@ -108,6 +116,16 @@ export function iniciarLimites(raiz: HTMLElement, teclado?: (activo: boolean) =>
 
   // Un clic deja todo el valor seleccionado: se escribe encima sin borrar antes.
   let recien: HTMLInputElement | null = null;
+  const pedirTeclado = (campo: HTMLInputElement) => {
+    if (!teclado) return;
+    const [desde, hasta] = [campo.selectionStart, campo.selectionEnd];
+    void teclado(true).then(() => {
+      // Al activarse la ventana el foco puede quedarse en la página y no en el campo.
+      if (!campo.isConnected || document.activeElement === campo) return;
+      campo.focus();
+      if (desde !== null) campo.setSelectionRange(desde, hasta);
+    }).catch(() => {});
+  };
   raiz.addEventListener('focusin', (e) => {
     if (!esCampo(e.target)) return;
     recien = e.target;
@@ -118,22 +136,20 @@ export function iniciarLimites(raiz: HTMLElement, teclado?: (activo: boolean) =>
     if (!esCampo(campo)) return;
     if (campo === recien && campo.selectionStart === campo.selectionEnd) campo.select();
     recien = null;
-    if (teclado) {
-      const [desde, hasta] = [campo.selectionStart, campo.selectionEnd];
-      void teclado(true).then(() => {
-        // Al activarse la ventana el foco puede quedarse en la página y no en el campo.
-        if (!campo.isConnected || document.activeElement === campo) return;
-        campo.focus();
-        campo.setSelectionRange(desde, hasta);
-      }).catch(() => {});
-    }
+    pedirTeclado(campo);
   });
   if (teclado) {
+    // Los demás campos (buscador de mods, buscar en los mods de mapa…). Con `click` y no con `mouseup`: los botones
+    // del buscador (▾, ×) le pasan el foco al campo en su propio clic.
+    raiz.addEventListener('click', () => {
+      const campo = document.activeElement;
+      if (seEscribe(campo) && !esCampo(campo)) pedirTeclado(campo as HTMLInputElement);
+    });
     raiz.addEventListener('focusout', (e) => {
-      if (!esCampo(e.target)) return;
+      if (!seEscribe(e.target)) return;
       // Con un respiro: pasar de un campo a otro (Tab o clic) no suelta el teclado.
       setTimeout(() => {
-        if (!esCampo(document.activeElement) || !document.hasFocus()) void teclado(false).catch(() => {});
+        if (!seEscribe(document.activeElement) || !document.hasFocus()) void teclado(false).catch(() => {});
       }, 150);
     });
   }

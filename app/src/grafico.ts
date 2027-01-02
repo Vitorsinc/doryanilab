@@ -96,14 +96,27 @@ export function preciosDeSerie(serie: Serie, actual: number): number[] {
   return serie.datos.map((d) => (actual * (1 + d / 100)) / ult);
 }
 
+/** Posición normalizada [0, 1] de `valor` dentro de `[min, max]`; undefined si el rango no es válido. */
+export function posicionEnRango(valor: number, min: number, max: number): number | undefined {
+  if (!Number.isFinite(valor) || !Number.isFinite(min) || !Number.isFinite(max) || max < min) return undefined;
+  if (max === min) return 0.5;
+  return Math.max(0, Math.min(1, (valor - min) / (max - min)));
+}
+
 /** SVG del gráfico listo para incrustar. `etiquetas` va en el tooltip (title). */
 export function svgSparkline(serie: Serie, etiqueta = '', ancho = 120, alto = 32): string {
   const pts = puntosPolilinea(serie.datos, ancho, alto);
   if (!pts) return '';
-  const ultimo = pts.split(' ').pop()!.split(',');
+  const lista = pts.split(' ');
+  const primero = lista[0].split(',');
+  const ultimo = lista[lista.length - 1].split(',');
   const t = tendencia(serie.cambio);
   const tit = etiqueta ? `<title>${etiqueta.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)}</title>` : '';
+  const base = lista.length >= 2
+    ? `<line class="spark-base" x1="2" y1="${primero[1]}" x2="${ancho - 2}" y2="${primero[1]}" stroke="currentColor" stroke-opacity="0.22" stroke-width="1" stroke-dasharray="2 2"/>`
+    : '';
   return `<svg class="spark ${t}" viewBox="0 0 ${ancho} ${alto}" width="${ancho}" height="${alto}" role="img">${tit}`
+    + base
     + `<polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>`
     + `<circle cx="${ultimo[0]}" cy="${ultimo[1]}" r="2.2" fill="currentColor"/></svg>`;
 }

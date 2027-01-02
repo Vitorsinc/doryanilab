@@ -47,7 +47,7 @@ export function repartirMods(
 }
 
 /** Orden de las columnas de propiedades (las etiquetas de `propiedadesOferta`); las desconocidas van detrás. */
-const ORDEN_METRICAS = ['DPS', 'Crit', 'APS', 'Armour', 'Evasion', 'ES', 'Block', 'Spirit', 'Charms', 'Lvl', 'Q', 'Sockets'];
+const ORDEN_METRICAS = ['DPS', 'Crit', 'APS', 'Armour', 'Evasion', 'ES', 'Block', 'Spirit', 'Charms', 'iLvl', 'Lvl', 'Q', 'Sockets'];
 
 export interface MetricasOfertas {
   columnas: string[];
@@ -59,9 +59,10 @@ export interface MetricasOfertas {
  * «Armour 123» → columna Armour; «2S» → columna Sockets. Lo que no tenga esa forma va a una columna sin nombre (`''`),
  * al final, para no perderlo.
  */
-export function metricasOfertas(ofertas: readonly Pick<Oferta, 'propiedades'>[]): MetricasOfertas {
+export function metricasOfertas(ofertas: readonly Pick<Oferta, 'propiedades' | 'ilvl'>[]): MetricasOfertas {
   const valores = ofertas.map((o) => {
     const fila = new Map<string, string>();
+    if (o.ilvl) fila.set('iLvl', String(o.ilvl));
     for (const p of o.propiedades ?? []) {
       const sockets = /^(\d+)S$/.exec(p);
       const par = /^(.+) (\S+)$/.exec(p);

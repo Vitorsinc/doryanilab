@@ -16,6 +16,7 @@ import {
   nombreHuecoComparado,
   selectorHuecoHtml,
   traducirHueco,
+  avisoCapHtml,
   type RespuestaDeltaPob,
 } from './mejora';
 import { ANILLO_RARO, ARMADURA_RARA, ESPANOL, EXALTED, UNICO } from './test/ejemplos';
@@ -369,5 +370,31 @@ describe('hueco con el que se compara', () => {
     const [h] = resumirMejora(resp({ hueco: 'Weapon 1 Set 3', dosManos: true, actual: 'A, Mace + B, Mace', mods: ['+30 to maximum Life', '+50 to maximum Life'], base: { FullDPS: 200 }, despues: { FullDPS: 100 } }));
     expect(h).toMatchObject({ hueco: 'Armas 1 y 2 (set 3)', actual: 'A, Mace + B, Mace', veredicto: 'empeora' });
     expect(referenciaEquipado([h])?.mods).toHaveLength(2);
+  });
+});
+
+describe('aviso al perder el cap de resistencias', () => {
+  const linea = (base: Record<string, number>, despues: Record<string, number>) =>
+    resumirMejora({ item: '', build: {}, base, huecos: [{ hueco: 'Body Armour', despues }] })[0].lineas.find((l) => l.clave === 'LightningResist');
+
+  it('avisa cuando estaba al máximo y deja de estarlo', () => {
+    const l = linea({ LightningResist: 75, LightningResistMax: 75 }, { LightningResist: 60, LightningResistMax: 75 });
+    expect(l?.capPerdido).toEqual({ valor: 60, maximo: 75 });
+    expect(avisoCapHtml(l!)).toContain('>cap 60/75<');
+  });
+
+  it('usa el máximo de la build', () => {
+    expect(linea({ LightningResist: 78, LightningResistMax: 78 }, { LightningResist: 75, LightningResistMax: 78 })?.capPerdido).toEqual({ valor: 75, maximo: 78 });
+    // Baja porque baja el máximo: sigue al máximo.
+    expect(linea({ LightningResist: 78, LightningResistMax: 78 }, { LightningResist: 75, LightningResistMax: 75 })?.capPerdido).toBeUndefined();
+  });
+
+  it('sin el máximo de PoB2 supone 75', () => {
+    expect(linea({ LightningResist: 75 }, { LightningResist: 60 })?.capPerdido).toEqual({ valor: 60, maximo: 75 });
+  });
+
+  it('no avisa si ya no estaba al máximo o si sube', () => {
+    expect(linea({ LightningResist: 60 }, { LightningResist: 45 })?.capPerdido).toBeUndefined();
+    expect(linea({ LightningResist: 60 }, { LightningResist: 75 })?.capPerdido).toBeUndefined();
   });
 });

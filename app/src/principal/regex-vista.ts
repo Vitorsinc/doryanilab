@@ -1,6 +1,7 @@
 // Mapas › Regex: textos para el buscador del juego. Las cinco subpestañas comparten la misma estructura
 // (salida, ayuda, buscador, categorías y lista) y cada una guarda lo suyo.
 import { tx } from '../i18n';
+import { coincideTokensMod, parsearConsultaMod, resaltarCoincidencias } from '../buscador-mods';
 import {
   buscarModsMapa,
   categoriasPatronesMapa,
@@ -84,9 +85,7 @@ function leerGuardado(): Guardado {
   };
 }
 
-const sinAcentos = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-
-export function iniciarRegexVista(ctx: ContextoRegex): { render: () => void } {
+export function iniciarRegexVista(ctx: ContextoRegex): { render: () => void; abrirTablet: (tipo: TipoTablet) => void } {
   const estado = leerGuardado();
   let grupo: Grupo = 'waystones';
   let valor: Valor = 'todos';
@@ -179,8 +178,8 @@ export function iniciarRegexVista(ctx: ContextoRegex): { render: () => void } {
       } else {
         lista = (grupo === 'vendedores' ? MODS_VENDEDOR : grupo === 'reliquias' ? MODS_RELIQUIA : []).map(filaPredefinida);
       }
-      const q = sinAcentos(consulta.trim());
-      if (q) lista = lista.filter((f) => sinAcentos(`${f.texto} ${f.ayuda}`).includes(q));
+      const tokens = parsearConsultaMod(consulta);
+      if (tokens.length) lista = lista.filter((f) => coincideTokensMod(f.texto, tokens, f.ayuda));
     }
     return lista.filter((f) => !cat || f.categoria === cat);
   }
@@ -236,11 +235,12 @@ export function iniciarRegexVista(ctx: ContextoRegex): { render: () => void } {
       lista.innerHTML = '';
       return;
     }
+    const tokens = parsearConsultaMod(buscado[clave()] ?? '');
     lista.innerHTML = filas().map((f) => `<label class="mapas-evitar-item${sel.has(f.id) ? ' is-checked' : ''}" title="${esc(f.ayuda)}">
         <span class="mapas-evitar-izq">
           <input type="checkbox" data-rx-id="${esc(f.id)}" ${sel.has(f.id) ? 'checked' : ''}>
           ${f.nivel ?? ''}
-          <span>${esc(f.texto)}${(f.lineas ?? []).map((l) => `<small class="mapas-evitar-linea">${esc(l)}</small>`).join('')}</span>
+          <span>${resaltarCoincidencias(f.texto, tokens)}${(f.lineas ?? []).map((l) => `<small class="mapas-evitar-linea">${resaltarCoincidencias(l, tokens)}</small>`).join('')}</span>
         </span>
         ${f.detalleHtml}
       </label>`).join('') || `<div class="c-muted">${tx`Ningún mod coincide.`}</div>`;
@@ -428,5 +428,12 @@ export function iniciarRegexVista(ctx: ContextoRegex): { render: () => void } {
     }
   });
 
-  return { render };
+  function abrirTablet(tipo: TipoTablet) {
+    grupo = 'tablets';
+    estado.tipo = tipo;
+    guardar();
+    render();
+  }
+
+  return { render, abrirTablet };
 }

@@ -71,7 +71,13 @@ export class HistoricoLiga {
    * Un punto por día en `moneda` (exalted o divine), cada uno con el cambio de su día. El de hoy es `ahora`, el precio
    * que ya enseña la app. Vacío si no hay histórico o no llega más atrás que los 7 días de poe.ninja.
    */
-  async puntos(p: PrecioNinja, moneda: string, divisas: Ninja['divisas'], hoy: string): Promise<PuntoHistorico[]> {
+  async puntos(
+    p: PrecioNinja,
+    moneda: string,
+    divisas: Ninja['divisas'],
+    hoy: string,
+    volumenHoy?: number,
+  ): Promise<PuntoHistorico[]> {
     // El exalted es la unidad de poe2scout: contra sí mismo siempre vale 1.
     if (p.ofertas !== undefined || p.nombre === divisas.nombres.get('exalted')) return [];
     if (moneda !== 'exalted' && moneda !== 'divine') return [];
@@ -94,7 +100,11 @@ export class HistoricoLiga {
     }
     if (puntos.length < 8) return [];
     puntos.sort((a, b) => a.dia.localeCompare(b.dia));
-    puntos.push({ dia: hoy, total: p.valor * tasa });
+    puntos.push({
+      dia: hoy,
+      total: p.valor * tasa,
+      ...(typeof volumenHoy === 'number' && Number.isFinite(volumenHoy) && volumenHoy > 0 ? { volumen: Math.round(volumenHoy) } : {}),
+    });
     return puntos;
   }
 }

@@ -228,6 +228,38 @@ th.mapas-ordenable.is-sorted {
   margin-left: auto;
 }
 
+/* Histórico por sesión */
+.mapas-sesion-abrir {
+  white-space: nowrap;
+}
+
+.mapas-sesion-datos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin-bottom: 6px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.mapas-sesion-datos button {
+  margin-left: auto;
+}
+
+/* Una sesión larga no empuja el resto de la lista fuera de la vista. */
+.mapas-sesion-mapas {
+  max-height: 300px;
+  overflow: auto;
+}
+
+/* Con el id: los temas redefinen `button` con más peso que `.is-active`. */
+#mapas-historico-body .mapas-conmutador button.is-active {
+  border-color: var(--omp-gold-accent);
+  background: color-mix(in srgb, var(--omp-gold-accent) 18%, transparent);
+  color: var(--text-strong);
+}
+
 .mapas-mod-estrella {
   color: var(--border-bronze-hover, #d4a04a);
 }

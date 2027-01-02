@@ -1,3 +1,54 @@
+New in 0.14.0:
+### Character
+- Test items without touching your build: “Equip” recalculates with PoB2 and shows the difference in your stats.
+- Upgrade cart: gather several items and calculate the change from all of them at once.
+- Item inventory to save items copied from the game and test them whenever you want.
+- Loadouts: switch between gear, skill and tree combinations, and save them with a name.
+- Warnings when testing an item: requirements, Spirit, resistances and incompatible slots.
+- Guide items are searched the same way as in “Find upgrade”, with editable mods.
+
+### Price Check
+- “Similar” mode for rares and magic items: compares with items slightly better and worse than yours, and gives a price, a likely range and a confidence level.
+- Search box to add compatible mods to the search, to include or exclude, in the app and the overlay.
+- Notice when few trade searches are left: in that case copying an item no longer searches automatically.
+- Warning if an item makes you lose a resistance cap.
+- If the trade rejects a search as too complex, it is repeated with your POESESSID, if you have saved one.
+- Fixed: you can now type in the mod search box and the other overlay fields.
+- Fixed: overlay prices no longer overflow their column and every currency has its icon.
+
+### Craft
+- Forgemarks, in Recipes: compare normal, Greater and Perfect by chance, attempts and average cost.
+- On bases with variants you choose which one you want, with a tooltip for each skill.
+- Greater and Perfect materials now count mods that don't reach their minimum level, at their highest tier.
+- Fixed: Recipes is no longer empty, and Instilling and Runeforging are back.
+
+### Maps
+- Regex generator for Waystones, Tablets, vendors, stash and relics.
+- History by session: duration, maps, deaths, loot and profit.
+
+### Market
+- Interactive chart with price and volume, date range and 7-day average.
+- Market pulse and quick filters: rising, falling, liquid only and with alert.
+- Price alerts can now also warn you when a price rises.
+- Best mods for each Tablet type, with a regex to copy.
+- 24-hour change and liquidity from POE 2 Economy, which also works as a backup if poe.ninja doesn't respond.
+
+### Your shop
+- Uses the new pricing and shows similar offers from other sellers.
+- Reads your listings with your POESESSID, if you have saved one: the trade site may require a session to search by account.
+
+### Expedition
+- A gem price you look up is kept for one hour, even if you close the app.
+- Fixed: gems with long names no longer show “?”.
+
+### Settings
+- New optional capture backend (WGC), which reads the game without the overlay and improves HDR.
+- It is clearer whether your POESESSID is saved or has expired.
+
+### General
+- Fixed: the close button no longer goes off-screen in narrow windows and Character looks right without a build.
+- Fixed: the app uses fewer resources when idle.
+
 New in 0.13.0:
 ### Craft
 - Simplified menu to Planner and Recipes, with a visual Blueprint tree and step-by-step mode.

@@ -10,7 +10,7 @@
   align-items: start;
   font-size: var(--fs-sm);
 }
-#buscar-mejora.is-externo .bm-form {
+:is(#buscar-mejora, #buscar-guia).is-externo .bm-form {
   grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr) 84px;
 }
 .bm-vacio {
@@ -29,10 +29,10 @@
 .bm-mods, .bm-mods-lista { grid-column: 1 / -1; }
 .bm-mods-lista:empty { display: none; }
 .bm-mods { display: grid; grid-template-columns: minmax(0, 1fr) 84px 84px var(--alto-control); gap: 8px; align-items: end; }
-#buscar-mejora .bm-mods > button { height: var(--alto-control); margin: 0; }
-#buscar-mejora .bm-mods > .btn-icon-clear { width: 100%; min-width: 0; padding: 0; }
+:is(#buscar-mejora, #buscar-guia) .bm-mods > button { height: var(--alto-control); margin: 0; }
+:is(#buscar-mejora, #buscar-guia) .bm-mods > .btn-icon-clear { width: 100%; min-width: 0; padding: 0; }
 .bm-form .desp-etq { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#buscar-mejora .bm-form :is(select, .desp-btn, .bm-desp-btn) { width: 100%; min-width: 0; margin: 0; }
+:is(#buscar-mejora, #buscar-guia) .bm-form :is(select, .desp-btn, .bm-desp-btn) { width: 100%; min-width: 0; margin: 0; }
 @container (max-width: 560px) {
   .bm-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bm-form > .bm-buscar { order: 1; grid-column: 1 / -1; margin-top: 0; }
@@ -40,11 +40,11 @@
 [data-bm='salida']:not(:empty) { margin-top: 12px; }
 
 /* La medida invisible de los desplegables no tiene alto: sin esto, el hueco de la columna los subiría. */
-#buscar-mejora .desp > .desp-medida {
+:is(#buscar-mejora, #buscar-guia) .desp > .desp-medida {
   margin-top: -3px;
 }
 
-#buscar-mejora .desp-menu {
+:is(#buscar-mejora, #buscar-guia) .desp-menu {
   right: auto;
   left: 0;
 }
@@ -143,7 +143,7 @@
   background: rgba(127, 163, 107, 0.14);
   border-color: rgba(127, 163, 107, 0.45);
 }
-#buscar-mejora .bm-pm-btn {
+:is(#buscar-mejora, #buscar-guia) .bm-pm-btn {
   width: 20px;
   height: 20px;
   min-height: 0;
@@ -156,13 +156,13 @@
   opacity: 0.35;
   cursor: pointer;
 }
-#buscar-mejora :is(.bm-pm:hover .bm-pm-btn, .bm-pm-btn:focus-visible, .bm-pm-btn[aria-pressed='true']) { opacity: 1; }
-#buscar-mejora .bm-pm-con:is(:hover, [aria-pressed='true']) { color: var(--good); }
-#buscar-mejora .bm-pm-sin:is(:hover, [aria-pressed='true']) { color: var(--bad); }
+:is(#buscar-mejora, #buscar-guia) :is(.bm-pm:hover .bm-pm-btn, .bm-pm-btn:focus-visible, .bm-pm-btn[aria-pressed='true']) { opacity: 1; }
+:is(#buscar-mejora, #buscar-guia) .bm-pm-con:is(:hover, [aria-pressed='true']) { color: var(--good); }
+:is(#buscar-mejora, #buscar-guia) .bm-pm-sin:is(:hover, [aria-pressed='true']) { color: var(--bad); }
 
 /* Selector de mods; las filas de los elegidos son las del planificador (plan-vista.css). */
-#buscar-mejora .bm-mods-col { position: relative; min-width: 0; }
-#buscar-mejora :is(.bm-mods-buscar, .bm-precio > input) {
+:is(#buscar-mejora, #buscar-guia) .bm-mods-col { position: relative; min-width: 0; }
+:is(#buscar-mejora, #buscar-guia) :is(.bm-mods-buscar, .bm-precio > input) {
   box-sizing: border-box;
   flex: none;
   width: 100%;
@@ -175,20 +175,43 @@
   color: var(--d-texto);
   font: 500 13px/1.3 var(--font-body);
 }
-#buscar-mejora :is(.bm-mods-buscar, .bm-precio > input):focus { border-color: var(--d-linea-viva); }
-#buscar-mejora .bm-mods-col .desp-menu { top: calc(18px + var(--alto-control)); right: auto; left: 0; width: max-content; min-width: 100%; max-width: 100%; max-height: 320px; overflow-y: auto; }
-#buscar-mejora .bm-mods-col .desp-op-txt { white-space: normal; }
-#buscar-mejora .bm-mods-buscar { padding-right: 28px; cursor: pointer; text-overflow: ellipsis; }
-#buscar-mejora .bm-mods-buscar:focus { cursor: text; }
-#buscar-mejora .bm-mods-chev { position: absolute; right: 0; bottom: 0; width: 30px; height: var(--alto-control); min-height: 0; padding: 0; background: none; border: 0; outline: 0; box-shadow: none; }
-#buscar-mejora .bm-mods-chev > .desp-chev { position: absolute; top: 50%; right: 9px; margin: 0; transform: translateY(-50%); }
+:is(#buscar-mejora, #buscar-guia) :is(.bm-mods-buscar, .bm-precio > input):focus { border-color: var(--d-linea-viva); }
+:is(#buscar-mejora, #buscar-guia) .bm-mods-col .desp-menu { top: calc(18px + var(--alto-control)); right: auto; left: 0; width: max-content; min-width: 100%; max-width: 100%; max-height: 320px; overflow-y: auto; }
+:is(#buscar-mejora, #buscar-guia) .bm-mods-col .desp-op-txt { white-space: normal; }
+:is(#buscar-mejora, #buscar-guia) .bm-mods-buscar { padding-right: 28px; cursor: pointer; text-overflow: ellipsis; }
+:is(#buscar-mejora, #buscar-guia) .bm-mods-buscar:focus { cursor: text; }
+:is(#buscar-mejora, #buscar-guia) .bm-mods-chev { position: absolute; right: 0; bottom: 0; width: 30px; height: var(--alto-control); min-height: 0; padding: 0; background: none; border: 0; outline: 0; box-shadow: none; }
+:is(#buscar-mejora, #buscar-guia) .bm-mods-chev > .desp-chev { position: absolute; top: 50%; right: 9px; margin: 0; transform: translateY(-50%); }
 .bm-mods-col > [data-bm='sugerencias'] { display: contents; }
-#buscar-mejora .bm-mods-col .desp-op { content-visibility: auto; contain-intrinsic-size: auto 26px; }
+:is(#buscar-mejora, #buscar-guia) .bm-mods-col .desp-op { content-visibility: auto; contain-intrinsic-size: auto 26px; }
 /* Un botón más que en Price Check: copiar el item. */
-#buscar-mejora .of-ancho-accion { width: 132px; }
+:is(#buscar-mejora, #buscar-guia) .of-ancho-accion { width: 132px; }
 .bm-mods-nada { padding: 6px 9px; color: var(--d-tenue); }
 .bm-mods-aviso { margin: 0 0 6px; color: var(--warn); }
 .bm-mods-lista .tag { flex: none; min-width: 52px; box-sizing: border-box; text-align: center; }
 .bm-min { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--text-muted); }
-#buscar-mejora .bm-min input { width: 64px; height: 24px; min-height: 0; padding: 0 7px; box-sizing: border-box; background: var(--d-fondo); border: 1px solid var(--d-linea); border-radius: var(--d-radio); outline: 0; color: var(--d-texto); font: 500 13px/1.3 var(--font-body); text-align: right; }
-#buscar-mejora .bm-min input:focus { border-color: var(--d-linea-viva); }
+:is(#buscar-mejora, #buscar-guia) .bm-min input { width: 64px; height: 24px; min-height: 0; padding: 0 7px; box-sizing: border-box; background: var(--d-fondo); border: 1px solid var(--d-linea); border-radius: var(--d-radio); outline: 0; color: var(--d-texto); font: 500 13px/1.3 var(--font-body); text-align: right; }
+:is(#buscar-mejora, #buscar-guia) .bm-min input:focus { border-color: var(--d-linea-viva); }
+
+/* Toggle activar/desactivar estilo PoE2 Trade en filas de mods elegidos */
+.bm-toggle {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--border-strong, #6b5c49);
+  border-radius: 1px;
+  background: var(--accent, #bb9e74);
+  cursor: pointer;
+}
+.bm-toggle.is-off {
+  background: transparent;
+}
+.plan-objetivo-item.is-off {
+  opacity: 0.5;
+}
+.plan-objetivo-item.is-off .plan-objetivo-txt {
+  text-decoration: line-through;
+}

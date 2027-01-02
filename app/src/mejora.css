@@ -225,3 +225,6 @@ button.mejora-mas:hover {
   font-size: 13px; color: #b8a27a; text-align: center; }
 .sin-equipado b { color: #f2cf73; font-weight: 600; }
 .sin-equipado .equipar { justify-content: center; }
+
+/* Aviso «cap 60/75»: una resistencia que estaba al máximo deja de estarlo. */
+.cap-perdido { display: inline-block; padding: 0 5px; margin-right: 6px; border: 1px solid color-mix(in srgb, var(--bad, #d2534a) 55%, transparent); border-radius: var(--radius, 3px); background: color-mix(in srgb, var(--bad, #d2534a) 12%, transparent); color: var(--bad, #d2534a); font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }

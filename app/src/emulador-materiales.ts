@@ -6,6 +6,7 @@ import {
   candidatosParaAnadir, construirEstadoNuevo, contarLados, cupoLado, elegirPonderado, elegirUniforme, esModEmulado, quitables, quitarMod,
   type EstadoEmulador, type ModEmulado, type ResultadoAplicar, type Revelacion,
 } from './emulador';
+import { conNivelMinimo } from './forgemarks';
 import { PCT, tx } from './i18n';
 import { admiteSeñor, forjaDeClase, huesoDeClase, NIVEL_MAX_FORJA_BASE, NIVEL_MIN_SANGRE, OMENS_SEÑOR } from './planificador';
 
@@ -309,7 +310,8 @@ export function reforjar(estado: EstadoEmulador, mods: RespuestaModsPob, azar: (
     let nuevo: ModEmulado | undefined;
     if (esMejora(marca)) nuevo = tierSiguiente(estado, mods, m);
     else {
-      const cands = candidatosParaAnadir(lista, 'Rare', estado, esSangre(marca) ? (mods.sangre ?? []) : mods.pool, minimos.get(marca) ?? 0, m.tipo);
+      const pool = esSangre(marca) ? (mods.sangre ?? []) : conNivelMinimo(mods.pool, minimos.get(marca) ?? 0, estado.nivelItem);
+      const cands = candidatosParaAnadir(lista, 'Rare', estado, pool, 0, m.tipo);
       if (cands.length) nuevo = elegirPonderado(cands, azar);
     }
     if (!nuevo) return { error: tx('No hay mods disponibles en el pool para añadir') };

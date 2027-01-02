@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { limitesHtml, opcionesMargen, pasoLimite } from './limites';
+import { limitesHtml, opcionesMargen, pasoLimite, seEscribe } from './limites';
 import type { Filtro } from './trade';
 
 describe('opcionesMargen', () => {
@@ -48,5 +48,15 @@ describe('limitesHtml', () => {
     const inv = { mod: { texto: '5% reduced Rarity of Items found', valores: [5], tipo: 'explicit' }, activo: false, invertido: true } as unknown as Filtro;
     expect(limitesHtml(neg, 0)).toContain('data-base="-36"');
     expect(limitesHtml(inv, 1)).toContain('data-base="-5"');
+  });
+});
+
+describe('seEscribe', () => {
+  it('pide el teclado en cualquier campo de escribir, como el buscador de mods', () => {
+    for (const type of ['text', 'search', 'number']) expect(seEscribe({ tagName: 'INPUT', type })).toBe(true);
+    expect(seEscribe({ tagName: 'TEXTAREA' })).toBe(true);
+    for (const type of ['checkbox', 'radio', 'range']) expect(seEscribe({ tagName: 'INPUT', type })).toBe(false);
+    expect(seEscribe({ tagName: 'BUTTON' })).toBe(false);
+    expect(seEscribe(null)).toBe(false);
   });
 });

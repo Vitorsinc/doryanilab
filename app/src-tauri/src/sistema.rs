@@ -103,10 +103,21 @@ mod imp {
     }
 
     /// Como `capturar`, pero con los píxeles como los da Windows (azul, verde, rojo y un byte sin uso): es más rápido.
+    /// Si el usuario activó WGC, intenta capturar primero el HWND activo sin el overlay y hace respaldo automático a GDI.
     pub fn capturar_bgra(x: i32, y: i32, ancho: i32, alto: i32) -> Option<Vec<u8>> {
         if ancho <= 0 || alto <= 0 || ancho > 16384 || alto > 16384 {
             return None;
         }
+        if crate::sistema::usar_wgc() {
+            let hwnd = ventana_activa();
+            if let Some(bgra) = crate::captura_wgc::capturar_ventana_bgra(hwnd, x, y, ancho, alto) {
+                return Some(bgra);
+            }
+        }
+        capturar_bgra_gdi(x, y, ancho, alto)
+    }
+
+    fn capturar_bgra_gdi(x: i32, y: i32, ancho: i32, alto: i32) -> Option<Vec<u8>> {
         let mut bgra = vec![0u8; ancho as usize * alto as usize * 4];
         let lineas = unsafe {
             let pantalla = GetDC(std::ptr::null_mut());
@@ -360,6 +371,16 @@ mod imp {
 }
 
 pub use imp::*;
+
+static USAR_WGC: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_usar_wgc(activo: bool) {
+    USAR_WGC.store(activo, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn usar_wgc() -> bool {
+    USAR_WGC.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 /// Teclas que no forman parte de un Ctrl+C hecho a mano: todas menos los modificadores, la C y WASD, que se mantienen
 /// para moverse. Con Alt, WASD sí cuentan: es el atajo de otra herramienta (Alt+D…).

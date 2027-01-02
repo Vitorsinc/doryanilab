@@ -6,6 +6,7 @@ import type { Peticion } from './red';
 import { extraerSerie, type Serie, serieEntre, type Valores, valoresDeLinea } from './grafico';
 import {
   cargarPreciosEconomia,
+  cargarUnicosEconomia,
   categoriaNinjaDeEconomia,
   detalleDeItem,
   type DetalleEconomia,
@@ -389,6 +390,7 @@ export class Ninja {
 
   cargarUnicos(): Promise<void> {
     this.cargadoUnicos ??= (async () => {
+      const promEconomia = cargarUnicosEconomia(this.http, this.liga);
       await this.cargarDivisas(); // para medir en exalted el cambio de los baratos
       let ok = false;
       await enLotes([...TIPOS_UNICOS], 3, async (tipo) => {
@@ -398,9 +400,56 @@ export class Ninja {
           ok = true;
         }
       });
+      const eco = await promEconomia;
+      if (eco) {
+        if (ok) this.enriquecerUnicosConEconomia(eco);
+        else {
+          this.cargarUnicosDesdeEconomia(eco);
+          ok = this.unicos.size > 0;
+        }
+      }
       if (!ok) this.cargadoUnicos = undefined;
     })();
     return this.cargadoUnicos;
+  }
+
+  private enriquecerUnicosConEconomia(eco: Map<string, ItemEconomia>): void {
+    for (const [clave, lista] of this.unicos) {
+      const it = eco.get(clave);
+      if (!it) continue;
+      const detalle = detalleDeItem(it);
+      for (const p of lista) p.economia = detalle;
+    }
+    // Precursor Tablets presentes en poe2economy (ej. Temple Tablet) que aún no estén en poe.ninja.
+    for (const [clave, it] of eco) {
+      if (categoriaNinjaDeEconomia(it.category) !== 'PrecursorTablets' || this.unicos.has(clave)) continue;
+      this.unicos.set(clave, [{
+        nombre: it.name,
+        tipo: 'PrecursorTablets',
+        valor: it.divine,
+        ...(it.listings !== undefined ? { ofertas: it.listings } : {}),
+        enlace: it.url ?? `https://poe2economy.com/economy/${it.id}/`,
+        economia: detalleDeItem(it),
+        fuente: 'poe2economy',
+      }]);
+    }
+  }
+
+  /** Respaldo si poe.ninja no responde en únicos/tablets: carga desde uniques.json de poe2economy.com. */
+  private cargarUnicosDesdeEconomia(eco: Map<string, ItemEconomia>): void {
+    for (const [clave, it] of eco) {
+      const tipo = categoriaNinjaDeEconomia(it.category);
+      if (!TIPOS_UNICOS.includes(tipo as (typeof TIPOS_UNICOS)[number])) continue;
+      this.unicos.set(clave, [{
+        nombre: it.name,
+        tipo,
+        valor: it.divine,
+        ...(it.listings !== undefined ? { ofertas: it.listings } : {}),
+        enlace: it.url ?? `https://poe2economy.com/economy/${it.id}/`,
+        economia: detalleDeItem(it),
+        fuente: 'poe2economy',
+      }]);
+    }
   }
 
   indexarExchange(tipo: string, cuerpo: Record<string, unknown>) {

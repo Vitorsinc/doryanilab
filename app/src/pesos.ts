@@ -100,6 +100,33 @@ function mejoresTiradas(pool: readonly ModPob[]): Map<string, number> {
   return mejores;
 }
 
+/** Lo que aporta un item, por conceptos: con esto se compara con otro (comparar-ofertas.ts). */
+export interface PuntosItem {
+  /** Puntos de cada mod, o de los que valen uno por otro (las resistencias elementales). */
+  mods: Map<string, number>;
+  /** Puntos de los mods que ya cuentan en las defensas de la armadura o en el DPS del arma. */
+  propios: number;
+}
+
+export function puntosDeItem(item: Pick<Item, 'clase' | 'mods'>, pool: readonly ModPob[]): PuntosItem {
+  const mejores = mejoresTiradas(pool);
+  const mods = new Map<string, number>();
+  let propios = 0;
+  for (const m of item.mods) {
+    if (!TIPOS.has(m.tipo) && m.tipo !== 'crafted') continue;
+    const clave = plantilla(m.texto);
+    const mejor = mejores.get(clave.replace(/^[+-]/, '')) ?? mejores.get(clave);
+    const valor = valorMod(m);
+    const calidad = (mejor && valor !== undefined ? Math.min(1, Math.abs(valor) / mejor) : CALIDAD_DESCONOCIDA) ** 0.7;
+    const puntos = pesoMod(m.texto, item.clase) * calidad * (/^-/.test(m.texto.trim()) ? -1 : 1);
+    if (propiedadesQueSube(m.texto, item.clase).length) { propios += puntos; continue; }
+    const aportes = aporteDe(m.texto);
+    const concepto = aportes.length === 1 && ['fire', 'cold', 'lightning'].includes(aportes[0]) ? 'resistencia elemental' : clave;
+    mods.set(concepto, (mods.get(concepto) ?? 0) + puntos);
+  }
+  return { mods, propios };
+}
+
 /** Ids de las propiedades de la pieza que sube un mod local: las defensas de una armadura o el DPS de un arma marcial. */
 function propiedadesQueSube(texto: string, clase: string): string[] {
   const p = plantilla(texto);

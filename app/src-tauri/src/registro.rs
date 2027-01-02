@@ -197,16 +197,28 @@ fn hora_de(linea: &str) -> Option<&str> {
 
 /// Eventos de la última sesión del texto: cambios de área (con nivel y semilla) y muertes («X has been slain.»).
 pub fn datos_sesion(texto: &str) -> Option<DatosSesion> {
+    sesiones_de(texto).pop()
+}
+
+/// Todas las sesiones del texto, en orden: cada apertura del juego empieza una.
+pub fn sesiones_de(texto: &str) -> Vec<DatosSesion> {
+    let mut anteriores = Vec::new();
     let mut ses = DatosSesion::default();
     for linea in texto.lines() {
         let Some(hora) = hora_de(linea) else { continue };
         if ses.inicio.is_empty() {
             ses.inicio = hora.to_string();
         }
-        ses.fin = hora.to_string();
         if linea.contains("***** LOG FILE OPENING *****") {
-            ses = DatosSesion { inicio: hora.to_string(), fin: hora.to_string(), ..Default::default() };
-        } else if let Some(p) = linea.find("Generating level ") {
+            let previa = std::mem::replace(&mut ses, DatosSesion { inicio: hora.to_string(), fin: hora.to_string(), ..Default::default() });
+            // Sin zonas no hay nada que contar (y es lo que queda antes de la primera apertura del texto).
+            if !previa.areas.is_empty() {
+                anteriores.push(previa);
+            }
+            continue;
+        }
+        ses.fin = hora.to_string();
+        if let Some(p) = linea.find("Generating level ") {
             let resto = &linea[p + "Generating level ".len()..];
             let nivel = resto.split_whitespace().next().and_then(|n| n.parse().ok());
             let area = resto.split('"').nth(1);
@@ -226,7 +238,31 @@ pub fn datos_sesion(texto: &str) -> Option<DatosSesion> {
             }
         }
     }
-    (!ses.inicio.is_empty()).then_some(ses)
+    if !ses.inicio.is_empty() {
+        anteriores.push(ses);
+    }
+    anteriores
+}
+
+/// Bytes finales que se leen para el histórico de sesiones: cubre varios días de juego.
+const COLA_HISTORICO: u64 = 32 * 1024 * 1024;
+
+/// Sesiones que siguen en el registro, para el histórico.
+#[tauri::command]
+pub async fn sesiones_registro() -> Vec<DatosSesion> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let Some(ruta) = buscar_registro() else { return Vec::new() };
+        let Ok(texto) = leer_cola_de(&ruta, COLA_HISTORICO) else { return Vec::new() };
+        let cortado = std::fs::metadata(&ruta).is_ok_and(|m| m.len() > COLA_HISTORICO);
+        let mut sesiones = sesiones_de(&texto);
+        // Si el registro no cabe entero, la primera puede haber empezado antes de lo leído.
+        if cortado && !sesiones.is_empty() {
+            sesiones.remove(0);
+        }
+        sesiones
+    })
+    .await
+    .unwrap_or_default()
 }
 
 #[tauri::command]
@@ -282,6 +318,18 @@ mod pruebas {
         assert_eq!(s.fin, "2026/12/19 01:00:00");
         assert_eq!(s.areas, vec![EventoArea { hora: "2026/12/19 00:15:00".into(), area: "MapCavernCity".into(), nivel: 69, semilla: 1961223858, nombre: "Sacred Reservoir".into() }]);
         assert_eq!(s.muertes, vec![EventoMuerte { hora: "2026/12/19 00:40:05".into(), nombre: "ErSanson".into() }]);
+    }
+
+    #[test]
+    fn separa_las_sesiones_por_apertura() {
+        let t = "2026/12/18 10:00:00 ***** LOG FILE OPENING *****\n\
+2026/12/18 10:01:00 1 a [DEBUG Client 1] Generating level 65 area \"HideoutShoreline\" with seed 1\n\
+2026/12/19 00:14:38 ***** LOG FILE OPENING *****\n\
+2026/12/19 00:15:00 1 a [DEBUG Client 1] Generating level 69 area \"MapCavernCity\" with seed 2\n";
+        let s = sesiones_de(t);
+        assert_eq!(s.len(), 2);
+        assert_eq!((s[0].inicio.as_str(), s[0].fin.as_str()), ("2026/12/18 10:00:00", "2026/12/18 10:01:00"));
+        assert_eq!(s[1].areas[0].area, "MapCavernCity");
     }
 
     #[test]

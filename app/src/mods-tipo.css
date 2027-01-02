@@ -30,4 +30,7 @@ html .guia-carta .tm-desecrated {
   background-size: 100% 100%;
   background-repeat: no-repeat;
   border-radius: 2px;
+  /* Si el mod ocupa dos líneas, cada una lleva su fondo entero (si no, queda a trozos en los extremos). */
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
