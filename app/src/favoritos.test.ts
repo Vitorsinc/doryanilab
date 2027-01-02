@@ -10,12 +10,17 @@ describe('favoritos', () => {
     expect(parsearObjetivo('abc')).toBeUndefined();
   });
 
-  it('marca alcanzado cuando el precio está en el objetivo o por debajo', () => {
+  it('marca alcanzado cuando el precio está en el objetivo o por debajo (y al revés si sube)', () => {
     const ninja = new Ninja(async () => { throw new Error('sin red'); }, 'Liga');
     ninja.divisas.tasas.set('exalted', 100);
     ninja.indexarUnicos('UniqueRings', { lines: [{ name: 'Anillo', baseType: 'X', primaryValue: 0.5, listingCount: 20 }] });
     expect(evaluarFavorito({ nombre: 'Anillo', cantidad: 60, divisa: 'exalted' }, ninja).alcanzado).toBe(true);
     expect(evaluarFavorito({ nombre: 'Anillo', cantidad: 40, divisa: 'exalted' }, ninja).alcanzado).toBe(false);
+    const subeOk = evaluarFavorito({ nombre: 'Anillo', cantidad: 40, divisa: 'exalted', direccion: 'sube' }, ninja);
+    expect(subeOk.alcanzado).toBe(true);
+    const subePend = evaluarFavorito({ nombre: 'Anillo', cantidad: 60, divisa: 'exalted', direccion: 'sube' }, ninja);
+    expect(subePend.alcanzado).toBe(false);
+    expect(subePend.distanciaPct).toBeCloseTo(20, 5);
     expect(evaluarFavorito({ nombre: 'No existe', cantidad: 1, divisa: 'divine' }, ninja).actual).toBeUndefined();
   });
 

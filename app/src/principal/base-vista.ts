@@ -114,5 +114,35 @@ export function crearSelectorBase(contenedor: HTMLElement, usar: (texto: string)
       </div>`;
       pintarMenuBases();
     },
+    seleccionar(clase?: string, base?: string, nivel?: number): void {
+      if (!porClase.size) return;
+      let nuevaClase = clase && porClase.has(clase) ? clase : '';
+      let nuevaBase = '';
+      if (nuevaClase) {
+        const lista = porClase.get(nuevaClase) ?? [];
+        const encontrada = base ? lista.find((b) => b.nombre === base) : undefined;
+        nuevaBase = encontrada?.nombre ?? lista[0]?.nombre ?? '';
+      } else if (base) {
+        for (const [c, lista] of porClase) {
+          const encontrada = lista.find((b) => b.nombre === base);
+          if (encontrada) {
+            nuevaClase = c;
+            nuevaBase = encontrada.nombre;
+            break;
+          }
+        }
+      }
+      if (!nuevaClase || !nuevaBase) return;
+      claseActual = nuevaClase;
+      baseActual = nuevaBase;
+      const selClase = contenedor.querySelector<HTMLSelectElement>('select[name="clase"]');
+      if (selClase && selClase.value !== claseActual) selClase.value = claseActual;
+      const nivelInput = contenedor.querySelector<HTMLInputElement>('input[name="nivel"]');
+      if (nivelInput && nivel && Number.isFinite(nivel)) {
+        const clamped = String(Math.min(100, Math.max(1, Math.round(nivel))));
+        if (nivelInput.value !== clamped) nivelInput.value = clamped;
+      }
+      pintarMenuBases();
+    },
   };
 }

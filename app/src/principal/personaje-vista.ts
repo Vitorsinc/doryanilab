@@ -27,20 +27,68 @@ import {
   formatearValorLinea,
   type InfoBuildPob,
   type LineaMejora,
+  resumirMejora,
   type ResumenHuecoMejora,
   traducirHueco,
 } from '../mejora';
+import {
+  agregarCandidatoCarrito,
+  aplicarCambioEscenario,
+  cambiosParaPob,
+  type CandidatoCarrito,
+  cargarCandidatosCarrito,
+  cargarEscenarioPersistido,
+  contarIncidencias,
+  crearEscenarioVacio,
+  deshacerEscenario,
+  elegirHuecoDestino,
+  type EscenarioEquipo,
+  esTextoItemEquipable,
+  formatearIncidencia,
+  guardarCandidatosCarrito,
+  guardarEscenarioPersistido,
+  huecosSugeridosDeItem,
+  huellaTextoItem,
+  ordenarIncidencias,
+  quitarIncompatibles,
+  quitarCandidatoCarrito,
+  restaurarHuecoEscenario,
+  resumenCosteCandidatos,
+  type ResultadoSimulacionEquipo,
+  revertirEscenario,
+  textoAFichaItem,
+} from '../equipo-simulacion';
 import { simboloVeredictoOverlay } from '../overlay-ui';
 import { pareceCodigo } from '../pob-codigo';
 import { crearMapaArbol, type NodoMapa } from './arbol-guia';
 import { nombreEnemigo } from './calculo-vista';
 import { type CambioGuia, marcasPieza, rellenarCambios, type ResultadoCambio } from './cambios-guia';
+import {
+  actualizarPresetLoadout,
+  agregarAlInventario,
+  asegurarLoadoutsIniciales,
+  cargarInventarioUsuario,
+  cargarPresetsLoadout,
+  combinarInventario,
+  crearPresetLoadout,
+  type DatosLoadoutsPob,
+  duplicarPresetLoadout,
+  eliminarDelInventario,
+  eliminarPresetLoadout,
+  guardarInventarioUsuario,
+  guardarPresetsLoadout,
+  type ItemInventario,
+  type LoadoutPreset,
+  parsearTextoItemInventario,
+  renombrarPresetLoadout,
+  type ResultadoConjuntoPob,
+} from './personaje-herramientas';
 import { crearFicha, fichaGemaHtml, fichaItemHtml, fichaPiezaHtml } from './fichas-guia';
 import type { OpcionesEnlaceTradeGuia } from '../trade-guia';
+import type { BuscarGuia } from './buscar-guia';
 import {
   deltaPieza,
   deltaSkill,
-  equipoGuiaHtml,
   ETIQUETA_SKILL,
   frentePiezaHtml,
   type Guia,
@@ -196,6 +244,8 @@ export interface DatosPersonaje {
   pasivas: Pasiva[];
   puntos: PuntosPasivas;
   arbol?: Arbol;
+  loadouts?: DatosLoadoutsPob;
+  inventarioBuild?: ItemInventario[];
 }
 
 export interface ImpactoHuecoPersonaje {
@@ -239,6 +289,8 @@ export interface SoporteOptimizador {
   dpsPct: number;
   ehpPct: number;
   score: number;
+  stats?: string;
+  ficha?: string[];
 }
 
 export interface ResultadoOptimizador {
@@ -282,11 +334,22 @@ export interface OpcionesPersonaje {
   compararGuia: (archivo: string) => Promise<RespuestaGuia>;
   calcularCambiosGuia: (cambios: CambioGuia[]) => Promise<ResultadoCambio[]>;
   buscarPiezaGuia: (pieza: ComparacionPieza, opciones?: OpcionesEnlaceTradeGuia) => Promise<void>;
+  /** Monta en `raiz` el panel de búsqueda en el trade de las piezas raras y mágicas de la guía. */
+  crearBuscarGuia?: (raiz: HTMLElement) => BuscarGuia;
   craftearPiezaGuia?: (pieza: ComparacionPieza) => Promise<void>;
   leerImpactoEquipo?: () => Promise<ImpactoEquipoPersonaje | null>;
   leerImpactoGema?: (grupo: number, gema: number) => Promise<ImpactoGemaPersonaje | null>;
   leerOptimizador?: (prioridad: 'equilibrado' | 'dano' | 'defensa') => Promise<ResultadoOptimizador | null>;
   cambiarHabilidadRapida?: (habilidad: string | undefined, nombre: string | undefined, parte?: number) => Promise<void>;
+  cambiarLoadout?: (sel: { itemSet?: number; skillSet?: number; treeSpec?: number }) => Promise<void>;
+  leerItemsOverride?: () => Promise<Record<string, string>>;
+  equiparItemsOverride?: (items: Record<string, string> | null) => Promise<void>;
+  evaluarConjunto?: (huecos: Record<string, string>) => Promise<ResultadoConjuntoPob | null>;
+  simularEquipo?: (
+    cambios: Record<string, { accion: 'equipar' | 'quitar'; texto?: string; copiarRunas?: boolean }>,
+    setArmas?: number,
+  ) => Promise<ResultadoSimulacionEquipo | null>;
+  abrirEnlace?: (url: string) => void;
   irASubtab: (tab: string) => void;
   buscarMejoraEnHueco: (hueco: string) => void;
   elegirHuecoComparado: (hueco: string) => void;
@@ -297,6 +360,7 @@ const CLAVE_GUIA = 'onmypath.guia';
 const CLAVE_STATS_PINS = 'onmypath.pjStatsPins';
 const CLAVE_STATS_PLEGADOS = 'onmypath.pjStatsPlegados';
 const CLAVE_MODO_EQUIPO = 'onmypath.pjModoEquipo';
+const CLAVE_MODO_GUIA = 'onmypath.pjModoGuia';
 const esc = (s: unknown): string => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const entero = (n: number): string => Math.round(n).toLocaleString(LOCAL);
 const decimal = (n: number, d = 1): string => n.toFixed(d).replace('.', COMA);
@@ -500,6 +564,11 @@ function bannerComparacionHtml(comp: ComparacionStats): string {
 }
 
 /** Columna izquierda de estadísticas de PoB2 (siempre visible en Personaje, con deltas al comparar un item). */
+/** Qué comparación enseña la columna de Stats: la del item copiado o la de la prueba activa. Manda lo último que se hizo. */
+export function comparacionVisible<T>(copiado: T | null, prueba: T | null, pruebaMasReciente: boolean): T | null {
+  return pruebaMasReciente ? prueba ?? copiado : copiado ?? prueba;
+}
+
 export function statsHtml(d: DatosPersonaje, comparacion?: ComparacionStats | null, ui?: OpcionesStatsUi): string {
   const s = d.stats ?? {};
   const dps = dpsDe(s);
@@ -754,12 +823,32 @@ function slotDeSet(h: HuecoEquipoPersonaje, setActivo: number): boolean {
   return h.hueco === 'Weapon 1' || h.hueco === 'Weapon 2';
 }
 
-function tabsArmasHtml(sets: number, setActivo: number): string {
+function tabsArmasHtml(sets: number, setActivo: number, attr = 'data-pj-set'): string {
   if (sets <= 1) return '';
   return `<div class="pj-weapon-tabs" role="group" aria-label="${tx`Set de armas`}">
     ${Array.from({ length: sets }, (_, k) => k + 1).map((n) =>
-      `<button type="button" class="pj-weapon-tab${n === setActivo ? ' is-active' : ''}" data-pj-set="${n}" title="${esc(tx`Set ${n}`)}">${ROMANOS[n - 1] ?? n}</button>`).join('')}
+      `<button type="button" class="pj-weapon-tab${n === setActivo ? ' is-active' : ''}" ${attr}="${n}" title="${esc(tx`Set ${n}`)}">${ROMANOS[n - 1] ?? n}</button>`).join('')}
   </div>`;
+}
+
+/** Cómo va lo que llevas frente a una pieza de la guía: `falta` si no tienes el único o el hueco está vacío. */
+export type EstadoPiezaGuia = 'igual' | 'mejora' | 'falta';
+
+const MARCA_ESTADO_GUIA: Record<EstadoPiezaGuia, { cls: string; simbolo: string; tag: string; texto: string }> = {
+  igual: { cls: 'is-ok', simbolo: '✓', tag: 'tag-good', texto: tx('igual') },
+  mejora: { cls: 'is-todo', simbolo: '◆', tag: 'tag-warn', texto: tx('mejorable') },
+  falta: { cls: 'is-falta', simbolo: '+', tag: 'tag-bad', texto: tx('te falta') },
+};
+
+export function estadoPiezaGuia(p: ComparacionPieza): EstadoPiezaGuia {
+  if (p.unico) return p.tengo ? 'igual' : 'falta';
+  if (!p.puesta) return 'falta';
+  const cumple = p.mods.length ? p.mods.every((m) => m.estado === 'igual') : Boolean(p.base) && p.base === p.puesta.base;
+  return cumple ? 'igual' : 'mejora';
+}
+
+function rarezaPiezaGuia(p: ComparacionPieza): string {
+  return (p.fichaGuia?.rareza ?? (p.unico ? 'UNIQUE' : 'RARE')).toUpperCase();
 }
 
 /** Estado de un hueco del inventario respecto a la guía activa (`ok` si cumple, `todo` si pide cambio). */
@@ -768,7 +857,7 @@ function estadoGuiaHueco(hueco: string, comp?: ComparacionGuia): { estado: 'ok' 
   const indice = comp.equipo.findIndex((p) => p.hueco === hueco || p.puesta?.hueco === hueco);
   if (indice < 0) return undefined;
   const pieza = comp.equipo[indice];
-  const ok = pieza.unico ? Boolean(pieza.tengo) : pieza.mods.length > 0 && pieza.mods.every((m) => m.estado === 'igual');
+  const ok = estadoPiezaGuia(pieza) === 'igual';
   return { estado: ok ? 'ok' : 'todo', pieza, indice };
 }
 
@@ -955,6 +1044,36 @@ function pctAporteHtml(etq: string, val: number): string {
   return `<span class="pj-aporte ${cls} num">${etq} ${signo}${decimal(Math.abs(r), 1)}${PCT}</span>`;
 }
 
+/** Orden de los huecos en las vistas Lista. */
+const ORDEN_LISTA_DOLL = ['Weapon 1', 'Weapon 2', 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Amulet', 'Ring 1', 'Ring 2', 'Ring 3', 'Belt', 'Flask 1', 'Flask 2', 'Charm 1', 'Charm 2', 'Charm 3'];
+
+function segmentoModoHtml(modo: 'doll' | 'lista', attr: string): string {
+  return `<div class="pj-modo-seg" role="group" aria-label="${tx`Vista del equipo`}">
+      <button type="button" class="pj-modo-btn${modo === 'doll' ? ' is-active' : ''}" ${attr}="doll" aria-pressed="${modo === 'doll'}">${tx`Inventario`}</button>
+      <button type="button" class="pj-modo-btn${modo === 'lista' ? ' is-active' : ''}" ${attr}="lista" aria-pressed="${modo === 'lista'}">${tx`Lista`}</button>
+    </div>`;
+}
+
+/** Rejilla del inventario de PoE2: la comparten «Mi Equipo» y el equipo de la guía. */
+function rejillaDollHtml(slot: (clave: string, obligatorio?: boolean) => string, charms: string): string {
+  return `<div class="pj-doll-grid" role="region" aria-label="${tx`Equipo`}">
+      ${slot('Weapon 1')}
+      ${slot('Helmet')}
+      ${slot('Weapon 2')}
+      ${slot('Ring 3', false)}
+      ${slot('Body Armour')}
+      ${slot('Amulet')}
+      ${slot('Ring 1')}
+      ${slot('Ring 2')}
+      ${slot('Gloves')}
+      ${slot('Belt')}
+      ${slot('Boots')}
+      ${slot('Flask 1')}
+      <div class="pj-doll-charms" aria-label="${tx`Frascos y charms`}">${charms}</div>
+      ${slot('Flask 2')}
+    </div>`;
+}
+
 /** Pestaña «Equipo»: inventario PoE2 interactivo o vista Lista con aportación % DPS / % EHP y marca de pieza más floja. */
 export function equipoHtml(
   d: DatosPersonaje,
@@ -977,10 +1096,7 @@ export function equipoHtml(
   const masFloja = impacto?.masFloja ?? '';
 
   const barraModo = `<div class="pj-equipo-bar">
-    <div class="pj-modo-seg" role="group" aria-label="${tx`Vista del equipo`}">
-      <button type="button" class="pj-modo-btn${modo === 'doll' ? ' is-active' : ''}" data-pj-modo-equipo="doll" aria-pressed="${modo === 'doll'}">${tx`Inventario`}</button>
-      <button type="button" class="pj-modo-btn${modo === 'lista' ? ' is-active' : ''}" data-pj-modo-equipo="lista" aria-pressed="${modo === 'lista'}">${tx`Lista`}</button>
-    </div>
+    ${segmentoModoHtml(modo, 'data-pj-modo-equipo')}
     ${masFloja ? `<button type="button" class="pj-weakest-chip" data-pj-elegir="${esc(masFloja)}" title="${esc(tx('Pulsa para buscar mejora en tu pieza más floja'))}">${tx`Más floja:`} <strong>${esc(traducirHueco(masFloja))}</strong></button>` : ''}
   </div>`;
 
@@ -991,8 +1107,7 @@ export function equipoHtml(
     </div>` : '';
 
   if (modo === 'lista') {
-    const ordenLista = ['Weapon 1', 'Weapon 2', 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Amulet', 'Ring 1', 'Ring 2', 'Ring 3', 'Belt', 'Flask 1', 'Flask 2', 'Charm 1', 'Charm 2', 'Charm 3'];
-    const filas = ordenLista.map((clave) => {
+    const filas = ORDEN_LISTA_DOLL.map((clave) => {
       const e = porNorm.get(clave);
       if (!e && (clave === 'Ring 3' || clave.startsWith('Charm'))) return '';
       const h: HuecoEquipoPersonaje = e?.h ?? { hueco: clave };
@@ -1046,23 +1161,111 @@ export function equipoHtml(
 
   return `<div class="panel pj-section-panel pj-doll-panel">
       ${barraModo}
-      <div class="pj-doll-grid" role="region" aria-label="${tx`Equipo`}">
-        ${slot('Weapon 1')}
-        ${slot('Helmet')}
-        ${slot('Weapon 2')}
-        ${slot('Ring 3', false)}
-        ${slot('Body Armour')}
-        ${slot('Amulet')}
-        ${slot('Ring 1')}
-        ${slot('Ring 2')}
-        ${slot('Gloves')}
-        ${slot('Belt')}
-        ${slot('Boots')}
-        ${slot('Flask 1')}
-        <div class="pj-doll-charms" aria-label="${tx`Frascos y charms`}">${charms}</div>
-        ${slot('Flask 2')}
-      </div>
+      ${rejillaDollHtml(slot, charms)}
     </div>${joyasHtml}`;
+}
+
+export interface OpcionesInventarioGuia {
+  icono?: (nombre: string, rareza: 'Unique' | 'Gem' | 'Currency') => string | undefined;
+  /** Fichas de PoB2 de los únicos de la guía: de ellas sale su base. */
+  unicos?: Record<string, FichaItem>;
+  /** Posición en `c.equipo` de la pieza elegida. */
+  seleccionada?: number;
+  modo?: 'doll' | 'lista';
+  set?: number;
+}
+
+/** Equipo que pide la guía, como inventario o como lista. `data-pj-guia-hueco`: posición de la pieza en `c.equipo`. */
+export function equipoGuiaInventarioHtml(c: ComparacionGuia, op: OpcionesInventarioGuia = {}): string {
+  if (!c.equipo.length) return '';
+  const { seleccionada = -1, modo = 'doll', set = 1 } = op;
+  const piezas = c.equipo.map((p, i) => {
+    const ficha = p.fichaGuia ?? (p.unico ? op.unicos?.[p.unico] : undefined);
+    const etiqueta = traducirHueco(p.hueco);
+    const nombre = p.unico ?? ficha?.nombre ?? p.base ?? etiqueta;
+    const baseCruda = ficha?.base ?? p.base;
+    const base = baseCruda && baseCruda !== nombre ? baseCruda : '';
+    const url = (p.unico && op.icono?.(p.unico, 'Unique')) || iconoBase(baseCruda, ficha?.nombre);
+    const marca = MARCA_ESTADO_GUIA[estadoPiezaGuia(p)];
+    const sel = i === seleccionada;
+    const titulo = [etiqueta, nombre, base, marca.texto, tx('Pulsa para ver ficha')].filter(Boolean).join(' · ');
+    return {
+      p, i, etiqueta, nombre, base, marca, sel,
+      norm: normalizarHuecoDoll(p.hueco),
+      rareza: rarezaPiezaGuia(p),
+      img: (cls = '') => (url ? `<img${cls ? ` class="${cls}"` : ''} src="${esc(url)}" alt="" loading="lazy" draggable="false">` : ''),
+      attrs: `data-pj-guia-hueco="${i}" aria-pressed="${sel}" title="${esc(titulo)}" aria-label="${esc(titulo)}"`,
+    };
+  });
+  type Pieza = (typeof piezas)[number];
+  const tag = (v: Pieza): string => `<span class="tag ${v.marca.tag}">${esc(v.marca.texto)}</span>`;
+  const barra = `<div class="pj-equipo-bar">${segmentoModoHtml(modo, 'data-pj-guia-modo')}</div>`;
+
+  if (modo === 'lista') {
+    const orden = (v: Pieza): number => {
+      const k = ORDEN_LISTA_DOLL.indexOf(v.norm);
+      return k < 0 ? ORDEN_LISTA_DOLL.length : k;
+    };
+    const filas = [...piezas].sort((a, b) => orden(a) - orden(b) || a.i - b.i).map((v) => `<button type="button" class="pj-lista-row${v.sel ? ' is-selected' : ''}" ${v.attrs}>
+        <span class="pj-lista-ico">${v.img()}</span>
+        <span class="pj-lista-main">
+          <span class="pj-lista-top"><span class="pj-lista-slot">${esc(v.etiqueta)}</span>${tag(v)}</span>
+          <span class="pj-lista-name ${claseRareza(v.rareza)}">${esc(v.nombre)}${v.base ? ` <span class="pj-lista-base">${esc(v.base)}</span>` : ''}</span>
+        </span>
+        ${deltaPieza(v.p)}
+      </button>`).join('');
+    return `<div class="panel pj-section-panel pj-lista-panel">
+      ${barra}
+      <div class="pj-lista-rows">${filas}</div>
+    </div>`;
+  }
+
+  const sets = c.equipo.some((p) => p.hueco.endsWith(' Set 3')) ? 3 : c.equipo.some((p) => p.hueco.endsWith(' Swap')) ? 2 : 1;
+  const colocadas = new Map<string, Pieza>();
+  const sueltas: Pieza[] = [];
+  for (const v of piezas) {
+    if (!slotDeSet({ hueco: v.p.hueco }, set)) continue;
+    // Lo que no tiene casilla (joyas) o la encuentra ocupada va debajo del inventario.
+    if (!ORDEN_LISTA_DOLL.includes(v.norm) || colocadas.has(v.norm)) sueltas.push(v);
+    else colocadas.set(v.norm, v);
+  }
+  const casilla = (clave: string, clase = CLASE_DOLL[clave]): string => {
+    const v = colocadas.get(clave);
+    const cls = `pj-doll-slot ${clase}${COMPACTOS_DOLL.has(clave) ? ' is-compact' : ''}`;
+    const tabs = clave.startsWith('Weapon') ? tabsArmasHtml(sets, set, 'data-pj-guia-set') : '';
+    if (!v) {
+      const titulo = tx`${traducirHueco(clave)} · La guía no pide nada aquí`;
+      return `<div class="${cls} is-empty" data-pj-slot="${esc(clave)}">
+        ${tabs}
+        <div class="pj-doll-frame is-empty" title="${esc(titulo)}">${siluetaHuecoHtml(clave)}<span class="pj-doll-empty-label">${esc(traducirHueco(clave))}</span></div>
+      </div>`;
+    }
+    const color = claseRareza(v.rareza);
+    return `<div class="${cls}${v.sel ? ' is-selected' : ''}" data-pj-slot="${esc(clave)}" data-pj-rareza="${esc(v.rareza.toLowerCase())}">
+      ${tabs}
+      <button type="button" class="pj-doll-frame" ${v.attrs}>
+        ${v.img('pj-doll-img') || `<span class="pj-doll-fallback ${color}">${esc(v.nombre)}</span>`}
+        ${v.p.fichaGuia?.corrupto ? `<span class="pj-doll-corrupt" title="${tx`Corrupto`}" aria-hidden="true"></span>` : ''}
+        <span class="pj-doll-guia ${v.marca.cls}" aria-hidden="true">${v.marca.simbolo}</span>
+        ${COMPACTOS_DOLL.has(clave) ? '' : `<span class="pj-doll-caption"><span class="pj-doll-name ${color}">${esc(v.nombre)}</span></span>`}
+      </button>
+    </div>`;
+  };
+  const charms = ['Charm 1', 'Charm 2', 'Charm 3'].map((clave) => casilla(clave, 'pj-doll-charm')).join('');
+  const sueltasHtml = sueltas.length ? `<div class="panel pj-section-panel">
+      <div class="panel-title"><span>${tx`Joyas y otras piezas`}</span></div>
+      <div class="pj-gear-grid is-compact">${sueltas.map((v) => `<button type="button" class="pj-slot-card${v.sel ? ' is-selected' : ''}" data-pj-rareza="${esc(v.rareza.toLowerCase())}" ${v.attrs}>
+        <span class="pj-slot-ico">${v.img()}</span>
+        <span class="pj-slot-info">
+          <span class="pj-slot-label">${esc(v.etiqueta)} ${tag(v)}</span>
+          <span class="pj-slot-name ${claseRareza(v.rareza)}">${esc(v.nombre)}</span>
+        </span>
+      </button>`).join('')}</div>
+    </div>` : '';
+  return `<div class="panel pj-section-panel pj-doll-panel">
+      ${barra}
+      ${rejillaDollHtml((clave, obligatorio = true) => (obligatorio || colocadas.has(clave) ? casilla(clave) : ''), charms)}
+    </div>${sueltasHtml}`;
 }
 
 /** Bloque «Si desactivas esta gema» dentro del tooltip de una gema. */
@@ -1087,22 +1290,32 @@ export function impactoGemaHtml(imp?: ImpactoGemaPersonaje | null): string {
     `<div class="guia-gem-imp-fila"><span>${esc(k)}</span><span class="num ${sube ? 'is-up' : 'is-down'}">${esc(v)}</span></div>`).join('')}`;
 }
 
+export interface OpcionesDetalleGuia {
+  /** Posición en `comp.equipo`; sin ella se busca por el hueco. */
+  indice?: number;
+  /** En Personaje › Guía: mods tachables, «Craftear uno igual» y lo que llevas. */
+  interactiva?: boolean;
+  desmarcadas?: ReadonlySet<string>;
+}
+
 /** Tarjeta de recomendación de la guía para el hueco seleccionado, con el mismo modelo `.item-card` que el resto de la app. */
 export function guiaPiezaSeleccionadaHtml(
   hueco: string,
   comp: ComparacionGuia | undefined,
   montada?: FichaItem,
   unico?: FichaItem,
+  op: OpcionesDetalleGuia = {},
 ): string {
-  const encontrado = estadoGuiaHueco(hueco, comp);
-  if (!encontrado) return '';
-  const { pieza: p, indice } = encontrado;
-  const fichaRef = montada ?? unico;
-  const esUnico = Boolean(p.unico);
-  const arte = rarezaDeArte(esUnico ? 'unique' : 'rare');
-  const rarityCls = esUnico ? 'unique' : 'rare';
-  const titulo = p.unico ?? fichaRef?.nombre ?? p.base ?? traducirHueco(p.hueco);
-  const baseCruda = fichaRef?.base ?? p.base ?? '';
+  const indice = op.indice ?? estadoGuiaHueco(hueco, comp)?.indice;
+  const p = indice === undefined ? undefined : comp?.equipo[indice];
+  if (!p) return '';
+  const fichaRef = p.fichaGuia ?? (p.unico ? unico ?? montada : montada);
+  const rareza = rarezaPiezaGuia(p);
+  const arte = rarezaDeArte(rareza === 'RELIC' ? 'foil' : rareza);
+  const rarityCls = rareza === 'RELIC' ? 'unique' : rareza.toLowerCase();
+  const rarezaTxt = rarityCls === 'unique' ? tx('Único') : rarityCls === 'magic' ? tx('Mágico') : rarityCls === 'normal' ? 'Normal' : tx('Raro');
+  const titulo = p.unico ?? p.fichaGuia?.nombre ?? p.base ?? traducirHueco(p.hueco);
+  const baseCruda = (p.unico ? fichaRef : p.fichaGuia)?.base ?? p.base ?? '';
   const base = baseCruda && baseCruda !== titulo ? baseCruda : '';
   const marca = p.unico && p.tengo
     ? `<span class="guia-marca v-mejora pj-guia-ok" title="${tx('Lo tienes')}" aria-label="${tx('Lo tienes')}">✓</span>`
@@ -1110,15 +1323,19 @@ export function guiaPiezaSeleccionadaHtml(
   const btnTrade = p.unico || p.base
     ? `<button type="button" class="trade-whisper-btn btn-trade" data-guia-trade="${indice}" title="${esc(tx`Buscar ${titulo} en el trade`)}" aria-label="${esc(tx`Buscar ${titulo} en el trade`)}">${ICO_BALANZA}</button>`
     : '';
+  const btnCraft = op.interactiva && !p.unico && (p.base || p.fichaGuia?.base)
+    ? `<button type="button" class="trade-whisper-btn btn-craft" data-guia-craft="${indice}" title="${esc(tx('Craftear uno igual'))}" aria-label="${esc(tx('Craftear uno igual'))}">⚒</button>`
+    : '';
   const subPartes = [
-    esUnico ? tx('Único') : tx('Raro'),
+    rarezaTxt,
     traducirHueco(p.hueco),
     fichaRef?.requisitos ? tx`Requiere ${fichaRef.requisitos}` : '',
+    fichaRef?.corrupto ? tx('Corrupto') : '',
   ].filter(Boolean);
 
   // Cuerpo centrado: si ya llevas el único pedido, muestra su ficha limpia; si no, compara frente a lo equipado.
   let cuerpoMods = '';
-  if (p.unico && p.tengo && fichaRef) {
+  if (p.unico && p.tengo && fichaRef && !(op.interactiva && p.fichaGuia)) {
     const props = (fichaRef.propiedades ?? []).map((l) => `<div class="frente-prop"><span>${esc(l.etiqueta)}:</span> ${esc(l.valor)}</div>`).join('');
     const mods = fichaRef.mods ?? [];
     const nImp = fichaRef.implicitos ?? 0;
@@ -1129,16 +1346,19 @@ export function guiaPiezaSeleccionadaHtml(
     }).join('');
     cuerpoMods = props + lineas;
   } else {
-    cuerpoMods = frentePiezaHtml(p, fichaRef);
+    cuerpoMods = frentePiezaHtml(p, fichaRef, Boolean(op.interactiva && (p.fichaGuia || (!p.unico && p.base))), op.desmarcadas);
   }
   const notas = p.notas.length
     ? `<div class="pj-guia-notas">${p.notas.map((n) => `<div class="c-muted">${esc(n)}</div>`).join('')}</div>`
     : '';
+  const llevas = op.interactiva && !(p.unico && p.tengo && !p.fichaGuia)
+    ? `<div class="guia-llevas">${esc(p.puesta ? tx`Llevas: ${p.puesta.nombre ?? p.puesta.base ?? ''}` : tx`No llevas nada`)}</div>`
+    : '';
 
   const adornos = attrsAdornosArte(adornosDeArte(fichaRef ? { base: fichaRef.base, tipos: fichaRef.tipos } : undefined));
 
-  return `<article class="item-card pj-guia-slot" data-arte="${arte}"${adornos} data-pj-guia-pieza="${indice}">
-    <div class="upg-rotulo">${marca}${tx`Según la guía`} · ${esc(traducirHueco(p.hueco))}${btnTrade}</div>
+  return `<article class="item-card pj-guia-slot${op.interactiva ? ' guia-pieza-card' : ''}" data-arte="${arte}"${adornos} data-pj-guia-pieza="${indice}"${op.interactiva ? ` data-guia-card="${indice}"` : ''}>
+    <div class="upg-rotulo">${marca}${op.interactiva ? '' : `${tx`Según la guía`} · `}${esc(traducirHueco(p.hueco))}${btnCraft}${btnTrade}</div>
     <div class="item-header rarity-${rarityCls}">
       <h2 class="item-name">${esc(titulo)}</h2>
       ${base ? `<div class="item-base">${esc(base)}</div>` : ''}
@@ -1148,6 +1368,7 @@ export function guiaPiezaSeleccionadaHtml(
       <div class="pj-guia-delta">${deltaPieza(p)}</div>
       <div data-guia-frente>${cuerpoMods}</div>
       ${notas}
+      ${llevas}
     </div>
   </article>`;
 }
@@ -1390,13 +1611,17 @@ export function optimizadorHtml(
     : `<li class="c-muted">${tx`No se han encontrado nodos notables cercanos que mejoren esta prioridad.`}</li>`;
 
   const supports = res.supports.length
-    ? res.supports.map((s) => {
+    ? res.supports.map((s, idx) => {
         const ico = iconoGema(s.nombre, s.iconoRuta) ?? iconoGemaExtra(s.nombre, 'Gem');
         const colorCls = colorGemaCss(s.color);
+        const statsCorto = (s.stats ?? '').split('\n').slice(0, 2).join(' · ');
         return `<li class="pj-opt-item is-sup">
-          <div class="pj-opt-sup-lead">
-            ${ico ? `<img src="${esc(ico)}" alt="" loading="lazy" draggable="false">` : `<span class="pj-gem-dot ${colorCls}" aria-hidden="true"></span>`}
-            <strong class="${colorCls}">${esc(s.nombre)}</strong>
+          <div class="pj-opt-item-main">
+            <button type="button" class="pj-opt-sup-lead pj-opt-sup-btn" data-pj-opt-sup="${idx}" title="${esc(s.stats ?? s.nombre)}">
+              ${ico ? `<img src="${esc(ico)}" alt="" loading="lazy" draggable="false">` : `<span class="pj-gem-dot ${colorCls}" aria-hidden="true"></span>`}
+              <strong class="${colorCls}">${esc(s.nombre)}</strong>
+            </button>
+            ${statsCorto ? `<div class="pj-opt-stats c-muted">${esc(statsCorto)}</div>` : ''}
           </div>
           <div class="pj-opt-deltas">${pctChip('DPS', s.dpsPct)}${pctChip('EHP', s.ehpPct)}</div>
         </li>`;
@@ -1461,10 +1686,9 @@ export function resumenGuiaHtml(c: ComparacionGuia, guia?: Guia): string {
   const eqTotal = unicos.length + mods.length;
 
   const tarjeta = (tab: string, titulo: string, ok: number, total: number, accion: string): string =>
-    `<button type="button" class="panel pj-guia-kpi" data-pj-ir-tab="${tab}">
+    `<button type="button" class="pj-guia-kpi" data-pj-ir-tab="${tab}" title="${esc(accion)}">
       <span class="pj-guia-kpi-title">${esc(titulo)}</span>
       <strong class="num${total > 0 && ok === total ? ' c-good' : ''}">${total ? `${ok} / ${total}` : '—'}</strong>
-      <span class="pj-guia-kpi-link">${esc(accion)} ›</span>
     </button>`;
 
   const badge = guia?.tipo === 'pob'
@@ -1478,17 +1702,12 @@ export function resumenGuiaHtml(c: ComparacionGuia, guia?: Guia): string {
       ? `<span class="c-muted"> · ${tx`Guía de ${guia.autor}`}</span>`
       : '';
 
-  return `<div class="pj-guia-resumen">
+  return `<div class="panel pj-guia-resumen">
     <div class="pj-guia-resumen-head">
       <div class="pj-guia-resumen-title">
         <strong>${esc(guia?.nombre ?? tx('Guía'))}</strong>
         ${badge}
         ${detalle}
-      </div>
-      <div class="pj-guia-resumen-actions">
-        <button type="button" class="btn-link" data-pj-abrir-importar-guia>${tx`Importar guía`}</button>
-        ${guia?.importada ? `<button type="button" class="btn-link pj-guia-del-link" data-pj-borrar-guia="${esc(guia.archivo)}">${tx`Borrar guía importada`}</button>` : ''}
-        <button type="button" class="btn-link" data-pj-quitar-guia>${tx`Quitar guía`}</button>
       </div>
     </div>
     <div class="pj-guia-kpis">
@@ -1518,6 +1737,7 @@ export interface ControladorPersonaje {
   setSubtab: (tab: string) => void;
   marcarHueco: (hueco: string) => void;
   mostrarComparacion: (comp: ComparacionStats | null) => void;
+  agregarAlCarrito: (entrada: Omit<CandidatoCarrito, 'id' | 'huella' | 'agregadoEn'>) => boolean;
   refrescarIconos: () => void;
 }
 
@@ -1537,7 +1757,6 @@ export function crearPersonaje(
   let comparacionActual: ComparacionStats | null = null;
   let seq = 0;
   let claveLeida = '';
-  let importAbierto = false;
   let filtroArbol = '';
   let mapaArbol: ReturnType<typeof crearMapaArbol> | null = null;
   let modoEquipo: 'doll' | 'lista' = 'doll';
@@ -1568,14 +1787,21 @@ export function crearPersonaje(
   let guiaActual: { r: RespuestaGuia; c: ComparacionGuia } | null = null;
   let errorGuia = '';
   let cargandoGuia = false;
-  let importModo: 'build' | 'guia' = 'build';
   let claveGuiaPintada = '';
   const montadasGuia = new Map<number, FichaItem>();
   const desmarcadasGuia = new Map<number, Set<string>>();
+  /** Pieza de la guía elegida en su inventario (posición en `equipo`); -1, ninguna. */
+  let piezaGuiaSel = -1;
+  let setGuia = 1;
+  let modoGuia: 'doll' | 'lista' = 'doll';
+  try { if (localStorage.getItem(CLAVE_MODO_GUIA) === 'lista') modoGuia = 'lista'; } catch { /* sin almacenamiento */ }
   const abiertosArbolGuia = new Set(['p-faltan']);
 
   const raizVista = cabeceraEl.closest<HTMLElement>('.view-section') ?? cabeceraEl;
   const optimizadorEl = raizVista.querySelector<HTMLElement>('#personaje-optimizador');
+  const herramientasColEl = raizVista.querySelector<HTMLElement>('#personaje-herramientas-col');
+  const mejoraModalEl = raizVista.querySelector<HTMLElement>('#pj-mejora-modal');
+  const mejoraModalCerrarBtn = raizVista.querySelector<HTMLButtonElement>('#pj-mejora-modal-cerrar');
   const ficha = crearFicha(raizVista);
 
   cabeceraEl.innerHTML = `<div class="panel char-banner pj-header">
@@ -1601,50 +1827,166 @@ export function crearPersonaje(
         </div>
       </div>
       <div class="pj-header-actions">
-        <div class="pj-field" data-pj="build-wrap" hidden>
+        <div class="pj-field pj-lo-wrap" data-pj="loadout-wrap" hidden>
+          <span class="pj-field-label">${tx`Loadout`}</span>
+          <button type="button" class="pj-lo-trigger" data-pj="loadout-trigger" aria-haspopup="menu" aria-expanded="false">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="12 2 2 7 12 12 22 7 12 2"/>
+              <polyline points="2 17 12 22 22 17"/>
+              <polyline points="2 12 12 17 22 12"/>
+            </svg>
+            <span data-pj="loadout-label">Default</span>
+            <span class="pj-lo-caret" aria-hidden="true">▾</span>
+          </button>
+        </div>
+        <div class="pj-field pj-lo-wrap" data-pj="build-wrap">
           <span class="pj-field-label">${tx`Build`}</span>
           <div class="pj-field-row">
-            <select data-pj="selector" aria-label="${tx`Build activa`}"></select>
-            <button type="button" class="btn-icon-clear" data-pj="borrar-build" title="${tx`Borrar esta build pegada`}" aria-label="${tx`Borrar esta build pegada`}" hidden>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/>
+            <button type="button" class="pj-lo-trigger pj-build-trigger" data-pj="build-trigger" aria-haspopup="menu" aria-expanded="false">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
               </svg>
+              <span class="pj-guia-label" data-pj="build-label">${tx`Importar personaje`}</span>
+              <span class="pj-lo-caret" aria-hidden="true">▾</span>
             </button>
             <button type="button" class="aj-ico" data-pj="releer" title="${tx`Volver a leer PoB2 y la build`}" aria-label="${tx`Actualizar build`}" hidden><span aria-hidden="true">↻</span></button>
           </div>
         </div>
-        <label class="pj-field" data-pj="guia-wrap" hidden>
+        <span class="pj-header-sep" data-pj="guia-sep" aria-hidden="true" hidden></span>
+        <div class="pj-field pj-lo-wrap" data-pj="guia-wrap" hidden>
           <span class="pj-field-label">${tx`Guía`}</span>
-          <select data-pj="guia" aria-label="${tx`Guía activa`}" title="${tx`Comparar tu personaje con una guía del planificador`}"></select>
-        </label>
-        <button type="button" class="pj-import-toggle" data-pj="toggle-importar" title="${tx`Importar tu personaje o una guía para comparar`}">${tx`Importar`}</button>
+          <button type="button" class="pj-lo-trigger pj-guia-trigger" data-pj="guia-trigger" aria-haspopup="menu" aria-expanded="false">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+            </svg>
+            <span class="pj-guia-label" data-pj="guia-label">${tx`Sin guía`}</span>
+            <span class="pj-lo-caret" aria-hidden="true">▾</span>
+          </button>
+        </div>
       </div>
     </div>
-    <form class="panel pj-import-bar" data-pj="import-form" hidden>
-      <div class="pj-import-head">
-        <div class="pj-import-tabs" role="tablist" aria-label="${tx`Qué quieres importar`}">
-          <button type="button" role="tab" class="pj-import-tab is-active" data-pj-import-modo="build" aria-selected="true">${tx`Mi personaje`}</button>
-          <button type="button" role="tab" class="pj-import-tab" data-pj-import-modo="guia" aria-selected="false">${tx`Guía para comparar`}</button>
+    <div class="pj-lo-menu" data-pj="build-menu" role="menu" hidden>
+      <div class="pj-lo-menu-head c-muted">${tx`Builds`}</div>
+      <div class="pj-lo-menu-list" data-pj="build-menu-list"></div>
+      <div class="pj-lo-menu-sep"></div>
+      <button type="button" class="pj-lo-menu-manage" data-pj="build-manage" role="menuitem">
+        <span aria-hidden="true">⚙</span> ${tx`Gestionar builds`}
+      </button>
+    </div>
+    <div class="pj-lo-backdrop" data-pj="build-modal" hidden>
+      <div class="panel pj-lo-modal" role="dialog" aria-modal="true" aria-labelledby="pj-build-modal-title">
+        <div class="pj-lo-modal-head">
+          <h2 id="pj-build-modal-title">${tx`Builds`}</h2>
+          <div class="pj-guia-modal-head-actions">
+            <button type="button" class="aj-ico" data-pj="build-modal-refrescar" title="${tx`Volver a leer PoB2 y la build`}" aria-label="${tx`Actualizar build`}"><span aria-hidden="true">↻</span></button>
+            <button type="button" class="btn-icon-clear" data-pj="build-modal-cerrar" aria-label="${tx`Cerrar`}">×</button>
+          </div>
         </div>
-        <button type="button" class="btn-link" data-pj="import-cancelar">${tx`Cerrar`}</button>
+        <div class="pj-lo-modal-body">
+          <table class="poe-table pj-lo-table">
+            <thead>
+              <tr>
+                <th>${tx`Nombre`}</th>
+                <th>${tx`Origen`}</th>
+                <th class="ta-r">${tx`Acciones`}</th>
+              </tr>
+            </thead>
+            <tbody data-pj="build-tbody"></tbody>
+          </table>
+          <form class="pj-guia-modal-import" data-pj="build-modal-form">
+            <div class="pj-import-fields">
+              <input type="text" data-pj="build-modal-codigo" placeholder="${tx`Pega código de PoB2 / poe.ninja o enlace de pobb.in / pastebin.com`}" autocomplete="off" spellcheck="false" aria-label="${tx`Código o enlace de la build`}">
+              <input type="text" data-pj="build-modal-nombre" maxlength="60" placeholder="${tx`Nombre (opcional)`}" autocomplete="off" spellcheck="false" aria-label="${tx`Nombre de la build`}">
+              <button type="submit" class="btn-primary" data-pj="build-modal-import-btn">${tx`Guardar personaje`}</button>
+            </div>
+            <div class="pj-guia-modal-import-foot">
+              <label class="pj-import-check" data-pj="build-modal-mantener-wrap">
+                <input type="checkbox" data-pj="build-modal-mantener" checked>
+                <span>${tx`Mantener mi Cálculo (habilidad, enemigo y condiciones de la build actual)`}</span>
+              </label>
+              <span class="c-muted" data-pj="build-modal-estado" role="status"></span>
+            </div>
+          </form>
+        </div>
       </div>
-      <p class="pj-import-desc c-muted" data-pj="import-desc"></p>
-      <div class="pj-import-fields">
-        <input type="text" data-pj="import-codigo" placeholder="${tx`Pega código de PoB2 / poe.ninja o enlace de pobb.in / pastebin.com`}" autocomplete="off" spellcheck="false" aria-label="${tx`Código o enlace de la build`}">
-        <input type="text" data-pj="import-nombre" maxlength="60" placeholder="${tx`Nombre (opcional)`}" autocomplete="off" spellcheck="false" aria-label="${tx`Nombre de la build`}">
-        <button type="submit" class="btn-primary" data-pj="import-btn">${tx`Guardar personaje`}</button>
+    </div>
+    <div class="pj-lo-menu" data-pj="loadout-menu" role="menu" hidden>
+      <div class="pj-lo-menu-head c-muted">${tx`Loadouts`}</div>
+      <div class="pj-lo-menu-list" data-pj="loadout-menu-list"></div>
+      <div class="pj-lo-menu-sep"></div>
+      <button type="button" class="pj-lo-menu-manage" data-pj="loadout-manage" role="menuitem">
+        <span aria-hidden="true">⚙</span> ${tx`Gestionar loadouts`}
+      </button>
+    </div>
+    <div class="pj-lo-backdrop" data-pj="loadout-modal" hidden>
+      <div class="panel pj-lo-modal" role="dialog" aria-modal="true" aria-labelledby="pj-lo-modal-title">
+        <div class="pj-lo-modal-head">
+          <h2 id="pj-lo-modal-title">${tx`Loadouts`}</h2>
+          <button type="button" class="btn-icon-clear" data-pj="loadout-modal-cerrar" aria-label="${tx`Cerrar`}">×</button>
+        </div>
+        <div class="pj-lo-modal-body">
+          <table class="poe-table pj-lo-table">
+            <thead>
+              <tr>
+                <th>${tx`Nombre`}</th>
+                <th>${tx`Árbol`}</th>
+                <th>${tx`Equipo`}</th>
+                <th>${tx`Skills`}</th>
+                <th class="ta-r">${tx`Acciones`}</th>
+              </tr>
+            </thead>
+            <tbody data-pj="loadout-tbody"></tbody>
+          </table>
+          <div class="pj-lo-modal-foot">
+            <button type="button" class="btn-primary" data-pj="loadout-nuevo-btn">+ ${tx`Nuevo loadout`}</button>
+          </div>
+        </div>
       </div>
-      <label class="pj-import-check" data-pj="import-mantener-wrap">
-        <input type="checkbox" data-pj="import-mantener-calculo" checked>
-        <span>${tx`Mantener mi Cálculo (habilidad, enemigo y condiciones de la build actual)`}</span>
-      </label>
-      <div class="pj-import-file" data-pj="import-guia-file-wrap" hidden>
-        <span class="c-muted">${tx`¿Tienes un archivo .build del planificador del juego?`}</span>
-        <button type="button" data-pj="import-guia">${tx`Elegir archivo .build`}</button>
-        <input type="file" data-pj="guia-archivo" accept=".build" hidden>
+    </div>
+    <div class="pj-lo-menu" data-pj="guia-menu" role="menu" hidden>
+      <div class="pj-lo-menu-head c-muted">${tx`Guías`}</div>
+      <div class="pj-lo-menu-list" data-pj="guia-menu-list"></div>
+      <div class="pj-lo-menu-sep"></div>
+      <button type="button" class="pj-lo-menu-manage" data-pj="guia-manage" role="menuitem">
+        <span aria-hidden="true">⚙</span> ${tx`Gestionar guías`}
+      </button>
+    </div>
+    <div class="pj-lo-backdrop" data-pj="guia-modal" hidden>
+      <div class="panel pj-lo-modal" role="dialog" aria-modal="true" aria-labelledby="pj-guia-modal-title">
+        <div class="pj-lo-modal-head">
+          <h2 id="pj-guia-modal-title">${tx`Guías`}</h2>
+          <div class="pj-guia-modal-head-actions">
+            <button type="button" class="aj-ico" data-pj="guia-modal-refrescar" title="${tx`Actualizar lista`}" aria-label="${tx`Actualizar lista`}"><span aria-hidden="true">↻</span></button>
+            <button type="button" class="btn-icon-clear" data-pj="guia-modal-cerrar" aria-label="${tx`Cerrar`}">×</button>
+          </div>
+        </div>
+        <div class="pj-lo-modal-body">
+          <table class="poe-table pj-lo-table">
+            <thead>
+              <tr>
+                <th>${tx`Nombre`}</th>
+                <th>${tx`Tipo`}</th>
+                <th class="ta-r">${tx`Acciones`}</th>
+              </tr>
+            </thead>
+            <tbody data-pj="guia-tbody"></tbody>
+          </table>
+          <form class="pj-guia-modal-import" data-pj="guia-modal-form">
+            <div class="pj-import-fields">
+              <input type="text" data-pj="guia-modal-codigo" placeholder="${tx`Pega código de PoB2 / poe.ninja o enlace de pobb.in / pastebin.com`}" autocomplete="off" spellcheck="false" aria-label="${tx`Código o enlace de la guía`}">
+              <input type="text" data-pj="guia-modal-nombre" maxlength="60" placeholder="${tx`Nombre (opcional)`}" autocomplete="off" spellcheck="false" aria-label="${tx`Nombre de la guía`}">
+              <button type="submit" class="btn-primary" data-pj="guia-modal-import-btn">${tx`Importar guía`}</button>
+            </div>
+            <div class="pj-guia-modal-import-foot">
+              <button type="button" data-pj="guia-modal-archivo-btn">${tx`Elegir archivo .build`}</button>
+              <input type="file" data-pj="guia-modal-archivo" accept=".build" hidden>
+              <span class="c-muted" data-pj="guia-modal-estado" role="status"></span>
+            </div>
+          </form>
+        </div>
       </div>
-      <div class="pj-import-status c-muted" data-pj="import-estado" role="status" hidden></div>
-    </form>`;
+    </div>`;
 
   const bannerEl = cabeceraEl.querySelector<HTMLElement>('.pj-header')!;
   const arteEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="arte"]')!;
@@ -1656,26 +1998,51 @@ export function crearPersonaje(
   const metaEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="meta"]')!;
   const subEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="sub"]')!;
   const buildWrapEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="build-wrap"]')!;
-  const selectorEl = cabeceraEl.querySelector<HTMLSelectElement>('[data-pj="selector"]')!;
-  const borrarBuildBtn = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="borrar-build"]')!;
+  const buildTriggerBtn = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="build-trigger"]')!;
+  const buildLabelEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="build-label"]')!;
+  const buildMenuEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="build-menu"]')!;
+  const buildMenuListEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="build-menu-list"]')!;
+  const buildManageBtn = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="build-manage"]')!;
+  const buildModalEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="build-modal"]')!;
+  const buildModalCerrarBtn = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="build-modal-cerrar"]')!;
+  const buildModalRefrescarBtn = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="build-modal-refrescar"]')!;
+  const buildTbodyEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="build-tbody"]')!;
+  const buildModalForm = cabeceraEl.querySelector<HTMLFormElement>('[data-pj="build-modal-form"]')!;
+  const buildModalCodigo = cabeceraEl.querySelector<HTMLInputElement>('[data-pj="build-modal-codigo"]')!;
+  const buildModalNombre = cabeceraEl.querySelector<HTMLInputElement>('[data-pj="build-modal-nombre"]')!;
+  const buildModalMantenerWrap = cabeceraEl.querySelector<HTMLElement>('[data-pj="build-modal-mantener-wrap"]')!;
+  const buildModalMantener = cabeceraEl.querySelector<HTMLInputElement>('[data-pj="build-modal-mantener"]')!;
+  const buildModalImportBtn = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="build-modal-import-btn"]')!;
+  const buildModalEstado = cabeceraEl.querySelector<HTMLElement>('[data-pj="build-modal-estado"]')!;
   const releerBtn = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="releer"]')!;
+  const guiaSepEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="guia-sep"]')!;
+  const loadoutWrapEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="loadout-wrap"]')!;
+  const loadoutTriggerBtn = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="loadout-trigger"]')!;
+  const loadoutLabelEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="loadout-label"]')!;
+  const loadoutMenuEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="loadout-menu"]')!;
+  const loadoutMenuListEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="loadout-menu-list"]')!;
+  const loadoutManageBtn = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="loadout-manage"]')!;
+  const loadoutModalEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="loadout-modal"]')!;
+  const loadoutModalCerrarBtn = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="loadout-modal-cerrar"]')!;
+  const loadoutTbodyEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="loadout-tbody"]')!;
+  const loadoutNuevoBtn = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="loadout-nuevo-btn"]')!;
   const guiaWrapEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="guia-wrap"]')!;
-  const guiaSelectEl = cabeceraEl.querySelector<HTMLSelectElement>('[data-pj="guia"]')!;
-  const toggleImportBtn = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="toggle-importar"]')!;
-  const importForm = cabeceraEl.querySelector<HTMLFormElement>('[data-pj="import-form"]')!;
-  const importTabBuild = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj-import-modo="build"]')!;
-  const importTabGuia = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj-import-modo="guia"]')!;
-  const importDesc = cabeceraEl.querySelector<HTMLElement>('[data-pj="import-desc"]')!;
-  const importCodigo = cabeceraEl.querySelector<HTMLInputElement>('[data-pj="import-codigo"]')!;
-  const importNombre = cabeceraEl.querySelector<HTMLInputElement>('[data-pj="import-nombre"]')!;
-  const importMantenerWrap = cabeceraEl.querySelector<HTMLElement>('[data-pj="import-mantener-wrap"]')!;
-  const importMantener = cabeceraEl.querySelector<HTMLInputElement>('[data-pj="import-mantener-calculo"]')!;
-  const importBtn = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="import-btn"]')!;
-  const importGuiaFileWrap = cabeceraEl.querySelector<HTMLElement>('[data-pj="import-guia-file-wrap"]')!;
-  const importGuiaBtn = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="import-guia"]')!;
-  const guiaArchivo = cabeceraEl.querySelector<HTMLInputElement>('[data-pj="guia-archivo"]')!;
-  const importCancel = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="import-cancelar"]')!;
-  const importEstado = cabeceraEl.querySelector<HTMLElement>('[data-pj="import-estado"]')!;
+  const guiaTriggerBtn = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="guia-trigger"]')!;
+  const guiaLabelEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="guia-label"]')!;
+  const guiaMenuEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="guia-menu"]')!;
+  const guiaMenuListEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="guia-menu-list"]')!;
+  const guiaManageBtn = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="guia-manage"]')!;
+  const guiaModalEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="guia-modal"]')!;
+  const guiaModalCerrarBtn = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="guia-modal-cerrar"]')!;
+  const guiaModalRefrescarBtn = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="guia-modal-refrescar"]')!;
+  const guiaTbodyEl = cabeceraEl.querySelector<HTMLElement>('[data-pj="guia-tbody"]')!;
+  const guiaModalForm = cabeceraEl.querySelector<HTMLFormElement>('[data-pj="guia-modal-form"]')!;
+  const guiaModalCodigo = cabeceraEl.querySelector<HTMLInputElement>('[data-pj="guia-modal-codigo"]')!;
+  const guiaModalNombre = cabeceraEl.querySelector<HTMLInputElement>('[data-pj="guia-modal-nombre"]')!;
+  const guiaModalImportBtn = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="guia-modal-import-btn"]')!;
+  const guiaModalArchivoBtn = cabeceraEl.querySelector<HTMLButtonElement>('[data-pj="guia-modal-archivo-btn"]')!;
+  const guiaModalArchivo = cabeceraEl.querySelector<HTMLInputElement>('[data-pj="guia-modal-archivo"]')!;
+  const guiaModalEstado = cabeceraEl.querySelector<HTMLElement>('[data-pj="guia-modal-estado"]')!;
 
   const visible = () => raizVista.classList.contains('is-visible');
   const iconoItem = (f: FichaItem): string | undefined => {
@@ -1690,18 +2057,198 @@ export function crearPersonaje(
     }
   });
 
+  function cerrarMenuGuia(): void {
+    guiaMenuEl.hidden = true;
+    guiaTriggerBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  function posicionarMenuGuia(): void {
+    const r = guiaTriggerBtn.getBoundingClientRect();
+    guiaMenuEl.style.top = `${Math.round(r.bottom + 4)}px`;
+    guiaMenuEl.style.left = `${Math.round(r.left)}px`;
+  }
+
   function pintarSelectorGuia(): void {
     const est = op.estadoBuilds();
-    if (!est.instalado || !est.buildActiva || !guiasLista.length) {
+    if (!est.instalado || !est.buildActiva) {
       guiaWrapEl.hidden = true;
+      guiaSepEl.hidden = true;
       return;
     }
     guiaWrapEl.hidden = false;
-    guiaSelectEl.innerHTML = `<option value="">${tx`Sin guía`}</option>` + guiasLista
-      .map((g) => `<option value="${esc(g.archivo)}"${g.archivo === guiaElegida ? ' selected' : ''}>${esc(g.nombre)}</option>`)
-      .join('');
-    guiaSelectEl.value = guiasLista.some((g) => g.archivo === guiaElegida) ? guiaElegida : '';
+    guiaSepEl.hidden = false;
+    const activa = guiasLista.find((g) => g.archivo === guiaElegida);
+    guiaLabelEl.textContent = activa ? activa.nombre : tx('Sin guía');
+    guiaTriggerBtn.title = activa ? activa.nombre : tx('Comparar tu personaje con una guía');
+
+    const itemsMenu = [
+      `<button type="button" class="pj-lo-menu-item${!activa ? ' is-active' : ''}" data-pj-guia-activar="" role="menuitemradio" aria-checked="${!activa}">
+        <span class="pj-lo-check" aria-hidden="true">${!activa ? '✓' : ''}</span>
+        <span>${tx`Sin guía`}</span>
+      </button>`,
+      ...guiasLista.map((g) => {
+        const esActiva = g.archivo === guiaElegida;
+        return `<button type="button" class="pj-lo-menu-item${esActiva ? ' is-active' : ''}" data-pj-guia-activar="${esc(g.archivo)}" role="menuitemradio" aria-checked="${esActiva}">
+          <span class="pj-lo-check" aria-hidden="true">${esActiva ? '✓' : ''}</span>
+          <span>${esc(g.nombre)}</span>
+        </button>`;
+      }),
+    ];
+    guiaMenuListEl.innerHTML = itemsMenu.join('');
+
+    if (!guiasLista.length) {
+      guiaTbodyEl.innerHTML = `<tr><td colspan="3" class="c-muted ta-c">${tx`Aún no tienes guías. Importa un código de PoB2, enlace o archivo .build abajo.`}</td></tr>`;
+    } else {
+      guiaTbodyEl.innerHTML = guiasLista
+        .map((g) => {
+          const esActiva = g.archivo === guiaElegida;
+          const tipoTxt = g.tipo === 'pob' ? 'PoB2' : tx('Planificador');
+          return `<tr class="${esActiva ? 'is-active' : ''}">
+            <td>
+              <button type="button" class="pj-lo-name-btn" data-pj-guia-activar="${esc(g.archivo)}">
+                <span class="pj-lo-dot${esActiva ? ' is-active' : ''}" aria-hidden="true">${esActiva ? '✓' : ''}</span>
+                <span><strong>${esc(g.nombre)}</strong>${g.subtitulo ? ` <span class="c-muted pj-guia-sub">${esc(g.subtitulo)}</span>` : ''}</span>
+              </button>
+            </td>
+            <td class="c-muted">${esc(tipoTxt)}</td>
+            <td class="ta-r pj-lo-actions">
+              ${esActiva ? `<button type="button" class="aj-ico" data-pj-guia-actualizar="${esc(g.archivo)}" title="${tx`Actualizar`}" aria-label="${tx`Actualizar`}"><span aria-hidden="true">↻</span></button>` : ''}
+              ${g.importada && op.borrarGuia
+                ? `<button type="button" class="btn-link c-bad" data-pj-guia-borrar="${esc(g.archivo)}">${tx`Borrar`}</button>`
+                : `<span class="c-muted pj-lo-only">${tx`Del juego`}</span>`}
+            </td>
+          </tr>`;
+        })
+        .join('');
+    }
+    guiaModalForm.hidden = !op.importarGuiaCodigo && !op.importarGuia;
+    guiaModalArchivoBtn.hidden = !op.importarGuia;
   }
+
+  guiaTriggerBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const abrir = guiaMenuEl.hidden;
+    if (abrir) {
+      cerrarMenuLoadout();
+      cerrarMenuBuild();
+      posicionarMenuGuia();
+      guiaMenuEl.hidden = false;
+      guiaTriggerBtn.setAttribute('aria-expanded', 'true');
+    } else {
+      cerrarMenuGuia();
+    }
+  });
+
+  document.addEventListener('click', (ev) => {
+    const nodo = ev.target as Node;
+    if (!guiaMenuEl.hidden && !guiaWrapEl.contains(nodo) && !guiaMenuEl.contains(nodo)) {
+      cerrarMenuGuia();
+    }
+  });
+  window.addEventListener('resize', cerrarMenuGuia);
+  window.addEventListener('scroll', cerrarMenuGuia, true);
+
+  guiaMenuListEl.addEventListener('click', (ev) => {
+    const btn = (ev.target as HTMLElement | null)?.closest<HTMLElement>('[data-pj-guia-activar]');
+    if (!btn) return;
+    cerrarMenuGuia();
+    seleccionarGuia(btn.dataset.pjGuiaActivar ?? '');
+  });
+
+  guiaManageBtn.addEventListener('click', () => {
+    cerrarMenuGuia();
+    guiaModalEstado.textContent = '';
+    pintarSelectorGuia();
+    guiaModalEl.hidden = false;
+  });
+
+  guiaModalCerrarBtn.addEventListener('click', () => {
+    guiaModalEl.hidden = true;
+  });
+
+  guiaModalEl.addEventListener('click', (ev) => {
+    if (ev.target === guiaModalEl) guiaModalEl.hidden = true;
+  });
+
+  guiaModalRefrescarBtn.addEventListener('click', async () => {
+    guiaModalEstado.textContent = tx('Actualizando guías…');
+    try {
+      guiasLista = (await op.guias()) ?? [];
+      pintarSelectorGuia();
+      if (guiaElegida) seleccionarGuia(guiaElegida);
+      guiaModalEstado.textContent = tx('Lista actualizada.');
+    } catch (e) {
+      guiaModalEstado.textContent = String(e);
+    }
+  });
+
+  guiaTbodyEl.addEventListener('click', (ev) => {
+    const t = ev.target as HTMLElement | null;
+    if (!t) return;
+    const activar = t.closest<HTMLElement>('[data-pj-guia-activar]');
+    if (activar) {
+      seleccionarGuia(activar.dataset.pjGuiaActivar ?? '');
+      pintarSelectorGuia();
+      return;
+    }
+    const act = t.closest<HTMLElement>('[data-pj-guia-actualizar]')?.dataset.pjGuiaActualizar;
+    if (act) {
+      guiaActual = null;
+      seleccionarGuia(act);
+      guiaModalEstado.textContent = tx('Comparación actualizada.');
+      return;
+    }
+    const bor = t.closest<HTMLButtonElement>('[data-pj-guia-borrar]');
+    if (bor && op.borrarGuia) {
+      const archivo = bor.dataset.pjGuiaBorrar!;
+      bor.disabled = true;
+      void op.borrarGuia(archivo).then(() => {
+        guiasLista = guiasLista.filter((g) => g.archivo !== archivo);
+        if (guiaElegida === archivo) {
+          seleccionarGuia('');
+        }
+        pintarSelectorGuia();
+      });
+    }
+  });
+
+  guiaModalForm.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const codigo = guiaModalCodigo.value.trim();
+    if (!codigo || !op.importarGuiaCodigo) return;
+    guiaModalImportBtn.disabled = true;
+    guiaModalEstado.textContent = tx('Importando guía…');
+    try {
+      const nueva = await op.importarGuiaCodigo(guiaModalNombre.value.trim(), codigo);
+      guiasLista = [nueva, ...guiasLista.filter((g) => g.archivo !== nueva.archivo)];
+      guiaModalCodigo.value = '';
+      guiaModalNombre.value = '';
+      seleccionarGuia(nueva.archivo);
+      pintarSelectorGuia();
+      guiaModalEstado.textContent = tx('Guía importada.');
+    } catch (e) {
+      guiaModalEstado.textContent = String(e);
+    } finally {
+      guiaModalImportBtn.disabled = false;
+    }
+  });
+
+  guiaModalArchivoBtn.addEventListener('click', () => guiaModalArchivo.click());
+  guiaModalArchivo.addEventListener('change', async () => {
+    const archivo = guiaModalArchivo.files?.[0];
+    guiaModalArchivo.value = '';
+    if (!archivo || !op.importarGuia) return;
+    guiaModalEstado.textContent = tx('Importando guía…');
+    try {
+      const nueva = await op.importarGuia(await archivo.text(), archivo.name);
+      guiasLista = [nueva, ...guiasLista.filter((g) => g.archivo !== nueva.archivo)];
+      seleccionarGuia(nueva.archivo);
+      pintarSelectorGuia();
+      guiaModalEstado.textContent = tx('Guía importada.');
+    } catch (e) {
+      guiaModalEstado.textContent = String(e);
+    }
+  });
 
   function pintarCabecera(): void {
     const est = op.estadoBuilds();
@@ -1714,10 +2261,8 @@ export function crearPersonaje(
     const celda = nombreArte ? retratos[nombreArte] : undefined;
     const urlRetrato = celda ? urlArte(`background-${String(celda[0])}`) : undefined;
 
-    const cuenta = String(est.cuenta ?? '').trim();
-    const nombreCuenta = cuenta.replace(/#\d+$/, '');
     const nombreBuild = actual?.nombre || info?.nombre || '';
-    const nombre = nombreCuenta || nombreBuild || tx('Personaje');
+    const nombre = nombreBuild || tx('Personaje');
     inicialesEl.textContent = nombre.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2).toUpperCase() || 'PJ';
 
     bannerEl.classList.toggle('con-arte-clase', Boolean(urlRetrato));
@@ -1776,7 +2321,6 @@ export function crearPersonaje(
 
     const columnas: string[] = [];
     if (est.liga) columnas.push(`<span>${tx`Liga`} <strong>${esc(est.liga)}</strong></span>`);
-    if (nombreCuenta && nombreBuild) columnas.push(`<span>${tx`Build`} <strong>${esc(nombreBuild)}</strong></span>`);
     const habilidad = datos?.fullDps ? 'Full DPS' : (datos?.principal || info?.habilidad || '');
     if (habilidad) columnas.push(`<span>${tx`Habilidad`} <strong>${esc(habilidad)}</strong></span>`);
     const enemigo = nombreEnemigo(info?.enemigo);
@@ -1784,47 +2328,1020 @@ export function crearPersonaje(
     metaEl.innerHTML = columnas.join('');
     metaEl.hidden = columnas.length === 0;
 
-    if (est.builds.length > 0) {
-      selectorEl.innerHTML = est.builds
-        .map((b) => `<option value="${esc(b.ruta)}"${b.ruta === est.buildActiva ? ' selected' : ''}>${esc(b.nombre)}</option>`)
-        .join('');
-      buildWrapEl.hidden = false;
-    } else {
-      buildWrapEl.hidden = true;
-    }
-    borrarBuildBtn.hidden = !actual?.pegada;
+    pintarSelectorBuilds();
     releerBtn.hidden = !est.instalado || !est.buildActiva;
-    toggleImportBtn.textContent = est.buildActiva ? tx('Importar') : tx('Importar personaje');
-    sincronizarModoImport();
     pintarSelectorGuia();
   }
 
-  function sincronizarModoImport(): void {
+  function cerrarMenuBuild(): void {
+    buildMenuEl.hidden = true;
+    buildTriggerBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  function posicionarMenuBuild(): void {
+    const r = buildTriggerBtn.getBoundingClientRect();
+    buildMenuEl.style.top = `${Math.round(r.bottom + 4)}px`;
+    buildMenuEl.style.left = `${Math.round(r.left)}px`;
+  }
+
+  function pintarSelectorBuilds(): void {
     const est = op.estadoBuilds();
-    const puedeGuia = Boolean(est.instalado && est.buildActiva && (op.importarGuiaCodigo || op.importarGuia));
-    if (!puedeGuia) importModo = 'build';
-    importTabGuia.hidden = !puedeGuia;
-    importTabBuild.classList.toggle('is-active', importModo === 'build');
-    importTabBuild.setAttribute('aria-selected', String(importModo === 'build'));
-    importTabGuia.classList.toggle('is-active', importModo === 'guia');
-    importTabGuia.setAttribute('aria-selected', String(importModo === 'guia'));
-    importDesc.textContent = importModo === 'guia'
-      ? tx('Importa otro personaje o una guía para comparar sus items, skills y árbol contra el tuyo sin cambiar tu build actual.')
-      : tx('Carga o actualiza tu personaje desde PoB2, poe.ninja, pobb.in o pastebin.com.');
-    importBtn.textContent = importModo === 'guia' ? tx('Guardar guía') : tx('Guardar personaje');
-    importMantenerWrap.hidden = importModo !== 'build' || !est.buildActiva;
-    importGuiaFileWrap.hidden = importModo !== 'guia' || !op.importarGuia;
+    const actual = est.builds.find((b) => b.ruta === est.buildActiva);
+    buildLabelEl.textContent = actual ? actual.nombre : tx('Importar personaje');
+    buildTriggerBtn.title = actual ? actual.nombre : tx('Importar tu personaje desde PoB2, poe.ninja, pobb.in o pastebin.com');
+    buildModalMantenerWrap.hidden = !est.buildActiva;
+
+    if (!est.builds.length) {
+      buildMenuListEl.innerHTML = `<div class="pj-lo-menu-head c-muted">${tx`Sin builds guardadas`}</div>`;
+      buildTbodyEl.innerHTML = `<tr><td colspan="3" class="c-muted ta-c">${tx`Aún no tienes builds. Pega un código de PoB2, poe.ninja, pobb.in o pastebin.com abajo.`}</td></tr>`;
+    } else {
+      buildMenuListEl.innerHTML = est.builds
+        .map((b) => {
+          const esActiva = b.ruta === est.buildActiva;
+          return `<button type="button" class="pj-lo-menu-item${esActiva ? ' is-active' : ''}" data-pj-build-activar="${esc(b.ruta)}" role="menuitemradio" aria-checked="${esActiva}">
+            <span class="pj-lo-check" aria-hidden="true">${esActiva ? '✓' : ''}</span>
+            <span>${esc(b.nombre)}</span>
+          </button>`;
+        })
+        .join('');
+
+      buildTbodyEl.innerHTML = est.builds
+        .map((b) => {
+          const esActiva = b.ruta === est.buildActiva;
+          const origen = b.pegada ? tx('Importada') : 'PoB2';
+          return `<tr class="${esActiva ? 'is-active' : ''}">
+            <td>
+              <button type="button" class="pj-lo-name-btn" data-pj-build-activar="${esc(b.ruta)}">
+                <span class="pj-lo-dot${esActiva ? ' is-active' : ''}" aria-hidden="true">${esActiva ? '✓' : ''}</span>
+                <strong>${esc(b.nombre)}</strong>
+              </button>
+            </td>
+            <td class="c-muted">${esc(origen)}</td>
+            <td class="ta-r pj-lo-actions">
+              ${b.pegada
+                ? `<button type="button" class="btn-link c-bad" data-pj-build-borrar="${esc(b.ruta)}">${tx`Borrar`}</button>`
+                : `<span class="c-muted pj-lo-only">${tx`De PoB2`}</span>`}
+            </td>
+          </tr>`;
+        })
+        .join('');
+    }
+  }
+
+  function abrirModalBuilds(): void {
+    cerrarMenuBuild();
+    cerrarMenuLoadout();
+    cerrarMenuGuia();
+    buildModalEstado.textContent = '';
+    pintarSelectorBuilds();
+    buildModalEl.hidden = false;
+    buildModalCodigo.focus();
+  }
+
+  function abrirModalGuias(): void {
+    cerrarMenuBuild();
+    cerrarMenuLoadout();
+    cerrarMenuGuia();
+    guiaModalEstado.textContent = '';
+    pintarSelectorGuia();
+    guiaModalEl.hidden = false;
+    guiaModalCodigo.focus();
+  }
+
+  buildTriggerBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const est = op.estadoBuilds();
+    if (!est.builds.length) {
+      abrirModalBuilds();
+      return;
+    }
+    const abrir = buildMenuEl.hidden;
+    if (abrir) {
+      cerrarMenuLoadout();
+      cerrarMenuGuia();
+      posicionarMenuBuild();
+      buildMenuEl.hidden = false;
+      buildTriggerBtn.setAttribute('aria-expanded', 'true');
+    } else {
+      cerrarMenuBuild();
+    }
+  });
+
+  document.addEventListener('click', (ev) => {
+    const nodo = ev.target as Node;
+    if (!buildMenuEl.hidden && !buildWrapEl.contains(nodo) && !buildMenuEl.contains(nodo)) {
+      cerrarMenuBuild();
+    }
+  });
+  window.addEventListener('resize', cerrarMenuBuild);
+  window.addEventListener('scroll', cerrarMenuBuild, true);
+
+  buildMenuListEl.addEventListener('click', (ev) => {
+    const ruta = (ev.target as HTMLElement | null)?.closest<HTMLElement>('[data-pj-build-activar]')?.dataset.pjBuildActivar;
+    if (!ruta) return;
+    cerrarMenuBuild();
+    void op.seleccionarBuild(ruta);
+  });
+
+  buildManageBtn.addEventListener('click', () => abrirModalBuilds());
+  buildModalCerrarBtn.addEventListener('click', () => {
+    buildModalEl.hidden = true;
+  });
+  buildModalEl.addEventListener('click', (ev) => {
+    if (ev.target === buildModalEl) buildModalEl.hidden = true;
+  });
+
+  buildModalRefrescarBtn.addEventListener('click', async () => {
+    buildModalRefrescarBtn.disabled = true;
+    buildModalEstado.textContent = tx('Actualizando builds…');
+    try {
+      const msg = await op.releer();
+      buildModalEstado.textContent = msg;
+      claveLeida = '';
+      await actualizar(true);
+      pintarSelectorBuilds();
+    } catch (e) {
+      buildModalEstado.textContent = e instanceof Error ? e.message : String(e);
+    } finally {
+      buildModalRefrescarBtn.disabled = false;
+    }
+  });
+
+  buildTbodyEl.addEventListener('click', async (ev) => {
+    const t = ev.target as HTMLElement | null;
+    if (!t) return;
+    const activar = t.closest<HTMLElement>('[data-pj-build-activar]')?.dataset.pjBuildActivar;
+    if (activar) {
+      await op.seleccionarBuild(activar);
+      pintarSelectorBuilds();
+      return;
+    }
+    const borrarBtn = t.closest<HTMLButtonElement>('[data-pj-build-borrar]');
+    if (borrarBtn) {
+      const ruta = borrarBtn.dataset.pjBuildBorrar!;
+      borrarBtn.disabled = true;
+      try {
+        await op.borrarBuild(ruta);
+        pintarSelectorBuilds();
+      } catch (e) {
+        buildModalEstado.textContent = e instanceof Error ? e.message : String(e);
+      } finally {
+        borrarBtn.disabled = false;
+      }
+    }
+  });
+
+  buildModalNombre.addEventListener('paste', (e) => {
+    const pegado = e.clipboardData?.getData('text') ?? '';
+    if (!pareceCodigo(pegado)) return;
+    e.preventDefault();
+    buildModalCodigo.value = pegado;
+    buildModalCodigo.focus();
+  });
+
+  buildModalForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const codigo = buildModalCodigo.value.trim();
+    if (!codigo) {
+      buildModalEstado.textContent = tx('Pega un código de PoB2 / poe.ninja o un enlace de pobb.in / pastebin.com.');
+      return;
+    }
+    buildModalImportBtn.disabled = true;
+    buildModalEstado.textContent = tx('Importando build…');
+    try {
+      const mantener = Boolean(op.estadoBuilds().buildActiva && buildModalMantener.checked);
+      const msg = await op.pegarCodigo(buildModalNombre.value.trim(), codigo, mantener);
+      buildModalCodigo.value = '';
+      buildModalNombre.value = '';
+      buildModalEstado.textContent = msg;
+      claveLeida = '';
+      await actualizar(true);
+      pintarSelectorBuilds();
+    } catch (err) {
+      buildModalEstado.textContent = err instanceof Error ? err.message : String(err);
+    } finally {
+      buildModalImportBtn.disabled = false;
+    }
+  });
+
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape') return;
+    cerrarMenuBuild();
+    cerrarMenuLoadout();
+    cerrarMenuGuia();
+    if (!buildModalEl.hidden) buildModalEl.hidden = true;
+    if (!loadoutModalEl.hidden) {
+      loadoutModalEl.hidden = true;
+      loadoutRenombrandoId = null;
+    }
+    if (!guiaModalEl.hidden) guiaModalEl.hidden = true;
+  });
+
+  function comparacionDeSimulacion(): ComparacionStats | null {
+    if (!datos || !simulacion) return null;
+    const nCambios = Object.keys(escenario.cambios).length;
+    if (nCambios === 0) return null;
+    const resumenes = resumirMejora({
+      item: tx`Prueba activa (${nCambios})`,
+      base: simulacion.base,
+      huecos: [
+        {
+          hueco: tx`Prueba activa`,
+          base: simulacion.base,
+          despues: simulacion.despues,
+          habilidad: simulacion.habilidad,
+        },
+      ],
+      build: datos.build,
+    });
+    const activo = resumenes[0];
+    if (!activo) return null;
+    return {
+      itemNombre: tx`Prueba activa (${nCambios})`,
+      huecos: resumenes,
+      activo,
+    };
   }
 
   function pintarStats(): void {
     if (!datos) return;
-    statsEl.innerHTML = statsHtml(datos, comparacionActual, { pins: statsPins, plegados: statsPlegados });
+    const comp = comparacionVisible(comparacionActual, comparacionDeSimulacion(), pruebaMasReciente);
+    statsEl.innerHTML = statsHtml(datos, comp, { pins: statsPins, plegados: statsPlegados });
   }
+
+  let escenario: EscenarioEquipo = crearEscenarioVacio();
+  let simulacion: ResultadoSimulacionEquipo | null = null;
+  let simulando = false;
+  let simSeq = 0;
+  let pruebaMasReciente = false;
+  let tabHerramientas: 'carrito' | 'inventario' = 'carrito';
+  let filtroInv = '';
+  let huecoInvSeleccionado = '';
+  let errorHerramientas = '';
+  let itemsOverrideActivos: Record<string, string> = {};
+
+  async function simularEscenarioActual(): Promise<void> {
+    pruebaMasReciente = true;
+    const b = buildActualClave();
+    const cambios = cambiosParaPob(escenario);
+    const n = Object.keys(cambios).length;
+    if (!b || n === 0) {
+      simSeq++;
+      simulacion = null;
+      simulando = false;
+      pintarHerramientas();
+      pintarStats();
+      return;
+    }
+    if (!op.simularEquipo) {
+      pintarHerramientas();
+      return;
+    }
+    const mio = ++simSeq;
+    simulando = true;
+    errorHerramientas = '';
+    pintarHerramientas();
+    try {
+      const res = await op.simularEquipo(cambios, setActivo);
+      if (mio !== simSeq || buildActualClave() !== b) return;
+      const limpio = quitarIncompatibles(escenario, res?.incidencias ?? []);
+      if (limpio.quitadas.length) {
+        escenario = limpio.escenario;
+        guardarEscenarioPersistido(b, escenario);
+        // Si venía de los ajustes antiguos, se quita también de ahí para que no vuelva al abrir.
+        const fuera = limpio.quitadas.map((i) => i.huecos[0]).filter((h) => h in itemsOverrideActivos);
+        if (fuera.length && op.equiparItemsOverride) {
+          for (const h of fuera) delete itemsOverrideActivos[h];
+          void op.equiparItemsOverride({ ...itemsOverrideActivos });
+        }
+        // Se vuelve a simular sin ellas y se dice una vez qué se ha quitado.
+        const repetida = simularEscenarioActual();
+        errorHerramientas = limpio.quitadas
+          .map((i) => formatearIncidencia(i, traducirHueco).detalle)
+          .join(' ');
+        pintarHerramientas();
+        return repetida;
+      }
+      simulacion = res;
+      if (!res) errorHerramientas = tx('No se pudo calcular el conjunto en PoB2.');
+    } catch (e) {
+      if (mio !== simSeq || buildActualClave() !== b) return;
+      simulacion = null;
+      errorHerramientas = e instanceof Error ? e.message : String(e);
+    } finally {
+      if (mio === simSeq) {
+        simulando = false;
+        pintarHerramientas();
+        pintarStats();
+      }
+    }
+  }
+
+  function buildActualClave(): string {
+    return op.estadoBuilds().buildActiva || '';
+  }
+
+  let loadoutActivoId = 'default';
+  let loadoutRenombrandoId: string | null = null;
+
+  function obtenerLoadouts(b: string, lo: DatosLoadoutsPob): LoadoutPreset[] {
+    const guardados = cargarPresetsLoadout(b);
+    return asegurarLoadoutsIniciales(guardados, lo);
+  }
+
+  function nombreSet(lista: Array<{ id: number; nombre: string }>, id: number | undefined): string {
+    return lista.find((s) => s.id === id)?.nombre ?? 'Default';
+  }
+
+  function pintarLoadouts(): void {
+    const lo = datos?.loadouts;
+    const b = buildActualClave();
+    if (!lo || !b || !op.cambiarLoadout) {
+      loadoutWrapEl.hidden = true;
+      return;
+    }
+    loadoutWrapEl.hidden = false;
+    const presets = obtenerLoadouts(b, lo);
+    const activo = presets.find((p) => p.id === loadoutActivoId) ?? presets[0];
+    loadoutActivoId = activo.id;
+    loadoutLabelEl.textContent = activo.nombre;
+
+    // Popover desplegable (estilo Solved Exile).
+    loadoutMenuListEl.innerHTML = presets
+      .map(
+        (p) => `<button type="button" class="pj-lo-menu-item${p.id === activo.id ? ' is-active' : ''}" data-pj-lo-activar="${esc(p.id)}" role="menuitemradio" aria-checked="${p.id === activo.id}">
+          <span class="pj-lo-check" aria-hidden="true">${p.id === activo.id ? '✓' : ''}</span>
+          <span>${esc(p.nombre)}</span>
+        </button>`,
+      )
+      .join('');
+
+    // Tabla del modal «Loadouts».
+    const selectSetHtml = (
+      campo: 'treeSpec' | 'itemSet' | 'skillSet',
+      presetId: string,
+      lista: Array<{ id: number; nombre: string }>,
+      actual: number | undefined,
+    ) => {
+      if (lista.length <= 1) return `<span class="c-muted">${esc(nombreSet(lista, actual))}</span>`;
+      return `<select class="pj-lo-cell-select" data-pj-lo-campo="${campo}" data-pj-lo-id="${esc(presetId)}">${lista
+        .map((s) => `<option value="${s.id}"${s.id === actual ? ' selected' : ''}>${esc(s.nombre)}</option>`)
+        .join('')}</select>`;
+    };
+
+    const unico = presets.length <= 1;
+    loadoutTbodyEl.innerHTML = presets
+      .map((p) => {
+        const esActivo = p.id === activo.id;
+        const editando = loadoutRenombrandoId === p.id;
+        const celdaNombre = editando
+          ? `<form class="pj-lo-rename-form" data-pj-lo-rename-form="${esc(p.id)}">
+              <input type="text" class="pj-lo-rename-input" value="${esc(p.nombre)}" maxlength="40" autocomplete="off">
+              <button type="submit" class="btn-link">${tx`Guardar`}</button>
+              <button type="button" class="btn-link c-muted" data-pj-lo-rename-cancel>${tx`Cancelar`}</button>
+            </form>`
+          : `<button type="button" class="pj-lo-name-btn" data-pj-lo-activar="${esc(p.id)}">
+              <span class="pj-lo-dot${esActivo ? ' is-active' : ''}" aria-hidden="true">${esActivo ? '✓' : ''}</span>
+              <strong>${esc(p.nombre)}</strong>
+            </button>`;
+        return `<tr class="${esActivo ? 'is-active' : ''}">
+          <td>${celdaNombre}</td>
+          <td>${selectSetHtml('treeSpec', p.id, lo.treeSpecs, p.treeSpec ?? lo.activeSpec)}</td>
+          <td>${selectSetHtml('itemSet', p.id, lo.itemSets, p.itemSet ?? lo.activeItemSet)}</td>
+          <td>${selectSetHtml('skillSet', p.id, lo.skillSets, p.skillSet ?? lo.activeSkillSet)}</td>
+          <td class="ta-r pj-lo-actions">
+            <button type="button" class="btn-link" data-pj-lo-renombrar="${esc(p.id)}">${tx`Renombrar`}</button>
+            <button type="button" class="btn-link" data-pj-lo-duplicar="${esc(p.id)}">${tx`Duplicar`}</button>
+            ${unico ? `<span class="c-muted pj-lo-only">${tx`No se puede borrar el único loadout`}</span>` : `<button type="button" class="btn-link c-bad" data-pj-lo-borrar="${esc(p.id)}">${tx`Borrar`}</button>`}
+          </td>
+        </tr>`;
+      })
+      .join('');
+  }
+
+  async function activarLoadoutPorId(id: string): Promise<void> {
+    const lo = datos?.loadouts;
+    const b = buildActualClave();
+    if (!lo || !b || !op.cambiarLoadout) return;
+    const p = obtenerLoadouts(b, lo).find((x) => x.id === id);
+    if (!p) return;
+    loadoutActivoId = p.id;
+    loadoutMenuEl.hidden = true;
+    loadoutTriggerBtn.setAttribute('aria-expanded', 'false');
+    pintarLoadouts();
+    await op.cambiarLoadout({ itemSet: p.itemSet, skillSet: p.skillSet, treeSpec: p.treeSpec });
+  }
+
+  function posicionarMenuLoadout(): void {
+    const r = loadoutTriggerBtn.getBoundingClientRect();
+    loadoutMenuEl.style.top = `${Math.round(r.bottom + 4)}px`;
+    loadoutMenuEl.style.left = `${Math.round(r.left)}px`;
+  }
+
+  function cerrarMenuLoadout(): void {
+    loadoutMenuEl.hidden = true;
+    loadoutTriggerBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  loadoutTriggerBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const abrir = loadoutMenuEl.hidden;
+    if (abrir) {
+      cerrarMenuBuild();
+      cerrarMenuGuia();
+      posicionarMenuLoadout();
+      loadoutMenuEl.hidden = false;
+      loadoutTriggerBtn.setAttribute('aria-expanded', 'true');
+    } else {
+      cerrarMenuLoadout();
+    }
+  });
+
+  document.addEventListener('click', (ev) => {
+    const nodo = ev.target as Node;
+    if (!loadoutMenuEl.hidden && !loadoutWrapEl.contains(nodo) && !loadoutMenuEl.contains(nodo)) {
+      cerrarMenuLoadout();
+    }
+  });
+  window.addEventListener('resize', cerrarMenuLoadout);
+  window.addEventListener('scroll', cerrarMenuLoadout, true);
+
+  loadoutMenuListEl.addEventListener('click', (ev) => {
+    const id = (ev.target as HTMLElement | null)?.closest<HTMLElement>('[data-pj-lo-activar]')?.dataset.pjLoActivar;
+    if (id) void activarLoadoutPorId(id);
+  });
+
+  loadoutManageBtn.addEventListener('click', () => {
+    loadoutMenuEl.hidden = true;
+    loadoutTriggerBtn.setAttribute('aria-expanded', 'false');
+    loadoutRenombrandoId = null;
+    pintarLoadouts();
+    loadoutModalEl.hidden = false;
+  });
+
+  loadoutModalCerrarBtn.addEventListener('click', () => {
+    loadoutModalEl.hidden = true;
+    loadoutRenombrandoId = null;
+  });
+
+  loadoutModalEl.addEventListener('click', (ev) => {
+    if (ev.target === loadoutModalEl) {
+      loadoutModalEl.hidden = true;
+      loadoutRenombrandoId = null;
+    }
+  });
+
+  loadoutNuevoBtn.addEventListener('click', () => {
+    const b = buildActualClave();
+    const lo = datos?.loadouts;
+    if (!b || !lo) return;
+    const actuales = obtenerLoadouts(b, lo);
+    const nuevos = crearPresetLoadout(actuales, `${tx('Loadout')} ${actuales.length + 1}`, {
+      itemSet: lo.activeItemSet,
+      skillSet: lo.activeSkillSet,
+      treeSpec: lo.activeSpec,
+    });
+    guardarPresetsLoadout(b, nuevos);
+    loadoutRenombrandoId = nuevos[nuevos.length - 1].id;
+    pintarLoadouts();
+    loadoutTbodyEl.querySelector<HTMLInputElement>('.pj-lo-rename-input')?.select();
+  });
+
+  loadoutTbodyEl.addEventListener('click', (ev) => {
+    const t = ev.target as HTMLElement | null;
+    const b = buildActualClave();
+    const lo = datos?.loadouts;
+    if (!t || !b || !lo) return;
+    const activarId = t.closest<HTMLElement>('[data-pj-lo-activar]')?.dataset.pjLoActivar;
+    if (activarId) {
+      void activarLoadoutPorId(activarId);
+      return;
+    }
+    const renId = t.closest<HTMLElement>('[data-pj-lo-renombrar]')?.dataset.pjLoRenombrar;
+    if (renId) {
+      loadoutRenombrandoId = renId;
+      pintarLoadouts();
+      loadoutTbodyEl.querySelector<HTMLInputElement>('.pj-lo-rename-input')?.select();
+      return;
+    }
+    if (t.closest('[data-pj-lo-rename-cancel]')) {
+      loadoutRenombrandoId = null;
+      pintarLoadouts();
+      return;
+    }
+    const dupId = t.closest<HTMLElement>('[data-pj-lo-duplicar]')?.dataset.pjLoDuplicar;
+    if (dupId) {
+      const nuevos = duplicarPresetLoadout(obtenerLoadouts(b, lo), dupId);
+      guardarPresetsLoadout(b, nuevos);
+      pintarLoadouts();
+      return;
+    }
+    const borId = t.closest<HTMLElement>('[data-pj-lo-borrar]')?.dataset.pjLoBorrar;
+    if (borId) {
+      const nuevos = eliminarPresetLoadout(obtenerLoadouts(b, lo), borId);
+      guardarPresetsLoadout(b, nuevos);
+      if (loadoutActivoId === borId) loadoutActivoId = nuevos[0]?.id ?? 'default';
+      pintarLoadouts();
+    }
+  });
+
+  loadoutTbodyEl.addEventListener('submit', (ev) => {
+    const form = (ev.target as HTMLElement | null)?.closest<HTMLFormElement>('[data-pj-lo-rename-form]');
+    const b = buildActualClave();
+    const lo = datos?.loadouts;
+    if (!form || !b || !lo) return;
+    ev.preventDefault();
+    const id = form.dataset.pjLoRenameForm!;
+    const val = form.querySelector<HTMLInputElement>('.pj-lo-rename-input')?.value ?? '';
+    guardarPresetsLoadout(b, renombrarPresetLoadout(obtenerLoadouts(b, lo), id, val));
+    loadoutRenombrandoId = null;
+    pintarLoadouts();
+  });
+
+  loadoutTbodyEl.addEventListener('change', (ev) => {
+    const sel = (ev.target as HTMLElement | null)?.closest<HTMLSelectElement>('[data-pj-lo-campo]');
+    const b = buildActualClave();
+    const lo = datos?.loadouts;
+    if (!sel || !b || !lo) return;
+    const id = sel.dataset.pjLoId!;
+    const campo = sel.dataset.pjLoCampo as 'treeSpec' | 'itemSet' | 'skillSet';
+    const nuevos = actualizarPresetLoadout(obtenerLoadouts(b, lo), id, { [campo]: Number(sel.value) });
+    guardarPresetsLoadout(b, nuevos);
+    if (id === loadoutActivoId && op.cambiarLoadout) {
+      void op.cambiarLoadout({ [campo]: Number(sel.value) });
+    }
+  });
+
+  function herramientasEquipoHtml(): string {
+    const b = buildActualClave();
+    if (!b) return '';
+    const carrito = cargarCandidatosCarrito(b);
+    const inventario = combinarInventario(cargarInventarioUsuario(b), datos?.inventarioBuild);
+    const q = filtroInv.trim().toLowerCase();
+    const invFiltrado = q
+      ? inventario.filter((it) => `${it.nombre} ${it.base} ${it.hueco ?? ''} ${it.tipo ?? ''}`.toLowerCase().includes(q))
+      : inventario;
+    const costes = resumenCosteCandidatos(carrito);
+    const costeHtml = costes.length
+      ? `<span class="pj-carrito-coste c-muted">${tx`Coste est.`}: ${costes.map((c) => `${c.total} ${esc(c.divisa)}`).join(' + ')}</span>`
+      : '';
+
+    const cambiosEntries = Object.entries(escenario.cambios);
+    const nCambios = cambiosEntries.length;
+    const hayOverrides = Object.keys(itemsOverrideActivos).length > 0;
+
+    let pruebaHtml = '';
+    if (nCambios > 0 || hayOverrides) {
+      const chipsCambios = cambiosEntries
+        .map(([hueco, c]) => {
+          const etiqueta = c.accion === 'quitar' ? tx`Sin pieza` : c.nombre;
+          return `<span class="pj-sim-chip">
+            <span class="c-muted">${esc(traducirHueco(hueco))}:</span>
+            <span class="${c.accion === 'equipar' ? claseRareza(c.rareza) : 'c-muted'}">${esc(etiqueta)}</span>
+            <button type="button" class="pj-sim-chip-x" data-pj-sim-restaurar="${esc(hueco)}" title="${tx`Restaurar este hueco`}" aria-label="${tx`Restaurar este hueco`}">×</button>
+          </span>`;
+        })
+        .join('');
+
+      let estadoSimHtml = '';
+      if (simulando) {
+        estadoSimHtml = `<div class="pj-sim-estado c-muted"><span class="trade-spinner" aria-hidden="true"></span><span>${tx`Simulando cambios en PoB2…`}</span></div>`;
+      } else if (simulacion) {
+        const ordenadas = ordenarIncidencias(simulacion.incidencias);
+        const cnt = contarIncidencias(ordenadas);
+        if (ordenadas.length > 0) {
+          const resumenInc = [
+            cnt.bloqueantes ? `<span class="pj-inc-badge is-block">${tx`${cnt.bloqueantes} incompatible${cnt.bloqueantes === 1 ? '' : 's'}`}</span>` : '',
+            cnt.advertencias ? `<span class="pj-inc-badge is-warn">${tx`${cnt.advertencias} aviso${cnt.advertencias === 1 ? '' : 's'}`}</span>` : '',
+          ].filter(Boolean).join('');
+          const listaInc = ordenadas.map((inc) => {
+            const f = formatearIncidencia(inc, traducirHueco);
+            const cls = inc.gravedad === 'bloqueante' ? 'is-block' : inc.gravedad === 'advertencia' ? 'is-warn' : 'is-info';
+            const pre = inc.preexistente ? ` <span class="c-muted">(${tx`ya en build`})</span>` : '';
+            return `<li class="pj-inc-item ${cls}">
+              <strong>${esc(f.titulo)}</strong>${pre}
+              ${f.detalle ? `<span class="pj-inc-det c-muted">${esc(f.detalle)}</span>` : ''}
+            </li>`;
+          }).join('');
+          estadoSimHtml = `<div class="pj-inc-box" role="status">
+            <div class="pj-inc-head">${resumenInc}</div>
+            <ul class="pj-inc-list">${listaInc}</ul>
+          </div>`;
+        } else {
+          estadoSimHtml = `<div class="pj-sim-ok">${tx`Sin incompatibilidades detectadas · Deltas visibles en Estadísticas`}</div>`;
+        }
+      }
+
+      pruebaHtml = `<div class="panel pj-sim-banner">
+        <div class="pj-sim-head">
+          <span class="pj-sim-tit">${tx`Prueba activa`} <span class="badge num">${nCambios}</span></span>
+          <div class="pj-sim-actions">
+            ${escenario.historial.length > 0 ? `<button type="button" class="btn-link" data-pj-sim-deshacer>${tx`Deshacer`}</button>` : ''}
+            <button type="button" class="btn-link" data-pj-sim-revertir>${tx`Revertir todo`}</button>
+          </div>
+        </div>
+        ${chipsCambios ? `<div class="pj-sim-chips">${chipsCambios}</div>` : ''}
+        ${estadoSimHtml}
+      </div>`;
+    }
+
+    const huecosEquipables = (datos?.equipo ?? []).filter((h) => h.hueco && !h.hueco.startsWith('Flask'));
+    const destinoActual = huecosEquipables.some((h) => h.hueco === huecoInvSeleccionado)
+      ? huecoInvSeleccionado
+      : (huecosEquipables.some((h) => h.hueco === huecoSeleccionado) ? huecoSeleccionado : (huecosEquipables[0]?.hueco ?? ''));
+    huecoInvSeleccionado = destinoActual;
+    const huecosOpciones = huecosEquipables
+      .map((h) => `<option value="${esc(h.hueco)}"${h.hueco === destinoActual ? ' selected' : ''}>${esc(traducirHueco(h.hueco))}</option>`)
+      .join('');
+    const errorHtml = errorHerramientas
+      ? `<p class="c-bad pj-drawer-empty" role="alert">${esc(errorHerramientas)}</p>`
+      : '';
+
+    const estaEquipadoEnEscenario = (texto: string, hueco?: string): string | null => {
+      const hNorm = huellaTextoItem(texto);
+      for (const [sl, c] of Object.entries(escenario.cambios)) {
+        if (c.accion === 'equipar' && huellaTextoItem(c.texto) === hNorm && (!hueco || sl === hueco)) {
+          return sl;
+        }
+      }
+      return null;
+    };
+
+    const carritoPanelHtml = carrito.length
+      ? `<div class="pj-carrito-lista">${carrito.map((it) => {
+          const equipadoEn = estaEquipadoEnEscenario(it.texto, it.hueco);
+          const esAnillo = it.hueco === 'Ring 1' || it.hueco === 'Ring 2';
+          const btnProbar = equipadoEn
+            ? `<button type="button" class="btn-link is-active-sim" data-pj-sim-restaurar="${esc(equipadoEn)}">${tx`Quitar`}</button>`
+            : esAnillo
+              ? `<button type="button" class="btn-link" data-pj-carrito-probar="${esc(it.id)}" data-pj-slot="Ring 1">${tx`An. 1`}</button>
+                 <button type="button" class="btn-link" data-pj-carrito-probar="${esc(it.id)}" data-pj-slot="Ring 2">${tx`An. 2`}</button>`
+              : `<button type="button" class="btn-link" data-pj-carrito-probar="${esc(it.id)}">${tx`Equipar`}</button>`;
+          return `<div class="pj-carrito-row${equipadoEn ? ' is-sim' : ''}">
+            <span class="pj-carrito-slot c-muted">${esc(traducirHueco(it.hueco))}</span>
+            <button type="button" class="pj-carrito-name ${claseRareza(it.rareza)}" data-pj-carrito-ver="${esc(it.id)}" title="${esc(it.base ?? it.nombre)}">${esc(it.nombre)}</button>
+            ${it.precio ? `<span class="num c-muted">${it.precio} ${esc(it.divisa ?? '')}</span>` : ''}
+            ${btnProbar}
+            <button type="button" class="btn-link" data-pj-carrito-tengo="${esc(it.id)}" title="${tx`Mover al inventario propio`}">${tx`Tengo`}</button>
+            ${it.enlace ? `<button type="button" class="btn-link" data-pj-carrito-enlace="${esc(it.enlace)}" title="${tx`Abrir en el trade`}" aria-label="${tx`Abrir en el trade`}">↗</button>` : ''}
+            <button type="button" class="btn-link" data-pj-carrito-quitar="${esc(it.id)}" title="${tx`Quitar del carrito`}" aria-label="${tx`Quitar del carrito`}">×</button>
+          </div>`;
+        }).join('')}</div>
+        <div class="pj-drawer-actions">
+          ${costeHtml}
+          <button type="button" class="btn-primary" data-pj-carrito-probar-todo>${tx`Probar todo`}</button>
+          <button type="button" class="btn-link" data-pj-carrito-vaciar>${tx`Vaciar`}</button>
+        </div>`
+      : `<p class="c-muted pj-drawer-empty">${tx`Añade ofertas desde Buscar mejora o piezas desde el Inventario propio para probarlas en tu build.`}</p>`;
+
+    const invPanelHtml = `<div class="pj-inv-controls">
+        <input type="search" data-pj-inv-filtro value="${esc(filtroInv)}" placeholder="${tx`Filtrar inventario…`}" aria-label="${tx`Filtrar inventario`}">
+        <select data-pj-inv-hueco aria-label="${tx`Hueco destino`}">${huecosOpciones}</select>
+        <button type="button" data-pj-inv-pegar>${tx`Pegar ítem`}</button>
+      </div>
+      ${invFiltrado.length
+        ? `<div class="pj-inv-lista">${invFiltrado.slice(0, 60).map((it) => {
+            const equipadoEn = estaEquipadoEnEscenario(it.texto);
+            return `<div class="pj-inv-row${equipadoEn ? ' is-sim' : ''}">
+              <button type="button" class="pj-inv-name ${claseRareza(it.rareza)}" data-pj-inv-ver="${esc(it.id)}" title="${esc(it.base)}">${esc(it.nombre)}</button>
+              <span class="pj-inv-base c-muted">${esc(it.base)}</span>
+              ${equipadoEn
+                ? `<button type="button" class="btn-link is-active-sim" data-pj-sim-restaurar="${esc(equipadoEn)}">${tx`Quitar`}</button>`
+                : `<button type="button" class="btn-link" data-pj-inv-equipar="${esc(it.id)}">${tx`Equipar`}</button>`}
+              <button type="button" class="btn-link" data-pj-inv-carrito="${esc(it.id)}">+ ${tx`Carrito`}</button>
+              ${it.origen === 'usuario' ? `<button type="button" class="btn-link" data-pj-inv-borrar="${esc(it.id)}" title="${tx`Borrar`}" aria-label="${tx`Borrar`}">×</button>` : ''}
+            </div>`;
+          }).join('')}</div>`
+        : `<p class="c-muted pj-drawer-empty">${tx`Copia un ítem en el juego (Ctrl+C) y pulsa «Pegar ítem» para guardarlo aquí y probarlo en tu build.`}</p>`}`;
+
+    return `<div class="pj-herramientas-equipo">
+      ${errorHtml}
+      ${pruebaHtml}
+      <div class="panel pj-tools-panel">
+        <div class="pj-tools-tabs" role="tablist">
+          <button type="button" class="pj-tools-tab${tabHerramientas === 'carrito' ? ' is-active' : ''}" role="tab" aria-selected="${tabHerramientas === 'carrito'}" data-pj-tools-tab="carrito">
+            ${tx`Carrito`} <span class="badge num">${carrito.length}</span>
+          </button>
+          <button type="button" class="pj-tools-tab${tabHerramientas === 'inventario' ? ' is-active' : ''}" role="tab" aria-selected="${tabHerramientas === 'inventario'}" data-pj-tools-tab="inventario">
+            ${tx`Inventario propio`} <span class="badge num">${inventario.length}</span>
+          </button>
+        </div>
+        <div class="pj-tools-body">
+          ${tabHerramientas === 'carrito' ? carritoPanelHtml : invPanelHtml}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function pintarHerramientas(): void {
+    if (!datos) return;
+    const herramientas = `<div class="panel pj-equipo-ayuda-modal">
+      <span class="c-muted">${tx`Pulsa cualquier pieza del inventario para comparar o buscar mejoras en el trade.`}</span>
+      <button type="button" class="btn-link" data-pj-abrir-mejora>${tx`Abrir Upgrade`}</button>
+    </div>${herramientasEquipoHtml()}`;
+    if (herramientasColEl) {
+      const filtroActivo = document.activeElement instanceof HTMLInputElement && document.activeElement.matches('[data-pj-inv-filtro]');
+      const posSel = filtroActivo ? (document.activeElement as HTMLInputElement).selectionStart : null;
+      herramientasColEl.innerHTML = herramientas;
+      if (filtroActivo) {
+        const inp = herramientasColEl.querySelector<HTMLInputElement>('[data-pj-inv-filtro]');
+        if (inp) {
+          inp.focus();
+          if (posSel !== null) inp.setSelectionRange(posSel, posSel);
+        }
+      }
+    } else {
+      pintarEquipo();
+    }
+  }
+
+  function cerrarModalMejora(): void {
+    if (mejoraModalEl) mejoraModalEl.hidden = true;
+  }
+
+  function abrirModalMejora(): void {
+    if (mejoraModalEl) mejoraModalEl.hidden = false;
+  }
+
+  mejoraModalCerrarBtn?.addEventListener('click', cerrarModalMejora);
+  mejoraModalEl?.addEventListener('click', (ev) => {
+    if (ev.target === mejoraModalEl) cerrarModalMejora();
+  });
 
   function pintarEquipo(): void {
     if (!datos) return;
+    pintarLoadouts();
     equipoEl.innerHTML = equipoHtml(datos, setActivo, op.icono, huecoSeleccionado, guiaActual?.c, modoEquipo, impactoEquipo);
+    const herramientas = `<div class="panel pj-equipo-ayuda-modal">
+      <span class="c-muted">${tx`Pulsa cualquier pieza del inventario para comparar o buscar mejoras en el trade.`}</span>
+      <button type="button" class="btn-link" data-pj-abrir-mejora>${tx`Abrir Upgrade`}</button>
+    </div>${herramientasEquipoHtml()}`;
+    if (herramientasColEl) {
+      herramientasColEl.innerHTML = herramientas;
+    } else {
+      equipoEl.innerHTML += herramientas;
+    }
   }
+
+  const contenedorHerramientas = herramientasColEl ?? equipoEl;
+  contenedorHerramientas.addEventListener('change', (ev) => {
+    const sel = (ev.target as HTMLElement | null)?.closest<HTMLSelectElement>('[data-pj-inv-hueco]');
+    if (sel) huecoInvSeleccionado = sel.value;
+  });
+  contenedorHerramientas.addEventListener('input', (ev) => {
+    const inp = (ev.target as HTMLElement | null)?.closest<HTMLInputElement>('[data-pj-inv-filtro]');
+    if (inp) {
+      filtroInv = inp.value;
+      pintarHerramientas();
+    }
+  });
+  contenedorHerramientas.addEventListener('click', async (ev) => {
+    const t = ev.target as HTMLElement | null;
+    if (!t) return;
+    if (t.closest('[data-pj-abrir-mejora]')) {
+      abrirModalMejora();
+      return;
+    }
+    const tabBtn = t.closest<HTMLElement>('[data-pj-tools-tab]')?.dataset.pjToolsTab;
+    if (tabBtn === 'carrito' || tabBtn === 'inventario') {
+      tabHerramientas = tabBtn;
+      pintarHerramientas();
+      return;
+    }
+    const b = buildActualClave();
+    if (!b) return;
+
+    // Mostrar ficha completa del ítem al pulsar sobre su nombre en Inventario o Carrito.
+    const verInvBtn = t.closest<HTMLButtonElement>('[data-pj-inv-ver]');
+    if (verInvBtn) {
+      const id = verInvBtn.dataset.pjInvVer;
+      const todos = combinarInventario(cargarInventarioUsuario(b), datos?.inventarioBuild);
+      const it = todos.find((x) => x.id === id);
+      if (it) {
+        const fi = textoAFichaItem(it.texto, { nombre: it.nombre, base: it.base, rareza: it.rareza });
+        const etq = it.hueco ? `${tx`Inventario propio`} · ${traducirHueco(it.hueco)}` : tx('Inventario propio');
+        ficha.alternar(verInvBtn, fichaItemHtml(fi, etq, iconoItem(fi)));
+      }
+      return;
+    }
+    const verCarBtn = t.closest<HTMLButtonElement>('[data-pj-carrito-ver]');
+    if (verCarBtn) {
+      const id = verCarBtn.dataset.pjCarritoVer;
+      const it = cargarCandidatosCarrito(b).find((x) => x.id === id);
+      if (it) {
+        const fi = textoAFichaItem(it.texto, { nombre: it.nombre, base: it.base, rareza: it.rareza });
+        const etq = it.hueco ? `${tx`Carrito`} · ${traducirHueco(it.hueco)}` : tx('Carrito');
+        ficha.alternar(verCarBtn, fichaItemHtml(fi, etq, iconoItem(fi)));
+      }
+      return;
+    }
+
+    const restaurarHueco = t.closest<HTMLElement>('[data-pj-sim-restaurar]')?.dataset.pjSimRestaurar;
+    if (restaurarHueco) {
+      errorHerramientas = '';
+      escenario = restaurarHuecoEscenario(escenario, restaurarHueco);
+      guardarEscenarioPersistido(b, escenario);
+      void simularEscenarioActual();
+      return;
+    }
+    if (t.closest('[data-pj-sim-deshacer]')) {
+      errorHerramientas = '';
+      escenario = deshacerEscenario(escenario);
+      guardarEscenarioPersistido(b, escenario);
+      void simularEscenarioActual();
+      return;
+    }
+    if (t.closest('[data-pj-sim-revertir]')) {
+      errorHerramientas = '';
+      escenario = revertirEscenario();
+      guardarEscenarioPersistido(b, escenario);
+      if (Object.keys(itemsOverrideActivos).length > 0 && op.equiparItemsOverride) {
+        itemsOverrideActivos = {};
+        await op.equiparItemsOverride(null);
+      }
+      void simularEscenarioActual();
+      return;
+    }
+
+    const probarCarBtn = t.closest<HTMLElement>('[data-pj-carrito-probar]');
+    if (probarCarBtn) {
+      const id = probarCarBtn.dataset.pjCarritoProbar;
+      const it = cargarCandidatosCarrito(b).find((x) => x.id === id);
+      const huecoDestino = probarCarBtn.dataset.pjSlot || it?.hueco;
+      if (it && huecoDestino) {
+        errorHerramientas = '';
+        escenario = aplicarCambioEscenario(escenario, huecoDestino, {
+          accion: 'equipar',
+          piezaId: it.id,
+          texto: it.texto,
+          nombre: it.nombre,
+          base: it.base,
+          rareza: it.rareza,
+          origen: it.origen,
+          copiarRunas: it.origen === 'trade',
+        });
+        guardarEscenarioPersistido(b, escenario);
+        void simularEscenarioActual();
+      }
+      return;
+    }
+    if (t.closest('[data-pj-carrito-probar-todo]')) {
+      const lista = cargarCandidatosCarrito(b);
+      let siguiente = escenario;
+      const usados = new Set<string>();
+      for (const it of lista) {
+        if (!it.hueco || usados.has(it.hueco)) continue;
+        usados.add(it.hueco);
+        siguiente = aplicarCambioEscenario(siguiente, it.hueco, {
+          accion: 'equipar',
+          piezaId: it.id,
+          texto: it.texto,
+          nombre: it.nombre,
+          base: it.base,
+          rareza: it.rareza,
+          origen: it.origen,
+          copiarRunas: it.origen === 'trade',
+        });
+      }
+      errorHerramientas = '';
+      escenario = siguiente;
+      guardarEscenarioPersistido(b, escenario);
+      void simularEscenarioActual();
+      return;
+    }
+    const tengoId = t.closest<HTMLElement>('[data-pj-carrito-tengo]')?.dataset.pjCarritoTengo;
+    if (tengoId) {
+      const lista = cargarCandidatosCarrito(b);
+      const it = lista.find((x) => x.id === tengoId);
+      if (it) {
+        const parsed = parsearTextoItemInventario(it.texto, it.hueco) ?? {
+          id: `usr-${Date.now().toString(36)}`,
+          nombre: it.nombre,
+          base: it.base ?? it.nombre,
+          rareza: it.rareza ?? 'RARE',
+          hueco: it.hueco,
+          texto: it.texto,
+          origen: 'usuario' as const,
+        };
+        guardarInventarioUsuario(b, agregarAlInventario(cargarInventarioUsuario(b), parsed));
+        guardarCandidatosCarrito(b, quitarCandidatoCarrito(lista, tengoId));
+        errorHerramientas = '';
+        pintarHerramientas();
+      }
+      return;
+    }
+    const enlaceCar = t.closest<HTMLElement>('[data-pj-carrito-enlace]')?.dataset.pjCarritoEnlace;
+    if (enlaceCar && op.abrirEnlace) {
+      op.abrirEnlace(enlaceCar);
+      return;
+    }
+    const quitarId = t.closest<HTMLElement>('[data-pj-carrito-quitar]')?.dataset.pjCarritoQuitar;
+    if (quitarId) {
+      errorHerramientas = '';
+      guardarCandidatosCarrito(b, quitarCandidatoCarrito(cargarCandidatosCarrito(b), quitarId));
+      pintarHerramientas();
+      return;
+    }
+    if (t.closest('[data-pj-carrito-vaciar]')) {
+      errorHerramientas = '';
+      guardarCandidatosCarrito(b, []);
+      pintarHerramientas();
+      return;
+    }
+
+    if (t.closest('[data-pj-inv-pegar]')) {
+      try {
+        const texto = await navigator.clipboard.readText();
+        if (!esTextoItemEquipable(texto)) {
+          errorHerramientas = tx('El portapapeles no contiene un ítem válido.');
+          pintarHerramientas();
+          return;
+        }
+        const huecosDisp = (datos?.equipo ?? []).map((h) => h.hueco);
+        const sugeridos = huecosSugeridosDeItem(texto, huecosDisp);
+        const huecoSel = sugeridos[0]
+          || contenedorHerramientas.querySelector<HTMLSelectElement>('[data-pj-inv-hueco]')?.value
+          || huecoInvSeleccionado
+          || huecoSeleccionado;
+        const parsed = parsearTextoItemInventario(texto, huecoSel);
+        if (parsed) {
+          errorHerramientas = '';
+          if (huecoSel) huecoInvSeleccionado = huecoSel;
+          guardarInventarioUsuario(b, agregarAlInventario(cargarInventarioUsuario(b), parsed));
+          pintarHerramientas();
+        } else {
+          errorHerramientas = tx('El portapapeles no contiene un ítem válido.');
+          pintarHerramientas();
+        }
+      } catch {
+        errorHerramientas = tx('No se pudo leer el portapapeles.');
+        pintarHerramientas();
+      }
+      return;
+    }
+    const invEquipar = t.closest<HTMLElement>('[data-pj-inv-equipar]')?.dataset.pjInvEquipar;
+    if (invEquipar) {
+      const todos = combinarInventario(cargarInventarioUsuario(b), datos?.inventarioBuild);
+      const it = todos.find((x) => x.id === invEquipar);
+      const huecosDisp = (datos?.equipo ?? []).map((h) => h.hueco);
+      const compatibles = it?.huecos?.length ? it.huecos : (it ? huecosSugeridosDeItem(it.texto, huecosDisp) : []);
+      const selectorVal = contenedorHerramientas.querySelector<HTMLSelectElement>('[data-pj-inv-hueco]')?.value || huecoInvSeleccionado;
+      const huecoSel = elegirHuecoDestino(compatibles, selectorVal, it?.hueco, huecoSeleccionado);
+      if (it && huecoSel) {
+        errorHerramientas = '';
+        escenario = aplicarCambioEscenario(escenario, huecoSel, {
+          accion: 'equipar',
+          piezaId: it.id,
+          texto: it.texto,
+          nombre: it.nombre,
+          base: it.base,
+          rareza: it.rareza,
+          origen: it.origen,
+        });
+        guardarEscenarioPersistido(b, escenario);
+        void simularEscenarioActual();
+      } else if (it) {
+        errorHerramientas = tx('Selecciona un hueco destino primero.');
+        pintarHerramientas();
+      }
+      return;
+    }
+    const invCarrito = t.closest<HTMLElement>('[data-pj-inv-carrito]')?.dataset.pjInvCarrito;
+    if (invCarrito) {
+      const todos = combinarInventario(cargarInventarioUsuario(b), datos?.inventarioBuild);
+      const it = todos.find((x) => x.id === invCarrito);
+      const huecosDisp = (datos?.equipo ?? []).map((h) => h.hueco);
+      const compatibles = it?.huecos?.length ? it.huecos : (it ? huecosSugeridosDeItem(it.texto, huecosDisp) : []);
+      const selectorVal = contenedorHerramientas.querySelector<HTMLSelectElement>('[data-pj-inv-hueco]')?.value || huecoInvSeleccionado;
+      const huecoSel = elegirHuecoDestino(compatibles, selectorVal, it?.hueco, huecoSeleccionado);
+      if (it && huecoSel) {
+        errorHerramientas = '';
+        guardarCandidatosCarrito(
+          b,
+          agregarCandidatoCarrito(cargarCandidatosCarrito(b), {
+            hueco: huecoSel,
+            nombre: it.nombre,
+            base: it.base,
+            rareza: it.rareza,
+            texto: it.texto,
+            origen: 'inventario',
+          }),
+        );
+        tabHerramientas = 'carrito';
+        pintarHerramientas();
+      } else if (it) {
+        errorHerramientas = tx('Selecciona un hueco destino primero.');
+        pintarHerramientas();
+      }
+      return;
+    }
+    const invBorrar = t.closest<HTMLElement>('[data-pj-inv-borrar]')?.dataset.pjInvBorrar;
+    if (invBorrar) {
+      errorHerramientas = '';
+      guardarInventarioUsuario(b, eliminarDelInventario(cargarInventarioUsuario(b), invBorrar));
+      pintarHerramientas();
+    }
+  });
 
   function pintarOptimizador(): void {
     if (!optimizadorEl) return;
@@ -2004,13 +3521,128 @@ export function crearPersonaje(
     if (!guiaActual) return;
     const { r, c } = guiaActual;
     const meta = guiasLista.find((g) => g.archivo === guiaElegida);
+    const inventario = inventarioGuiaHtml();
+    guiaEl.innerHTML = `<div class="pj-guia-split${inventario ? '' : ' is-sin-equipo'}">
+      ${inventario ? `<div class="pj-guia-izq" data-pj="guia-inventario">${inventario}</div>` : ''}
+      <div class="pj-guia-der">
+        ${resumenGuiaHtml(c, meta)}
+        ${siguientesHtml(c, op.icono, r.principal)}
+      </div>
+    </div>
+    <div class="pj-lo-backdrop" data-pj="guia-pieza-modal" hidden>
+      <div class="panel pj-lo-modal pj-guia-pieza-modal" role="dialog" aria-modal="true" aria-labelledby="pj-guia-pieza-title">
+        <div class="pj-lo-modal-head">
+          <h2 id="pj-guia-pieza-title" data-pj="guia-pieza-titulo">${tx`Pieza de la guía`}</h2>
+          <button type="button" class="btn-icon-clear" data-pj="guia-pieza-cerrar" aria-label="${tx`Cerrar`}">×</button>
+        </div>
+        <div class="pj-lo-modal-body pj-guia-pieza-cuerpo"><div data-pj="guia-detalle">${detalleGuiaHtml()}</div><div data-pj="guia-buscar"></div></div>
+      </div>
+    </div>`;
+    if (piezaGuiaSel >= 0) {
+      const modal = guiaEl.querySelector<HTMLElement>('[data-pj="guia-pieza-modal"]');
+      if (modal) modal.hidden = false;
+    }
+    ponerBuscarGuia();
+    rellenarGuia(guiaEl);
+  }
+
+  // El panel de búsqueda se crea una vez y se vuelve a colgar cada vez que se repinta la guía.
+  let cajaBuscarGuia: HTMLElement | null = null;
+  let buscarGuia: BuscarGuia | null = null;
+  function ponerBuscarGuia(): void {
+    const sitio = guiaEl.querySelector<HTMLElement>('[data-pj="guia-buscar"]');
+    const p = guiaActual?.c.equipo[piezaGuiaSel];
+    const con = Boolean(op.crearBuscarGuia && p && !p.unico && (p.base || p.fichaGuia?.base));
+    guiaEl.querySelector('.pj-guia-pieza-modal')?.classList.toggle('con-buscar', con);
+    if (!sitio) return;
+    sitio.hidden = !con;
+    if (!con) return;
+    if (!cajaBuscarGuia) {
+      cajaBuscarGuia = document.createElement('div');
+      cajaBuscarGuia.id = 'buscar-guia';
+      cajaBuscarGuia.className = 'panel';
+      buscarGuia = op.crearBuscarGuia!(cajaBuscarGuia);
+      buscarGuia.alExcluir((pieza, propias, excluidas) => {
+        const i = guiaActual?.c.equipo.indexOf(pieza) ?? -1;
+        if (i < 0) return;
+        const set = desmarcadasGuia.get(i) ?? new Set<string>();
+        for (const clave of propias) {
+          if (excluidas.has(clave)) set.add(clave);
+          else set.delete(clave);
+        }
+        if (set.size) desmarcadasGuia.set(i, set);
+        else desmarcadasGuia.delete(i);
+        guiaEl.querySelectorAll<HTMLElement>(`[data-guia-card="${i}"] [data-guia-sel]`).forEach((el) => marcarSelGuia(el, set.has(el.dataset.guiaSel!)));
+      });
+    }
+    sitio.append(cajaBuscarGuia);
+    void buscarGuia!.mostrar(p!, desmarcadasGuia.get(piezaGuiaSel));
+  }
+
+  function marcarSelGuia(el: HTMLElement, excluido: boolean): void {
+    el.classList.toggle('is-sin', excluido);
+    el.setAttribute('aria-pressed', String(excluido));
+    el.title = excluido
+      ? tx('Pulsa para volver a incluir en la búsqueda en Trade')
+      : tx('Pulsa para tachar y excluir de la búsqueda en Trade');
+  }
+
+  function inventarioGuiaHtml(): string {
+    if (!guiaActual) return '';
+    return equipoGuiaInventarioHtml(guiaActual.c, {
+      icono: op.icono, unicos: guiaActual.r.fichas?.unicos, seleccionada: piezaGuiaSel, modo: modoGuia, set: setGuia,
+    });
+  }
+
+  function detalleGuiaHtml(): string {
+    const p = guiaActual?.c.equipo[piezaGuiaSel];
+    if (!guiaActual || !p) return '';
+    return guiaPiezaSeleccionadaHtml(p.hueco, guiaActual.c, montadasGuia.get(piezaGuiaSel), p.unico ? guiaActual.r.fichas?.unicos?.[p.unico] : undefined, {
+      indice: piezaGuiaSel, interactiva: true, desmarcadas: desmarcadasGuia.get(piezaGuiaSel),
+    });
+  }
+
+  function pintarInventarioGuia(): void {
+    const caja = guiaEl.querySelector<HTMLElement>('[data-pj="guia-inventario"]');
+    if (!caja) return;
+    caja.innerHTML = inventarioGuiaHtml();
+    rellenarGuia(caja);
+  }
+
+  /** Elige una pieza del inventario de la guía (-1, ninguna) y abre/cierra su modal sin repintar el inventario. */
+  function elegirPiezaGuia(i: number): void {
+    const detalle = guiaEl.querySelector<HTMLElement>('[data-pj="guia-detalle"]');
+    const modal = guiaEl.querySelector<HTMLElement>('[data-pj="guia-pieza-modal"]');
+    const titulo = guiaEl.querySelector<HTMLElement>('[data-pj="guia-pieza-titulo"]');
+    if (!detalle || !modal) return;
+    piezaGuiaSel = i;
+    ficha.cerrar();
+    guiaEl.querySelectorAll<HTMLElement>('[data-pj-guia-hueco]').forEach((b) => {
+      const sel = Number(b.dataset.pjGuiaHueco) === i;
+      b.setAttribute('aria-pressed', String(sel));
+      (b.closest('.pj-doll-slot') ?? b).classList.toggle('is-selected', sel);
+    });
+    if (i < 0) {
+      modal.hidden = true;
+      detalle.innerHTML = '';
+      return;
+    }
+    const p = guiaActual?.c.equipo[i];
+    if (titulo && p) titulo.textContent = `${tx('Según la guía')} · ${traducirHueco(p.hueco)}`;
+    detalle.innerHTML = detalleGuiaHtml();
+    modal.hidden = false;
+    ponerBuscarGuia();
+    rellenarGuia(detalle);
+  }
+
+  /** Calcula con PoB2 los cambios que haya dentro de `raiz` y guarda las piezas que monta. */
+  function rellenarGuia(raiz: HTMLElement): void {
+    if (!guiaActual) return;
+    const { c } = guiaActual;
     const clave = claveGuiaPintada;
-    guiaEl.innerHTML = resumenGuiaHtml(c, meta) + siguientesHtml(c, op.icono, r.principal) + equipoGuiaHtml(c, op.icono, desmarcadasGuia, r.fichas?.unicos);
-    const secEq = guiaEl.querySelector<HTMLDetailsElement>('[data-guia-plegado="equipo"]');
-    if (secEq) secEq.open = true;
-    void rellenarCambios(guiaEl, op.calcularCambiosGuia, () => clave === claveGuiaPintada, (el, { pieza }) => {
-      const donde = el.closest('li');
-      const i = Number(donde?.querySelector<HTMLElement>('[data-guia-pieza]')?.dataset.guiaPieza);
+    void rellenarCambios(raiz, op.calcularCambiosGuia, () => clave === claveGuiaPintada, (el, { pieza }) => {
+      const donde = el.closest<HTMLElement>('li, [data-guia-card], [data-pj-guia-hueco]');
+      const i = Number(donde?.dataset.guiaCard ?? donde?.dataset.pjGuiaHueco ?? donde?.querySelector<HTMLElement>('[data-guia-pieza]')?.dataset.guiaPieza);
       if (!pieza || !donde || !c.equipo[i]) return;
       montadasGuia.set(i, pieza);
       const frente = donde.querySelector('[data-guia-frente]');
@@ -2033,6 +3665,7 @@ export function crearPersonaje(
       ? `<div class="panel pj-stats-panel"><p class="c-muted">${esc(mensaje)}</p></div>`
       : '';
     equipoEl.innerHTML = cuerpo;
+    if (herramientasColEl) herramientasColEl.innerHTML = '';
     skillsEl.innerHTML = cuerpo;
     arbolEl.innerHTML = cuerpo;
     if (optimizadorEl) optimizadorEl.innerHTML = cuerpo;
@@ -2061,6 +3694,8 @@ export function crearPersonaje(
       claveGuiaPintada = '';
       montadasGuia.clear();
       desmarcadasGuia.clear();
+      piezaGuiaSel = -1;
+      setGuia = 1;
       if (datos) {
         pintarEquipo();
         pintarSkills();
@@ -2081,6 +3716,8 @@ export function crearPersonaje(
       claveGuiaPintada = `${guiaElegida}:${Date.now()}`;
       montadasGuia.clear();
       desmarcadasGuia.clear();
+      piezaGuiaSel = -1;
+      setGuia = 1;
       if (datos) {
         pintarEquipo();
         pintarSkills();
@@ -2125,150 +3762,19 @@ export function crearPersonaje(
     void cargarGuiaActiva();
   }
 
-  // Eventos de cabecera
-  selectorEl.addEventListener('change', () => {
-    const ruta = selectorEl.value;
-    if (ruta) void op.seleccionarBuild(ruta);
-  });
-
-  borrarBuildBtn.addEventListener('click', async () => {
-    const est = op.estadoBuilds();
-    const actual = est.builds.find((b) => b.ruta === est.buildActiva);
-    if (!actual?.pegada) return;
-    borrarBuildBtn.disabled = true;
-    try {
-      await op.borrarBuild(actual.ruta);
-    } catch (e) {
-      importEstado.textContent = e instanceof Error ? e.message : String(e);
-      importEstado.hidden = false;
-      importForm.hidden = false;
-    } finally {
-      borrarBuildBtn.disabled = false;
-    }
-  });
-
-  guiaSelectEl.addEventListener('change', () => seleccionarGuia(guiaSelectEl.value));
-
+  // Eventos de cabecera: Builds, Loadouts y Guías se gestionan desde sus desplegables y modales.
   releerBtn.addEventListener('click', async () => {
     releerBtn.disabled = true;
     releerBtn.classList.add('is-girando');
     try {
-      const msg = await op.releer();
-      importEstado.textContent = msg;
-      importEstado.hidden = false;
+      await op.releer();
       claveLeida = '';
       await actualizar(true);
-    } catch (e) {
-      importEstado.textContent = e instanceof Error ? e.message : String(e);
-      importEstado.hidden = false;
+    } catch {
+      /* si falla la lectura, se ve el aviso en cabecera */
     } finally {
       releerBtn.disabled = false;
       releerBtn.classList.remove('is-girando');
-    }
-  });
-
-  const abrirImportar = (abrir: boolean, modo?: 'build' | 'guia') => {
-    const est = op.estadoBuilds();
-    if (abrir) {
-      const puedeGuia = Boolean(est.instalado && est.buildActiva && (op.importarGuiaCodigo || op.importarGuia));
-      importModo = modo ? (modo === 'guia' && puedeGuia ? 'guia' : 'build') : (tabActual === 'guia' && puedeGuia ? 'guia' : 'build');
-      sincronizarModoImport();
-    }
-    importAbierto = abrir;
-    importForm.hidden = !abrir;
-    if (abrir) {
-      importEstado.hidden = true;
-      importCodigo.focus();
-    }
-  };
-  toggleImportBtn.addEventListener('click', () => abrirImportar(!importAbierto));
-  importCancel.addEventListener('click', () => abrirImportar(false));
-
-  importTabBuild.addEventListener('click', () => {
-    importModo = 'build';
-    importEstado.hidden = true;
-    sincronizarModoImport();
-    importCodigo.focus();
-  });
-  importTabGuia.addEventListener('click', () => {
-    importModo = 'guia';
-    importEstado.hidden = true;
-    sincronizarModoImport();
-    importCodigo.focus();
-  });
-
-  importNombre.addEventListener('paste', (e) => {
-    const pegado = e.clipboardData?.getData('text') ?? '';
-    if (!pareceCodigo(pegado)) return;
-    e.preventDefault();
-    importCodigo.value = pegado;
-    importCodigo.focus();
-  });
-
-  importForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const codigo = importCodigo.value.trim();
-    if (!codigo) {
-      importEstado.textContent = tx('Pega un código de PoB2 / poe.ninja o un enlace de pobb.in / pastebin.com.');
-      importEstado.hidden = false;
-      return;
-    }
-    importBtn.disabled = true;
-    importEstado.hidden = false;
-    if (importModo === 'guia' && op.importarGuiaCodigo) {
-      importEstado.textContent = tx('Importando personaje como guía…');
-      try {
-        const nueva = await op.importarGuiaCodigo(importNombre.value.trim(), codigo);
-        guiasLista = [...guiasLista.filter((g) => g.archivo !== nueva.archivo), nueva]
-          .sort((a, b) => a.nombre.toLowerCase().localeCompare(b.nombre.toLowerCase()));
-        importCodigo.value = '';
-        importNombre.value = '';
-        importEstado.textContent = tx`Personaje «${nueva.nombre}» importado como guía.`;
-        if (tabActual !== 'guia') op.irASubtab('guia');
-        seleccionarGuia(nueva.archivo);
-      } catch (err) {
-        importEstado.textContent = err instanceof Error ? err.message : String(err);
-      } finally {
-        importBtn.disabled = false;
-      }
-      return;
-    }
-    importEstado.textContent = tx('Importando build…');
-    try {
-      const mantener = Boolean(op.estadoBuilds().buildActiva && importMantener.checked);
-      const msg = await op.pegarCodigo(importNombre.value.trim(), codigo, mantener);
-      importCodigo.value = '';
-      importNombre.value = '';
-      importEstado.textContent = msg;
-      claveLeida = '';
-      await actualizar(true);
-    } catch (err) {
-      importEstado.textContent = err instanceof Error ? err.message : String(err);
-    } finally {
-      importBtn.disabled = false;
-    }
-  });
-
-  importGuiaBtn.addEventListener('click', () => guiaArchivo.click());
-  guiaArchivo.addEventListener('change', async () => {
-    const archivo = guiaArchivo.files?.[0];
-    guiaArchivo.value = '';
-    if (!archivo || !op.importarGuia) return;
-    importGuiaBtn.disabled = true;
-    errorGuia = '';
-    importEstado.textContent = tx('Importando guía…');
-    importEstado.hidden = false;
-    try {
-      const nueva = await op.importarGuia(await archivo.text(), archivo.name);
-      guiasLista = [...guiasLista.filter((g) => g.archivo !== nueva.archivo), nueva]
-        .sort((a, b) => a.nombre.toLowerCase().localeCompare(b.nombre.toLowerCase()));
-      importEstado.textContent = tx`Guía «${nueva.nombre}» importada y elegida en Guía.`;
-      if (tabActual !== 'guia') op.irASubtab('guia');
-      seleccionarGuia(nueva.archivo);
-    } catch (err) {
-      importEstado.textContent = err instanceof Error ? err.message : String(err);
-    } finally {
-      importGuiaBtn.disabled = false;
     }
   });
 
@@ -2277,11 +3783,11 @@ export function crearPersonaje(
     const t = e.target as HTMLElement | null;
     if (!t) return;
     if (t.closest('[data-pj-abrir-importar]')) {
-      abrirImportar(true, 'build');
+      abrirModalBuilds();
       return;
     }
     if (t.closest('[data-pj-abrir-importar-guia]')) {
-      abrirImportar(true, 'guia');
+      abrirModalGuias();
       return;
     }
     const btnElegirGuia = t.closest<HTMLButtonElement>('[data-pj-elegir-guia]');
@@ -2320,6 +3826,31 @@ export function crearPersonaje(
     if (btnSet && datos) {
       setActivo = Number(btnSet.dataset.pjSet) || 1;
       pintarEquipo();
+      return;
+    }
+    // Cerrar modal de pieza de guía (botón × o clic fuera)
+    if (t.closest('[data-pj="guia-pieza-cerrar"]') || t.matches('[data-pj="guia-pieza-modal"]')) {
+      elegirPiezaGuia(-1);
+      return;
+    }
+    // Inventario de la guía: elegir pieza (abre modal), set de armas y vista
+    const btnGuiaHueco = t.closest<HTMLButtonElement>('[data-pj-guia-hueco]');
+    if (btnGuiaHueco) {
+      const i = Number(btnGuiaHueco.dataset.pjGuiaHueco);
+      elegirPiezaGuia(i === piezaGuiaSel ? -1 : i);
+      return;
+    }
+    const btnGuiaSet = t.closest<HTMLButtonElement>('[data-pj-guia-set]');
+    if (btnGuiaSet) {
+      setGuia = Number(btnGuiaSet.dataset.pjGuiaSet) || 1;
+      pintarInventarioGuia();
+      return;
+    }
+    const btnGuiaModo = t.closest<HTMLButtonElement>('[data-pj-guia-modo]');
+    if (btnGuiaModo) {
+      modoGuia = btnGuiaModo.dataset.pjGuiaModo === 'lista' ? 'lista' : 'doll';
+      try { localStorage.setItem(CLAVE_MODO_GUIA, modoGuia); } catch { /* noop */ }
+      pintarInventarioGuia();
       return;
     }
     const btnModo = t.closest<HTMLButtonElement>('[data-pj-modo-equipo]');
@@ -2385,14 +3916,15 @@ export function crearPersonaje(
       op.elegirHuecoComparado(btnCmpHueco.dataset.pjCmpHueco!);
       return;
     }
-    // Clic en una pieza equipada o joya -> seleccionar en Buscar mejora (volver a pulsarla la deselecciona)
+    // Clic en una pieza equipada o joya -> abrir modal de Upgrade / Buscar mejora para ese hueco
     const btnElegir = t.closest<HTMLButtonElement>('[data-pj-elegir]');
     if (btnElegir) {
       const hueco = btnElegir.dataset.pjElegir!;
       ficha.cerrar();
-      huecoSeleccionado = hueco === huecoSeleccionado ? '' : hueco;
+      huecoSeleccionado = hueco;
       pintarEquipo();
-      op.buscarMejoraEnHueco(huecoSeleccionado);
+      op.buscarMejoraEnHueco(hueco);
+      abrirModalMejora();
       return;
     }
     // Clic en Frasco o Charm -> ficha PoE2 solo lectura
@@ -2442,12 +3974,8 @@ export function crearPersonaje(
         else set.add(clave);
         if (set.size) desmarcadasGuia.set(idx, set);
         else desmarcadasGuia.delete(idx);
-        const excluido = set.has(clave);
-        btnSelGuia.classList.toggle('is-sin', excluido);
-        btnSelGuia.setAttribute('aria-pressed', String(excluido));
-        btnSelGuia.title = excluido
-          ? tx('Pulsa para volver a incluir en la búsqueda en Trade')
-          : tx('Pulsa para tachar y excluir de la búsqueda en Trade');
+        marcarSelGuia(btnSelGuia, set.has(clave));
+        if (idx === piezaGuiaSel) buscarGuia?.alternar(clave, !set.has(clave));
       }
       return;
     }
@@ -2471,6 +3999,14 @@ export function crearPersonaje(
         btnTradeGuia.disabled = true;
         const desmarcadas = desmarcadasGuia.get(idx);
         void op.buscarPiezaGuia(pieza, desmarcadas ? { desmarcadas } : undefined).finally(() => { btnTradeGuia.disabled = false; });
+      }
+      return;
+    }
+    const btnOptSup = t.closest<HTMLButtonElement>('[data-pj-opt-sup]');
+    if (btnOptSup && resultadoOpt) {
+      const sup = resultadoOpt.supports[Number(btnOptSup.dataset.pjOptSup)];
+      if (sup) {
+        ficha.alternar(btnOptSup, fichaGemaHtml(sup.nombre, sup.ficha, urlGema(sup.nombre, sup.iconoRuta), sup.color));
       }
       return;
     }
@@ -2541,6 +4077,10 @@ export function crearPersonaje(
     img.remove();
   }, true);
 
+  guiaEl.addEventListener('error', (e) => {
+    if (e.target instanceof HTMLImageElement) e.target.remove();
+  }, true);
+
   arbolEl.addEventListener('input', (e) => {
     const input = (e.target as HTMLElement | null)?.closest<HTMLInputElement>('[data-pj="arbol-buscar"]');
     if (!input || !datos || guiaActual) return;
@@ -2561,9 +4101,16 @@ export function crearPersonaje(
   if (typeof window !== 'undefined') {
     window.addEventListener('focus', () => { if (visible()) void actualizarListaGuias(); });
     document.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape' || !visible() || tabActual !== 'equipo' || !huecoSeleccionado) return;
+      if (e.key !== 'Escape' || !visible()) return;
+      if (mejoraModalEl && !mejoraModalEl.hidden) {
+        cerrarModalMejora();
+        return;
+      }
+      const enGuia = tabActual === 'guia' && piezaGuiaSel >= 0;
+      if (!enGuia && (tabActual !== 'equipo' || !huecoSeleccionado)) return;
       if (document.querySelector(':popover-open, #cmd-palette-backdrop:not([hidden])')) return;
       if (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement || document.activeElement instanceof HTMLSelectElement) return;
+      if (enGuia) { elegirPiezaGuia(-1); return; }
       huecoSeleccionado = '';
       pintarEquipo();
       op.buscarMejoraEnHueco('');
@@ -2612,14 +4159,55 @@ export function crearPersonaje(
         pintarVacio(tx('No hay ninguna build activa en PoB2.'));
         return;
       }
+      const cambioBuild = clave !== claveLeida;
       datos = res;
       claveLeida = clave;
       impactoEquipo = null;
       claveImpacto = '';
       resultadoOpt = null;
       claveOpt = '';
+      if (cambioBuild) {
+        simSeq++;
+        simulacion = null;
+        simulando = false;
+        huecoSeleccionado = '';
+        huecoInvSeleccionado = '';
+        filtroInv = '';
+        errorHerramientas = '';
+        loadoutActivoId = 'default';
+        itemsOverrideActivos = {};
+        escenario = cargarEscenarioPersistido(est.buildActiva);
+      }
+      if (op.leerItemsOverride) {
+        try {
+          const ov = await op.leerItemsOverride();
+          if (turno !== seq) return;
+          itemsOverrideActivos = ov && typeof ov === 'object' ? { ...ov } : {};
+          if (Object.keys(escenario.cambios).length === 0 && Object.keys(itemsOverrideActivos).length > 0) {
+            let migrado = crearEscenarioVacio();
+            for (const [h, txt] of Object.entries(itemsOverrideActivos)) {
+              const p = parsearTextoItemInventario(txt, h);
+              migrado = aplicarCambioEscenario(migrado, h, {
+                accion: 'equipar',
+                piezaId: `mig-${h}`,
+                texto: txt,
+                nombre: p?.nombre ?? traducirHueco(h),
+                base: p?.base,
+                rareza: p?.rareza,
+              });
+            }
+            escenario = migrado;
+            guardarEscenarioPersistido(est.buildActiva, escenario);
+          }
+        } catch {
+          /* mantener estado actual */
+        }
+      }
       setActivo = Math.min(Math.max(1, res.setActivo || 1), Math.max(1, res.sets || 1));
       pintarDatos();
+      if (Object.keys(escenario.cambios).length > 0) {
+        void simularEscenarioActual();
+      }
       void actualizarListaGuias(true);
       void cargarImpactoEquipo(true);
       if (tabActual === 'optimizador') void cargarOptimizador(true);
@@ -2657,11 +4245,24 @@ export function crearPersonaje(
       if (datos) pintarEquipo();
     },
     mostrarComparacion(comp: ComparacionStats | null) {
+      // Se repite al repintar: solo un item distinto le quita el sitio a la prueba activa.
+      if (comp && comp.itemNombre !== comparacionActual?.itemNombre) pruebaMasReciente = false;
       comparacionActual = comp;
       if (datos) pintarStats();
     },
+    agregarAlCarrito(entrada: Omit<CandidatoCarrito, 'id' | 'huella' | 'agregadoEn'>): boolean {
+      const b = buildActualClave();
+      if (!b || !entrada.texto) return false;
+      const lista = agregarCandidatoCarrito(cargarCandidatosCarrito(b), entrada);
+      const ok = guardarCandidatosCarrito(b, lista);
+      tabHerramientas = 'carrito';
+      if (datos) pintarHerramientas();
+      return ok;
+    },
     refrescarIconos() {
-      if (datos && visible()) pintarEquipo();
+      if (!datos || !visible()) return;
+      pintarEquipo();
+      pintarInventarioGuia();
     },
   };
 }

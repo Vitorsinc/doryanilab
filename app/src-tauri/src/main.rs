@@ -11,6 +11,7 @@ mod actualizar;
 mod archivos;
 mod arranque;
 mod captura;
+mod captura_wgc;
 mod chat;
 mod guias;
 mod idioma;
@@ -31,6 +32,7 @@ mod sistema;
 mod stash;
 mod tapado;
 mod teclas;
+mod timeless;
 mod ventana;
 
 use std::collections::HashMap;
@@ -1007,6 +1009,7 @@ fn vigilar_libro(app: AppHandle) {
         }
         *hover = None;
     };
+    let mut panel_tapaba = false;
     thread::spawn(move || loop {
         // Con el altar de Ritual abierto comprobamos el hover cada 250 ms para resolver «?» al instante.
         let espera = match &puesto {
@@ -1035,7 +1038,11 @@ fn vigilar_libro(app: AppHandle) {
             continue;
         };
         // Si el panel del overlay está abierto, no escaneamos encima (taparía celdas y generaría falsos positivos).
-        if estado.panel.lock().unwrap().visible {
+        let panel_abierto = estado.panel.lock().unwrap().visible;
+        if std::mem::replace(&mut panel_tapaba, panel_abierto) != panel_abierto {
+            logs::debug("rust/lectura", if panel_abierto { "Panel abierto: lectura en pausa" } else { "Panel cerrado: lectura activa" });
+        }
+        if panel_abierto {
             continue;
         }
         let visibles = GENERACION_ETIQUETAS.load(Ordering::SeqCst);
@@ -1165,6 +1172,7 @@ fn vigilar_libro(app: AppHandle) {
                         }
                         None => l,
                     };
+                    logs::debug("rust/libro", &format!("Libro de runas detectado ({} líneas leídas)", l.lineas.len()));
                     mostrar_etiquetas(&app, rect, l.firma.clone(), OrigenEtiquetas::Libro);
                     puesto = Some((OrigenEtiquetas::Libro, l.firma, GENERACION_ETIQUETAS.load(Ordering::SeqCst)));
                     let _ = app.emit("runeshape-leido", CapturaTexto { ancho: rect.2 as usize, alto: rect.3 as usize, lineas: l.lineas });
@@ -2260,6 +2268,17 @@ fn abrir_url(url: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Activa o desactiva el backend opcional WGC (con respaldo automático a GDI) y devuelve si WGC está soportado.
+#[tauri::command]
+fn configurar_captura_backend(backend: String) -> bool {
+    let wgc = backend.eq_ignore_ascii_case("wgc");
+    sistema::set_usar_wgc(wgc);
+    if !wgc {
+        captura_wgc::cerrar();
+    }
+    captura_wgc::disponible()
+}
+
 fn main() {
     // Proceso hijo de «¿Me mejora?»: ejecuta PoB2 sin interfaz y no abre ninguna ventana.
     if std::env::args().nth(1).as_deref() == Some(pob::ARG_TRABAJADOR) {
@@ -2540,12 +2559,15 @@ fn main() {
             pob::pob_reiniciar,
             pob::pob_delta,
             pob::pob_craft,
+            pob::pob_fichas_gema,
             pob::pob_delta_trade,
             pob::pob_huecos,
             pob::pob_personaje,
             pob::pob_impacto_equipo,
             pob::pob_impacto_gema,
             pob::pob_optimizador,
+            pob::pob_evaluar_conjunto,
+            pob::pob_simular_equipo,
             guias::guias_listar,
             guias::guia_importar,
             guias::guia_importar_codigo,
@@ -2565,9 +2587,16 @@ fn main() {
             pob_calculo::pob_calculo,
             pob_calculo::pob_calculo_guardar,
             pob_calculo::pob_calculo_copiar,
+            timeless::timeless_sockets,
+            timeless::timeless_notables,
+            timeless::timeless_detectar,
+            timeless::timeless_resolver,
+            timeless::timeless_rankear,
+            timeless::timeless_rankear_build,
             registro::zona_actual,
             archivos::archivos_locales,
             registro::sesion_actual,
+            registro::sesiones_registro,
             ocultar,
             configurar,
             usar_teclado,
@@ -2583,6 +2612,7 @@ fn main() {
             configurar_idioma,
             abrir_capturas,
             captura::leer_captura,
+            configurar_captura_backend,
             mostrar_etiquetas_pozo,
             ritual::ritual_icono,
             ritual::ritual_leer_cache,

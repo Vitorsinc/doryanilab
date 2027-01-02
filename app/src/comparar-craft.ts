@@ -16,7 +16,13 @@ export interface PiezaEquipada {
 }
 
 /** Item del emulador tal como lo recibe PoB2 (`pob_craft`). */
-export interface CraftPob { base: string; nivel: number; lineas: string[] }
+export interface CraftPob {
+  base: string;
+  nivel: number;
+  lineas: string[];
+  /** El implícito elegido, en las bases que dan uno de varios. */
+  variante?: string;
+}
 
 export interface RangoValor { min: number; max: number }
 

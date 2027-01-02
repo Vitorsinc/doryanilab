@@ -2,10 +2,14 @@
 
 DoryaniLab es una herramienta de escritorio para Path of Exile 2 (Windows 10/11, Tauri 2: Rust en `app/src-tauri/`, TypeScript en `app/src/`, licencia GPL-3.0). Plan en `docs/plan.md`; instalación y uso en `docs/instalacion.md`.
 
-## Coordinas tú desde Antigravity
-- **Lee primero `.colab/relevo.md`**: estado, normas de Vitor y pendientes.
-- Coordinas, escribes código, lo revisas y pasas las comprobaciones. Vitor es el dueño del proyecto y decide.
-- **No hace falta usar `.colab/tablero.md`**: el trabajo va por Antigravity + Smart Router (`writer_lock` gestiona los bloqueos). Antes de editar, revisa `git status` por si hubiera cambios sin commitear de una sesión puntual de Claude o Codex; si los hay, no los pises y avisa a Vitor.
+## Tu papel
+- Coordina Claude desde Claude Code (`CLAUDE.md`). Smart Router ya no se usa.
+- **Si te llaman con `agy -p`**, solo lees: no edites archivos, no arranques la app y no llames a otras IAs. Responde a lo que se pregunta, con archivo y línea, y di qué no has podido comprobar.
+
+## Cuando Vitor trabaja contigo en Antigravity
+- **Lee primero `.colab/relevo.md`**: estado, normas de Vitor y pendientes. Si existe `.colab/plan-actual.md`, continúa desde ahí.
+- En esa sesión escribes código, lo revisas y pasas las comprobaciones. Vitor es el dueño del proyecto y decide.
+- **No hace falta usar `.colab/tablero.md`**: trabaja una sola IA a la vez. Antes de editar, revisa `git status` por si hubiera cambios sin commitear de Claude o Codex; si los hay, no los pises y avisa a Vitor.
 - Lo delicado (arquitectura, seguridad, migraciones) consúltalo con Vitor antes de hacerlo.
 
 ## Reglas del proyecto

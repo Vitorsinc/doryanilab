@@ -6,6 +6,7 @@ import './emulador-vista.css';
 import type { RespuestaModsPob } from '../crafteo';
 import { claseDeBase } from '../bases';
 import { compararCraft, type CraftPob, type FilaCraft, type PiezaEquipada } from '../comparar-craft';
+import { varianteElegida } from '../variantes';
 import {
   aplicar,
   cupoLado,
@@ -68,6 +69,8 @@ export interface ControladorEmulador {
   mostrar(mods: RespuestaModsPob | null): void;
   /** Lo que se lleva puesto en los huecos del item; null si aún no se sabe o no va en un hueco fijo. */
   ponerEquipado(piezas: PiezaEquipada[] | null): void;
+  /** Recalcula y repinta: ha cambiado algo de fuera, como la variante de la base. */
+  refrescar(): void;
 }
 
 export type MenuEmulador = 'omen' | 'material';
@@ -610,7 +613,7 @@ export function crearEmulador(
   function programarCalculo(): void {
     if (!opciones.calcular) return;
     const craft: CraftPob | null = equipado?.length && modsActual && estado
-      ? { base: modsActual.base, nivel: estado.nivelItem, lineas: estado.mods.flatMap((m) => lineasConCalidad(m, estado!.catalizador)) }
+      ? { base: modsActual.base, nivel: estado.nivelItem, variante: varianteElegida(modsActual.base), lineas: estado.mods.flatMap((m) => lineasConCalidad(m, estado!.catalizador)) }
       : null;
     const clave = craft ? JSON.stringify(craft) : '';
     if (clave === claveCalculo) return;
@@ -779,6 +782,7 @@ export function crearEmulador(
   pintar();
 
   return {
+    refrescar: pintar,
     ponerEquipado(piezas: PiezaEquipada[] | null): void {
       equipado = piezas;
       claveCalculo = ''; // puede haber cambiado la build

@@ -4,7 +4,9 @@ import {
   abreviarNumero,
   type DatosPersonaje,
   desgloseStatHtml,
+  equipoGuiaInventarioHtml,
   equipoHtml,
+  estadoPiezaGuia,
   guiaPiezaSeleccionadaHtml,
   impactoGemaHtml,
   nodosArbolPersonaje,
@@ -13,6 +15,7 @@ import {
   resumenGuiaHtml,
   skillsHtml,
   statsHtml,
+  comparacionVisible,
 } from './personaje-vista';
 
 const MUESTRA: DatosPersonaje = {
@@ -299,6 +302,50 @@ describe('personaje-vista', () => {
     expect(resumen).toContain('1 / 2');
   });
 
+  it('pinta el equipo de la guía como inventario o lista y el detalle de la pieza elegida', () => {
+    const vacia = { mods: [], notas: [] };
+    const comp: ComparacionGuia = {
+      nivel: 92, otraAscendencia: false, desconocidas: 0, skills: [], siguiente: [],
+      pasivas: { total: 0, iguales: 0, faltan: [], sobran: [], otroSet: [], masAdelante: 0 },
+      equipo: [
+        { ...vacia, hueco: 'Helmet', unico: 'Crown of Eyes', tengo: true },
+        { ...vacia, hueco: 'Weapon 1', base: 'Dualstring Bow', mods: [{ texto: '+30 to Dexterity', estado: 'menos' }], puesta: { hueco: 'Weapon 1', nombre: 'Storm Song', mods: ['+10 to Dexterity'] } },
+        { ...vacia, hueco: 'Weapon 1 Swap', unico: 'Wind Ripper', tengo: false },
+        { ...vacia, hueco: 'Ring 1', base: 'Ruby Ring', puesta: { hueco: 'Ring 2', base: 'Ruby Ring' } },
+        { ...vacia, hueco: 'Ring 2', base: 'Sapphire Ring', puesta: { hueco: 'Ring 1', base: 'Ruby Ring' } },
+        { ...vacia, hueco: 'Jewel 1', base: 'Emerald' },
+      ],
+    };
+    expect(comp.equipo.map((p) => estadoPiezaGuia(p))).toEqual(['igual', 'mejora', 'falta', 'igual', 'mejora', 'falta']);
+
+    const set1 = equipoGuiaInventarioHtml(comp, { seleccionada: 1 });
+    expect(set1).toContain('pj-doll-slot pj-doll-weapon1 is-selected');
+    expect(set1).toContain('pj-doll-guia is-ok');
+    expect(set1).toContain('pj-doll-guia is-todo');
+    expect(set1).toContain('data-pj-guia-set="2"');
+    expect(set1).toContain('Joyas y otras piezas');
+    expect(set1).not.toContain('Wind Ripper');
+    expect(set1).not.toContain('data-pj-elegir=');
+
+    const set2 = equipoGuiaInventarioHtml(comp, { set: 2 });
+    expect(set2).toContain('Wind Ripper');
+    expect(set2).toContain('pj-doll-guia is-falta');
+    expect(set2).not.toContain('Dualstring Bow');
+
+    const lista = equipoGuiaInventarioHtml(comp, { modo: 'lista' });
+    for (const nombre of ['Wind Ripper', 'Dualstring Bow', 'Emerald']) expect(lista).toContain(nombre);
+    expect(lista).toContain('data-guia-cambio=');
+
+    const arco = guiaPiezaSeleccionadaHtml('Weapon 1', comp, undefined, undefined, {
+      indice: 1, interactiva: true, desmarcadas: new Set(['mod:+30 to Dexterity']),
+    });
+    for (const attr of ['data-guia-card="1"', 'data-guia-craft="1"', 'data-guia-trade="1"', 'guia-sel is-sin']) expect(arco).toContain(attr);
+    // Con los anillos cruzados, manda la posición y no el hueco de lo que llevas.
+    const anillo = guiaPiezaSeleccionadaHtml('Ring 2', comp, undefined, undefined, { indice: 4, interactiva: true });
+    expect(anillo).toContain('Sapphire Ring');
+    expect(anillo).toContain('Llevas: Ruby Ring');
+  });
+
   it('muestra sockets y runas engarzadas sobre los items del inventario', () => {
     const conRunas: DatosPersonaje = {
       ...MUESTRA,
@@ -466,12 +513,11 @@ describe('personaje-vista', () => {
     } as unknown as ComparacionGuia;
 
     const juego = resumenGuiaHtml(comp, { archivo: 'ronarray.build', nombre: 'Ronarray', autor: 'Ronarray', importada: false });
-    expect(juego).toContain('Importar guía');
-    expect(juego).not.toContain('data-pj-borrar-guia');
+    expect(juego).toContain('Ronarray');
+    expect(juego).not.toContain('Importada');
 
     const imp = resumenGuiaHtml(comp, { archivo: 'importada:dualdarth.build', nombre: 'DualDarth', importada: true });
     expect(imp).toContain('Importada');
-    expect(imp).toContain('data-pj-borrar-guia="importada:dualdarth.build"');
 
     const pob = resumenGuiaHtml(comp, {
       archivo: 'importada:TopCyclone.xml',
@@ -482,6 +528,14 @@ describe('personaje-vista', () => {
     });
     expect(pob).toContain('Personaje PoB2');
     expect(pob).toContain('Deadeye · Nv. 95');
-    expect(pob).toContain('data-pj-borrar-guia="importada:TopCyclone.xml"');
+  });
+});
+
+describe('comparacionVisible', () => {
+  it('la prueba activa no queda tapada por un item copiado antes', () => {
+    expect(comparacionVisible('copiado', 'prueba', true)).toBe('prueba');
+    expect(comparacionVisible('copiado', 'prueba', false)).toBe('copiado');
+    expect(comparacionVisible('copiado', null, true)).toBe('copiado');
+    expect(comparacionVisible(null, 'prueba', false)).toBe('prueba');
   });
 });

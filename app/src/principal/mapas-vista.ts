@@ -16,6 +16,8 @@ import {
   type MapaGuardado,
   type RangoHistorico,
 } from '../historico-mapas';
+import { borrarSesion, cambiarSesiones, exportarSesionesCsv, leerSesiones, sesionesDeRango } from '../historico-sesiones';
+import { htmlSesiones } from './sesiones-vista';
 import {
   buscarModsMapa,
   categoriasPatronesMapa,
@@ -26,7 +28,6 @@ import {
   formatearPropiedadesMapa,
   guardarPresetsMapa,
   idsPeligroPorDefecto,
-  leerLimiteBuscador,
   leerMapa,
   leerPresetsMapa,
   modsDePatron,
@@ -35,7 +36,6 @@ import {
   patronesEvitables,
   resumenEvaluacionMapa,
   simboloVeredictoMapa,
-  textosBuscadorStash,
   type EvaluacionMapa,
   type InfoMapa,
 } from '../mapas';
@@ -51,6 +51,8 @@ import {
   type MapaSesion,
 } from '../sesion';
 import type { Item } from '../item';
+import { detectarModsValiososTablet, type TipoTablet } from '../tablets';
+import { iniciarRegexVista } from './regex-vista';
 import './mapas-vista.css';
 
 type DatosSesionRust = Parameters<typeof resumirSesion>[0];
@@ -168,6 +170,7 @@ export interface ControladorVistaMapas {
   renderChequeoMapa: () => void;
   renderVistaMapasReal: () => void;
   renderHistorico: () => void;
+  abrirRegexTablet: (tipo: TipoTablet) => void;
 }
 
 export function iniciarVistaMapas(ctx: ContextoVistaMapas): ControladorVistaMapas {
@@ -178,7 +181,8 @@ export function iniciarVistaMapas(ctx: ContextoVistaMapas): ControladorVistaMapa
   let ordenSesion: DireccionOrden<OrdenSesionCol> = { col: 'inicio', dir: 'desc' };
   let lootAbierto: string | null = null;
 
-  let historicoPor: 'nombre' | 'nivel' = 'nombre';
+  let historicoPor: 'sesion' | 'nombre' | 'nivel' = 'sesion';
+  let sesionAbierta: string | null = null;
   let historicoRango: RangoHistorico = 'todo';
   let historicoSoloFiables = false;
   let ordenHistorico: DireccionOrden<OrdenHistoricoCol> = { col: 'netoHora', dir: 'desc' };
@@ -265,31 +269,13 @@ export function iniciarVistaMapas(ctx: ContextoVistaMapas): ControladorVistaMapa
       .join('') || `<div class="c-muted">${tx`Ningún mod coincide.`}</div>`;
   }
 
-  function renderBuscadorStash() {
-    const caja = document.getElementById('mapas-buscador-textos');
-    if (!caja) return;
-    const limite = leerLimiteBuscador(ctx.leerAjustesOverlay().limiteBuscadorStash);
-    const sel = document.getElementById('mapas-buscador-limite') as HTMLSelectElement | null;
-    if (sel) sel.value = String(limite);
-    const textos = textosBuscadorStash(ctx.getMapasPeligro(), limite);
-    const aviso = textos.length > 1
-      ? `<div class="mapas-buscador-aviso">${tx`Dividido en ${textos.length} bloques por el límite de ${limite} caracteres.`}</div>`
-      : '';
-    caja.innerHTML = textos.length
-      ? textos.map((t, i) => `<div class="mapas-buscador-texto">
-          <code>${ctx.escHtml(t)}</code>
-          <span class="mapas-buscador-len">${t.length}/${limite}</span>
-          ${textos.length > 1 ? `<span class="c-muted num">${i + 1}/${textos.length}</span>` : ''}
-          <button type="button" class="btn-link" data-copiar-stash="${ctx.escHtml(t)}">${tx`Copiar`}</button>
-        </div>`).join('') + aviso
-      : `<div class="c-muted">${tx`Marca algún mod para crear el texto.`}</div>`;
-  }
+  const regex = iniciarRegexVista(ctx);
 
   function renderAjustesMapas() {
     renderPresets();
     renderCategorias();
     renderChecklistMapas();
-    renderBuscadorStash();
+    regex.render();
   }
 
   function renderChequeoMapa() {
@@ -343,16 +329,20 @@ export function iniciarVistaMapas(ctx: ContextoVistaMapas): ControladorVistaMapa
         ).join('')}</div>`
       : '';
 
+    const esTablet = /tablet/i.test(itemMapa.base ?? '') || /tablet/i.test(itemMapa.clase ?? '');
+    const modsValiososTablet = esTablet ? detectarModsValiososTablet(evMapa.mods.map((m) => m.texto)) : [];
     const modsHtml = evMapa.mods.length
       ? `<div class="mapas-mods-list">${evMapa.mods.map((m) => {
           const evitables = patronesDeMod(m.texto);
           const ids = evitables.map((p) => p.id);
+          const esValioso = modsValiososTablet.some((mv) => new RegExp(mv.regex, 'i').test(m.texto));
           const ayudaBase = m.patrones.map((p) => p.etiqueta).join(' · ') || evitables.map((p) => p.etiqueta).join(' · ');
           const ayuda = ids.length
             ? `${ayudaBase ? `${ayudaBase} · ` : ''}${m.nivel === 'peligro' ? tx('Clic para quitar de Mods a evitar') : tx('Clic para añadir a Mods a evitar')}`
-            : ayudaBase;
+            : esValioso ? tx('Mod valioso de Tablet') : ayudaBase;
           const attrs = ids.length ? ` data-toggle-mod-mapa="${ctx.escHtml(ids.join(','))}" role="button" tabindex="0"` : '';
-          return `<div class="mapas-mod-item is-${m.nivel}${ids.length ? ' es-clicable' : ''}"${attrs}${ayuda ? ` title="${ctx.escHtml(ayuda)}"` : ''}>${ctx.escHtml(m.texto)}</div>`;
+          const estrella = esValioso ? '<span class="mapas-mod-estrella" aria-hidden="true">★</span> ' : '';
+          return `<div class="mapas-mod-item is-${m.nivel}${ids.length ? ' es-clicable' : ''}"${attrs}${ayuda ? ` title="${ctx.escHtml(ayuda)}"` : ''}>${estrella}${ctx.escHtml(m.texto)}</div>`;
         }).join('')}</div>`
       : `<div class="empty-item-box" style="padding: 12px;">${itemMapa.sinIdentificar ? tx('Identifica el mapa para ver sus mods.') : tx('Sin mods de mapa.')}</div>`;
 
@@ -461,7 +451,22 @@ export function iniciarVistaMapas(ctx: ContextoVistaMapas): ControladorVistaMapa
     const liga = ctx.esTauri ? ctx.ligaMapas() : '';
     const primaria = ctx.esTauri ? ctx.primariaMapas() : 'divine';
     const ligaEl = document.getElementById('mapas-historico-liga');
-    if (ligaEl) ligaEl.textContent = liga;
+    // Las sesiones no se separan por liga: la de cada una sale en su detalle.
+    if (ligaEl) ligaEl.textContent = historicoPor === 'sesion' ? '' : liga;
+
+    if (historicoPor === 'sesion') {
+      cuerpo.innerHTML = htmlSesiones(sesionesDeRango(leerSesiones(), historicoRango), historicoRango, sesionAbierta, {
+        local: ctx.local,
+        escHtml: ctx.escHtml,
+        precioConIcono: ctx.precioConIcono,
+        formatearLoot: ctx.formatearLoot,
+        conSignoLoot,
+        claseSigno: ctx.claseSigno,
+        fmtComma: ctx.fmtComma,
+        enActual: (valor, de) => (de === primaria ? valor : ctx.divisasMapas()?.aPrimaria(valor, de)),
+      });
+      return;
+    }
 
     const historico = leerHistorico();
     const res = resumenHistorico(historico, liga, primaria, historicoRango);
@@ -781,22 +786,6 @@ export function iniciarVistaMapas(ctx: ContextoVistaMapas): ControladorVistaMapa
     ctx.showToast(tx('Mods de mapa a evitar restablecidos por defecto.'));
   });
 
-  document.getElementById('mapas-buscador-textos')?.addEventListener('click', (e) => {
-    const b = e.target instanceof Element ? e.target.closest('[data-copiar-stash]') : null;
-    if (!b) return;
-    navigator.clipboard.writeText(b.getAttribute('data-copiar-stash') ?? '').then(
-      () => ctx.showToast(tx('Texto copiado: pégalo en el buscador del stash.')),
-      () => ctx.showToast(tx('No se ha podido copiar.')),
-    );
-  });
-
-  document.getElementById('mapas-buscador-limite')?.addEventListener('change', (e) => {
-    const a = ctx.leerAjustesOverlay();
-    a.limiteBuscadorStash = leerLimiteBuscador((e.target as HTMLSelectElement).value);
-    localStorage.setItem('ajustes', JSON.stringify(a));
-    renderBuscadorStash();
-  });
-
   document.getElementById('mapas-coste-toggle')?.addEventListener('click', () => {
     costeEditorAbierto = !costeEditorAbierto;
     renderVistaMapasReal();
@@ -878,10 +867,27 @@ export function iniciarVistaMapas(ctx: ContextoVistaMapas): ControladorVistaMapa
     renderVistaMapasReal();
   });
 
+  document.getElementById('mapas-sesion-subtabs')?.addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-sesion-subtab]') : null;
+    if (!btn) return;
+    const subtab = btn.dataset.sesionSubtab === 'historico' ? 'historico' : 'actual';
+    const barra = document.getElementById('mapas-sesion-subtabs');
+    barra?.querySelectorAll<HTMLElement>('[data-sesion-subtab]').forEach((b) => {
+      const activo = b.dataset.sesionSubtab === subtab;
+      b.setAttribute('aria-pressed', String(activo));
+      b.setAttribute('aria-selected', String(activo));
+    });
+    const actualEl = document.getElementById('mapas-sesion-actual-panel');
+    const histEl = document.getElementById('mapas-sesion-historico-panel');
+    if (actualEl) actualEl.hidden = subtab !== 'actual';
+    if (histEl) histEl.hidden = subtab !== 'historico';
+    if (subtab === 'historico') renderHistorico();
+  });
+
   document.getElementById('mapas-historico-por')?.addEventListener('click', (e) => {
     const b = e.target instanceof Element ? e.target.closest('[data-historico-por]') : null;
     if (!b) return;
-    historicoPor = (b.getAttribute('data-historico-por') as 'nombre' | 'nivel') || 'nombre';
+    historicoPor = (b.getAttribute('data-historico-por') as typeof historicoPor) || 'sesion';
     if (b.parentElement) {
       for (const otro of b.parentElement.children) otro.classList.toggle('is-active', otro === b);
     }
@@ -891,6 +897,23 @@ export function iniciarVistaMapas(ctx: ContextoVistaMapas): ControladorVistaMapa
   document.getElementById('mapas-historico-body')?.addEventListener('click', (e) => {
     const target = e.target instanceof Element ? e.target : null;
     if (!target) return;
+    const abrir = target.closest('[data-sesion-abrir]');
+    if (abrir) {
+      const inicio = abrir.getAttribute('data-sesion-abrir')!;
+      sesionAbierta = sesionAbierta === inicio ? null : inicio;
+      renderHistorico();
+      (document.querySelector(`[data-sesion-abrir="${CSS.escape(inicio)}"]`) as HTMLElement | null)?.focus();
+      return;
+    }
+    const borrar = target.closest('[data-sesion-borrar]');
+    if (borrar) {
+      cambiarSesiones((h) => borrarSesion(h, borrar.getAttribute('data-sesion-borrar')!));
+      sesionAbierta = null;
+      renderHistorico();
+      ctx.showToast(tx('Sesión quitada del histórico.'));
+      return;
+    }
+
     const rango = target.closest('[data-historico-rango]');
     if (rango) {
       historicoRango = (rango.getAttribute('data-historico-rango') as RangoHistorico) || 'todo';
@@ -908,12 +931,15 @@ export function iniciarVistaMapas(ctx: ContextoVistaMapas): ControladorVistaMapa
     }
     if (target.closest('[data-historico-exportar]')) {
       const liga = ctx.ligaMapas();
-      const csv = exportarHistoricoCsv(leerHistorico(), liga, ctx.primariaMapas());
+      const sesiones = historicoPor === 'sesion';
+      const csv = sesiones
+        ? exportarSesionesCsv(sesionesDeRango(leerSesiones(), historicoRango))
+        : exportarHistoricoCsv(leerHistorico(), liga, ctx.primariaMapas());
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `doryanilab-mapas-${(liga || 'liga').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`;
+      a.download = sesiones ? 'doryanilab-sesiones.csv' : `doryanilab-mapas-${(liga || 'liga').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`;
       a.click();
       URL.revokeObjectURL(url);
       ctx.showToast(tx('Histórico exportado a CSV.'));
@@ -929,10 +955,17 @@ export function iniciarVistaMapas(ctx: ContextoVistaMapas): ControladorVistaMapa
 
   renderHistorico();
 
+  function abrirRegexTablet(tipo: TipoTablet) {
+    const tab = document.querySelector<HTMLButtonElement>('#mapas-subtabs [data-mapas-tab="regex"]');
+    tab?.click();
+    regex.abrirTablet(tipo);
+  }
+
   return {
     renderAjustesMapas,
     renderChequeoMapa,
     renderVistaMapasReal,
     renderHistorico,
+    abrirRegexTablet,
   };
 }

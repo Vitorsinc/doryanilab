@@ -176,7 +176,12 @@ button.btn-primary:hover {
   white-space: nowrap;
 }
 
-.topbar-build { min-width: 0; white-space: nowrap; }
+.topbar-build {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
 .topbar-build[hidden] { display: none; }
 .topbar-build strong {
   max-width: 200px;
@@ -249,6 +254,8 @@ button.btn-primary:hover {
   padding: 0;
   display: inline-flex;
   align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
   background: rgba(28, 21, 14, 0.95);
   border: 1px solid rgba(181, 144, 86, 0.55);
   border-radius: 3px;

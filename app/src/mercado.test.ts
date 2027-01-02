@@ -8,6 +8,8 @@ import {
   historicoDe,
   nombreCategoria,
   ordenarMercado,
+  proporcionVolumen,
+  pulsoMercado,
 } from './mercado';
 import { Ninja, type PrecioNinja } from './ninja';
 import type { Peticion } from './red';
@@ -260,5 +262,35 @@ describe('emblemasMercado', () => {
       fila('Ritual', 'Omen C', 80),
     ];
     expect(emblemasMercado(filas).get('Ritual')?.nombre).toBe('Omen B');
+  });
+});
+
+describe('filtros rápidos, pulsoMercado y proporcionVolumen', () => {
+  it('filtra por subiendo, bajando, líquidos y alertas', () => {
+    const filas = filasMercado(crearNinjaPrueba());
+    const vacio = new Set<string>();
+    const alertas = new Set(['waistgate']);
+
+    expect(filtrarMercado(filas, { texto: '', categoria: '', favoritos: vacio, rapido: 'alertas', alertas }).map((f) => f.precio.nombre))
+      .toEqual(['Waistgate']);
+    expect(filtrarMercado(filas, { texto: '', categoria: '', favoritos: vacio, rapido: 'liquidos' }).map((f) => f.precio.nombre))
+      .not.toContain('Relic Blade');
+    expect(filtrarMercado(filas, { texto: '', categoria: '', favoritos: vacio, rapido: 'subiendo' }).map((f) => f.precio.nombre))
+      .toContain('Omen of Whittling');
+    expect(filtrarMercado(filas, { texto: '', categoria: '', favoritos: vacio, rapido: 'bajando' }).map((f) => f.precio.nombre))
+      .toContain('Ingenuity');
+  });
+
+  it('calcula el pulso del mercado solo con items líquidos y proporciones logarítmicas de volumen', () => {
+    const filas = filasMercado(crearNinjaPrueba());
+    const pulso = pulsoMercado(filas);
+    expect(pulso.mayorSubida?.fila.precio.nombre).toBe('Omen of Whittling');
+    expect(pulso.mayorBajada?.fila.precio.nombre).toBe('Ingenuity');
+    expect(pulso.masVolumen?.precio.nombre).toBe('Divine Orb');
+
+    const prop = proporcionVolumen(filas);
+    expect(prop.get('divine orb')).toBe(1);
+    expect(prop.get('exalted orb')!).toBeGreaterThan(0.5);
+    expect(prop.get('exalted orb')!).toBeLessThan(1);
   });
 });

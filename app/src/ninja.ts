@@ -4,6 +4,14 @@ import { LOCAL, tx } from './i18n';
 import type { Item } from './item';
 import type { Peticion } from './red';
 import { extraerSerie, type Serie, serieEntre, type Valores, valoresDeLinea } from './grafico';
+import {
+  cargarPreciosEconomia,
+  cargarUnicosEconomia,
+  categoriaNinjaDeEconomia,
+  detalleDeItem,
+  type DetalleEconomia,
+  type ItemEconomia,
+} from './poe2economy';
 import { limpiarMarcado } from './trade';
 
 const API = 'https://poe.ninja/poe2/api/economy';
@@ -156,6 +164,10 @@ export interface PrecioNinja {
   ambientacion?: string;
   /** Lo que pone en el tooltip de un único, con los rangos de cada mod. */
   mods?: ModsUnico;
+  /** Datos complementarios de poe2economy.com (cambio 24h, rango 24h, liquidez y mercados por moneda). */
+  economia?: DetalleEconomia;
+  /** Fuente principal del precio (poe.ninja por defecto; poe2economy si entró como respaldo). */
+  fuente?: 'ninja' | 'poe2economy';
 }
 
 export interface ModsUnico {
@@ -311,6 +323,8 @@ export class Ninja {
 
   cargarExchange(): Promise<void> {
     this.cargadoExchange ??= (async () => {
+      // Lanzamos poe2economy en paralelo para enriquecer (cambio 24h, rango 24h, mercados) o servir de respaldo.
+      const promEconomia = cargarPreciosEconomia(this.http, this.liga);
       // Currency primero: trae las divisas de referencia y su cambio.
       await this.cargarDivisas();
       let ok = this.exchange.size > 0;
@@ -321,9 +335,47 @@ export class Ninja {
           ok = true;
         }
       });
+      const eco = await promEconomia;
+      if (eco) {
+        if (ok) this.enriquecerConEconomia(eco);
+        else {
+          this.cargarDesdeEconomia(eco);
+          ok = this.exchange.size > 0;
+        }
+      }
       if (!ok) this.cargadoExchange = undefined;
     })();
     return this.cargadoExchange;
+  }
+
+  private enriquecerConEconomia(eco: Map<string, ItemEconomia>): void {
+    for (const [clave, p] of this.exchange) {
+      const it = eco.get(clave);
+      if (it) p.economia = detalleDeItem(it);
+    }
+  }
+
+  /** Respaldo si poe.ninja no responde: construye divisas y exchange desde poe2economy.com. */
+  private cargarDesdeEconomia(eco: Map<string, ItemEconomia>): void {
+    const ex = eco.get('exalted orb');
+    const ch = eco.get('chaos orb');
+    this.divisas.primaria = 'divine';
+    this.divisas.tasas.set('divine', 1);
+    if (ex && ex.divine > 0) this.divisas.tasas.set('exalted', 1 / ex.divine);
+    if (ch && ch.divine > 0) this.divisas.tasas.set('chaos', 1 / ch.divine);
+    for (const [clave, it] of eco) {
+      const tipo = categoriaNinjaDeEconomia(it.category);
+      this.exchange.set(clave, {
+        nombre: it.name,
+        tipo,
+        valor: it.divine,
+        volumen: it.volume,
+        enlace: it.url ?? `https://poe2economy.com/economy/${it.id}/`,
+        economia: detalleDeItem(it),
+        fuente: 'poe2economy',
+      });
+    }
+    this.acotarShards();
   }
 
   /** Solo el tipo Currency: basta para convertir precios entre divisas. */
@@ -338,6 +390,7 @@ export class Ninja {
 
   cargarUnicos(): Promise<void> {
     this.cargadoUnicos ??= (async () => {
+      const promEconomia = cargarUnicosEconomia(this.http, this.liga);
       await this.cargarDivisas(); // para medir en exalted el cambio de los baratos
       let ok = false;
       await enLotes([...TIPOS_UNICOS], 3, async (tipo) => {
@@ -347,9 +400,56 @@ export class Ninja {
           ok = true;
         }
       });
+      const eco = await promEconomia;
+      if (eco) {
+        if (ok) this.enriquecerUnicosConEconomia(eco);
+        else {
+          this.cargarUnicosDesdeEconomia(eco);
+          ok = this.unicos.size > 0;
+        }
+      }
       if (!ok) this.cargadoUnicos = undefined;
     })();
     return this.cargadoUnicos;
+  }
+
+  private enriquecerUnicosConEconomia(eco: Map<string, ItemEconomia>): void {
+    for (const [clave, lista] of this.unicos) {
+      const it = eco.get(clave);
+      if (!it) continue;
+      const detalle = detalleDeItem(it);
+      for (const p of lista) p.economia = detalle;
+    }
+    // Precursor Tablets presentes en poe2economy (ej. Temple Tablet) que aún no estén en poe.ninja.
+    for (const [clave, it] of eco) {
+      if (categoriaNinjaDeEconomia(it.category) !== 'PrecursorTablets' || this.unicos.has(clave)) continue;
+      this.unicos.set(clave, [{
+        nombre: it.name,
+        tipo: 'PrecursorTablets',
+        valor: it.divine,
+        ...(it.listings !== undefined ? { ofertas: it.listings } : {}),
+        enlace: it.url ?? `https://poe2economy.com/economy/${it.id}/`,
+        economia: detalleDeItem(it),
+        fuente: 'poe2economy',
+      }]);
+    }
+  }
+
+  /** Respaldo si poe.ninja no responde en únicos/tablets: carga desde uniques.json de poe2economy.com. */
+  private cargarUnicosDesdeEconomia(eco: Map<string, ItemEconomia>): void {
+    for (const [clave, it] of eco) {
+      const tipo = categoriaNinjaDeEconomia(it.category);
+      if (!TIPOS_UNICOS.includes(tipo as (typeof TIPOS_UNICOS)[number])) continue;
+      this.unicos.set(clave, [{
+        nombre: it.name,
+        tipo,
+        valor: it.divine,
+        ...(it.listings !== undefined ? { ofertas: it.listings } : {}),
+        enlace: it.url ?? `https://poe2economy.com/economy/${it.id}/`,
+        economia: detalleDeItem(it),
+        fuente: 'poe2economy',
+      }]);
+    }
   }
 
   indexarExchange(tipo: string, cuerpo: Record<string, unknown>) {

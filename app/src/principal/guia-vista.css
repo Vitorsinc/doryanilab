@@ -48,15 +48,45 @@
 .guia-delta > span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; vertical-align: middle; font-variant-numeric: tabular-nums; }
 .guia-delta .is-sube { color: var(--good); }
 .guia-delta .is-baja { color: var(--bad); }
-.guia-tarjeta > .guia-delta, .guia-ahora > ul > li > div > .guia-delta { display: block; margin-top: 3px; }
-:is(.guia-tarjeta, .guia-ahora) > .guia-delta:empty { display: none; }
+.guia-tarjeta > .guia-delta { display: block; margin-top: 3px; }
+.guia-tarjeta > .guia-delta:empty, .guia-ahora .guia-delta:empty { display: none; }
 
-/* Qué hacer ahora */
-.guia-ahora > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px 20px; }
-.guia-ahora > ul > li { display: flex; gap: 10px; color: var(--text-muted); }
-.guia-ahora > ul > li > div { min-width: 0; }
+/* Qué hacer ahora: en columnas, para que una tarjeta corta no deje un hueco debajo */
+.guia-ahora > ul { columns: 260px 4; column-gap: 8px; }
+.guia-ahora > ul > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding: 5px 8px;
+  break-inside: avoid;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.guia-ahora > ul > li > :is(.guia-ver, .guia-ir, .guia-ico) {
+  align-self: flex-start;
+  flex: none;
+}
+.guia-ahora .guia-ico.is-grande {
+  width: 24px;
+  height: 24px;
+}
+.guia-ahora > ul > li > div {
+  flex: 1;
+  min-width: 0;
+  padding-top: 3px; /* centra la primera línea (17 px) con el icono (24 px) */
+  overflow-wrap: anywhere;
+}
 .guia-ahora strong:not(.guia-unico) { color: var(--text-strong); }
-.guia-ahora li li { color: var(--text-main); }
+.guia-ahora li li { color: var(--text-main); line-height: 1.4; }
+.guia-ahora .guia-supports .guia-ico { width: 17px; height: 17px; }
+:is(#personaje-guia, #comparar-guia) .guia-ahora .guia-supports > li { align-items: flex-start; margin-top: 1px; }
+:is(#personaje-guia, #comparar-guia) .guia-ahora .guia-supports .guia-ver { align-items: flex-start; gap: 4px; min-width: 0; }
+.guia-ahora > .guia-nota { margin: 2px 0 0; font-size: 11px; }
 
 /* Árbol: a todo el ancho y siempre oscuro, como en el juego */
 #comparar-guia .guia-arbol { padding: 0; overflow: hidden; }

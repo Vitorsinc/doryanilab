@@ -3,24 +3,29 @@
 import './precio-html.css';
 import { iconosCargados, urlIconoSegura } from './iconos';
 
+/** Divisas en las que se puede poner precio en el trade: id de /data/static, nombre y abreviatura que usa la comunidad. */
+const DIVISAS: ReadonlyArray<readonly [id: string, nombre: string, sigla: string]> = [
+  ['divine', 'Divine Orb', 'div'],
+  ['exalted', 'Exalted Orb', 'ex'],
+  ['chaos', 'Chaos Orb', 'c'],
+  ['mirror', 'Mirror of Kalandra', 'mirror'],
+  ['annul', 'Orb of Annulment', 'annul'],
+  ['regal', 'Regal Orb', 'regal'],
+  ['vaal', 'Vaal Orb', 'vaal'],
+  ['alch', 'Orb of Alchemy', 'alch'],
+  ['aug', 'Orb of Augmentation', 'aug'],
+  ['transmute', 'Orb of Transmutation', 'transmute'],
+];
 /** Nombre completo de cada sigla o id que puede llevar un precio ya formateado. */
 const NOMBRES: Record<string, string> = {
-  div: 'Divine Orb', divine: 'Divine Orb', divines: 'Divine Orb',
-  ex: 'Exalted Orb', exalt: 'Exalted Orb', exalted: 'Exalted Orb', exaltados: 'Exalted Orb',
-  chaos: 'Chaos Orb', ch: 'Chaos Orb', c: 'Chaos Orb',
-  mirror: 'Mirror of Kalandra',
+  ...Object.fromEntries(DIVISAS.flatMap(([id, nombre, sigla]) => [[id, nombre], [sigla, nombre]])),
+  divines: 'Divine Orb', exalt: 'Exalted Orb', exaltados: 'Exalted Orb', ch: 'Chaos Orb',
 };
-const SIGLAS_RENDIMIENTO: Record<string, string> = {
-  'Divine Orb': 'div',
-  'Exalted Orb': 'ex',
-  'Chaos Orb': 'ch',
-  'Mirror of Kalandra': 'mir',
-};
-const IDS: Record<string, string> = {
-  'Divine Orb': 'divine', 'Exalted Orb': 'exalted', 'Chaos Orb': 'chaos', 'Mirror of Kalandra': 'mirror',
-};
+const SIGLAS_RENDIMIENTO: Record<string, string> = Object.fromEntries(DIVISAS.map(([, nombre, sigla]) => [nombre, sigla]));
+const IDS: Record<string, string> = Object.fromEntries(DIVISAS.map(([id, nombre]) => [nombre, id]));
 // La cantidad puede ser un rango («1,8 – 2,4 div») o un cambio («92 → 184 div»): va entero en la misma pieza.
-const PRECIO = /((?:[+\-−~]?\d(?:[\d.,]*\d)?\s?[–→]\s?)?[+\-−~]?\d(?:[\d.,]*\d)?)\s(divines?|div|exaltados|exalted|exalt|ex|chaos|ch|c|mirror)(?![\p{L}\d])/giu;
+// Detrás va cualquier palabra; solo cuenta si es una divisa conocida o un id de /data/static.
+const PRECIO = /((?:[+\-−~]?\d(?:[\d.,]*\d)?\s?[–→]\s?)?[+\-−~]?\d(?:[\d.,]*\d)?)\s(\p{L}+(?:-\p{L}+)*)(?![\p{L}\d-])/gu;
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -34,14 +39,18 @@ export function modoRendimientoActivo(): boolean {
   }
 }
 
-/** Abreviatura corta para el modo rendimiento («ex», «ch», «div», «mir»). */
+/** Abreviatura corta para el modo rendimiento («ex», «c», «div», «regal»…). */
 export function siglaDivisa(nombre: string, respaldo?: string): string {
   const canonico = NOMBRES[nombre.toLowerCase()] ?? nombre;
   return SIGLAS_RENDIMIENTO[canonico] ?? respaldo ?? nombre;
 }
 
-/** Icono de los datos del trade ya descargados. */
-export const urlMonedaTrade = (nombre: string): string | undefined => urlIconoSegura(iconosCargados().get(IDS[nombre] ?? nombre)?.url);
+/** Icono de los datos del trade ya descargados, por nombre o por id. */
+export function urlMonedaTrade(nombre: string): string | undefined {
+  const iconos = iconosCargados();
+  const icono = iconos.get(IDS[nombre] ?? nombre) ?? [...iconos.values()].find((i) => i.texto === nombre);
+  return urlIconoSegura(icono?.url);
+}
 
 /** Aplica la clase `modo-rendimiento` en `<html>` para actualizar también lo ya pintado en el DOM. */
 export function aplicarModoRendimiento(): void {
@@ -65,7 +74,8 @@ export function precioHtml(texto: string, urlDe: (nombre: string) => string | un
   let html = '';
   let desde = 0;
   for (const m of texto.matchAll(PRECIO)) {
-    const nombre = NOMBRES[m[2].toLowerCase()];
+    const nombre = NOMBRES[m[2].toLowerCase()] ?? iconosCargados().get(m[2])?.texto;
+    if (!nombre) continue;
     html += esc(texto.slice(desde, m.index)) + cantidadHtml(m[1], m[2], nombre, urlDe(nombre));
     desde = m.index + m[0].length;
   }

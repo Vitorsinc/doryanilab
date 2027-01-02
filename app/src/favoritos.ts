@@ -26,11 +26,15 @@ export interface AvisosFavoritos {
   vigentes: string[];
 }
 
+export type DireccionAlerta = 'baja' | 'sube';
+
 export interface Favorito {
   nombre: string;
   /** Precio objetivo en la divisa en que lo escribió el usuario. Sin él solo se sigue el precio, sin alerta. */
   cantidad?: number;
   divisa?: string; // 'divine' | 'exalted' | 'chaos'
+  /** Cuándo avisa: al bajar al objetivo (por defecto) o al subir hasta él. */
+  direccion?: DireccionAlerta;
 }
 
 const DIVISAS_TEXTO: Record<string, string> = {
@@ -55,6 +59,11 @@ export function leerFavoritos(almacen: Pick<Storage, 'getItem'> | undefined = gl
     return Array.isArray(lista)
       ? lista.filter((f) => f && typeof f.nombre === 'string'
         && ((f.cantidad === undefined && f.divisa === undefined) || (typeof f.cantidad === 'number' && typeof f.divisa === 'string')))
+        .map((f) => ({
+          nombre: f.nombre,
+          ...(f.cantidad !== undefined && f.divisa !== undefined ? { cantidad: f.cantidad, divisa: f.divisa } : {}),
+          ...(f.direccion === 'sube' || f.direccion === 'baja' ? { direccion: f.direccion } : {}),
+        }))
       : [];
   } catch {
     return [];
@@ -98,8 +107,10 @@ export interface EstadoFavorito {
   /** Objetivo y precio actual en la divisa primaria. */
   objetivo?: number;
   actual?: number;
-  /** El precio actual está en el objetivo o por debajo. */
+  /** El precio actual ha alcanzado el objetivo (<= si 'baja', >= si 'sube'). */
   alcanzado: boolean;
+  /** Distancia porcentual del precio actual al objetivo: negativo = el objetivo está por debajo. */
+  distanciaPct?: number;
 }
 
 export function precioDe(ninja: Ninja, nombre: string): PrecioNinja | undefined {
@@ -110,12 +121,18 @@ export function evaluarFavorito(f: Favorito, ninja: Ninja, divisas: Divisas = ni
   const precio = precioDe(ninja, f.nombre);
   const objetivo = f.cantidad !== undefined && f.divisa !== undefined ? divisas.aPrimaria(f.cantidad, f.divisa) : undefined;
   const actual = precio?.valor;
+  const dir: DireccionAlerta = f.direccion === 'sube' ? 'sube' : 'baja';
+  const alcanzado = actual !== undefined && objetivo !== undefined && (dir === 'sube' ? actual >= objetivo : actual <= objetivo);
+  const distanciaPct = actual !== undefined && actual > 0 && objetivo !== undefined
+    ? ((objetivo - actual) / actual) * 100
+    : undefined;
   return {
     favorito: f,
     ...(precio ? { precio } : {}),
     ...(objetivo !== undefined ? { objetivo } : {}),
     ...(actual !== undefined ? { actual } : {}),
-    alcanzado: actual !== undefined && objetivo !== undefined && actual <= objetivo,
+    alcanzado,
+    ...(distanciaPct !== undefined ? { distanciaPct } : {}),
   };
 }
 
@@ -140,7 +157,7 @@ function leerAvisados(guardado: string | null): Avisados {
  */
 export function revisarAvisados(guardado: string | null, liga: string, estados: readonly EstadoFavorito[]):
 { nuevos: EstadoFavorito[]; vigentes: string[]; guardar: string } {
-  const clave = (f: Favorito) => `${f.cantidad}|${f.divisa}`;
+  const clave = (f: Favorito) => `${f.cantidad}|${f.divisa}|${f.direccion ?? 'baja'}`;
   const objetivos = new Map(estados.filter((e) => e.favorito.cantidad !== undefined)
     .map((e) => [e.favorito.nombre.toLowerCase(), clave(e.favorito)]));
   const memoria: Avisados = Object.fromEntries(Object.entries(leerAvisados(guardado))

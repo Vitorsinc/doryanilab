@@ -804,7 +804,8 @@ export function iniciarUiModerna(opciones: OpcionesUiModerna): ControladorUiMode
     const rateEl = document.getElementById('home-session-rate');
     if (rateEl) {
       const t = (rateEl.textContent ?? '').trim();
-      rateEl.hidden = !t || t === '—' || t === '-';
+      const ocultar = !t || t === '—' || t === '-';
+      if (rateEl.hidden !== ocultar) rateEl.hidden = ocultar;
     }
   };
 

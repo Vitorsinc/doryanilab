@@ -27,6 +27,7 @@ export interface Guia {
   importada?: boolean;
   tipo?: 'planner' | 'pob';
   subtitulo?: string | null;
+  mtime?: number;
 }
 
 export interface OpcionesGuia {

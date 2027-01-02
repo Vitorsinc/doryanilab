@@ -82,7 +82,8 @@ export function filasMercado(ninja: Ninja): FilaMercado[] {
   return filas;
 }
 
-export type OrdenMercado = 'nombre' | 'precio' | 'cambio' | 'volumen';
+export type OrdenMercado = 'nombre' | 'precio' | 'cambio24h' | 'cambio' | 'volumen';
+export type FiltroRapidoMercado = '' | 'subiendo' | 'bajando' | 'liquidos' | 'alertas';
 
 export interface FiltroMercado {
   texto: string;
@@ -90,6 +91,10 @@ export interface FiltroMercado {
   categoria: string;
   /** Nombres de favoritos en minúsculas. */
   favoritos: ReadonlySet<string>;
+  /** Filtro rápido opcional estilo bolsa. */
+  rapido?: FiltroRapidoMercado;
+  /** Nombres en minúsculas de favoritos que tienen precio objetivo configurado. */
+  alertas?: ReadonlySet<string>;
 }
 
 const normalizar = (s: string): string =>
@@ -144,12 +149,31 @@ export function ordenarPorCoincidencia(filas: readonly FilaMercado[], texto: str
   return grupos.flat();
 }
 
+function cambioPrincipal(p: PrecioNinja): { valor: number; ventana: '24h' | '7d' } | undefined {
+  const c24 = p.economia?.change24h;
+  if (typeof c24 === 'number' && Number.isFinite(c24)) return { valor: c24, ventana: '24h' };
+  if (p.serie && Number.isFinite(p.serie.cambio)) return { valor: p.serie.cambio, ventana: '7d' };
+  return undefined;
+}
+
+export function esLiquido(fila: FilaMercado): boolean {
+  return fila.fiable && !fila.precio.economia?.thinMarket;
+}
+
 export function filtrarMercado(filas: readonly FilaMercado[], filtro: FiltroMercado): FilaMercado[] {
   return filas.filter((f) => {
     if (!coincideTexto(f, filtro.texto)) return false;
-    if (filtro.categoria === '') return true;
-    if (filtro.categoria === 'favoritos') return filtro.favoritos.has(f.precio.nombre.toLowerCase());
-    return f.precio.tipo === filtro.categoria;
+    if (filtro.categoria === 'favoritos') {
+      if (!filtro.favoritos.has(f.precio.nombre.toLowerCase())) return false;
+    } else if (filtro.categoria !== '' && f.precio.tipo !== filtro.categoria) {
+      return false;
+    }
+    if (!filtro.rapido) return true;
+    if (filtro.rapido === 'liquidos') return esLiquido(f);
+    if (filtro.rapido === 'alertas') return Boolean(filtro.alertas?.has(f.precio.nombre.toLowerCase()));
+    const c = cambioPrincipal(f.precio);
+    if (!c) return false;
+    return filtro.rapido === 'subiendo' ? c.valor > 0.05 : c.valor < -0.05;
   });
 }
 
@@ -172,6 +196,66 @@ export function contarMercado(
 }
 
 const valorVolumen = (p: PrecioNinja): number => p.volumen ?? (p.ofertas ?? 0) * p.valor;
+
+export interface DestacadoPulso {
+  fila: FilaMercado;
+  cambio: number;
+  ventana: '24h' | '7d';
+}
+
+export interface PulsoMercado {
+  mayorSubida?: DestacadoPulso;
+  mayorBajada?: DestacadoPulso;
+  masVolumen?: FilaMercado;
+}
+
+/** Resumen de pulso bursátil sobre items líquidos: mayor subida, mayor caída y mayor volumen. */
+export function pulsoMercado(filas: readonly FilaMercado[]): PulsoMercado {
+  const liquidas = filas.filter(esLiquido);
+  let mayorSubida: DestacadoPulso | undefined;
+  let mayorBajada: DestacadoPulso | undefined;
+  let masVolumen: FilaMercado | undefined;
+  let maxVol = 0;
+
+  for (const fila of liquidas) {
+    const c = cambioPrincipal(fila.precio);
+    if (c) {
+      if (c.valor > 0.05 && (!mayorSubida || c.valor > mayorSubida.cambio)) {
+        mayorSubida = { fila, cambio: c.valor, ventana: c.ventana };
+      }
+      if (c.valor < -0.05 && (!mayorBajada || c.valor < mayorBajada.cambio)) {
+        mayorBajada = { fila, cambio: c.valor, ventana: c.ventana };
+      }
+    }
+    const v = valorVolumen(fila.precio);
+    if (v > maxVol) {
+      maxVol = v;
+      masVolumen = fila;
+    }
+  }
+  return {
+    ...(mayorSubida ? { mayorSubida } : {}),
+    ...(mayorBajada ? { mayorBajada } : {}),
+    ...(masVolumen ? { masVolumen } : {}),
+  };
+}
+
+/** Proporción logarítmica [0, 1] del volumen de cada fila respecto al máximo visible, para microbarras en tabla. */
+export function proporcionVolumen(filas: readonly FilaMercado[]): Map<string, number> {
+  const out = new Map<string, number>();
+  let maxVol = 0;
+  for (const f of filas) {
+    const v = valorVolumen(f.precio);
+    if (v > maxVol) maxVol = v;
+  }
+  const denom = Math.log10(1 + maxVol);
+  if (!(denom > 0)) return out;
+  for (const f of filas) {
+    const v = valorVolumen(f.precio);
+    if (v > 0) out.set(f.precio.nombre.toLowerCase(), Math.min(1, Math.log10(1 + v) / denom));
+  }
+  return out;
+}
 
 /** Item que da su icono a cada categoría: el elegido en la tabla o, si falta en esta liga, el de más volumen con icono. */
 export function emblemasMercado(filas: readonly FilaMercado[]): Map<string, PrecioNinja> {
@@ -211,6 +295,18 @@ export function ordenarMercado(
         ? valorVolumen(b.precio) - valorVolumen(a.precio)
         : valorVolumen(a.precio) - valorVolumen(b.precio);
       return dif || a.precio.nombre.localeCompare(b.precio.nombre);
+    }
+    if (orden === 'cambio24h') {
+      const ca = a.precio.economia?.change24h;
+      const cb = b.precio.economia?.change24h;
+      const ta = typeof ca === 'number' && Number.isFinite(ca);
+      const tb = typeof cb === 'number' && Number.isFinite(cb);
+      if (ta !== tb) return ta ? -1 : 1;
+      if (ta && tb) {
+        const dif = descendente ? cb! - ca! : ca! - cb!;
+        if (dif) return dif;
+      }
+      return a.precio.nombre.localeCompare(b.precio.nombre);
     }
     const r = rangoCambio(a) - rangoCambio(b);
     if (r) return r;

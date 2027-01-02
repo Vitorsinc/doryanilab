@@ -18,6 +18,10 @@ export type ClaveStat =
   | 'ColdResist'
   | 'LightningResist'
   | 'ChaosResist'
+  | 'FireResistMax'
+  | 'ColdResistMax'
+  | 'LightningResistMax'
+  | 'ChaosResistMax'
   | 'TotalEHP'
   | 'EffectiveMovementSpeedMod'
   | 'Str'
@@ -115,6 +119,8 @@ export interface LineaMejora {
   porcentaje?: number;
   unidad?: '%';
   sentido: 'mejor' | 'peor';
+  /** Resistencia que estaba en su máximo y con el cambio queda por debajo: valor y máximo tras el cambio. */
+  capPerdido?: { valor: number; maximo: number };
 }
 
 export interface ResumenHuecoMejora {
@@ -175,6 +181,39 @@ const STATS_DIRECTOS: ReadonlyArray<{ clave: ClaveStat; etiqueta: string; unidad
   { clave: 'LightningResist', etiqueta: tx('Res. rayo'), unidad: '%' },
   { clave: 'ChaosResist', etiqueta: tx('Res. caos'), unidad: '%' },
 ];
+
+/** Máximo de resistencia del juego, si PoB2 no dice el de la build. */
+const CAP_RESISTENCIA = 75;
+
+const CAPS: Partial<Record<ClaveStat, ClaveStat>> = {
+  FireResist: 'FireResistMax',
+  ColdResist: 'ColdResistMax',
+  LightningResist: 'LightningResistMax',
+  ChaosResist: 'ChaosResistMax',
+};
+
+/** Solo avisa de lo que se pierde: la resistencia sobrante absorbida o una que ya no llegaba no cuentan. */
+function capPerdido(clave: ClaveStat, base: Stats, despues: Stats): LineaMejora['capPerdido'] {
+  const claveMax = CAPS[clave];
+  const antes = base[clave];
+  const ahora = despues[clave];
+  if (!claveMax || !esNumero(antes) || !esNumero(ahora) || ahora >= antes) return undefined;
+  const maxAntes = base[claveMax] ?? CAP_RESISTENCIA;
+  const maximo = despues[claveMax] ?? maxAntes;
+  return antes >= maxAntes && ahora < maximo ? { valor: Math.round(ahora), maximo: Math.round(maximo) } : undefined;
+}
+
+/** «Pierdes el cap: 60 % de 75 %», o '' si la línea no lo pierde. */
+export function textoCapPerdido(l: LineaMejora): string {
+  return l.capPerdido ? tx`Pierdes el cap: se queda en ${l.capPerdido.valor} % de ${l.capPerdido.maximo} %` : '';
+}
+
+/** Etiqueta «cap 60/75» junto a la línea, en la pestaña Upgrade del overlay. */
+export function avisoCapHtml(l: LineaMejora): string {
+  if (!l.capPerdido) return '';
+  const titulo = `${l.etiqueta}. ${textoCapPerdido(l)}`;
+  return `<span class="cap-perdido" title="${escAttr(titulo)}">cap ${l.capPerdido.valor}/${l.capPerdido.maximo}</span>`;
+}
 
 const STATS_ATRIBUTOS: ReadonlyArray<{ clave: ClaveStat; etiqueta: string }> = [
   { clave: 'Str', etiqueta: tx('Fuerza') },
@@ -345,6 +384,7 @@ function resumirHueco(base: Stats, hueco: HuecoDeltaPob): ResumenHuecoMejora {
     const despues = esNumero(dVal) ? dVal : 0;
     const delta = despues - antes;
     if (Math.abs(delta) > UMBRAL_ABS) {
+      const cap = capPerdido(def.clave, base, d);
       lineas.push({
         clave: def.clave,
         etiqueta: def.etiqueta,
@@ -353,6 +393,7 @@ function resumirHueco(base: Stats, hueco: HuecoDeltaPob): ResumenHuecoMejora {
         delta,
         ...(def.unidad ? { unidad: def.unidad } : {}),
         sentido: delta > 0 ? 'mejor' : 'peor',
+        ...(cap ? { capPerdido: cap } : {}),
       });
     }
   }

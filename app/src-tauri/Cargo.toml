@@ -1,6 +1,6 @@
 [package]
 name = "doryanilab"
-version = "0.13.0"
+version = "0.14.0"
 description = "Overlay de precios para Path of Exile 2"
 edition = "2021"
 license = "GPL-3.0-only"
@@ -43,15 +43,26 @@ windows-sys = { version = "0.59", features = [
   "Win32_UI_Input_KeyboardAndMouse",
 ] }
 
-# OCR de Windows (Media.Ocr) para leer el libro de runas de Expedición. Misma versión que ya trae Tauri.
+# OCR de Windows (Media.Ocr) y captura opcional WGC (Graphics.Capture). Misma versión que ya trae Tauri.
 windows = { version = "0.62", features = [
   "Foundation",
   "Foundation_Collections",
   "Globalization",
+  "Graphics_Capture",
+  "Graphics_DirectX",
+  "Graphics_DirectX_Direct3D11",
   "Graphics_Imaging",
   "Media_Ocr",
   "Storage_Streams",
+  "Win32_Foundation",
+  "Win32_Graphics_Direct3D",
+  "Win32_Graphics_Direct3D11",
+  "Win32_Graphics_Dxgi",
+  "Win32_Graphics_Dxgi_Common",
   "Win32_System_WinRT",
+  "Win32_System_WinRT_Direct3D11",
+  "Win32_System_WinRT_Graphics_Capture",
+  "Win32_UI_WindowsAndMessaging",
 ] }
 
 # Solo para la prueba de `teclas.rs` con Raw Input.

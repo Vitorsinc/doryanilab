@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Divisas } from '../ninja';
 import type { Anuncio, Consejo } from '../tienda';
-import { consejoHtml, crearTiendaVista, filtroDe, ordenar, textoMercado } from './tienda-vista';
+import { consejoHtml, crearTiendaVista, desgloseHtml, filtroDe, ordenar, textoMercado } from './tienda-vista';
 
 const con = (consejo: Consejo) => ({ consejo });
 const anuncio = (clave: string, p: Partial<Anuncio>): Anuncio => ({
@@ -83,5 +83,21 @@ describe('fila de un único', () => {
 
   it('currency: sin botón de tasar', () => {
     expect(pintar({ fuente: 'exchange' })).not.toContain('data-tie-tasar');
+  });
+});
+
+describe('desgloseHtml', () => {
+  const t = { estimado: 5, confianza: 'media' as const, vendedores: 2, apartados: 0, enlace: 'https://x', fecha: '2026-12-24T00:00:00Z' };
+  it('lista las ofertas guardadas, sin botones de Price Check', () => {
+    const html = desgloseHtml({ ...t, ofertas: [{ cantidad: 4, divisa: 'divine', vendedor: 'Otro#1', mods: ['+50 to maximum Life'] }] }, new Divisas());
+    expect(html).toContain('1 oferta parecida de otros vendedores');
+    expect(html).toContain('Otro#1');
+    expect(html).toContain('to maximum Life');
+    expect(html).not.toMatch(/data-trade-(oferta|whisper|craftear|copiar)/);
+    expect(html).toContain('data-tie-url="https://x"');
+  });
+  it('dice por qué no hay lista', () => {
+    expect(desgloseHtml(t, new Divisas())).toContain('Vuelve a tasar');
+    expect(desgloseHtml({ ...t, ofertas: [] }, new Divisas())).toContain('Nadie más vende uno parecido');
   });
 });

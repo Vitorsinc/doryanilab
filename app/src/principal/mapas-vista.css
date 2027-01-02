@@ -227,3 +227,161 @@ th.mapas-ordenable.is-sorted {
 .mapas-hist-export {
   margin-left: auto;
 }
+
+/* Histórico por sesión */
+.mapas-sesion-abrir {
+  white-space: nowrap;
+}
+
+.mapas-sesion-datos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin-bottom: 6px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.mapas-sesion-datos button {
+  margin-left: auto;
+}
+
+/* Una sesión larga no empuja el resto de la lista fuera de la vista. */
+.mapas-sesion-mapas {
+  max-height: 300px;
+  overflow: auto;
+}
+
+/* Con el id: los temas redefinen `button` con más peso que `.is-active`. */
+#mapas-historico-body .mapas-conmutador button.is-active {
+  border-color: var(--omp-gold-accent);
+  background: color-mix(in srgb, var(--omp-gold-accent) 18%, transparent);
+  color: var(--text-strong);
+}
+
+.mapas-mod-estrella {
+  color: var(--border-bronze-hover, #d4a04a);
+}
+
+.mapas-filtros-subtabs {
+  display: inline-flex;
+  gap: 2px;
+  margin-bottom: 10px;
+  padding: 2px;
+  border-radius: var(--r-sm, 4px);
+  background: var(--bg-panel, rgba(255, 255, 255, 0.03));
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+}
+
+.mapas-subtab-btn {
+  min-height: 0;
+  padding: 3px 12px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+}
+
+.mapas-subtab-btn:hover {
+  color: var(--text-strong);
+}
+
+.mapas-subtab-btn[aria-pressed='true'] {
+  background: var(--t-accent-soft, rgba(175, 138, 75, 0.2));
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.mapas-filtros-subtabs {
+  flex-wrap: wrap;
+}
+
+.mapas-stash-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-sm);
+}
+
+.mapas-stash-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mapas-stash-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+  background: var(--bg-panel, rgba(255, 255, 255, 0.02));
+  cursor: pointer;
+  font-size: var(--fs-sm);
+}
+
+.mapas-stash-chip.is-checked {
+  background: var(--t-accent-soft, rgba(175, 138, 75, 0.16));
+  border-color: var(--border-bronze, rgba(175, 138, 75, 0.45));
+  color: var(--text-strong);
+}
+
+.mapas-stash-campo {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-muted);
+}
+
+.mapas-stash-campo input[type='number'] {
+  width: 62px;
+}
+
+.mapas-stash-textos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+@media (max-width: 680px) {
+  .mapas-stash-textos {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Regex: todas las subpestañas comparten salida, ayuda, buscador y lista. */
+#mapas-regex-panel [hidden] {
+  display: none !important;
+}
+
+#mapas-regex-panel .mapas-buscador {
+  margin-bottom: 2px;
+}
+
+.mapas-rx-ayuda {
+  margin-bottom: 8px;
+  font-size: var(--fs-sm);
+}
+
+.mapas-rx-stash {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.mapas-rx-codigo {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* El rojo de «evitar» solo tiene sentido en waystones. */
+#mapas-regex-panel:not([data-grupo='waystones']) .mapas-evitar-item.is-checked {
+  border-color: var(--border-bronze, rgba(175, 138, 75, 0.45));
+  background: var(--t-accent-soft, rgba(175, 138, 75, 0.16));
+}

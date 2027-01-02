@@ -80,6 +80,13 @@ describe('analizarTienda', () => {
     expect(uno(listado({ precio: { cantidad: 1, divisa: 'rara' } }), ninja(), tasacion()).consejo).toEqual({ tipo: 'sin-datos' });
   });
 
+  it('si todo lo que hay es mejor y más barato, aconseja bajar aunque el precio exacto no se sepa', () => {
+    const tope = (estimado: number) => uno(listado(), ninja(), tasacion({ confianza: 'baja', estimado, todas: 'mejores' })).consejo.tipo;
+    const tuyo = uno(listado(), ninja()).tuyo!;
+    expect(tope(tuyo / 2)).toBe('baja');
+    expect(tope(tuyo * 2)).toBe('sin-datos');
+  });
+
   it('único: precio de poe.ninja de la variante con su misma corrupción', () => {
     const n = ninja({}, { Ingenuity: [precio({ valor: 10, ofertas: 50 }), precio({ valor: 4, ofertas: 20, variante: 'corrupto' })] });
     const unico = { nombre: 'Ingenuity', base: 'Utility Belt', rareza: 'unique' as const };
@@ -113,6 +120,19 @@ describe('analizarTienda', () => {
     expect(pila(5).consejo).toEqual({ tipo: 'sube', a: { cantidad: 13, divisa: 'exalted' } }); // una sola vale 12,5 ex
     expect(pila(60).consejo).toEqual({ tipo: 'pila' });
     expect(pila(60)).toMatchObject({ fuente: 'exchange', mercado: 0.05 });
+  });
+
+  it('único sin tasar: no aconseja contra la media si sus rolls lo contradicen', () => {
+    const n = ninja({}, { Ingenuity: [precio({ valor: 10, ofertas: 50, mods: { efectos: ['+(40-60) to maximum Life'], posibles: [], propiedades: [], requisitos: '', implicitos: [] } })] });
+    const consejo = (vida: number, cantidad: number) => uno(listado({
+      rareza: 'unique', nombre: 'Ingenuity', base: 'Utility Belt', precio: { cantidad, divisa: 'divine' },
+      textoJuego: `Rarity: Unique\nIngenuity\nUtility Belt\n--------\nItem Level: 80\n--------\n+${vida} to maximum Life`,
+    }), n).consejo.tipo;
+    expect(consejo(59, 30)).toBe('tasar'); // buen roll y caro: la media no dice que bajes
+    expect(consejo(41, 30)).toBe('baja');
+    expect(consejo(41, 2)).toBe('tasar'); // mal roll y barato: la media no dice que subas
+    expect(consejo(59, 2)).toBe('sube');
+    expect(consejo(59, 10)).toBe('bien');
   });
 
   it('cuenta los días enteros, sin negativos ni fechas rotas', () => {

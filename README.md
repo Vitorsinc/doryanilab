@@ -300,4 +300,4 @@ DoryaniLab es gratis y de código abierto bajo [**GPL-3.0**](LICENSE), sin funci
 
 - Arte del juego (`app/src/arte-poe/`, `app/src/arte-gemas/`, `app/src/arte-arbol/`): © Grinding Gear Games (fuera de GPL-3.0).
 - Comunidad PoE2: **Path of Building Community (PoE2)** (MIT, [aviso](app/src-tauri/pob/LICENCIA-POB.md)), **poe.ninja**, **poe2scout** y **RePoE**.
-- Adaptaciones: [TrueDiv](https://github.com/NatanB4/truediv) (GPL-3.0-or-later, lectura de inventario), [LazyPoe2](https://github.com/andyanthoine/LazyPoe2) (GPL-3.0, pesos/recetas y Well of Souls) y [Temple Solver](https://github.com/HonorCodes/a-temple-solver) (MPL-2.0, planificador del templo).
+- Adaptaciones: [TrueDiv](https://github.com/NatanB4/truediv) (GPL-3.0-or-later, lectura de inventario), [LazyPoe2](https://github.com/andyanthoine/LazyPoe2) (GPL-3.0, pesos/recetas y Well of Souls), [Temple Solver](https://github.com/HonorCodes/a-temple-solver) (MPL-2.0, planificador del templo) y [Almost](https://almost.trade/welcome) (MIT, idea de buscar items parecidos).

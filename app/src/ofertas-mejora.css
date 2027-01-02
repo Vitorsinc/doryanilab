@@ -23,10 +23,5 @@
 .of-det-tit { margin-bottom: 2px; opacity: 0.8; }
 .of-det-fila { display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
 
-/* Overlay: hueco para la columna nueva, con DPS y EHP en una línea para que las filas sean bajas. */
-.tabla-ofertas.con-mejora .col-precio { width: 16%; }
-.tabla-ofertas.con-mejora .col-info { width: 15%; }
-.tabla-ofertas.con-mejora .col-mejora { width: 30%; }
-.tabla-ofertas.con-mejora .col-hace { width: 11%; }
-.tabla-ofertas.con-mejora .col-vendedor { width: 18%; }
+/* Overlay: la columna de la build, con DPS y EHP en una línea para que las filas sean bajas. */
 .tabla-ofertas .of-mejora { display: grid; grid-template-columns: 1fr 1fr; column-gap: 4px; line-height: inherit; }

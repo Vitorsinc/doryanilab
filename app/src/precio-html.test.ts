@@ -29,11 +29,17 @@ describe('precioHtml', () => {
     expect(leer('3 casillas, 2 exiliados')).toBe('3 casillas, 2 exiliados');
     expect(precioHtml('2 div', () => undefined)).toBe('2 div');
   });
+  it('pone icono a cualquier divisa del trade, no solo a div y ex', () => {
+    expect(leer('0,89 regal')).toBe('0,89[Regal Orb]');
+    expect(leer('2 transmute')).toBe('2[Orb of Transmutation]');
+    expect(leer('1 div = 40 annul')).toBe('1[Divine Orb] = 40[Orb of Annulment]');
+    expect(leer('3 aug · 5 alch · 7 vaal')).toBe('3[Orb of Augmentation] · 5[Orb of Alchemy] · 7[Vaal Orb]');
+  });
   it('escapa el texto y pone el nombre de la divisa', () => {
     expect(precioHtml('<b> 1 div', url)).toContain('&#60;b&#62; ');
     expect(cantidadHtml('1', 'div', 'Divine Orb', 'https://x/y.png')).toContain('alt="Divine Orb" title="Divine Orb" data-sigla="div"');
   });
-  it('en modo rendimiento sustituye los iconos por abreviaturas ex, ch, div', () => {
+  it('en modo rendimiento sustituye los iconos por abreviaturas ex, c, div', () => {
     vi.stubGlobal('localStorage', {
       getItem: (k: string) => (k === 'ajustes' ? JSON.stringify({ modoRendimiento: true }) : null),
     });
@@ -45,8 +51,8 @@ describe('precioHtml', () => {
     expect(htmlEx).not.toContain('<img');
     expect(htmlEx).toContain('15 ex');
     expect(htmlCh).not.toContain('<img');
-    expect(htmlCh).toContain('32 ch');
-    expect(siglaDivisa('Chaos Orb')).toBe('ch');
+    expect(htmlCh).toContain('32 c');
+    expect(siglaDivisa('Chaos Orb')).toBe('c');
     expect(siglaDivisa('Exalted Orb')).toBe('ex');
     expect(siglaDivisa('Divine Orb')).toBe('div');
   });

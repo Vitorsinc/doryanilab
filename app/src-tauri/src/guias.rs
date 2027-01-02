@@ -34,6 +34,8 @@ pub struct Guia {
     /// Clase y nivel del personaje PoB2 (p. ej. "Deadeye · Nv. 95").
     #[serde(skip_serializing_if = "Option::is_none")]
     subtitulo: Option<String>,
+    /// Fecha de modificación del archivo (segundos UNIX) para detectar ediciones en disco.
+    mtime: u64,
 }
 
 fn carpetas() -> Vec<PathBuf> {
@@ -107,7 +109,7 @@ fn con_contenido(v: &Value) -> bool {
     ["passives", "skills", "inventory_slots"].iter().any(|k| v[*k].as_array().is_some_and(|a| !a.is_empty()))
 }
 
-fn guia_de_valor(v: &Value, nombre_archivo: String, importada: bool) -> Guia {
+fn guia_de_valor(v: &Value, nombre_archivo: String, importada: bool, mtime: u64) -> Guia {
     let texto = |k: &str| v[k].as_str().map(str::trim).filter(|t| !t.is_empty()).map(String::from);
     let archivo = if importada { format!("{PREFIJO_IMPORTADA}{nombre_archivo}") } else { nombre_archivo.clone() };
     Guia {
@@ -117,6 +119,7 @@ fn guia_de_valor(v: &Value, nombre_archivo: String, importada: bool) -> Guia {
         importada,
         tipo: Some("planner"),
         subtitulo: None,
+        mtime,
     }
 }
 
@@ -131,7 +134,7 @@ fn subtitulo_pob(xml: &str) -> Option<String> {
     }
 }
 
-fn guia_de_xml_contenido(xml: &str, nombre_archivo: String) -> Option<Guia> {
+fn guia_de_xml_contenido(xml: &str, nombre_archivo: String, mtime: u64) -> Option<Guia> {
     if !xml.contains("<PathOfBuilding2") {
         return None;
     }
@@ -143,6 +146,7 @@ fn guia_de_xml_contenido(xml: &str, nombre_archivo: String) -> Option<Guia> {
         importada: true,
         tipo: Some("pob"),
         subtitulo: subtitulo_pob(xml),
+        mtime,
     })
 }
 
@@ -152,7 +156,7 @@ fn leer_guia_xml(ruta: &Path, nombre_archivo: String) -> Option<Guia> {
         return None;
     }
     let xml = std::fs::read_to_string(ruta).ok()?;
-    guia_de_xml_contenido(&xml, nombre_archivo)
+    guia_de_xml_contenido(&xml, nombre_archivo, segundos(ruta))
 }
 
 fn listar_en(dir: &Path, importada: bool) -> Vec<Guia> {
@@ -164,7 +168,7 @@ fn listar_en(dir: &Path, importada: bool) -> Vec<Guia> {
             let archivo = e.file_name().into_string().ok()?;
             if es_build(&ruta) {
                 let v = leer(&ruta).ok().filter(con_contenido)?;
-                Some(guia_de_valor(&v, archivo, importada))
+                Some(guia_de_valor(&v, archivo, importada, segundos(&ruta)))
             } else if importada && es_xml(&ruta) {
                 leer_guia_xml(&ruta, archivo)
             } else {
@@ -208,7 +212,7 @@ fn guardar_importada(dir: &Path, contenido: &str, archivo: &str) -> Result<Guia,
         let _ = std::fs::remove_file(&tmp);
         return Err(tr!("No se puede guardar la guía importada: {e}", "Couldn't save the imported guide: {e}"));
     }
-    Ok(guia_de_valor(&v, nombre_fichero, true))
+    Ok(guia_de_valor(&v, nombre_fichero, true, segundos(&destino)))
 }
 
 fn guardar_codigo_importado(dir: &Path, nombre: &str, xml: &str) -> Result<Guia, String> {
@@ -241,7 +245,7 @@ fn guardar_codigo_importado(dir: &Path, nombre: &str, xml: &str) -> Result<Guia,
         let _ = std::fs::remove_file(&tmp);
         return Err(error(e));
     }
-    guia_de_xml_contenido(xml, nombre_fichero).ok_or_else(|| {
+    guia_de_xml_contenido(xml, nombre_fichero, segundos(&destino)).ok_or_else(|| {
         tr!("No se pudo leer la guía guardada", "Couldn't read the saved guide")
     })
 }

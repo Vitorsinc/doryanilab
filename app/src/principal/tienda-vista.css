@@ -37,14 +37,14 @@
 }
 /* Con un aviso encima queda menos sitio. */
 #stash-tienda:has(.stash-alert) .tie-lista { max-height: max(260px, calc(100vh - 338px)); }
-.tie-tabla th {
+.tie-tabla > thead > tr > th {
   position: sticky;
   top: 0;
   z-index: 1;
   background: var(--bg-control);
 }
-.tie-tabla :is(th, td):not(:first-child) { white-space: nowrap; width: 1%; }
-.tie-tabla td:first-child { max-width: 0; }
+.tie-tabla > * > tr > :is(th, td):not(:first-child) { white-space: nowrap; width: 1%; }
+.tie-tabla > tbody > tr > td:first-child { max-width: 0; }
 .tie-tabla .item-cell { min-width: 0; }
 .tie-textos { min-width: 0; }
 .tie-textos > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -62,4 +62,12 @@
 #stash-tienda .tie-orden:hover { background: none; color: var(--text-strong); }
 .tie-tabla :is(th, td).tie-consejo { padding-left: 18px; }
 .tie-tabla td.tie-botones > div { display: flex; justify-content: flex-end; align-items: center; gap: 6px; min-height: 26px; }
+/* Ofertas parecidas del item, debajo de su fila. Sin whisper ni botones: la columna de acciones sobra. */
+.tie-tabla > tbody > tr.tie-desglose, .tie-tabla > tbody > tr.tie-desglose:hover { background: var(--omp-sunken); }
+.tie-tabla > tbody > tr.tie-desglose > td { max-width: 0; width: auto; white-space: normal; padding: 8px 10px 10px; }
+.tie-flecha { margin-left: 4px; font-size: 10px; }
+#stash-tienda .btn-trade[aria-expanded='true'] { filter: brightness(1.35); }
+.tie-desglose-titulo { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; font-size: var(--fs-sm); color: var(--text-muted); }
+#stash-tienda .tie-desglose .of-col-accion { display: none; }
+#stash-tienda .tie-desglose col.of-ancho-accion { width: 0; }
 .tie-pie { margin: 8px 0 0; font-size: var(--fs-sm); color: var(--text-muted); }

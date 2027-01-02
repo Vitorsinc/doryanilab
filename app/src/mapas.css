@@ -194,3 +194,7 @@
   padding: 1px 7px;
   font-size: 11.5px;
 }
+
+.mapa-mod-estrella {
+  color: var(--border-bronze-hover, #d4a04a);
+}

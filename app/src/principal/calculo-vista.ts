@@ -15,6 +15,12 @@ export interface AjustesCalculo {
   /** Variante / parte de la habilidad principal (1-indexed). */
   parte?: number;
   config?: Record<string, ValorConfig>;
+  /** Loadout activo en PoB2 (ItemSet, SkillSet y TreeSpec). */
+  itemSet?: number;
+  skillSet?: number;
+  treeSpec?: number;
+  /** Piezas equipadas temporalmente desde inventario o carrito (hueco -> texto del ítem). */
+  itemsOverride?: Record<string, string>;
 }
 
 export interface OpcionesCalculo {
@@ -196,7 +202,16 @@ export function crearCalculo(panel: HTMLElement, cuerpo: HTMLElement, dep: DepCa
     const boton = (e.target as Element).closest<HTMLButtonElement>('button');
     if (!datos || !boton) return;
     if (boton.dataset.calculoChip) cambiar(conConfig(datos, boton.dataset.calculoChip, boton.getAttribute('aria-pressed') !== 'true'));
-    else if (boton.hasAttribute('data-calculo-restaurar')) cambiar({});
+    else if (boton.hasAttribute('data-calculo-restaurar')) {
+      const preservado: AjustesCalculo = {};
+      if (datos.ajustes.itemSet !== undefined) preservado.itemSet = datos.ajustes.itemSet;
+      if (datos.ajustes.skillSet !== undefined) preservado.skillSet = datos.ajustes.skillSet;
+      if (datos.ajustes.treeSpec !== undefined) preservado.treeSpec = datos.ajustes.treeSpec;
+      if (datos.ajustes.itemsOverride && Object.keys(datos.ajustes.itemsOverride).length > 0) {
+        preservado.itemsOverride = datos.ajustes.itemsOverride;
+      }
+      cambiar(preservado);
+    }
   });
 
   return { actualizar };
