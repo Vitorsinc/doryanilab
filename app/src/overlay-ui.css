@@ -85,6 +85,19 @@
   white-space: nowrap;
 }
 
+/* La × de un filtro añadido va en el margen derecho: dentro de la columna empujaba los campos encima del mod. */
+.ov td.col-lim {
+  position: relative;
+}
+
+.ov td.col-lim .trade-quitar-mod {
+  position: absolute;
+  right: -11px;
+  top: calc(50% - 10px);
+  width: 11px;
+  margin: 0;
+}
+
 /* Propiedades de arriba (sockets, DPS, defensas): filtros como los mods, más juntos. */
 .ov .sec.props {
   padding: 4px 10px 2px;
@@ -657,6 +670,10 @@ html[data-modo-tema='claro'] .ov-aj-atajo .kbd { color: var(--text-strong); }
 .fila-buscar .modo-precio-wrap { margin-right: auto; }
 .fila-buscar .modo-precio { margin: 0; }
 .acciones.fila-buscar button[data-accion="buscar"] { padding: 1px 22px; }
+/* Búsquedas del trade que quedan, bajo «Buscar» */
+.limite-trade { margin-top: 3px; text-align: right; font-size: 11px; color: #8f877a; font-variant-numeric: tabular-nums; }
+.limite-trade.warn { color: #e0b252; }
+.limite-trade.mal { color: #e26d5a; }
 
 /* Precio estimado, orden y enlace al trade en una línea; si no caben, saltan a otra. */
 .ov .resumen-trade { align-items: center; gap: 2px 8px; padding-bottom: 4px; }

@@ -643,24 +643,28 @@
             <aside class="pj-stats-col" id="personaje-stats" aria-label="Estadísticas del personaje"></aside>
 
             <div class="pj-main-col">
-              <!-- Subpestaña Equipo y Upgrade: inventario compacto de PoE2 a la izquierda; mejoras a la derecha -->
+              <!-- Subpestaña Equipo y Upgrade: inventario compacto de PoE2 a la izquierda; herramientas a la derecha; Upgrade en modal al elegir una pieza -->
               <div class="pj-equipo-split" data-personaje-panel="equipo">
                 <div class="pj-equipo-col">
                   <div id="personaje-equipo"></div>
                 </div>
+                <div class="pj-equipo-tools-col" id="personaje-herramientas-col"></div>
 
-                <!-- Gestión de mejoras (mantiene id="view-mejora" para compatibilidad de estilos y lógica) -->
-                <div class="pj-upgrade-col" id="view-mejora" aria-labelledby="heading-mejora">
-                  <div class="view-header pj-upgrade-head">
-                    <div class="view-title-group">
-                      <h2 class="view-title" id="heading-mejora">Upgrade</h2>
-                      <span class="tag tag-est" id="mejora-demo-tag">Datos de ejemplo</span>
-                      <button type="button" class="btn-icon-clear" id="btn-limpiar-mejora" title="Quita el item de la comparación" aria-label="Limpiar" hidden>
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                          <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/>
-                        </svg>
-                      </button>
-                    </div>
+                <!-- Modal de mejoras al seleccionar una pieza del inventario (mantiene id="view-mejora") -->
+                <div class="pj-lo-backdrop pj-mejora-backdrop" id="pj-mejora-modal" hidden>
+                  <div class="panel pj-lo-modal pj-mejora-modal" role="dialog" aria-modal="true" aria-labelledby="heading-mejora">
+                    <div class="pj-upgrade-col" id="view-mejora" aria-labelledby="heading-mejora">
+                      <div class="view-header pj-upgrade-head">
+                        <div class="view-title-group">
+                          <h2 class="view-title" id="heading-mejora">Upgrade</h2>
+                          <span class="tag tag-est" id="mejora-demo-tag">Datos de ejemplo</span>
+                          <button type="button" class="btn-icon-clear" id="btn-limpiar-mejora" title="Quita el item de la comparación" aria-label="Limpiar" hidden>
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                              <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/>
+                            </svg>
+                          </button>
+                          <button type="button" class="btn-icon-clear pj-mejora-modal-cerrar" id="pj-mejora-modal-cerrar" title="Cerrar" aria-label="Cerrar">×</button>
+                        </div>
                     <p class="view-sub" id="mejora-view-sub" hidden></p>
                     <p class="view-sub" id="mejora-pob-note"><strong style="color: var(--text-main);" id="pob-build-note">Ranger Deadeye (archivo builds/Deadeye.xml)</strong><span id="pob-build-meta">Configuración activa: Jefe de mapa (Pináculo) · Cargas de frenesí activas · PoB2 0.26.0</span></p>
                   </div>
@@ -702,6 +706,8 @@
                     <div class="panel" id="buscar-mejora" hidden></div>
                     <!-- Sin PoB2: piezas guardadas con «Lo llevo puesto» -->
                     <div class="panel" id="equipo-guardado" hidden></div>
+                  </div>
+                </div>
                   </div>
                 </div>
               </div>
@@ -772,6 +778,7 @@
                 <div class="c-muted" style="font-size: var(--fs-sm);" id="craft-affix-note">
                   Item completo: sin huecos libres para Exalted Orb. Requiere abrir hueco o re-rollear un afijo.
                 </div>
+                <div id="craft-variantes" hidden></div>
               </div>
             </div>
 
@@ -826,9 +833,11 @@
             <div class="omp-subtabs" id="craft-recetas-toggle" role="tablist" aria-label="Tipo de receta" style="margin-bottom:10px;">
               <button type="button" class="omp-subtab is-active" role="tab" aria-selected="true" data-receta-tab="instilling">Instilling</button>
               <button type="button" class="omp-subtab" role="tab" aria-selected="false" data-receta-tab="forja">Runeforging</button>
+              <button type="button" class="omp-subtab" role="tab" aria-selected="false" data-receta-tab="forgemarks">Forgemarks</button>
             </div>
             <div id="craft-instilling"></div>
             <div id="craft-forja" hidden></div>
+            <div id="craft-forgemarks" hidden></div>
           </div>
 
           <div class="planner-grid" id="craft-planner-grid" data-craft-panel="planificador">
@@ -1300,15 +1309,16 @@
 
             </div>
 
-            <!-- Histórico: beneficio medio por mapa o por nivel (historico-mapas.ts) -->
+            <!-- Histórico: por sesión (historico-sesiones.ts) o beneficio medio por mapa o nivel (historico-mapas.ts) -->
             <div id="mapas-sesion-historico-panel" hidden>
               <div class="panel">
                 <div class="panel-title">
-                  <span>Histórico de mapas</span>
+                  <span>Histórico</span>
                   <span class="panel-title-right">
                     <span class="c-muted" id="mapas-historico-liga"></span>
                     <div class="mapas-conmutador" id="mapas-historico-por">
-                      <button type="button" class="is-active" data-historico-por="nombre">Por mapa</button>
+                      <button type="button" class="is-active" data-historico-por="sesion">Por sesión</button>
+                      <button type="button" data-historico-por="nombre">Por mapa</button>
                       <button type="button" data-historico-por="nivel">Por nivel</button>
                     </div>
                   </span>
@@ -1523,6 +1533,13 @@
                   <input type="checkbox" id="setting-lectura-stash">
                 </label>
                 <div class="setting-row">
+                  <label for="setting-captura-backend">Método de captura <span class="setting-desc aj-linea">WGC captura la ventana del juego sin el overlay y mejora HDR; usa GDI si falla.</span></label>
+                  <select id="setting-captura-backend">
+                    <option value="gdi">GDI (clásico)</option>
+                    <option value="wgc">WGC (con respaldo GDI)</option>
+                  </select>
+                </div>
+                <div class="setting-row">
                   <label for="setting-lectura-inventario">Loot por mapa <span class="setting-desc aj-linea">Lo que has ganado en cada mapa y su precio.</span></label>
                   <select id="setting-lectura-inventario">
                     <option value="no">No</option>
@@ -1665,7 +1682,7 @@
                     <input type="checkbox" id="setting-arranque">
                   </label>
                   <label class="setting-row">
-                    <span>Modo rendimiento <span class="setting-desc aj-linea">Muestra abreviaturas (ex, ch, div) en lugar de iconos de divisa.</span></span>
+                    <span>Modo rendimiento <span class="setting-desc aj-linea">Muestra abreviaturas (ex, c, div) en lugar de iconos de divisa.</span></span>
                     <input type="checkbox" id="setting-modo-rendimiento">
                   </label>
                   <div class="setting-row" title="Se comprueba al abrir la app y cada media hora. Solo se instala cuando tú lo pides.">
@@ -1712,7 +1729,7 @@
                     </details>
                     <details class="aj-ayuda">
                       <summary>Para qué se usa y qué riesgo tiene</summary>
-                      <p>Solo se usa en las búsquedas exactas de «Buscar mejora», que el trade de GGG bloquea sin sesión. Se guarda cifrado en tu PC y solo se envía a pathofexile.com.</p>
+                      <p>Se usa en «Buscar mejora» y al buscar un precio que el trade de GGG rechaza sin sesión por tener demasiados filtros. Se guarda cifrado en tu PC y solo se envía a pathofexile.com.</p>
                       <p>La cookie es la llave de tu sesión. GGG desaconseja dársela a otros programas, así que ponla solo si aceptas ese riesgo. Para anularla, cierra sesión en pathofexile.com.</p>
                     </details>
                   </div>

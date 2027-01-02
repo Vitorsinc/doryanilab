@@ -13,6 +13,9 @@
 .craft-prop strong { color: var(--text-main); font-weight: 600; }
 #craft-item-panel .craft-header-bar { margin-bottom: 0; justify-content: flex-start; gap: 12px 18px; text-align: left; }
 #craft-item-title { font-family: var(--font-display); font-size: var(--fs-md); }
+/* La imagen, siempre arriba, junto al nombre, por largo que sea el item. */
+#craft-item-panel .craft-item-head { align-items: flex-start; }
+#craft-item-icon { flex-shrink: 0; }
 #craft-affix-note { margin-top: 2px; font-size: var(--fs-sm); }
 #craft-item-icon[hidden],
 #craft-affix-slots[hidden] { display: none; }

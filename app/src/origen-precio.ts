@@ -1,4 +1,6 @@
 import { tx } from './i18n';
+import { type Divisas, precioEn } from './ninja';
+import type { ResumenOfertas } from './precio';
 import { precioHtml } from './precio-html';
 
 /** De dónde sale un precio: en los únicos, la media de poe.ninja o las ofertas con sus rolls o con cualquiera; `base`, las de la base sola. */
@@ -22,6 +24,21 @@ export function origenPrecioHtml(origen: OrigenPrecio, detalle?: string): string
     base: tx('Ofertas del trade de la base para craftear'),
   }[origen];
   return `<span class="ico-origen" role="img" title="${ayuda}" aria-label="${ayuda}"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true">${TRAZO[origen]}</svg></span>`;
+}
+
+/**
+ * El precio que sale de unas ofertas, con lo que lo acompaña: el rango probable si se han comparado con tu item («4 div 3–5») y,
+ * si no, la más barata.
+ */
+export function precioResumenHtml(r: ResumenOfertas, divisas: Divisas, clase = ''): string {
+  const en = (v: number) => precioEn(divisas, v, r.moneda);
+  if (!r.rango) return precioCortoHtml(en(r.estimado!), en(r.minimo!).texto, clase);
+  const [desde, hasta] = r.rango.map((v) => en(v).texto);
+  const precio = precioCortoHtml(en(r.estimado!), undefined, clase);
+  if (desde === hasta) return precio;
+  const unidad = (t: string) => t.split(' ')[1];
+  const corto = unidad(desde) === unidad(hasta) ? `${desde.split(' ')[0]} – ${hasta}` : `${desde} – ${hasta}`;
+  return `${precio}<span class="rango num" title="${tx`Rango probable, con cada oferta corregida por lo que se diferencia de tu item`}">${precioHtml(corto)}</span>`;
 }
 
 /** Precio estimado y, si es otro, el de la oferta más barata: «4 div ≥ 2». El equivalente en otra moneda va al pasar el ratón. */

@@ -27,6 +27,7 @@ export interface Guia {
   importada?: boolean;
   tipo?: 'planner' | 'pob';
   subtitulo?: string | null;
+  mtime?: number;
 }
 
 export interface OpcionesGuia {
@@ -171,6 +172,12 @@ function botonCraft(p: ComparacionPieza, i: number): string {
   return `<button type="button" class="trade-whisper-btn btn-craft" data-guia-craft="${i}" title="${ayuda}" aria-label="${ayuda}">⚒</button>`;
 }
 
+function botonParecidas(p: ComparacionPieza, i: number): string {
+  if (p.unico || (!p.base && !p.fichaGuia?.base)) return '';
+  const ayuda = tx('Buscar parecidas');
+  return `<button type="button" class="trade-whisper-btn btn-trade btn-parecidas" data-guia-parecidas="${i}" title="${ayuda}" aria-label="${ayuda}">≈</button>`;
+}
+
 function rarezaCssGuia(p: ComparacionPieza, ficha?: FichaItem): { arte: string; cls: string; etiqueta: string } {
   const r = (p.unico ? 'UNIQUE' : (ficha?.rareza ?? 'RARE')).toUpperCase();
   if (r === 'RELIC') return { arte: rarezaDeArte('foil'), cls: 'unique', etiqueta: tx('Único') };
@@ -213,6 +220,7 @@ function piezaHtml(
       <button type="button" class="guia-ver guia-rotulo-btn" data-guia-pieza="${i}" aria-haspopup="dialog">${esc(traducirHueco(p.hueco))}</button>
       ${botonCraft(p, i)}
       ${botonTrade(p, i)}
+      ${botonParecidas(p, i)}
     </div>
     <div class="item-header rarity-${rarityCls} guia-ver guia-header-click" data-guia-pieza="${i}" aria-haspopup="dialog">
       <h2 class="item-name">${esc(titulo)}</h2>
@@ -224,6 +232,7 @@ function piezaHtml(
       <div data-guia-frente>${frente}</div>
       ${notas ? `<ul class="guia-pieza-notas">${notas}</ul>` : ''}
       ${llevas}
+      <div data-guia-parecidas-res></div>
     </div>
   </li>`;
 }

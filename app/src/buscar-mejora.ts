@@ -4,7 +4,7 @@ import type { DetalleModItem } from './comparar-guia';
 import { tx } from './i18n';
 import type { Prioridad } from './ofertas-mejora';
 import type { LineaPropiedad } from './propiedades';
-import type { Oferta, ResultadoTrade, Trade } from './trade';
+import type { Oferta, ResultadoTrade, TipoStatTrade, Trade } from './trade';
 
 export interface ModPesado { id: string; peso: number; aporte: number }
 
@@ -50,27 +50,44 @@ export interface OpcionesMejora {
   divisa: string;
   /** Mods que la oferta debe tener, por su texto en el trade, con un mínimo y un máximo opcionales. */
   conMods?: ModPedido[];
-  /** Mods que la oferta no debe tener. */
-  sinMods?: string[];
+  /** Mods que la oferta no debe tener (texto o ModPedido con tipo opcional). */
+  sinMods?: Array<string | ModPedido>;
 }
 
-export interface ModPedido { texto: string; min?: number; max?: number }
+export interface ModPedido {
+  texto: string;
+  min?: number;
+  max?: number;
+  /** Tipo de stat del trade (pseudo, implicit, enchant, etc.); si se omite, se resuelve por defecto. */
+  tipo?: TipoStatTrade;
+  /** Desactivado temporalmente por el usuario (toggle estilo PoE2 Trade). */
+  desactivado?: boolean;
+  /** Ids ya resueltos en el trade: los mods que vienen de una pieza de la guía. */
+  ids?: string[];
+  /** Línea de la pieza de la guía de la que sale (`mod:...`), para tacharla a la vez en su ficha. */
+  clave?: string;
+}
 
 /** Grupo de `query.stats` que acompaña a los mods que ha elegido PoB2. */
 export interface GrupoMods { type: 'count' | 'not'; value?: { min: number }; filters: Array<{ id: string; value?: { min?: number; max?: number } }> }
 
 /** Los mods pedidos y los que se evitan, como grupos del trade. Un mod tiene varios ids: basta con uno de ellos. */
-export function gruposDeMods(o: Pick<OpcionesMejora, 'conMods' | 'sinMods'>, idsDeMod: (texto: string) => string[]): GrupoMods[] {
-  const ids = (texto: string): string[] => {
-    const lista = idsDeMod(texto);
+export function gruposDeMods(
+  o: Pick<OpcionesMejora, 'conMods' | 'sinMods'>,
+  idsDeMod: (texto: string, tipo?: TipoStatTrade) => string[],
+): GrupoMods[] {
+  const ids = (texto: string, tipo?: TipoStatTrade): string[] => {
+    const lista = idsDeMod(texto, tipo);
     if (!lista.length) throw new Error(tx`El trade no tiene el mod «${texto}». Quítalo para buscar.`);
     return lista;
   };
-  const evitar = (o.sinMods ?? []).flatMap(ids);
+  const conActivos = (o.conMods ?? []).filter((m) => !m.desactivado);
+  const sinActivos = (o.sinMods ?? []).filter((m) => typeof m === 'string' || !m.desactivado);
+  const evitar = sinActivos.flatMap((m) => (typeof m === 'string' ? ids(m) : ids(m.texto, m.tipo)));
   return [
-    ...(o.conMods ?? []).map((m): GrupoMods => {
+    ...conActivos.map((m): GrupoMods => {
       const value = { ...(m.min !== undefined ? { min: m.min } : {}), ...(m.max !== undefined ? { max: m.max } : {}) };
-      return { type: 'count', value: { min: 1 }, filters: ids(m.texto).map((id) => ({ id, ...(Object.keys(value).length ? { value } : {}) })) };
+      return { type: 'count', value: { min: 1 }, filters: ids(m.texto, m.tipo).map((id) => ({ id, ...(Object.keys(value).length ? { value } : {}) })) };
     }),
     ...(evitar.length ? [{ type: 'not' as const, filters: evitar.map((id) => ({ id })) }] : []),
   ];

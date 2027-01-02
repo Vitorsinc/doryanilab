@@ -2,7 +2,7 @@
 import datos from './datos-tablets.json';
 import { construirRegexPatrones, type ResultadoRegex } from './regex-filtros';
 
-export type TipoTablet = 'irradiated' | 'ritual' | 'delirium' | 'breach' | 'expedition' | 'overseer' | 'abyss';
+export type TipoTablet = 'irradiated' | 'ritual' | 'delirium' | 'breach' | 'expedition' | 'overseer' | 'abyss' | 'temple';
 export type ValorModTablet = 'alto' | 'medio' | 'bajo';
 export type AfijoTablet = 'prefix' | 'suffix' | 'any';
 
@@ -44,6 +44,42 @@ export function idsTabletPorDefecto(tipo: TipoTablet): string[] {
 export function construirRegexTablets(ids: readonly string[], maxCaracteres = 250): ResultadoRegex {
   const set = new Set(ids);
   return construirRegexPatrones(MODS_TABLET.filter((m) => set.has(m.id)).map((m) => m.regex), maxCaracteres);
+}
+
+/** Identifica el tipo de Precursor Tablet a partir de su nombre en el mercado («Ritual Tablet», «Temple Tablet»…). */
+export function tipoTabletDeNombre(nombre: string): TipoTablet | undefined {
+  const n = nombre.trim().toLowerCase();
+  if (!n.includes('tablet')) return undefined;
+  return TIPOS_TABLET.find((t) => n.includes(t.id) || n.includes(t.nombre.toLowerCase()))?.id;
+}
+
+export interface ResumenModsTablet {
+  tipo: TipoTablet;
+  propiosAlto: ModTablet[];
+  generalesAlto: ModTablet[];
+  propiosMedio: ModTablet[];
+  generalesMedio: ModTablet[];
+  totalAlto: number;
+  regex: ResultadoRegex;
+}
+
+/** Agrupa los mods más valiosos de una Precursor Tablet y construye su regex recomendada para el stash. */
+export function resumenModsTablet(tipo: TipoTablet, maxCaracteres = 250): ResumenModsTablet {
+  const altos = filtrarModsTablet(tipo, 'alto');
+  const medios = filtrarModsTablet(tipo, 'medio');
+  const propiosAlto = altos.filter((m) => m.tipos.length === 1);
+  const generalesAlto = altos.filter((m) => m.tipos.length > 1);
+  const propiosMedio = medios.filter((m) => m.tipos.length === 1);
+  const generalesMedio = medios.filter((m) => m.tipos.length > 1);
+  return {
+    tipo,
+    propiosAlto,
+    generalesAlto,
+    propiosMedio,
+    generalesMedio,
+    totalAlto: altos.length,
+    regex: construirRegexTablets(idsTabletPorDefecto(tipo), maxCaracteres),
+  };
 }
 
 /** Detecta qué mods de alto/medio valor coinciden con las líneas de texto de una tablet copiada. */

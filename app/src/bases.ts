@@ -4,6 +4,7 @@ import type { EsenciaPob, ModPob, RespuestaModsPob } from './crafteo';
 import type { Item } from './item';
 import type { Oferta } from './trade';
 import { conRango101 } from './parche';
+import { partirImplicito } from './variantes';
 
 /** Base tal como la da PoB2 (orden «bases» del trabajador). */
 export interface BasePob {
@@ -158,6 +159,69 @@ export async function modsDeBase(item: Pick<Item, 'base' | 'nivelItem' | 'rareza
     tags: b.tags, ...(await conPesos(b.nombre, d.pools[b.pool].map((i) => d.mods[i]))), esencias,
     abyss: d.abyss[b.abyss].map((i) => d.mods[i]), sangre: d.sangre[b.sangre].map((i) => d.mods[i]),
   };
+}
+
+export interface LineasCompatibilidad {
+  pool: string[];
+  abyss: string[];
+  implicitos: string[];
+}
+
+const cacheClaseLineas = new Map<string, LineasCompatibilidad>();
+
+/** Líneas de mods compatibles (pool + esencias + sangre, abyss e implícitos) para una base concreta. */
+export async function lineasCompatiblesDeBase(base: string): Promise<LineasCompatibilidad | undefined> {
+  const d = await datos();
+  const b = d.bases.find((x) => x.nombre === base);
+  if (!b) return undefined;
+  const pool = [
+    ...d.pools[b.pool].flatMap((i) => d.mods[i].lineas),
+    ...d.esencias[b.esencias].flatMap(([, , mod]) => d.mods[mod].lineas),
+    ...d.sangre[b.sangre].flatMap((i) => d.mods[i].lineas),
+  ];
+  const abyss = d.abyss[b.abyss].flatMap((i) => d.mods[i].lineas);
+  const { fijos, variantes } = partirImplicito(b.implicito);
+  const implicitos = [...fijos, ...variantes];
+  return { pool, abyss, implicitos };
+}
+
+/** Unión cacheada de líneas compatibles para todas las bases de una clase (fallback cuando no se conoce la base). */
+export async function lineasCompatiblesDeClase(clase: string): Promise<LineasCompatibilidad | undefined> {
+  const cached = cacheClaseLineas.get(clase);
+  if (cached) return cached;
+  const d = await datos();
+  const bases = d.bases.filter((b) => claseDeBase(b) === clase);
+  if (!bases.length) return undefined;
+  const pool = new Set<string>();
+  const abyss = new Set<string>();
+  const implicitos = new Set<string>();
+  const poolsVistos = new Set<number>();
+  const esenciasVistas = new Set<number>();
+  const sangreVistos = new Set<number>();
+  const abyssVistos = new Set<number>();
+  for (const b of bases) {
+    if (!poolsVistos.has(b.pool)) {
+      poolsVistos.add(b.pool);
+      for (const i of d.pools[b.pool]) for (const l of d.mods[i].lineas) pool.add(l);
+    }
+    if (!esenciasVistas.has(b.esencias)) {
+      esenciasVistas.add(b.esencias);
+      for (const [, , mod] of d.esencias[b.esencias]) for (const l of d.mods[mod].lineas) pool.add(l);
+    }
+    if (!sangreVistos.has(b.sangre)) {
+      sangreVistos.add(b.sangre);
+      for (const i of d.sangre[b.sangre]) for (const l of d.mods[i].lineas) pool.add(l);
+    }
+    if (!abyssVistos.has(b.abyss)) {
+      abyssVistos.add(b.abyss);
+      for (const i of d.abyss[b.abyss]) for (const l of d.mods[i].lineas) abyss.add(l);
+    }
+    const { fijos, variantes } = partirImplicito(b.implicito);
+    for (const l of [...fijos, ...variantes]) implicitos.add(l);
+  }
+  const res: LineasCompatibilidad = { pool: [...pool], abyss: [...abyss], implicitos: [...implicitos] };
+  cacheClaseLineas.set(clase, res);
+  return res;
 }
 
 /** Añade a la respuesta de PoB2 lo que no da y va incluido en la app: pesos, aleaciones, líquidos y mods de Abyss. */

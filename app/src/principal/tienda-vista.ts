@@ -3,9 +3,11 @@ import './tienda-vista.css';
 import { ICO_BALANZA } from '../ico-balanza';
 import { tx } from '../i18n';
 import { abreviar, type Divisas, precioEn, redondear } from '../ninja';
+import { textoApartados, textoTodas } from '../precio';
 import type { ListadoStash } from '../stash';
 import { type Anuncio, pendientesCaros, type Tasacion } from '../tienda';
 import type { EstadoTienda } from './tienda-datos';
+import { tablaOfertasHtml } from './trade-vista';
 
 export interface OpcionesTiendaVista {
   raiz: HTMLElement;
@@ -47,6 +49,13 @@ export function filtroDe(a: Pick<Anuncio, 'consejo'>): Exclude<FiltroTienda, 'to
   return tipo === 'baja' || tipo === 'sube' || tipo === 'bien' || tipo === 'tasar' ? tipo : 'otros';
 }
 
+/** «2 – 3 div»: entre qué precios está seguramente. */
+function rangoTexto({ rango }: Tasacion, divisas: Divisas, divisa: string): string {
+  if (!rango) return '';
+  const [desde, hasta] = rango.map((v) => textoMercado(divisas, v, divisa));
+  return desde === hasta ? '' : tx`Rango probable: ${desde} – ${hasta}`;
+}
+
 function segunVendedores({ vendedores: n, rolls }: Tasacion): string {
   if (rolls) return n === 1 ? tx('Según 1 vendedor con rolls parecidos') : tx`Según ${n} vendedores con rolls parecidos`;
   return n === 1 ? tx('Según 1 vendedor') : tx`Según ${n} vendedores`;
@@ -86,10 +95,23 @@ export function consejoHtml(a: Pick<Anuncio, 'consejo'>, precioHtml: (t: string)
   }
 }
 
+/** Lo que se ha encontrado al tasar un item: las ofertas parecidas, como en Price Check. */
+export function desgloseHtml(t: Tasacion, divisas: Divisas): string {
+  const enTrade = `<button type="button" class="btn-link" data-tie-url="${esc(t.enlace)}">${tx`abrir en el trade`}</button>`;
+  const vacio = (texto: string) => `<div class="tie-desglose-titulo"><span>${texto}</span>${enTrade}</div>`;
+  if (!t.ofertas) return vacio(tx`Vuelve a tasar (↻) para ver aquí las ofertas.`);
+  if (!t.ofertas.length) return vacio(tx`Nadie más vende uno parecido.`);
+  const titulo = t.ofertas.length === 1 ? tx`1 oferta parecida de otros vendedores` : tx`${t.ofertas.length} ofertas parecidas de otros vendedores`;
+  return vacio([titulo, textoTodas(t), textoApartados(t.apartados)].filter(Boolean).join(' · '))
+    + tablaOfertasHtml({ ofertas: t.ofertas, orden: 'precio', divisas, whisperCopiado: null, buscados: t.buscados ?? [], misMods: t.misMods ?? [], nMios: t.nMios });
+}
+
 export function crearTiendaVista(op: OpcionesTiendaVista): { pintar: () => void } {
   let filtro: FiltroTienda = 'todos';
   let orden: Orden = 'precio';
   let sentido: 1 | -1 = -1;
+  /** Claves de los items con el desglose abierto: cada uno se abre y se cierra por su cuenta. */
+  const abiertos = new Set<string>();
 
   function filaHtml(a: Anuncio, e: EstadoTienda, divisas: Divisas, ocupado: boolean): string {
     const { item, tasacion: t } = a;
@@ -99,7 +121,7 @@ export function crearTiendaVista(op: OpcionesTiendaVista): { pintar: () => void 
     const media = tx('Precio medio de poe.ninja: no cuenta los rolls');
     const ayuda = deMedia
       ? (t ? `${t.rolls ? tx('Sin ofertas con rolls parecidos') : tx('Sin ofertas en el trade')} · ${media}` : media)
-      : t ? [segunVendedores(t), CONFIANZA[t.confianza], op.hace(t.fecha)].join(' · ')
+      : t ? [rangoTexto(t, divisas, item.precio.divisa), segunVendedores(t), CONFIANZA[t.confianza], textoTodas(t), op.hace(t.fecha)].filter(Boolean).join(' · ')
         : a.fuente === 'exchange' ? tx('Precio de poe.ninja') : '';
     const mercado = a.mercado === undefined
       ? '—'
@@ -113,7 +135,8 @@ export function crearTiendaVista(op: OpcionesTiendaVista): { pintar: () => void 
       const titulo = t ? tx`Volver a tasar` : a.fuente === 'unico' ? tx`Busca en el trade ofertas con rolls como los tuyos` : '';
       botones = `<button type="button" class="btn btn-sm" data-tie-tasar="${a.clave}"${ocupado ? ' disabled' : ''}${titulo ? ` title="${titulo}"` : ''}${t ? ` aria-label="${titulo}"` : ''}>${t ? '↻' : tx`Tasar`}</button>`;
     }
-    if (t) botones += `<button type="button" class="btn btn-sm btn-trade" data-tie-url="${esc(t.enlace)}" title="${tx`Ver ofertas parecidas en el trade`}" aria-label="${tx`Ver ofertas parecidas en el trade`}">${ICO_BALANZA}</button>`;
+    const desplegado = Boolean(t) && abiertos.has(a.clave);
+    if (t) botones += `<button type="button" class="btn btn-sm btn-trade" data-tie-ver="${a.clave}" aria-expanded="${desplegado}" title="${desplegado ? tx`Cerrar las ofertas` : tx`Ver ofertas parecidas`}" aria-label="${desplegado ? tx`Cerrar las ofertas` : tx`Ver ofertas parecidas`}">${ICO_BALANZA}<span class="tie-flecha" aria-hidden="true">${desplegado ? '▴' : '▾'}</span></button>`;
     else if (a.enlaceNinja) botones += `<button type="button" class="btn-link" data-tie-url="${esc(a.enlaceNinja)}">poe.ninja</button>`;
 
     return `<tr>
@@ -125,7 +148,7 @@ export function crearTiendaVista(op: OpcionesTiendaVista): { pintar: () => void 
       <td class="ta-r num"${ayuda ? ` title="${esc(ayuda)}"` : ''}>${mercado}</td>
       <td class="tie-consejo">${consejo}</td>
       <td class="tie-botones"><div>${botones}</div></td>
-    </tr>`;
+    </tr>${desplegado ? `<tr class="tie-desglose"><td colspan="6">${desgloseHtml(t!, divisas)}</td></tr>` : ''}`;
   }
 
   function listaHtml(e: EstadoTienda, ocupado: boolean): string {
@@ -184,13 +207,15 @@ export function crearTiendaVista(op: OpcionesTiendaVista): { pintar: () => void 
   op.raiz.addEventListener('click', (ev) => {
     const boton = (ev.target as HTMLElement).closest<HTMLElement>('button');
     if (!boton) return;
-    const { tieFiltro, tieOrden, tieTasar, tieUrl, tieAccion } = boton.dataset;
-    if (tieFiltro) filtro = tieFiltro as FiltroTienda;
+    const { tieFiltro, tieOrden, tieTasar, tieUrl, tieAccion, tieVer } = boton.dataset;
+    if (tieVer) { if (!abiertos.delete(tieVer)) abiertos.add(tieVer); }
+    else if (tieFiltro) filtro = tieFiltro as FiltroTienda;
     else if (tieOrden) {
       sentido = orden === tieOrden ? (sentido === 1 ? -1 : 1) : -1;
       orden = tieOrden as Orden;
     } else {
-      if (tieTasar) op.tasar(tieTasar);
+      // Al tasar uno suelto se quiere ver lo que ha salido.
+      if (tieTasar) { abiertos.add(tieTasar); op.tasar(tieTasar); }
       else if (tieUrl) op.abrirUrl(tieUrl);
       else if (tieAccion === 'caros') op.tasarCaros();
       else if (tieAccion === 'parar') op.parar();

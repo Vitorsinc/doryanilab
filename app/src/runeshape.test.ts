@@ -564,3 +564,10 @@ describe('runeshape — consulta de gemas en trade2', () => {
     expect(formatearPrecioLibro(divisas, 1.91)).toBe('2 div');
   });
 });
+
+it('una gema se reconoce aunque el icono de la runa tape «Skill»', () => {
+  for (const t of ['Level 20: Powered by Verisium', 'ill Level 20: Powered by Verisium', '%sk evel 20: Powered by Verisium']) {
+    expect(parsearPremio(t), t).toEqual({ tipo: 'gema', nombre: 'Powered by Verisium', nivel: 20 });
+  }
+  expect(parsearPremio('Thaumaturgic Flux (Level 19)').tipo).not.toBe('gema');
+});

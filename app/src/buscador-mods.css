@@ -1,0 +1,313 @@
+/* Buscador de mods estilo PoE2 Trade (compartido por ventana principal y overlay). */
+
+.bmod {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.bmod-ctrl {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.bmod-input {
+  width: 100%;
+  min-width: 0;
+  height: var(--alto-control, 30px);
+  padding: 0 46px 0 9px;
+  background: var(--bg-input, #1e2124);
+  color: var(--text, #e8e2d5);
+  border: 1px solid var(--border, #3c342b);
+  border-radius: 2px;
+  font-size: var(--fs-sm, 12.5px);
+  outline: none;
+  box-sizing: border-box;
+}
+
+.bmod-input:focus {
+  border-color: var(--accent, #b99768);
+}
+
+.bmod-input::placeholder {
+  color: var(--text-muted, #8c857b);
+}
+
+.bmod-clear,
+.bmod-chev {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted, #9a9287);
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.bmod-clear {
+  right: 22px;
+  font-size: 15px;
+}
+
+.bmod-chev {
+  right: 2px;
+}
+
+.bmod-clear:hover,
+.bmod-chev:hover {
+  color: var(--text, #e8e2d5);
+}
+
+.bmod-menu {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  right: 0;
+  z-index: 60;
+  overflow-y: auto;
+  background: var(--bg-elevated, #0f1114);
+  border: 1px solid var(--border-strong, #554838);
+  border-radius: 2px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+
+.bmod-menu.is-arriba {
+  top: auto;
+  bottom: calc(100% + 2px);
+}
+
+.bmod-grupo {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 5px 9px 4px;
+  background: var(--bg-panel, #090b0d);
+  color: var(--text-muted, #a6a6a6);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.bmod-op {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 9px;
+  border: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  background: transparent;
+  color: var(--text, #e2e2e2);
+  font-size: var(--fs-sm, 12.5px);
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bmod-op.is-active {
+  background: #465260;
+  color: #fff8e1;
+}
+
+.bmod-op-txt {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: pre-line;
+  word-break: break-word;
+}
+
+.bmod-hl {
+  color: #bb9e74;
+  font-weight: 700;
+}
+
+.bmod-op.is-active .bmod-hl {
+  color: #f0d39a;
+}
+
+.bmod-det {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--text-muted, #9a9287);
+  white-space: nowrap;
+}
+
+.bmod-estado,
+.bmod-pie {
+  padding: 8px 10px;
+  font-size: 12px;
+  color: var(--text-muted, #9a9287);
+  text-align: center;
+}
+
+.bmod-estado.is-error {
+  color: var(--bad, #d16c6c);
+}
+
+.bmod-ver-todos {
+  display: block;
+  margin: 6px auto 0;
+  padding: 3px 8px;
+  font-size: 11.5px;
+  background: rgba(187, 158, 116, 0.14);
+  color: #d8b765;
+  border: 1px solid rgba(187, 158, 116, 0.35);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.bmod-ver-todos:hover {
+  background: rgba(187, 158, 116, 0.24);
+}
+
+/* Badges de tipo fieles a la web oficial de PoE2 Trade (explicit va sin badge). */
+.bmod-badge {
+  flex: 0 0 auto;
+  display: inline-block;
+  padding: 1px 5px;
+  font-style: italic;
+  font-size: 11px;
+  line-height: 1.3;
+  color: #e2e2e2;
+  border-radius: 1px;
+  text-transform: lowercase;
+}
+
+.bmod-badge-pseudo { background: #232420; border: 1px solid rgba(255, 255, 255, 0.14); }
+.bmod-badge-implicit { background: #65621e; }
+.bmod-badge-fractured { background: #a29162; color: #161410; font-weight: 600; }
+.bmod-badge-crafted { background: #0060bf; }
+.bmod-badge-enchant { background: #8b579c; }
+.bmod-badge-augment { background: #444243; }
+.bmod-badge-desecrated { background: #8e9e52; color: #14170d; font-weight: 600; }
+.bmod-badge-sanctum { background: #5a442d; }
+
+/* Badges de Craft (Prefijo / Sufijo) */
+.bmod-badge-prefix {
+  font-style: normal;
+  font-weight: 700;
+  text-transform: uppercase;
+  background: rgba(216, 183, 101, 0.16);
+  color: #d8b765;
+  border: 1px solid rgba(216, 183, 101, 0.35);
+}
+
+.bmod-badge-suffix {
+  font-style: normal;
+  font-weight: 700;
+  text-transform: uppercase;
+  background: rgba(124, 167, 230, 0.16);
+  color: #7ca7e6;
+  border: 1px solid rgba(124, 167, 230, 0.35);
+}
+
+/* Tema claro */
+html[data-modo-tema='claro'] .bmod-menu {
+  background: #f8f5ef;
+  border-color: #c8baa4;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.14);
+}
+html[data-modo-tema='claro'] .bmod-grupo {
+  background: #ede6da;
+  color: #5d5345;
+  border-bottom-color: rgba(0, 0, 0, 0.08);
+}
+html[data-modo-tema='claro'] .bmod-op {
+  color: #241f18;
+  border-bottom-color: rgba(0, 0, 0, 0.05);
+}
+html[data-modo-tema='claro'] .bmod-op.is-active {
+  background: #dcd2c1;
+  color: #1a150f;
+}
+html[data-modo-tema='claro'] .bmod-hl {
+  color: #8a5e1a;
+}
+html[data-modo-tema='claro'] .bmod-badge-pseudo {
+  background: #e1ddd4;
+  color: #3a352d;
+  border-color: #bfb5a3;
+}
+
+/* Fila "+ Añadir filtro de mod" en Price Check (app + overlay) y modal de Guía */
+.trade-add-mod {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 4px;
+}
+
+.trade-add-mod > .bmod {
+  flex: 1 1 auto;
+}
+
+.trade-add-modo {
+  flex: 0 0 auto;
+  height: var(--alto-control, 30px);
+  padding: 0 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--good, #7fa36b);
+  background: rgba(127, 163, 107, 0.12);
+  border: 1px solid rgba(127, 163, 107, 0.35);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.trade-add-modo.is-sin {
+  color: var(--bad, #d16c6c);
+  background: rgba(209, 108, 108, 0.12);
+  border-color: rgba(209, 108, 108, 0.35);
+}
+
+.trade-quitar-mod {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  padding: 0;
+  margin-left: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted, #9a9287);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.trade-quitar-mod:hover {
+  color: var(--bad, #d16c6c);
+}
+
+.trade-not-pill {
+  margin-right: 4px;
+  font-size: 10px;
+  padding: 0 4px;
+}
+
+.tg-add-mod {
+  margin: 6px 0 8px;
+}
+
+.ov-add-mod .bmod-input {
+  height: 26px;
+  font-size: 12px;
+}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cargarPreciosEconomia,
+  cargarUnicosEconomia,
   categoriaNinjaDeEconomia,
   divergenciaMercados,
   parsearPreciosEconomia,
@@ -20,6 +21,8 @@ describe('poe2economy', () => {
     expect(categoriaNinjaDeEconomia('omens')).toBe('Ritual');
     expect(categoriaNinjaDeEconomia('soul-cores')).toBe('SoulCores');
     expect(categoriaNinjaDeEconomia('liquid-emotions')).toBe('Delirium');
+    expect(categoriaNinjaDeEconomia('precursor-tablets')).toBe('PrecursorTablets');
+    expect(categoriaNinjaDeEconomia('unique-tablets')).toBe('UniqueTablets');
     expect(categoriaNinjaDeEconomia('desconocida')).toBe('Currency');
   });
 
@@ -72,5 +75,37 @@ describe('poe2economy', () => {
   it('devuelve null si la petición falla o no devuelve 200', async () => {
     const http: Peticion = async () => ({ estado: 503, cuerpo: null, cache: false });
     expect(await cargarPreciosEconomia(http, 'Standard')).toBeNull();
+    expect(await cargarUnicosEconomia(http, 'Standard')).toBeNull();
+  });
+
+  it('carga uniques.json con precursor-tablets y listings', async () => {
+    const http: Peticion = async (_m, url) => {
+      expect(url).toContain('/conquerors-of-wraeclast/uniques.json');
+      return {
+        estado: 200,
+        cache: false,
+        cuerpo: {
+          items: [
+            {
+              id: 'temple-tablet',
+              name: 'Temple Tablet',
+              category: 'precursor-tablets',
+              divine: 0.0771,
+              change24h: 68.8,
+              change7d: 21,
+              listings: 14574,
+              thinMarket: false,
+              updatedAt: '2027-01-01T00:00:00.000Z',
+              url: 'https://poe2economy.com/economy/temple-tablet/?league=conquerors-of-wraeclast',
+            },
+          ],
+        },
+      };
+    };
+    const mapa = await cargarUnicosEconomia(http, 'Conquerors of Wraeclast');
+    const temple = mapa?.get('temple tablet');
+    expect(temple?.category).toBe('precursor-tablets');
+    expect(temple?.listings).toBe(14574);
+    expect(temple?.change24h).toBe(68.8);
   });
 });

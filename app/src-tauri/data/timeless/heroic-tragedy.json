@@ -1,0 +1,373 @@
+{
+  "name": "Heroic Tragedy",
+  "type": 6,
+  "revision": 1,
+  "min": 100,
+  "max": 8000,
+  "notables": [
+    {
+      "weight": 1000,
+      "id": "kalguur_notable1",
+      "name": "Scorched Earth",
+      "stats": [
+        "40% increased Fire Damage",
+        "+15 to Intelligence"
+      ]
+    },
+    {
+      "weight": 1000,
+      "id": "kalguur_notable2",
+      "name": "War Tactics",
+      "stats": [
+        "20% increased Mana Regeneration Rate",
+        "40% increased Physical Damage"
+      ]
+    },
+    {
+      "weight": 250,
+      "id": "kalguur_notable3",
+      "name": "Kalguuran Forged",
+      "stats": [
+        "+2% to Maximum Fire Resistance",
+        "10% reduced Freeze Duration on you"
+      ]
+    },
+    {
+      "weight": 1000,
+      "id": "kalguur_notable4",
+      "name": "Born of Middengard",
+      "stats": [
+        "40% increased Armour",
+        "+10% to Cold Resistance"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable5",
+      "name": "Force of Will",
+      "stats": [
+        "2% increased maximum Mana",
+        "30% increased Stun Buildup"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable6",
+      "name": "Runic Flows",
+      "stats": [
+        "10% increased Curse Duration",
+        "Regenerate 1.5% of maximum Life per second"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable7",
+      "name": "Siege Mentality",
+      "stats": [
+        "10% faster start of Energy Shield Recharge",
+        "Break 40% increased Armour"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable8",
+      "name": "Rune Knight",
+      "stats": [
+        "15% increased Critical Spell Damage Bonus",
+        "40% increased Melee Damage"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable9",
+      "name": "Fiery Leadership",
+      "stats": [
+        "40% increased Flammability Magnitude",
+        "Minions have +15% to all Elemental Resistances"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable10",
+      "name": "Druidic Alliance",
+      "stats": [
+        "+7% to Chaos Resistance",
+        "40% increased Totem Damage"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable11",
+      "name": "Steel and Sorcery",
+      "stats": [
+        "10% increased effect of Arcane Surge on you",
+        "20% increased Magnitude of Bleeding you inflict"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable12",
+      "name": "Triskelion's Light",
+      "stats": [
+        "10% increased Cold Exposure Effect",
+        "Empowered Attacks deal 50% increased Damage",
+        "10% increased Fire Exposure Effect",
+        "10% increased Lightning Exposure Effect"
+      ]
+    },
+    {
+      "weight": 250,
+      "id": "kalguur_notable13",
+      "name": "Stormtossed Voyager",
+      "stats": [
+        "+2% to Maximum Lightning Resistance",
+        "10% reduced Ignite Duration on you"
+      ]
+    },
+    {
+      "weight": 1000,
+      "id": "kalguur_notable14",
+      "name": "Wrest Control",
+      "stats": [
+        "40% increased Lightning Damage",
+        "+15 to Strength"
+      ]
+    },
+    {
+      "weight": 1000,
+      "id": "kalguur_notable15",
+      "name": "Firedancer",
+      "stats": [
+        "40% increased Evasion Rating",
+        "+10% to Fire Resistance"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable16",
+      "name": "Mercenary's Lot",
+      "stats": [
+        "10% increased Attack Speed",
+        "15% increased Stun Threshold"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable17",
+      "name": "Vorana's Fury",
+      "stats": [
+        "40% increased Projectile Damage",
+        "Gain 1 Rage on Melee Hit"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable18",
+      "name": "Sensible Precautions",
+      "stats": [
+        "6% increased Block chance",
+        "40% increased Life Recovery from Flasks"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable19",
+      "name": "Aim for the Jugular",
+      "stats": [
+        "30% increased Accuracy Rating",
+        "10% increased Magnitude of Bleeding you inflict"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable20",
+      "name": "Survival Plan",
+      "stats": [
+        "2% increased maximum Life",
+        "40% increased Mana Recovery from Flasks"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable21",
+      "name": "War of Attrition",
+      "stats": [
+        "10% increased amount of Life Leeched",
+        "20% increased Magnitude of Poison you inflict"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable22",
+      "name": "Guerilla Warfare",
+      "stats": [
+        "40% increased chance to Shock",
+        "15% increased Totem Life"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable23",
+      "name": "One for the Road",
+      "stats": [
+        "30% increased Flask Effect Duration",
+        "15% increased Warcry Cooldown Recovery Rate"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable24",
+      "name": "Targeted Strike",
+      "stats": [
+        "8% increased Skill Effect Duration",
+        "20% increased Effect of your Mark Skills"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable25",
+      "name": "Steel Bastion",
+      "stats": [
+        "40% increased Elemental Damage",
+        "20% increased Armour, Evasion and Energy Shield from Equipped Shield"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable26",
+      "name": "Forceful Energies",
+      "stats": [
+        "10% increased Cast Speed",
+        "10% chance to Pierce an Enemy"
+      ]
+    },
+    {
+      "weight": 1000,
+      "id": "kalguur_notable27",
+      "name": "Winter Forest",
+      "stats": [
+        "40% increased Cold Damage",
+        "+15 to Dexterity"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable28",
+      "name": "Fight as One",
+      "stats": [
+        "8% increased Accuracy Rating",
+        "Minions deal 40% increased Damage"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable29",
+      "name": "Summer Meadows",
+      "stats": [
+        "15% increased Evasion Rating",
+        "Minions have 30% increased maximum Life"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable30",
+      "name": "Druidic Training",
+      "stats": [
+        "40% increased Spell Damage",
+        "10% increased Flask and Charm Charges gained"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable31",
+      "name": "Corrupted Vision",
+      "stats": [
+        "30% increased Critical Hit Chance for Spells",
+        "5% chance to Blind Enemies on Hit"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable32",
+      "name": "Runic Tattoos",
+      "stats": [
+        "30% increased Mana Regeneration Rate",
+        "15% increased Elemental Ailment Threshold"
+      ]
+    },
+    {
+      "weight": 250,
+      "id": "kalguur_notable33",
+      "name": "Furs and Leather",
+      "stats": [
+        "+2% to Maximum Cold Resistance",
+        "10% reduced Shock duration on you"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable34",
+      "name": "Sudden Hail",
+      "stats": [
+        "8% increased Projectile Speed",
+        "30% increased Freeze Buildup"
+      ]
+    },
+    {
+      "weight": 1000,
+      "id": "kalguur_notable35",
+      "name": "Natural Energies",
+      "stats": [
+        "40% increased maximum Energy Shield",
+        "+10% to Lightning Resistance"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable36",
+      "name": "Oaken Form",
+      "stats": [
+        "10% increased Charm Effect Duration",
+        "10% of Damage taken Recouped as Life"
+      ]
+    },
+    {
+      "weight": 500,
+      "id": "kalguur_notable37",
+      "name": "Spider's Lesson",
+      "stats": [
+        "37% increased Chaos Damage",
+        "Projectiles have 6% chance to Chain an additional time from terrain"
+      ]
+    }
+  ],
+  "keystones": [
+    {
+      "leaderIndex": 1,
+      "id": "kalguur_keystone_1",
+      "name": "Black Scythe Training",
+      "stats": [
+        "Gain no inherent bonus from Strength",
+        "1% increased Energy Shield per 2 Strength"
+      ]
+    },
+    {
+      "leaderIndex": 2,
+      "id": "kalguur_keystone_2",
+      "name": "Circular Teachings",
+      "stats": [
+        "Gain no inherent bonus from Dexterity",
+        "1% increased Armour per 2 Dexterity"
+      ]
+    },
+    {
+      "leaderIndex": 3,
+      "id": "kalguur_keystone_3",
+      "name": "Knightly Tenets",
+      "stats": [
+        "Gain no inherent bonus from Intelligence",
+        "1% increased Evasion Rating per 2 Intelligence"
+      ]
+    }
+  ]
+}

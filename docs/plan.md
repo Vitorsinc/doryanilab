@@ -26,6 +26,7 @@ https://claude.ai/artifact/RCYHc1DGRZAj935QbHd9F5
 ## Datos y fuentes
 
 - poe.ninja economy API (PoE2), con caché y User-Agent identificable.
+- poe2economy, como fuente complementaria de precios e históricos en Mercado y Stash.
 - Currency Exchange de GGG (`/api/currency-exchange/poe2`), público, por horas.
 - Qué ofrece la API oficial de GGG para PoE2, con sus normas y lo que falta: [api-oficial.md](api-oficial.md).
 - Trade oficial (`/api/trade2`), no documentado: una búsqueda por acción del usuario (analizar un item o pulsar Buscar) y respeto estricto de límites.
@@ -35,26 +36,28 @@ https://claude.ai/artifact/RCYHc1DGRZAj935QbHd9F5
 
 ## Ideas anotadas para versiones futuras
 
-- **Loadouts múltiples en Personaje**: selector de loadouts (p. ej. *Mapping* / *Bossing* / *Leveling*) con conjuntos independientes de equipo, skills, árbol y cálculo dentro de una misma build de PoB2.
 - **Overlay para el templo**: mostrar la ayuda o planificación del templo directamente sobre el juego (la lectura automática de la consola ya está implementada).
-- **Total de mapas por sesión**: mostrar el contador total de mapas completados en la sesión actual.
 - **Histórico de sesiones**: poder consultar el historial de sesiones anteriores con su resumen y estadísticas.
 - **Revisar la tasación de «Tu Tienda»**: comprobar y afinar cómo se tasan los objetos en Tu Tienda.
-- **Carrito en mejoras de equipo**: poder seleccionar varios items a mejorar a la vez (estilo «añadir al carrito») para comparar o planificar el cambio conjunto.
-- **Inventario de items para equipar y comparar**: poder guardar distintos items en un inventario propio (al estilo de la lista de items de PoB2) para ir equipándolos y comparándolos entre sí.
 - **Ideas inspiradas en Exile-UI** ([Lailloken/Exile-UI](https://github.com/Lailloken/Exile-UI)):
   - *Clone-frames*: clonar zonas de la pantalla del juego (estilo WeakAuras, sin bloquear clics) para recolocar barras, buffs o contadores.
   - *Guía de leveo en overlay*: seguimiento de la campaña paso a paso sobre el juego.
   - *Item-info mejorado*: tooltips compactos para destacar afijos deseados o no deseados al evaluar botín.
   - *Menú contextual de objetos*: acceso rápido por atajo a herramientas y webs de terceros.
   - *Hojas de referencia (cheat sheets) y temporizadores*: paneles informativos rápidos de mecánicas.
-- **Ajuste para mostrar texto en lugar de iconos de currency**: opción en Ajustes para usar el nombre/texto de la currency en vez de su icono.
-- **Captura de pantalla con Windows Graphics Capture (WGC)**: valorar añadir WGC como backend opcional (con GDI como respaldo) para reducir el coste de CPU en lecturas automáticas, capturar directamente el `HWND` del juego sin ver nuestro overlay y mejorar la compatibilidad con HDR.
 
 ## Ideas ya implementadas
 
 - **Comparar con otros personajes** (v0.12.3): importación de builds de PoB2 / poe.ninja / pobb.in / Pastebin (y archivos `.build`) como Guía en *Personaje › Guía* para comparar equipo, skills, árbol y estadísticas (DPS/EHP).
 - **Adaptar el menú de Templo al estilo de la app** (v0.12.3): cabecera, submenús y diálogos de Templo unificados con el estilo de DoryaniLab.
-- **Gestión de consultas al trade favoritas** (`develop`): guardar con nombre y grupo, editar, borrar y abrir en el trade oficial desde Price Check y la estrella del overlay.
-- **Rediseño de Craft y Mapas** (`develop`): planificación y flujo rediseñados en ambos menús.
+- **Gestión de consultas al trade favoritas** (v0.13.0): guardar con nombre y grupo, editar, borrar y abrir en el trade oficial desde Price Check y la estrella del overlay.
+- **Rediseño y mejoras de Craft** (v0.13.0): menú simplificado a Planificador y Recetas, árbol visual Blueprint con nombres legibles de mods, modo paso a paso, selector de base siempre visible con iconos, propiedades base e implícitos, buscador de mods en vivo y «Craftear uno igual» unificado dentro del Planificador (accesible también desde Guía).
+- **Rediseño de Mapas** (v0.13.0): perfiles guardados de mods a evitar, filtros por peligro/aviso, maldiciones y suelos separados, y aviso cuando la búsqueda del stash se divide en bloques.
+- **Total de mapas por sesión** (v0.13.0): resumen de sesión en *Mapas › Histórico* con mapas medidos, tiempo, loot, neto/h, ritmo, filtro «Solo fiables (≥3)» y exportación a CSV.
+- **Ajuste para mostrar texto en lugar de iconos de currency** (v0.13.0): modo rendimiento en *Ajustes* para mostrar abreviaturas (`ex`, `ch`, `div`) en lugar de iconos de divisa en la app y el overlay.
 - **Creación de regex** (`develop`): generador de expresiones regulares en *Mapas › Regex* para Waystones, Tablets, Vendedores, Stash / Ítems y Reliquias.
+- **poe2economy y tablets en Mapas y Mercado** (`develop`): integración de poe2economy y soporte de tablets en Mapas y Mercado.
+- **Captura con Windows Graphics Capture (WGC)** (en local, sin publicar): backend opcional seleccionable en *Ajustes › Lectura* con respaldo automático a GDI.
+- **Loadouts múltiples en Personaje** (en local, sin publicar): selector con los conjuntos de PoB2 (equipo, skills y árbol) y combinaciones guardadas con nombre.
+- **Carrito en mejoras de equipo** (en local, sin publicar): reunir varias piezas, calcular su efecto conjunto en PoB2 y equiparlas a la vez.
+- **Inventario de items para equipar y comparar** (en local, sin publicar): inventario propio en Personaje para pegar piezas, filtrarlas, equiparlas o pasarlas al carrito.

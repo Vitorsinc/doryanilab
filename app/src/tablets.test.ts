@@ -5,6 +5,8 @@ import {
   filtrarModsTablet,
   idsTabletPorDefecto,
   MODS_TABLET,
+  resumenModsTablet,
+  tipoTabletDeNombre,
 } from './tablets';
 
 describe('tablets', () => {
@@ -52,5 +54,16 @@ describe('tablets', () => {
     const ids = encontrados.map((m) => m.id);
     expect(ids).toContain('qty-waystones');
     expect(ids).toContain('rare-monsters');
+  });
+
+  it('reconoce el tipo de tablet por nombre y resume sus mejores mods incluida Temple Tablet', () => {
+    expect(tipoTabletDeNombre('Ritual Tablet')).toBe('ritual');
+    expect(tipoTabletDeNombre('Temple Tablet')).toBe('temple');
+    expect(tipoTabletDeNombre('Clear Skies')).toBeUndefined();
+
+    const r = resumenModsTablet('temple');
+    expect(r.propiosAlto.map((m) => m.id)).toContain('temple-crystal');
+    expect(r.generalesAlto.length).toBeGreaterThan(0);
+    expect(r.regex.texto).toContain('al crys');
   });
 });

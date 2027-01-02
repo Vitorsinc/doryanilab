@@ -172,6 +172,16 @@ impl Limites {
         }
     }
 
+    /// true si queda poco en algún periodo de un minuto o más: hay que avisar y no gastar búsquedas que no se hayan pedido.
+    /// Los periodos cortos no cuentan: ahí basta con esperar unos segundos.
+    pub fn poco(&self, grupo: &str, ahora: u64) -> bool {
+        self.ip(grupo).into_iter().filter(|v| v.1 >= 60).any(|(maximo, periodo)| {
+            let tope = tope(maximo);
+            let libres = tope.saturating_sub(self.dentro(grupo, periodo, false, ahora).len() as u64);
+            libres <= (tope / 5).clamp(2, 5)
+        })
+    }
+
     /// El límite por IP más apurado: (libres, las que usa la app como mucho, periodo). None si no se ha pedido nada.
     pub fn cupo(&self, grupo: &str, ahora: u64) -> Option<(u64, u64, u64)> {
         self.marcas.get(grupo).filter(|m| !m.is_empty())?;
@@ -301,6 +311,24 @@ mod tests {
         l.pedir("exchange", false, T).unwrap();
         l.respuesta("exchange", false, &cabeceras(&[("x-rate-limit-ip", "2:10:60"), ("x-rate-limit-ip-state", "1:10:0")]), 200, T);
         assert_eq!(l.pedir("exchange", false, T), Err(10_500));
+    }
+
+    #[test]
+    fn avisa_cuando_queda_poco_en_los_periodos_largos() {
+        let mut l = Limites::default();
+        // 4 seguidas llenan el periodo de 10 s, que se pasa solo: todavía no es poco.
+        for _ in 0..4 {
+            l.pedir("search", false, T).unwrap();
+        }
+        assert!(!l.poco("search", T));
+        // De las 14 que se usan cada minuto, avisa cuando quedan 2.
+        for ahora in [T + 11_000, T + 22_000] {
+            for _ in 0..4 {
+                l.pedir("search", false, ahora).unwrap();
+            }
+        }
+        assert!(l.poco("search", T + 22_000));
+        assert!(!l.poco("search", T + 400_000));
     }
 
     #[test]

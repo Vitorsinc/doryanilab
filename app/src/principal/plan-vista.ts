@@ -3,6 +3,7 @@
 import { ICO_BALANZA } from '../ico-balanza';
 import { COMA, tx } from '../i18n';
 import './plan-vista.css';
+import { buscarOpcionesMod, type OpcionBuscadorMod } from '../buscador-mods';
 import {
   formatearProbabilidad,
   formatearRangosDeModPob,
@@ -948,29 +949,51 @@ export function conectarPlan(contenedor: HTMLElement, acciones: AccionesPlan): v
     }
   });
 
+  let modActivoIdx = -1;
+  const actualizarModActivo = (listaRes: HTMLElement): void => {
+    const btns = listaRes.querySelectorAll<HTMLButtonElement>('[data-plan="elegir-mod"]');
+    btns.forEach((b, i) => {
+      const activo = i === modActivoIdx;
+      b.classList.toggle('is-hover', activo);
+      if (activo) b.scrollIntoView?.({ block: 'nearest' });
+    });
+  };
+
   const pintarResultadosMod = (texto: string, mostrarTodos = false): void => {
     const selGrupo = contenedor.querySelector<HTMLSelectElement>('select[data-plan="grupo"]');
     const listaRes = contenedor.querySelector<HTMLElement>('[data-plan-zona="resultados-mod"]');
     if (!selGrupo || !listaRes) return;
-    const palabras = mostrarTodos ? [] : texto.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const opciones = [...selGrupo.options].filter((o) => !o.disabled && o.value);
-    const filtradas = palabras.length
-      ? opciones.filter((o) => {
-          const t = (o.textContent ?? '').toLowerCase();
-          return palabras.every((p) => t.includes(p));
-        })
-      : opciones;
-    const visibles = filtradas.slice(0, 30);
-    if (!visibles.length) {
+    const opciones: OpcionBuscadorMod[] = [...selGrupo.options]
+      .filter((o) => !o.disabled && o.value)
+      .map((o) => {
+        const tipo: TipoAfijoPob = o.value.startsWith('Prefix:') ? 'Prefix' : 'Suffix';
+        const txt = o.textContent ?? '';
+        return {
+          id: o.value,
+          texto: txt,
+          grupo: tipo,
+          grupoEtiqueta: tipo === 'Prefix' ? tx('Prefijos') : tx('Sufijos'),
+          badge: tipo === 'Prefix' ? 'P' : 'S',
+          badgeClase: tipo === 'Prefix' ? 'prefix' : 'suffix',
+          palabrasClave: tipo === 'Prefix' ? 'prefix prefijo' : 'suffix sufijo',
+        };
+      });
+    const res = buscarOpcionesMod(opciones, mostrarTodos ? '' : texto, 80);
+    if (!res.mostrados) {
       listaRes.innerHTML = `<div class="plan-mod-vacio c-muted">${tx`Sin coincidencias`}</div>`;
+      modActivoIdx = -1;
     } else {
-      listaRes.innerHTML = visibles
-        .map((o) => {
-          const tipo: TipoAfijoPob = o.value.startsWith('Prefix:') ? 'Prefix' : 'Suffix';
-          const activo = o.value === selGrupo.value ? ' is-activo' : '';
-          return `<button type="button" class="plan-mod-opcion${activo}" data-plan="elegir-mod" data-valor="${esc(o.value)}">${ladoHtml(tipo)}<span>${esc(o.textContent ?? '')}</span></button>`;
-        })
-        .join('');
+      listaRes.innerHTML = res.grupos
+        .map((g) => `<div class="bmod-grupo" role="presentation">${esc(g.etiqueta)}</div>` + g.items
+          .map(({ opcion, textoHtml }) => {
+            const activo = opcion.id === selGrupo.value ? ' is-activo' : '';
+            const tipo: TipoAfijoPob = opcion.grupo === 'Prefix' ? 'Prefix' : 'Suffix';
+            return `<button type="button" class="plan-mod-opcion${activo}" data-plan="elegir-mod" data-valor="${esc(opcion.id)}">${ladoHtml(tipo)}<span>${textoHtml}</span></button>`;
+          })
+          .join(''))
+        .join('') + (res.truncado > 0 ? `<div class="bmod-pie">${esc(tx`+${res.truncado} más: escribe para afinar la búsqueda`)}</div>` : '');
+      modActivoIdx = 0;
+      actualizarModActivo(listaRes);
     }
     listaRes.hidden = false;
   };
@@ -991,8 +1014,29 @@ export function conectarPlan(contenedor: HTMLElement, acciones: AccionesPlan): v
   contenedor.addEventListener('keydown', (e) => {
     const input = (e.target as HTMLElement | null)?.closest<HTMLInputElement>('input[data-plan="buscar-mod"]');
     if (!input || !contenedor.contains(input)) return;
+    const listaRes = contenedor.querySelector<HTMLElement>('[data-plan-zona="resultados-mod"]');
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!listaRes || listaRes.hidden) {
+        pintarResultadosMod(input.value, false);
+        return;
+      }
+      const btns = listaRes.querySelectorAll<HTMLButtonElement>('[data-plan="elegir-mod"]');
+      if (!btns.length) return;
+      modActivoIdx = e.key === 'ArrowDown'
+        ? (modActivoIdx + 1) % btns.length
+        : (modActivoIdx <= 0 ? btns.length - 1 : modActivoIdx - 1);
+      actualizarModActivo(listaRes);
+      return;
+    }
+    if (e.key === 'Enter' && listaRes && !listaRes.hidden) {
+      e.preventDefault();
+      const btns = listaRes.querySelectorAll<HTMLButtonElement>('[data-plan="elegir-mod"]');
+      const btn = btns[modActivoIdx >= 0 ? modActivoIdx : 0];
+      btn?.click();
+      return;
+    }
     if (e.key === 'Escape') {
-      const listaRes = contenedor.querySelector<HTMLElement>('[data-plan-zona="resultados-mod"]');
       if (listaRes) listaRes.hidden = true;
     }
   });

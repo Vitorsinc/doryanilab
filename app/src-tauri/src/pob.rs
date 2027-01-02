@@ -382,10 +382,57 @@ pub async fn pob_impacto_gema(app: AppHandle, pob: tauri::State<'_, Pob>, build:
     en_segundo_plano(pob.inner().clone(), peticion).await
 }
 
+/// Fichas de gemas por nombre, para las habilidades que puede dar una base. No necesita build.
+#[tauri::command]
+pub async fn pob_fichas_gema(pob: tauri::State<'_, Pob>, nombres: Vec<String>) -> Result<Value, String> {
+    en_segundo_plano(pob.inner().clone(), json!({ "cmd": "fichas_gema", "nombres": nombres })).await
+}
+
 /// Optimizador automático sin guía: próximos nodos del árbol (1–3 puntos) y gemas de soporte alternativas.
 #[tauri::command]
 pub async fn pob_optimizador(app: AppHandle, pob: tauri::State<'_, Pob>, build: String, prioridad: String) -> Result<Value, String> {
     let peticion = pob_calculo::peticion(&app, "optimizador", &build, json!({ "prioridad": prioridad }))?;
+    en_segundo_plano(pob.inner().clone(), peticion).await
+}
+
+/// Evalúa en PoB2 un conjunto de piezas a la vez (carrito de mejoras) sobre la build base limpia.
+#[tauri::command]
+pub async fn pob_evaluar_conjunto(
+    app: AppHandle,
+    pob: tauri::State<'_, Pob>,
+    build: String,
+    huecos: std::collections::BTreeMap<String, String>,
+) -> Result<Value, String> {
+    let peticion = pob_calculo::peticion_base(&app, "evaluar_conjunto", &build, json!({ "huecos": huecos }))?;
+    en_segundo_plano(pob.inner().clone(), peticion).await
+}
+
+/// Cambio de equipamiento para simular en PoB2 (equipar una pieza o quitar la actual).
+#[derive(Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CambioSimulacion {
+    pub accion: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub texto: Option<String>,
+    #[serde(default)]
+    pub copiar_runas: bool,
+}
+
+/// Simula un escenario completo de equipamiento sobre la build base limpia sin alterar los ajustes persistentes.
+#[tauri::command]
+pub async fn pob_simular_equipo(
+    app: AppHandle,
+    pob: tauri::State<'_, Pob>,
+    build: String,
+    cambios: std::collections::BTreeMap<String, CambioSimulacion>,
+    set_armas: Option<u32>,
+) -> Result<Value, String> {
+    let peticion = pob_calculo::peticion_base(
+        &app,
+        "simular_equipo",
+        &build,
+        json!({ "cambios": cambios, "setArmas": set_armas }),
+    )?;
     en_segundo_plano(pob.inner().clone(), peticion).await
 }
 
@@ -402,6 +449,9 @@ pub struct CraftPob {
     base: String,
     nivel: u32,
     lineas: Vec<String>,
+    /// El implícito elegido, en las bases que dan uno de varios.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    variante: Option<String>,
 }
 
 /// Como `pob_delta`, con el item del emulador en vez de uno copiado del juego.

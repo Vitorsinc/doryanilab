@@ -267,6 +267,75 @@ describe('compararGuia', () => {
     expect(compararGuia(respuestaBase({ guia: { pasivas: [a, notable, a, viejo], skills: [], equipo: [] }, mia })).pasivas.sobran).toEqual([]);
   });
 
+  it('de un nodo de elección múltiple sin opción en la guía, vale la que se tenga', () => {
+    const padre = pasiva('padre', 'Traditions of Combat', 'ascendencia');
+    const a = pasiva('a', 'Karui Artefacts', 'ascendencia', 0, { opcionDe: 'padre' });
+    const b = pasiva('b', 'Vaal Artefacts', 'ascendencia', 0, { opcionDe: 'padre' });
+    const comparar = (guia: Pasiva[], mias: Pasiva[], nivel?: number) => compararGuia(respuestaBase({
+      build: { nivel },
+      guia: { pasivas: guia, skills: [], equipo: [] },
+      mia: { pasivas: mias, skills: [], equipo: [] },
+    })).pasivas;
+
+    expect(comparar([padre], [padre, a])).toMatchObject({ total: 1, iguales: 1, faltan: [], sobran: [] });
+    expect(comparar([padre, b], [padre, a])).toMatchObject({ total: 2, iguales: 1, faltan: [b], sobran: [a] });
+    expect(comparar([padre, b], [padre, b])).toMatchObject({ total: 2, iguales: 2, faltan: [], sobran: [] });
+    // Sin el nodo padre en la guía, sobran los dos.
+    expect(comparar([], [padre, a]).sobran).toHaveLength(2);
+    // Si la guía ya dice qué opción quiere, aunque sea para más adelante, otra distinta sobra.
+    expect(comparar([padre, { ...b, desde: 50 }], [padre, a], 40).sobran).toEqual([a]);
+  });
+
+  it('de una pasiva solo de set de armas sin set en la guía, vale cualquier set; si dice set, lo comprueba', () => {
+    const comparar = (guia: Pasiva[], mias: Pasiva[]) => compararGuia(respuestaBase({
+      guia: { pasivas: guia, skills: [], equipo: [] },
+      mia: { pasivas: mias, skills: [], equipo: [] },
+    })).pasivas;
+
+    const wmGuia = pasiva('wm', 'Weapon Mastery: Determination', 'ascendencia', 0, { soloSet: true });
+    const wmMia3 = pasiva('wm', 'Weapon Mastery: Determination', 'ascendencia', 3, { soloSet: true });
+    expect(comparar([wmGuia], [wmMia3])).toMatchObject({ total: 1, iguales: 1, otroSet: [], sobran: [] });
+
+    const wmGuiaSet1 = pasiva('wm', 'Weapon Mastery: Determination', 'ascendencia', 1, { soloSet: true });
+    expect(comparar([wmGuiaSet1], [wmMia3])).toMatchObject({
+      total: 1,
+      iguales: 0,
+      otroSet: [{ pasiva: wmGuiaSet1, mio: 3 }],
+    });
+    expect(comparar([wmGuiaSet1], [pasiva('wm', 'Weapon Mastery: Determination', 'ascendencia', 1, { soloSet: true })]))
+      .toMatchObject({ total: 1, iguales: 1, otroSet: [] });
+
+    // Una pasiva normal sin set en la guía sí sigue marcando otroSet si la llevas en un set.
+    const normalGuia = pasiva('n', 'Normal', 'normal', 0);
+    const normalMia1 = pasiva('n', 'Normal', 'normal', 1);
+    expect(comparar([normalGuia], [normalMia1])).toMatchObject({
+      total: 1,
+      iguales: 0,
+      otroSet: [{ pasiva: normalGuia, mio: 1 }],
+    });
+  });
+
+  it('si la guía no define pasivas para un set de armas, las de ese set no sobran; si lo define, sí se comparan', () => {
+    const comparar = (guia: Pasiva[], mias: Pasiva[]) => compararGuia(respuestaBase({
+      guia: { pasivas: guia, skills: [], equipo: [] },
+      mia: { pasivas: mias, skills: [], equipo: [] },
+    })).pasivas;
+
+    const gSet1 = pasiva('g1', 'Ataque', 'notable', 1);
+    const miaSet3 = pasiva('m3', 'Parry', 'notable', 3);
+    const miaSet1Extra = pasiva('m1', 'Extra Set 1', 'notable', 1);
+    const miaComunExtra = pasiva('m0', 'Extra Común', 'notable', 0);
+
+    // La guía solo define set 1: las del set 3 no sobran, pero sí las extra de set 1 y las comunes.
+    expect(comparar([gSet1], [gSet1, miaSet3, miaSet1Extra, miaComunExtra]).sobran.map((p) => p.id))
+      .toEqual(['m0', 'm1']);
+
+    // Si la guía también define alguna pasiva de set 3, las extra de set 3 sí sobran.
+    const gSet3 = pasiva('g3', 'Otro Parry', 'notable', 3);
+    expect(comparar([gSet1, gSet3], [gSet1, gSet3, miaSet3]).sobran.map((p) => p.id))
+      .toEqual(['m3']);
+  });
+
   it('filtra pasivas, skills, soportes y equipo por nivel y calcula masAdelante por ids distintos', () => {
     const res = compararGuia(
       respuestaBase({
@@ -453,5 +522,33 @@ describe('pasosPasivas', () => {
 
   it('puede empezar en el inicio de la clase', () => {
     expect(ids(pasosPasivas([], [p('x', { conInicio: true }), p('y', { grande: true })], [['x', 'y']], 3))).toEqual([['x', 'y']]);
+  });
+});
+
+describe('compararGuia con habilidades del equipo y ascendencia', () => {
+  const rabia = gema('rage', 'Rage');
+  const deEquipo = (id: string, soportes: Gema[] = [], grupo?: number): SkillGuia => ({ ...skill(id, id, soportes), deEquipo: true, ...(grupo ? { grupo } : {}) });
+  const comparar = (guia: SkillGuia[], mia: SkillGuia[]) => compararGuia(respuestaBase({
+    guia: { pasivas: [], skills: guia, equipo: [] }, mia: { pasivas: [], skills: mia, equipo: [] },
+  })).skills;
+
+  it('cuenta como tenida la que está en la guía, con sus supports y su grupo', () => {
+    expect(comparar([skill('arena', 'arena')], [deEquipo('arena', [], 3)])).toEqual([
+      { nombre: 'arena', orden: 0, estado: 'igual', grupo: 3, faltan: [], sobran: [], cambian: [] },
+    ]);
+    expect(comparar([skill('arena', 'arena', [rabia])], [deEquipo('arena', [], 3)])).toMatchObject([{ estado: 'distinta', grupo: 3, faltan: [rabia] }]);
+  });
+
+  it('no marca como sobrante la que la guía no pide', () => {
+    expect(comparar([], [deEquipo('slash'), deEquipo('parry', [rabia])])).toEqual([]);
+  });
+
+  it('a igualdad de supports empareja antes la gema propia', () => {
+    expect(comparar([skill('s', 's')], [deEquipo('s', [], 1), { ...skill('s', 's'), grupo: 2 }])).toMatchObject([{ estado: 'igual', grupo: 2 }]);
+  });
+
+  it('de la guía PoB2, lo del equipo que no se tiene solo se pide si lleva supports', () => {
+    expect(comparar([deEquipo('slash'), deEquipo('arena', [rabia])], [])).toMatchObject([{ nombre: 'arena', estado: 'falta' }]);
+    expect(comparar([deEquipo('slash')], [deEquipo('slash')])).toMatchObject([{ estado: 'igual' }]);
   });
 });

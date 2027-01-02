@@ -21,6 +21,10 @@ export interface Pasiva {
   nodo?: number;
   /** Se coge directamente desde el inicio de la clase o de la ascendencia. */
   conInicio?: boolean;
+  /** Si es una opción de un nodo de elección múltiple, el id de ese nodo. */
+  opcionDe?: string;
+  /** Solo se puede asignar a un set de armas concreto (p. ej. Weapon Mastery). */
+  soloSet?: boolean;
 }
 
 export interface Gema {
@@ -36,6 +40,8 @@ export interface Gema {
 export interface SkillGuia extends Gema {
   /** En la build, el grupo de gemas de PoB2 en el que está. */
   grupo?: number;
+  /** La da el equipo o la ascendencia, no una gema puesta por el jugador. */
+  deEquipo?: boolean;
   soportes: Gema[];
 }
 
@@ -327,7 +333,8 @@ function compararSkills(
     for (let j = 0; j < skillsMia.length; j++) {
       if (usadas[j] || skillsMia[j].id !== sg.id) continue;
       const comunes = soportesComunes(soportesGuia, lista<Gema>(skillsMia[j].soportes));
-      if (comunes > mejorComunes) {
+      // A igualdad, la gema propia antes que la del equipo: si no, la propia saldría como sobrante.
+      if (comunes > mejorComunes || (comunes === mejorComunes && skillsMia[mejorIdx].deEquipo && !skillsMia[j].deEquipo)) {
         mejorComunes = comunes;
         mejorIdx = j;
       }
@@ -335,7 +342,8 @@ function compararSkills(
 
     const nota = sg.nota ? { nota: sg.nota } : {};
     if (mejorIdx < 0) {
-      resultado.push({ nombre: sg.nombre, orden, estado: 'falta', ...nota, faltan: soportesGuia, sobran: [], cambian: [] });
+      // De una guía PoB2 también llegan los ataques de sus armas: sin supports, no se piden.
+      if (!sg.deEquipo || soportesGuia.length) resultado.push({ nombre: sg.nombre, orden, estado: 'falta', ...nota, faltan: soportesGuia, sobran: [], cambian: [] });
       continue;
     }
 
@@ -347,7 +355,7 @@ function compararSkills(
   }
 
   for (let j = 0; j < skillsMia.length; j++) {
-    if (!usadas[j]) {
+    if (!usadas[j] && !skillsMia[j].deEquipo) {
       resultado.push({ nombre: skillsMia[j].nombre, orden: activasGuia.length + j, estado: 'sobra', faltan: [], sobran: [], cambian: [] });
     }
   }
@@ -560,16 +568,23 @@ export function compararGuia(r: RespuestaGuia): ComparacionGuia {
     const mia = miasPorId.get(p.id);
     if (!mia) {
       faltan.push(p);
-    } else if (mia.set !== p.set) {
+    } else if (mia.set !== p.set && !((p.soloSet || mia.soloSet) && p.set === 0 && mia.set > 0)) {
       otroSet.push({ pasiva: p, mio: mia.set });
     } else {
       iguales++;
     }
   }
 
+  // Si la guía coge un nodo de elección múltiple sin decir con qué opción, vale la que se tenga.
+  const conOpcion = new Set(todasPasivasGuia.map((p) => p.opcionDe));
+  const opcionLibre = (p: Pasiva): boolean => p.opcionDe !== undefined && guiaPorId.has(p.opcionDe) && !conOpcion.has(p.opcionDe);
+  // Si la guía no define ninguna pasiva para un set de armas concreto, las de ese set no sobran.
+  const setsGuia = new Set(todasPasivasGuia.map((p) => p.set).filter((s) => s > 0));
+  const setLibre = (p: Pasiva): boolean => p.set > 0 && !setsGuia.has(p.set);
+
   const sobran: Pasiva[] = [];
   for (const m of miasPorId.values()) {
-    if (!guiaPorId.has(m.id) && !dudosas.has(m.id)) sobran.push(m);
+    if (!guiaPorId.has(m.id) && !dudosas.has(m.id) && !opcionLibre(m) && !setLibre(m)) sobran.push(m);
   }
 
   const futuras = new Set<string>();

@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { precioCortoHtml } from './origen-precio';
+import { Divisas } from './ninja';
+import { precioCortoHtml, precioResumenHtml } from './origen-precio';
+
+describe('precioResumenHtml', () => {
+  const divisas = new Divisas();
+  divisas.primaria = 'divine';
+  divisas.tasas = new Map([['divine', 1]]);
+  const base = { valores: [2, 4, 9], minimo: 2, estimado: 4, confianza: 'media' as const, apartados: 0, moneda: 'divine' };
+
+  it('comparando con parecidos enseña el rango probable y no la oferta más barata', () => {
+    const html = precioResumenHtml({ ...base, comparadas: true, rango: [3, 5] }, divisas);
+    expect(html).toContain('3 – 5 div');
+    expect(html).not.toContain('≥');
+  });
+
+  it('sin comparar, la más barata como siempre', () => {
+    expect(precioResumenHtml(base, divisas)).toContain('≥ 2');
+  });
+});
 
 describe('precioCortoHtml', () => {
   it('no repite la moneda del mínimo y deja el equivalente en la ayuda', () => {

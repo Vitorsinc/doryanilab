@@ -33,6 +33,7 @@ export interface ItemEconomia extends DetalleEconomia {
   chaos?: number;
   change7d: number | null;
   volume: number;
+  listings?: number;
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
@@ -69,6 +70,16 @@ const CATEGORIA_A_NINJA: Readonly<Record<string, string>> = {
   'lineage-support-gems': 'LineageSupportGems',
   verisium: 'Verisium',
   forgemarks: 'Forgemarks',
+  'precursor-tablets': 'PrecursorTablets',
+  'unique-tablets': 'UniqueTablets',
+  'unique-weapons': 'UniqueWeapons',
+  'unique-armours': 'UniqueArmours',
+  'unique-accessories': 'UniqueAccessories',
+  'unique-jewels': 'UniqueJewels',
+  'unique-flasks': 'UniqueFlasks',
+  'unique-charms': 'UniqueCharms',
+  'unique-relics': 'UniqueSanctumRelics',
+  'unique-sanctum-relics': 'UniqueSanctumRelics',
 };
 
 /** Traduce el nombre de categoría de poe2economy.com al tipo equivalente en poe.ninja. */
@@ -124,6 +135,7 @@ export function parsearPreciosEconomia(cuerpo: unknown): Map<string, ItemEconomi
       change7d: typeof it.change7d === 'number' && Number.isFinite(it.change7d) ? it.change7d : null,
       range24h: parsearRango(it.range24h),
       volume: typeof it.volume === 'number' && Number.isFinite(it.volume) ? it.volume : 0,
+      ...(typeof it.listings === 'number' && Number.isFinite(it.listings) ? { listings: it.listings } : {}),
       markets,
       thinMarket: Boolean(it.thinMarket),
       updatedAt: typeof it.updatedAt === 'string' ? it.updatedAt : '',
@@ -158,16 +170,25 @@ export function divergenciaMercados(markets: readonly MercadoMoneda[]): number |
   return min > 0 ? max / min : undefined;
 }
 
-/** Descarga `prices.json` de la liga indicada desde poe2economy.com; devuelve null si falla. */
-export async function cargarPreciosEconomia(http: Peticion, liga: string): Promise<Map<string, ItemEconomia> | null> {
+async function cargarArchivoEconomia(http: Peticion, liga: string, archivo: 'prices.json' | 'uniques.json'): Promise<Map<string, ItemEconomia> | null> {
   const slug = slugLigaEconomia(liga);
   if (!slug) return null;
   try {
-    const r = await http('GET', `${API_BASE}/${encodeURIComponent(slug)}/prices.json`);
+    const r = await http('GET', `${API_BASE}/${encodeURIComponent(slug)}/${archivo}`);
     if (r.estado !== 200 || !r.cuerpo) return null;
     const mapa = parsearPreciosEconomia(r.cuerpo);
     return mapa.size > 0 ? mapa : null;
   } catch {
     return null;
   }
+}
+
+/** Descarga `prices.json` de la liga indicada desde poe2economy.com; devuelve null si falla. */
+export function cargarPreciosEconomia(http: Peticion, liga: string): Promise<Map<string, ItemEconomia> | null> {
+  return cargarArchivoEconomia(http, liga, 'prices.json');
+}
+
+/** Descarga `uniques.json` (únicos y Precursor Tablets) de la liga indicada desde poe2economy.com; devuelve null si falla. */
+export function cargarUnicosEconomia(http: Peticion, liga: string): Promise<Map<string, ItemEconomia> | null> {
+  return cargarArchivoEconomia(http, liga, 'uniques.json');
 }

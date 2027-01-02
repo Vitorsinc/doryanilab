@@ -508,6 +508,7 @@ describe('búsqueda en el trade desde la ventana principal (trade-vista)', () =>
       estado: 'available',
       tiempo: '1day',
       modoPrecio: 'amplio',
+      parecidoMigrado: true, // elegido a propósito: ya no se cambia solo
     });
   });
 

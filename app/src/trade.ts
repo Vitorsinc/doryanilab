@@ -13,6 +13,25 @@ export const WEB = 'https://www.pathofexile.com/trade2/search/poe2';
 
 export interface LigaTrade { id: string; text: string; realm?: string }
 
+export type TipoStatTrade =
+  | 'pseudo'
+  | 'explicit'
+  | 'implicit'
+  | 'fractured'
+  | 'crafted'
+  | 'enchant'
+  | 'augment'
+  | 'desecrated'
+  | 'sanctum';
+
+export interface EntradaCatalogoStat {
+  id: string;
+  ids: string[];
+  texto: string;
+  tipo: TipoStatTrade;
+  local?: boolean;
+}
+
 interface EntradaStat { id: string; text: string; type: string; option?: unknown }
 
 export interface Filtro {
@@ -45,6 +64,12 @@ export interface Filtro {
   derivado?: 'suma' | 'contador' | 'info';
   /** Fila de una propiedad del item (DPS, defensas, sockets...): va en `query.filters`, no en `stats`. */
   propiedad?: PropiedadTrade;
+  /** Añadido manualmente desde el buscador de mods (puede quitarse con ×). */
+  anadido?: true;
+  /** Tipo de stat del trade cuando se añadió a mano (para mostrar su badge estilo PoE2 Trade). */
+  tipoStat?: TipoStatTrade;
+  /** Si es true, el mod va en un grupo `not` (excluir ofertas con este mod). */
+  excluir?: boolean;
 }
 
 /**
@@ -140,6 +165,10 @@ export interface Oferta {
   enlace?: string;
   /** Al ir a abrirla ya no estaba a la venta a ese precio. */
   vendida?: boolean;
+  /** Cuánto se parece a tu item (0–100). */
+  similitud?: number;
+  /** Puntos de más (o de menos) que tiene frente a tu item (comparar-ofertas.ts): con ellos se corrige su precio. */
+  diferencia?: number;
 }
 
 export interface DpsOferta {
@@ -166,6 +195,20 @@ export interface ResultadoTrade {
   total: number;
   ofertas: Oferta[];
   enlace: string;
+  /** True si procede de una búsqueda aproximada («Buscar parecidas»). */
+  aproximada?: boolean;
+  /** Las ofertas no son las más baratas: están repartidas entre todos los precios. */
+  repartidas?: boolean;
+}
+
+/** Entre los 100 anuncios que da una búsqueda, los 10 que se piden al comparar parecidos: más juntos entre los baratos. */
+const REPARTO = [0, 2, 5, 9, 15, 25, 40, 55, 75, 99];
+export function posicionesRepartidas(total: number): number[] {
+  if (total <= REPARTO.length) return Array.from({ length: total }, (_, i) => i);
+  const salida: number[] = [];
+  // Con menos de 100 se encoge la escala, sin repetir posición.
+  for (const p of REPARTO) salida.push(Math.max(Math.round((p * (total - 1)) / 99), (salida.at(-1) ?? -1) + 1));
+  return salida;
 }
 
 /** Últimas búsquedas hechas, por consulta exacta. Caducan a los 5 minutos: los anuncios cambian. */
@@ -415,6 +458,48 @@ export class Trade {
   }
 
   /**
+   * Catálogo completo de stats del trade agrupado por tipo en el orden canónico de la web oficial de PoE2 Trade:
+   * pseudo → explicit → implicit → fractured → crafted → enchant → augment (rune) → desecrated → sanctum.
+   */
+  catalogoStats(): EntradaCatalogoStat[] {
+    const orden: Array<[apiCat: string, tipo: TipoStatTrade]> = [
+      ['pseudo', 'pseudo'],
+      ['explicit', 'explicit'],
+      ['implicit', 'implicit'],
+      ['fractured', 'fractured'],
+      ['crafted', 'crafted'],
+      ['enchant', 'enchant'],
+      ['rune', 'augment'],
+      ['desecrated', 'desecrated'],
+      ['sanctum', 'sanctum'],
+    ];
+    const salida: EntradaCatalogoStat[] = [];
+    for (const [apiCat, tipo] of orden) {
+      const prefijo = `${apiCat}|`;
+      for (const [clave, lista] of this.stats) {
+        if (!clave.startsWith(prefijo) || !lista.length) continue;
+        if (apiCat === 'pseudo' && this.stats.has(clave.replace('pseudo|', 'explicit|'))) continue;
+        const texto = lista[0].text.replace(/\s*\(Local\)$/i, '');
+        const ids = [...new Set(lista.map((s) => s.id))];
+        const local = lista.some((s) => /\(Local\)$/i.test(s.text));
+        salida.push({ id: ids[0], ids, texto, tipo, ...(local ? { local: true } : {}) });
+      }
+    }
+    return salida;
+  }
+
+  /** Ids del trade para un texto y tipo concreto (p. ej. implicit, enchant, augment→rune). Sin tipo, usa `idsDeMod`. */
+  idsDeModConTipo(texto: string, tipo?: TipoStatTrade): string[] {
+    if (!tipo || tipo === 'explicit') return this.idsDeMod(texto);
+    const apiCat = tipo === 'augment' ? 'rune' : tipo;
+    for (const t of [texto, texto.replace(' reduced ', ' increased ')]) {
+      const lista = (this.stats.get(`${apiCat}|${norm(t)}`) ?? []).map((s) => s.id);
+      if (lista.length) return lista;
+    }
+    return this.idsDeMod(texto);
+  }
+
+  /**
    * Todos los ids de un mod por su texto: explícito, implícito, fracturado y desecrated, local o no. Si no es de esos, los de
    * runa, encantamiento o banco, y al final los pseudos. Un «reduced» que el trade solo tiene como «increased» usa los ids de este.
    */
@@ -620,21 +705,27 @@ export class Trade {
     const { type_filters: tipoProp, ...otrosProp } = filtrosDePropiedades(filtros);
     const web = opciones.web === true;
     const deStats = unaPorBloque(filtros.filter((f) => (web || f.activo) && f.statId));
+    const incluidos = deStats.filter((f) => !f.excluir);
+    const excluidos = deStats.filter((f) => f.excluir && f.activo);
     // Con varios ids solo se agrupan (count) si están activos: un grupo count sin filtros activos no encontraría nada.
     const agrupado = (f: Filtro) => !!f.statAlternativas?.length && (f.activo || !web);
     const query: Record<string, unknown> = {
       status: { option: estadoParaItem(item, opciones.estado) },
       stats: [{
         type: 'and',
-        filters: deStats.filter((f) => !agrupado(f))
+        filters: incluidos.filter((f) => !agrupado(f))
           .map((f) => ({ id: f.statId, ...valorFiltro(f), disabled: !f.activo && web })),
       },
       // Texto con varios ids: basta con que el item tenga uno de ellos.
-      ...deStats.filter(agrupado).map((f) => ({
+      ...incluidos.filter(agrupado).map((f) => ({
         type: 'count',
         value: { min: 1 },
         filters: [f.statId, ...f.statAlternativas!].map((id) => ({ id, ...valorFiltro(f), disabled: false })),
-      }))],
+      })),
+      ...(excluidos.length ? [{
+        type: 'not',
+        filters: excluidos.flatMap((f) => [f.statId!, ...(f.statAlternativas ?? [])].map((id) => ({ id }))),
+      }] : [])],
       filters: {
         type_filters: {
           filters: {
@@ -696,7 +787,7 @@ export class Trade {
    * `consultaWeb`: si se pasa, el enlace del resultado abre esa consulta en la web en vez de la búsqueda hecha.
    * `conSesion`: usa el POESESSID guardado.
    */
-  async buscar(consulta: unknown, cuantas = 10, consultaWeb?: unknown, conSesion = false): Promise<ResultadoTrade> {
+  async buscar(consulta: unknown, cuantas: number | 'repartidas' = 10, consultaWeb?: unknown, conSesion = false): Promise<ResultadoTrade> {
     const r = await this.http('POST', `${API}/search/poe2/${encodeURIComponent(this.liga)}`, consulta, conSesion);
     if (r.estado !== 200) throw new Error(mensajeError(tx('búsqueda'), r.estado, r.cuerpo));
     const { id, result = [], total = 0 } = r.cuerpo as { id: string; result?: string[]; total?: number };
@@ -740,7 +831,7 @@ export class Trade {
     };
     // GGG da como mucho 10 anuncios por petición.
     const detalles: Resultado[] = [];
-    const ids = result.slice(0, cuantas);
+    const ids = cuantas === 'repartidas' ? posicionesRepartidas(result.length).map((i) => result[i]) : result.slice(0, cuantas);
     for (let i = 0; i < ids.length; i += 10) {
       let f: RespuestaHttp;
       try {
@@ -826,7 +917,7 @@ export class Trade {
       if (enlaceDirecto) oferta.enlace = enlaceDirecto;
       ofertas.push(oferta);
     }
-    return { total, ofertas, enlace };
+    return { total, ofertas, enlace, ...(cuantas === 'repartidas' && result.length > ids.length ? { repartidas: true } : {}) };
   }
 }
 

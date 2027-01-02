@@ -163,9 +163,9 @@ export function construirGraficoMercado(o: OpcionesGraficoMercado): {
   const tieneVolumen = serie.some((p) => (p.volumen ?? 0) > 0);
   const gradId = o.idGradiente ?? 'mg-grad';
 
-  // Dimensiones internas del SVG (responsive via width: 100%).
-  const W = 640;
-  const H = tieneVolumen ? 210 : 185;
+  // Dimensiones internas del SVG (panorámico y compacto al ancho completo del panel).
+  const W = 900;
+  const H = tieneVolumen ? 175 : 150;
   const padL = 58;
   const padR = 14;
   const padT = 14;

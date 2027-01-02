@@ -34,6 +34,7 @@ import {
 } from '../mercado';
 import { abreviar, type Ninja, precioEn, type PrecioNinja, redondear, redondearCorto, TIPOS_UNICOS } from '../ninja';
 import { divergenciaMercados } from '../poe2economy';
+import { resumenModsTablet, tipoTabletDeNombre, type ModTablet, type TipoTablet } from '../tablets';
 import { ICO_BALANZA } from '../ico-balanza';
 import { peticion } from '../red';
 import { fichaMercado } from '../textos-mercado';
@@ -73,6 +74,7 @@ export interface OpcionesMercado {
   /** Gráfica por días con los precios ya en esa moneda (id de poe.ninja). */
   grafico: (puntos: { dia: string; total: number }[], direccion: string, moneda: string) => string;
   abrirUrl: (url: string) => void;
+  abrirRegexTablet?: (tipo: TipoTablet) => void;
   alCambiarFavoritos: () => void;
   avisar: (texto: string) => void;
 }
@@ -462,6 +464,43 @@ export function crearMercado(o: OpcionesMercado): {
         </div>`
       : '';
 
+    const tipoTablet = p.tipo === 'PrecursorTablets' ? tipoTabletDeNombre(p.nombre) : undefined;
+    let tabletModsHtml = '';
+    if (tipoTablet) {
+      const res = resumenModsTablet(tipoTablet);
+      const filaMod = (m: ModTablet, propio: boolean) => {
+        const afijo = m.afijo === 'prefix' ? 'P' : m.afijo === 'suffix' ? 'S' : '·';
+        const titAfijo = m.afijo === 'prefix' ? tx('Prefijo') : m.afijo === 'suffix' ? tx('Sufijo') : '';
+        return `<li class="mer-tm-fila">
+          <span class="mer-tm-afijo is-${m.afijo}"${titAfijo ? ` title="${esc(titAfijo)}"` : ''}>${afijo}</span>
+          <span class="mer-tm-txt">${esc(m.texto)}</span>
+          <span class="mer-tm-origen${propio ? ' is-propio' : ''}">${esc(propio ? tx('Propio') : tx('General'))}</span>
+        </li>`;
+      };
+      const altosHtml = [
+        ...res.propiosAlto.map((m) => filaMod(m, true)),
+        ...res.generalesAlto.map((m) => filaMod(m, false)),
+      ].join('');
+      const medios = [...res.propiosMedio, ...res.generalesMedio];
+      const mediosHtml = medios.length
+        ? `<details class="mer-tm-medios">
+            <summary>${esc(tx`Ver ${medios.length} mods de valor medio`)}</summary>
+            <ul class="mer-tm-lista">${res.propiosMedio.map((m) => filaMod(m, true)).join('')}${res.generalesMedio.map((m) => filaMod(m, false)).join('')}</ul>
+          </details>`
+        : '';
+      tabletModsHtml = `<div class="mer-tablet-mods">
+        <div class="mer-tm-cab">
+          <span class="mer-tm-tit">${esc(tx('Mejores mods para buscar'))}</span>
+          <div class="mer-tm-acciones">
+            ${res.regex.texto ? `<button type="button" class="mer-tm-btn" data-mer-copiar-regex="${esc(res.regex.texto)}">${esc(tx('Copiar regex'))}</button>` : ''}
+            ${o.abrirRegexTablet ? `<button type="button" class="mer-tm-btn" data-mer-regex-tablet="${esc(tipoTablet)}">${esc(tx('Abrir en Mapas › Regex'))}</button>` : ''}
+          </div>
+        </div>
+        <ul class="mer-tm-lista">${altosHtml}</ul>
+        ${mediosHtml}
+      </div>`;
+    }
+
     const variantes = fila.variantes > 1 ? ninja.buscarUnico(p.nombre).slice(0, 8) : [];
     const variantesHtml = variantes.length
       ? `<ul class="mer-variantes">${variantes.map((v) => {
@@ -494,6 +533,7 @@ export function crearMercado(o: OpcionesMercado): {
           </div>
           ${mercadosHtml}
           <div class="mer-det-graf">${grafHtml}</div>
+          ${tabletModsHtml}
         </div>
         <div class="mer-det-der">${fichaHtml(p)}${enlaceHtml ? `<div class="mer-det-pie">${enlaceHtml}</div>` : ''}</div>
       </div>
@@ -515,9 +555,18 @@ export function crearMercado(o: OpcionesMercado): {
     const alcanzado = estFav?.alcanzado ?? false;
     const estaAbierta = abierto === p.nombre.toLowerCase();
 
+    const tipoTablet = p.tipo === 'PrecursorTablets' ? tipoTabletDeNombre(p.nombre) : undefined;
+    const resumenTablet = tipoTablet ? (() => {
+      const r = resumenModsTablet(tipoTablet);
+      return r.propiosAlto.length
+        ? `${tx`${r.totalAlto} mejores mods`} (${tx`${r.propiosAlto.length} propios`})`
+        : tx`${r.totalAlto} mejores mods`;
+    })() : '';
+
     const sub = [
       p.base && p.base !== p.nombre ? p.base : '',
       fila.variantes > 1 ? tx`${fila.variantes} variantes` : '',
+      resumenTablet,
       mostrarCat ? nombreCategoria(p.tipo) : '',
     ].filter(Boolean).join(' · ');
 
@@ -912,6 +961,21 @@ export function crearMercado(o: OpcionesMercado): {
     const urlBtn = el.closest<HTMLElement>('[data-mer-url]');
     if (urlBtn?.dataset.merUrl) {
       o.abrirUrl(urlBtn.dataset.merUrl);
+      return;
+    }
+
+    const copiarRxBtn = el.closest<HTMLElement>('[data-mer-copiar-regex]');
+    if (copiarRxBtn?.dataset.merCopiarRegex) {
+      navigator.clipboard.writeText(copiarRxBtn.dataset.merCopiarRegex).then(
+        () => o.avisar(tx('Regex copiada: pégala en el buscador del stash.')),
+        () => o.avisar(tx('No se ha podido copiar.')),
+      );
+      return;
+    }
+
+    const abrirRxBtn = el.closest<HTMLElement>('[data-mer-regex-tablet]');
+    if (abrirRxBtn?.dataset.merRegexTablet) {
+      o.abrirRegexTablet?.(abrirRxBtn.dataset.merRegexTablet as TipoTablet);
       return;
     }
 

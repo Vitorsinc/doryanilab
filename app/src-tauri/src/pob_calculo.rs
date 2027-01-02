@@ -27,6 +27,16 @@ pub struct Ajustes {
     parte: Option<u32>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     config: BTreeMap<String, Value>,
+    /// Loadout activo en PoB2 (IDs de ItemSet, SkillSet y TreeSpec).
+    #[serde(default, skip_serializing_if = "Option::is_none", rename = "itemSet")]
+    item_set: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none", rename = "skillSet")]
+    skill_set: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none", rename = "treeSpec")]
+    tree_spec: Option<u32>,
+    /// Piezas equipadas temporalmente desde el inventario propio o el carrito (hueco -> texto del ítem).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", rename = "itemsOverride")]
+    items_override: BTreeMap<String, String>,
 }
 
 type Guardados = BTreeMap<String, Ajustes>;
@@ -64,11 +74,25 @@ fn guardar(archivo: &Path, ruta: &Path, ajustes: Option<Ajustes>) -> std::io::Re
 
 /// Petición a trabajador.lua sobre una build, con su forma de calcular.
 pub fn peticion(app: &AppHandle, cmd: &str, build: &str, resto: Value) -> Result<Value, String> {
+    peticion_con_opciones(app, cmd, build, resto, true)
+}
+
+/// Igual que `peticion`, pero ignorando `itemsOverride` para evaluar siempre sobre la build base limpia.
+pub fn peticion_base(app: &AppHandle, cmd: &str, build: &str, resto: Value) -> Result<Value, String> {
+    peticion_con_opciones(app, cmd, build, resto, false)
+}
+
+fn peticion_con_opciones(app: &AppHandle, cmd: &str, build: &str, resto: Value, incluir_overrides: bool) -> Result<Value, String> {
     let ruta = ruta_valida(app, build)?;
     let mut p = Map::from_iter([("cmd".into(), json!(cmd)), ("build".into(), json!(ruta.to_string_lossy())), ("mtime".into(), json!(segundos(&ruta)))]);
-    if let Some(a) = archivo(app).and_then(|f| leer(&f).remove(&clave(&ruta))) {
-        // Como texto: trabajador.lua lo compara tal cual para saber si tiene que volver a cargar la build.
-        p.insert("ajustes".into(), json!(serde_json::to_string(&a).map_err(|e| e.to_string())?));
+    if let Some(mut a) = archivo(app).and_then(|f| leer(&f).remove(&clave(&ruta))) {
+        if !incluir_overrides {
+            a.items_override.clear();
+        }
+        if a != Ajustes::default() {
+            // Como texto: trabajador.lua lo compara tal cual para saber si tiene que volver a cargar la build.
+            p.insert("ajustes".into(), json!(serde_json::to_string(&a).map_err(|e| e.to_string())?));
+        }
     }
     if let Value::Object(resto) = resto {
         p.extend(resto);
@@ -116,8 +140,12 @@ pub fn pob_calculo_copiar(app: AppHandle, origen: String, destino: String) -> Re
     let ruta_destino = ruta_valida(&app, &destino)?;
     let archivo = archivo(&app).ok_or_else(|| tr!("No se encuentra la carpeta de datos de la app", "Couldn't find the app data folder"))?;
     let ajustes = leer(&archivo).remove(&clave(&ruta_origen));
-    if let Some(a) = ajustes {
-        guardar(&archivo, &ruta_destino, Some(a)).map_err(|e| tr!("No se pudo guardar: {e}", "Couldn't save: {e}"))?;
+    if let Some(mut a) = ajustes {
+        // No copiar equipo temporal al crear o importar otra build.
+        a.items_override.clear();
+        if a != Ajustes::default() {
+            guardar(&archivo, &ruta_destino, Some(a)).map_err(|e| tr!("No se pudo guardar: {e}", "Couldn't save: {e}"))?;
+        }
     }
     Ok(())
 }

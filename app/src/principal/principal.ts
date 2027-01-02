@@ -6,11 +6,15 @@ import { CLAVE_BUSQUEDA_PRECIOS, leerBusquedaPrecios, opcionesBusquedaPrecios } 
 import { busquedaVisible, CLAVE_NIVEL_BASE, guardarNivelBase, leerNivelBase } from '../base-crafteo';
 import { ayudaEstimacion } from '../precio';
 import { origenPrecioHtml } from '../origen-precio';
+import { nivelLimite } from '../limite-trade';
 import { COMA, LOCAL, MILES, PCT, cambiarIdioma, esIdioma, fechaCorta, fechaLarga, opcionesIdioma, seguirIdioma, traducirPagina, tx } from '../i18n';
 import './principal.css';
 import './ui-moderna.css';
 import '../ofertas-mejora.css';
 import { claseMod, claseTipo } from '../mods-tipo';
+import { partirImplicito } from '../variantes';
+import { crearVariantes } from './variantes-vista';
+import { iconoGema } from '../iconos-gemas';
 import { iniciarUiModerna, simboloVeredicto } from './ui-moderna';
 import { iniciarNovedades } from './novedades-vista';
 import { simboloVeredictoOverlay } from '../overlay-ui';
@@ -51,6 +55,7 @@ import {
   leerHistorico,
   registrarMapas,
 } from '../historico-mapas';
+import { cambiarSesiones, recuperarSesiones, registrarSesion } from '../historico-sesiones';
 import {
   esMapa,
   etiquetaVeredictoMapa,
@@ -71,7 +76,8 @@ import {
 import { conservarCampo, iniciarLimites, opcionesMargen } from '../limites';
 import { esOrdenOfertas, guardarOrdenOfertas } from '../ofertas-mejora';
 import { arteDeFicha, avisoMejoraHtml, fichaMejoraHtml, tablaCambioHtml } from './mejora-vista';
-import { resumirOfertas, textoApartados } from '../precio';
+import { resumirOfertas, textoApartados, textoTodas } from '../precio';
+import { leerAcierto } from '../comparar-ofertas';
 import { diaLocal, serieHistoricoStash } from '../stash';
 import { WAYSTONE_PELIGROSO } from '../test/ejemplos';
 import { haceCuanto, rangoInvalido } from '../trade';
@@ -92,6 +98,7 @@ import { DIVISAS_TRADE, ESTADOS_TRADE, guardarAjustesTrade, leerAjustesTrade, re
 import { guardarPlan, leerPlan } from "../planificador";
 import { modsDeBase, propiedadesDeBase, textoCopiado, textoDeBase } from '../bases';
 import { crearBuscarMejora } from './buscar-mejora-vista';
+import { crearBuscarGuia } from './buscar-guia';
 import { crearCalculo, nombreEnemigo } from './calculo-vista';
 import { crearPersonaje } from './personaje-vista';
 import { crearMercado } from './mercado-vista';
@@ -105,7 +112,11 @@ import { LADO_IMAGEN_STASH } from '../stash-capturas';
 import { peticionDeOferta, planDeVisto, type PeticionVisto } from '../item-visto';
 import { formatearPropiedades, leerPropiedades } from '../propiedades';
 import { crearRecetas } from './recetas-vista';
+import { crearForgemarks } from './forgemarks-vista';
 import { crearSelectorBase } from './base-vista';
+import { crearBuscadorMods } from '../buscador-mods-ui';
+import { opcionesDeCatalogoTrade, type OpcionBuscadorMod } from '../buscador-mods';
+import { cargarContextoCompatibilidad, filtrarCatalogoCompatible } from '../compatibilidad-mods';
 import { crearEmulador } from './emulador-vista';
 import { coincidePlan, iconoDeNinja } from '../plan-calculo';
 import { precioMoneda, sePuedeAbrirEnCraft, textoFuente } from '../crafteo';
@@ -914,6 +925,7 @@ traducirPagina();
   let emulador = null;
   let huecoEmulador = null;
   let recetas = null;
+  let forgemarks = null;
   let guardados = null;
   let copia = null;
   /** Item visto en el overlay antes de que la ventana terminara de cargar. */
@@ -1425,6 +1437,53 @@ traducirPagina();
     return vendida;
   }
 
+  let realTradeModoAnadir: "con" | "sin" = "con";
+  function montarBuscadorModTrade(raizDom: HTMLElement | null, itemObj: any, filtrosActuales: any[]) {
+    const host = raizDom?.querySelector<HTMLElement>("[data-trade-buscador-host]");
+    if (!host || !itemObj || !controladorReal) return;
+    host.innerHTML = "";
+    const btnModo = document.createElement("button");
+    btnModo.type = "button";
+    btnModo.className = `trade-add-modo${realTradeModoAnadir === "sin" ? " is-sin" : ""}`;
+    btnModo.textContent = realTradeModoAnadir === "sin" ? tx("Evitar") : tx("Incluir");
+    btnModo.title = realTradeModoAnadir === "sin"
+      ? tx("Modo Evitar (NOT): clic para cambiar a Incluir")
+      : tx("Modo Incluir (AND): clic para cambiar a Evitar");
+    btnModo.addEventListener("click", () => {
+      realTradeModoAnadir = realTradeModoAnadir === "con" ? "sin" : "con";
+      btnModo.classList.toggle("is-sin", realTradeModoAnadir === "sin");
+      btnModo.textContent = realTradeModoAnadir === "sin" ? tx("Evitar") : tx("Incluir");
+      btnModo.title = realTradeModoAnadir === "sin"
+        ? tx("Modo Evitar (NOT): clic para cambiar a Incluir")
+        : tx("Modo Incluir (AND): clic para cambiar a Evitar");
+    });
+    let catalogoCache: any[] | null = null;
+    const buscador = crearBuscadorMods({
+      placeholder: tx("+ Añadir filtro de mod compatible…"),
+      ariaLabel: tx("Añadir filtro de mod"),
+      permiteVerTodos: true,
+      obtenerOpciones: async (verTodos) => {
+        catalogoCache ??= await controladorReal.catalogoTrade();
+        const ctx = verTodos
+          ? {}
+          : await cargarContextoCompatibilidad({
+              base: itemObj.base,
+              clase: itemObj.clase,
+              texto: itemObj.texto,
+              mods: itemObj.mods,
+            });
+        const lista = verTodos ? catalogoCache : filtrarCatalogoCompatible(catalogoCache, ctx).compatibles;
+        const yaPuestos = new Set(filtrosActuales.filter((f) => f.statTexto).map((f) => f.statTexto));
+        return opcionesDeCatalogoTrade(lista, yaPuestos);
+      },
+      alElegir: (op) => {
+        const stat = catalogoCache?.find((s) => `${s.tipo}|${s.texto}` === op.id);
+        if (stat) controladorReal.anadirFiltroModTrade(stat, realTradeModoAnadir === "sin");
+      },
+    });
+    host.append(btnModo, buscador.elemento);
+  }
+
   function renderTradeReal() {
     const restaurar = conservarCampo(() => realTrade?.itemTexto);
     pintarTradeReal();
@@ -1452,7 +1511,10 @@ traducirPagina();
     const accionesHero = document.getElementById("price-hero-acciones");
     if (accionesHero) accionesHero.style.display = enItem ? "none" : "flex";
     const filtrosItem = document.getElementById("price-item-filters");
-    if (enItem && filtrosItem) filtrosItem.innerHTML = renderFiltrosItemTrade(opcionesFiltrosTrade());
+    if (enItem && filtrosItem) {
+      filtrosItem.innerHTML = renderFiltrosItemTrade(opcionesFiltrosTrade());
+      montarBuscadorModTrade(filtrosItem, realTrade?.item ?? null, realTrade?.filtros ?? []);
+    }
     const cabeceraItem = document.getElementById("price-item-head");
     if (enItem && cabeceraItem) cabeceraItem.innerHTML = renderCabeceraItemTrade(opcionesFiltrosTrade(), realCurrentItem.rarityCss);
 
@@ -1898,6 +1960,7 @@ traducirPagina();
       } else if (tradeRes) {
         const { busqueda, resumen, divisas } = tradeRes;
         const fmt = (v) => precioEn(divisas, v, resumen.moneda).texto;
+        if (resumen.comparadas) ponerAyuda(ayudaEstimacion("parecidos", leerAcierto()));
         if (resumen.estimado !== undefined) {
           const maxVal = resumen.valores[resumen.valores.length - 1];
           rangeVal.innerHTML = precioConIcono(fmt(resumen.estimado));
@@ -1905,9 +1968,12 @@ traducirPagina();
           // El precio grande es la mediana: se dice aquí y no se repite a la derecha.
           exaltVal.innerHTML = precioConIcono([
             equivale ? `≈ ${equivale}` : "",
-            maxVal !== undefined && maxVal !== resumen.minimo
+            resumen.rango
+              ? fmt(resumen.rango[0]) !== fmt(resumen.rango[1]) ? tx`rango probable ${fmt(resumen.rango[0])} – ${fmt(resumen.rango[1])}` : ""
+              : maxVal !== undefined && maxVal !== resumen.minimo
               ? tx`mediana · rango ${fmt(resumen.minimo)} – ${fmt(maxVal)}`
               : "",
+            textoTodas(resumen),
             textoApartados(resumen.apartados),
           ].filter(Boolean).join(" · "));
           if (sideMetrics) sideMetrics.style.display = "block";
@@ -1927,7 +1993,7 @@ traducirPagina();
           rangeVal.innerHTML = `<span class="c-muted" style="font-family: var(--font-body); font-variant: normal; font-size: var(--fs-md);">${tx`Sin ofertas comparables`}</span>`;
           exaltVal.textContent = busqueda.total
             ? tx("Hay ofertas pero sin precio convertible.")
-            : realTrade?.ajustes?.modoPrecio === "amplio"
+            : realTrade?.ajustes?.modoPrecio !== "rapido"
               ? tx("No hay ofertas parecidas: prueba con menos mods o mínimos más bajos.")
               : tx("No hay ofertas parecidas: prueba el modo Amplio o con menos mods.");
           confBadge.textContent = tx`${busqueda.total.toLocaleString(LOCAL)} ofertas`;
@@ -2365,6 +2431,10 @@ traducirPagina();
       precioHtml: precioConIcono,
       grafico: (puntos, dir, moneda) => graficoDiasHtml(puntos.map((p) => ({ fecha: p.dia, total: p.total })), dir, (v) => `${cifraGrafica(v)} ${abreviar(moneda)}`),
       abrirUrl: (url) => controladorReal?.abrirUrl(url),
+      abrirRegexTablet: (tipo) => {
+        switchView("mapas");
+        vistaMapas.abrirRegexTablet(tipo);
+      },
       alCambiarFavoritos: renderHomeFavorites,
       avisar: showToast,
     });
@@ -2519,7 +2589,7 @@ traducirPagina();
       } else if (l.restantes == null) {
         document.getElementById("footer-trade").hidden = true; // nada que contar hasta la primera búsqueda
       } else {
-        const nivel = l.restantes === 0 ? "mal" : l.restantes <= Math.ceil(l.maximo / 4) ? "warn" : "ok";
+        const nivel = nivelLimite(l);
         pill("footer-trade", nivel, `Trade: <strong class="num">${l.restantes}/${l.maximo}</strong> ${tx`búsquedas libres`}`);
       }
     } catch {
@@ -2773,14 +2843,21 @@ traducirPagina();
   document.getElementById("btn-ajustes-archivos").addEventListener("click", () => void renderArchivos());
   void renderArchivos();
 
-  // Sesión opcional del trade (POESESSID): se guarda solo en disco desde Rust y solo va en las búsquedas ponderadas de «Buscar mejora».
+  // Sesión opcional del trade (POESESSID): se guarda solo en disco desde Rust y solo va en «Buscar mejora» y en un precio que el trade rechaza por complejo.
   const inputPoesessid = document.getElementById("setting-poesessid") as HTMLInputElement | null;
   const btnPoesessidGuardar = document.getElementById("btn-poesessid-guardar") as HTMLButtonElement | null;
   const btnPoesessidBorrar = document.getElementById("btn-poesessid-borrar") as HTMLButtonElement | null;
   const tagPoesessidEstado = document.getElementById("setting-poesessid-estado");
   const pintarPoesessid = (estado: EstadoPoesessid) => {
     if (tagPoesessidEstado) {
-      tagPoesessidEstado.textContent = estado === "no" ? tx("No configurado") : estado === "caducado" ? tx("Caducado o no válido") : tx("Guardado");
+      tagPoesessidEstado.textContent = estado === "no" ? tx("No configurado") : estado === "caducado" ? tx("Caducado o no válido") : tx("✓ POESESSID asignado");
+      tagPoesessidEstado.className = `tag ${estado === "no" ? "tag-est" : estado === "caducado" ? "tag-bad" : "tag-good"}`;
+    }
+    // El valor nunca vuelve a la interfaz: los puntos solo dicen que hay uno puesto.
+    if (inputPoesessid) {
+      inputPoesessid.placeholder = estado === "no" ? tx("Pega tu POESESSID")
+        : estado === "caducado" ? tx("El asignado ya no vale: pega uno nuevo")
+        : tx("•••••••••••• asignado · pega otro para cambiarlo");
     }
     if (btnPoesessidBorrar) btnPoesessidBorrar.disabled = estado === "no";
   };
@@ -2819,6 +2896,8 @@ traducirPagina();
     else showToast(tx("Solo disponible en la aplicación de escritorio."));
   });
   void leerPoesessid();
+  // Una búsqueda puede descubrir que ha caducado: se vuelve a mirar cada vez que el panel se ve.
+  if (tagPoesessidEstado) new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) void leerPoesessid(); }).observe(tagPoesessidEstado);
 
   document.getElementById("btn-ajustes-update").addEventListener("click", () => {
     if (!esTauri) return showToast(tx("Solo disponible en la aplicación de escritorio."));
@@ -3680,6 +3759,31 @@ traducirPagina();
       liga, primaria: primariaMapas(), inicioSesion, mapas: mapasDeSesion(sesionRust), loot: lootActual(), costeActual: coste, origenCoste,
     }));
   }
+  /** La sesión en curso, para Mapas › Histórico › Por sesión. */
+  function registrarSesionActual() {
+    const datos = sesionRust?.sesion;
+    if (!datos) return;
+    const liga = ligaMapas();
+    const primaria = primariaMapas();
+    const porClave = new Map(leerHistorico().filter((m) => m.liga === liga).map((m) => [m.clave, m]));
+    const lectura = lecturaPatrimonioActual();
+    const beneficio = lectura && primaria === divisaPrimariaActual()
+      ? calcularBeneficio(leerBase(localStorage), datos.inicio, realStash?.ligaTrade || "", lectura.total, Date.parse(lectura.fecha), primaria).valor
+      : null;
+    cambiarSesiones((h) => registrarSesion(h, datos, {
+      liga, primaria, loot: lootActual(), costeDe: (clave) => porClave.get(clave)?.coste, beneficio,
+    }));
+  }
+  /** Las sesiones que siguen en Client.txt, también las jugadas con la app cerrada. */
+  async function recuperarHistoricoSesiones() {
+    try {
+      const registro = await invoke("sesiones_registro");
+      cambiarSesiones((h) => recuperarSesiones(h, registro, leerHistorico()));
+      vistaMapas.renderHistorico();
+    } catch {
+      // Sin registro: el histórico se queda con lo guardado.
+    }
+  }
 
   /** `conOculta`: con una lectura nueva del loot se apunta aunque la ventana esté oculta, sin pintar. */
   async function refrescarSesion(conOculta = false) {
@@ -3690,6 +3794,7 @@ traducirPagina();
       sesionRust = null;
     }
     registrarHistorico();
+    registrarSesionActual();
     if (document.hidden) return;
     fijarBaseSesion();
     renderSesionReal();
@@ -3697,7 +3802,7 @@ traducirPagina();
     renderVistaMapasReal();
   }
   if (esTauri) {
-    void refrescarSesion();
+    void refrescarSesion().then(recuperarHistoricoSesiones);
     setInterval(() => void refrescarSesion(), 60_000);
     document.addEventListener("visibilitychange", () => void refrescarSesion());
   }
@@ -3910,6 +4015,7 @@ traducirPagina();
 
   const claveGrupo = (g) => `${g.tipo}:${g.grupo}`;
 
+  let vistaVariantes;
   function renderCrafteoReal() {
     if (!esTauri) return;
 
@@ -3943,6 +4049,8 @@ traducirPagina();
     const currBody = document.getElementById("craft-currency-body");
     const afijosEl = document.getElementById("craft-afijos");
     const huecosEl = document.getElementById("craft-affix-slots");
+    const variantesEl = document.getElementById("craft-variantes");
+    if (variantesEl) variantesEl.hidden = true;
 
     if (currHead) {
       currHead.innerHTML = `
@@ -4060,10 +4168,18 @@ traducirPagina();
           const pBase = info.props?.length
             ? `<div class="craft-props">${info.props.map((x) => `<span class="craft-prop">${escHtml(x)}</span>`).join("")}</div>`
             : "";
-          const iBase = info.implicito
-            ? info.implicito.split("\n").map((l) => `<div class="c-mod">${escHtml(l)}</div>`).join("")
-            : "";
+          const { fijos, variantes } = partirImplicito(info.implicito);
+          const iBase = fijos.map((l) => `<div class="c-mod">${escHtml(l)}</div>`).join("");
           noteEl.innerHTML = `${lineaBase}${pBase}${iBase}`;
+          if (variantes.length && variantesEl) {
+            vistaVariantes ??= crearVariantes(variantesEl, {
+              icono: (nombre) => iconoGema(nombre),
+              fichas: async (nombres) => (await controladorReal?.fichasGemas(nombres)) ?? null,
+              alElegir: () => emulador?.refrescar(),
+            });
+            vistaVariantes.mostrar(it.base, variantes);
+            variantesEl.hidden = false;
+          }
         });
       }
     }
@@ -4128,17 +4244,19 @@ traducirPagina();
     realCraftTierMin = tierMin;
 
     if (controlsEl) {
-      const prefijos = grupos.filter((g) => g.tipo === "Prefix");
-      const sufijos = grupos.filter((g) => g.tipo === "Suffix");
-      const opcionGrupo = (g) => `<option value="${escHtml(claveGrupo(g))}" ${g === elegido ? "selected" : ""}>${escHtml(g.etiqueta)}${g.fuente ? ` · ${escHtml(textoFuente(g.fuente))}` : ""}</option>`;
-      const optsGrupo = [
-        prefijos.length
-          ? `<optgroup label="${tx`Prefijos`}">${prefijos.map(opcionGrupo).join("")}</optgroup>`
-          : "",
-        sufijos.length
-          ? `<optgroup label="${tx`Sufijos`}">${sufijos.map(opcionGrupo).join("")}</optgroup>`
-          : "",
-      ].join("");
+      const opcionesCraft: OpcionBuscadorMod[] = [
+        ...grupos.filter((g) => g.tipo === "Prefix"),
+        ...grupos.filter((g) => g.tipo === "Suffix"),
+      ].map((g) => ({
+        id: claveGrupo(g),
+        texto: g.etiqueta,
+        grupo: g.tipo,
+        grupoEtiqueta: g.tipo === "Prefix" ? tx("Prefijos") : tx("Sufijos"),
+        badge: g.tipo === "Prefix" ? "P" : "S",
+        badgeClase: g.tipo === "Prefix" ? "prefix" : "suffix",
+        detalle: g.fuente ? textoFuente(g.fuente) : undefined,
+        palabrasClave: `${g.tipo === "Prefix" ? "prefix prefijo" : "suffix sufijo"} ${g.fuente ? textoFuente(g.fuente) : ""}`,
+      }));
       const optsTier = elegido.tiers
         .map((t) => {
           const label = t.tier === 1
@@ -4150,22 +4268,34 @@ traducirPagina();
 
       controlsEl.hidden = false;
       controlsEl.innerHTML = `
-        <label class="craft-control-field is-mod">
+        <div class="craft-control-field is-mod">
           <span>${tx`Mod`}</span>
-          <select id="craft-real-grupo">${optsGrupo}</select>
-        </label>
+          <div id="craft-real-grupo-host"></div>
+        </div>
         <label class="craft-control-field">
           <span>${tx`Peor tier`}</span>
           <select id="craft-real-tier">${optsTier}</select>
         </label>
       `;
 
-      document.getElementById("craft-real-grupo")?.addEventListener("change", (ev) => {
-        realCraftGrupo = ev.target.value;
-        const g = grupos.find((x) => claveGrupo(x) === realCraftGrupo);
-        if (g) realCraftTierMin = Math.min(realCraftTierMin, g.totalTiers);
-        renderCrafteoReal();
-      });
+      const hostMod = document.getElementById("craft-real-grupo-host");
+      if (hostMod) {
+        const buscadorCraft = crearBuscadorMods({
+          inputId: "craft-real-grupo",
+          placeholder: tx("Busca un mod compatible (p. ej. max life, fire res)…"),
+          ariaLabel: tx("Mod objetivo"),
+          conservarTexto: true,
+          valorInicial: `${elegido.etiqueta}${elegido.fuente ? ` · ${textoFuente(elegido.fuente)}` : ""}`,
+          obtenerOpciones: () => opcionesCraft,
+          alElegir: (op) => {
+            realCraftGrupo = op.id;
+            const g = grupos.find((x) => claveGrupo(x) === realCraftGrupo);
+            if (g) realCraftTierMin = Math.min(realCraftTierMin, g.totalTiers);
+            renderCrafteoReal();
+          },
+        });
+        hostMod.append(buscadorCraft.elemento);
+      }
       document.getElementById("craft-real-tier")?.addEventListener("change", (ev) => {
         realCraftTierMin = Math.max(1, Number(ev.target.value) || 1);
         renderCrafteoReal();
@@ -5530,6 +5660,29 @@ traducirPagina();
     });
   }
 
+  // Backend de captura de pantalla (GDI clásico o Windows Graphics Capture con respaldo GDI).
+  const selCapturaBackend = document.getElementById("setting-captura-backend") as HTMLSelectElement | null;
+  function aplicarCapturaBackend(valor: string, avisar = false) {
+    const backend = valor === "wgc" ? "wgc" : "gdi";
+    if (selCapturaBackend) selCapturaBackend.value = backend;
+    if (esTauri) {
+      invoke<boolean>("configurar_captura_backend", { backend }).then((disponible) => {
+        if (avisar && backend === "wgc" && !disponible) {
+          showToast(tx("WGC no está disponible en este sistema: se usará GDI."));
+        }
+      }).catch(() => {});
+    }
+  }
+  aplicarCapturaBackend(String(leerAjustesOverlay().capturaBackend ?? "gdi"));
+  selCapturaBackend?.addEventListener("change", () => {
+    const raw = leerAjustesOverlay();
+    const a = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    const backend = selCapturaBackend.value === "wgc" ? "wgc" : "gdi";
+    a.capturaBackend = backend;
+    localStorage.setItem("ajustes", JSON.stringify(a));
+    aplicarCapturaBackend(backend, true);
+  });
+
   // Lectura del inventario para el loot: el mismo desplegable en Ajustes y en Mapas. El overlay aplica el cambio al núcleo.
   const selsInventario = ["setting-lectura-inventario", "mapas-lectura-inventario"].map((id) => document.getElementById(id)).filter(Boolean);
   function pintarLecturaInventario() {
@@ -5939,6 +6092,12 @@ traducirPagina();
       formatear: (v) => controladorReal?.obtenerNinja()?.divisas.formatear(v) ?? String(v),
       preparar: async () => { await controladorReal?.asegurarPreciosCrafteo(); },
     });
+    const huecoForgemarks = document.getElementById("craft-forgemarks");
+    if (huecoForgemarks) forgemarks = crearForgemarks(huecoForgemarks, {
+      icono: (moneda) => iconoDeNinja(controladorReal?.obtenerNinja())(moneda),
+      precio: (nombre) => precioMoneda(nombre, controladorReal?.obtenerNinja()),
+      formatear: (v) => controladorReal?.obtenerNinja()?.divisas.formatear(v) ?? String(v),
+    });
     guardados = crearGuardados(document.getElementById("craft-guardados"), {
       actual: () => {
         const plan = leerPlan();
@@ -5983,6 +6142,7 @@ traducirPagina();
       const forja = document.getElementById("craft-forja");
       if (inst) inst.hidden = tipo !== "instilling";
       if (forja) forja.hidden = tipo !== "forja";
+      if (huecoForgemarks) huecoForgemarks.hidden = tipo !== "forgemarks";
     });
     document.getElementById("craft-subtabs")?.addEventListener("click", (e) => {
       const tab = e.target instanceof Element ? e.target.closest("[data-craft-tab]")?.getAttribute("data-craft-tab") : null;
@@ -5994,6 +6154,40 @@ traducirPagina();
       formatear: (v) => controladorReal?.obtenerNinja()?.divisas.formatear(v) ?? String(v),
       abrirEnlace: (url) => void controladorReal?.abrirUrl(url),
     });
+    const opcionesBuscar = {
+      mods: (todas) => controladorReal.modsTrade(todas),
+      pseudos: () => controladorReal.pseudosTrade(),
+      catalogo: () => controladorReal.catalogoTrade(),
+      modsBase: async (base) => {
+        const r = await modsDeBase({ base, nivelItem: 82, rareza: "Rare" });
+        return r ? [...r.pool, ...r.esencias.map((e) => e.mod), ...(r.abyss ?? []), ...(r.sangre ?? [])].flatMap((m) => m.lineas) : [];
+      },
+      abrirOferta: abrirOfertaTrade,
+      divisas: () => controladorReal?.obtenerNinja()?.divisas,
+      icono: (nombre, base) => controladorReal?.obtenerNinja()?.icono({ rareza: 'Unique', nombre, base }),
+      abrirEnlace: (url) => void controladorReal?.abrirUrl(url),
+      craftear: craftearOferta,
+      alCarrito: async (o, hueco) => {
+        const texto = o.textoPob || o.textoJuego || (await textoCopiado(o).catch(() => undefined));
+        if (!texto) {
+          showToast(tx("No se pudo añadir esta oferta al carrito."));
+          return false;
+        }
+        const ok = personajeVista?.agregarAlCarrito({
+          hueco,
+          nombre: o.nombreItem || o.baseItem || tx("Oferta"),
+          base: o.baseItem,
+          rareza: o.rareza,
+          texto,
+          precio: o.cantidad,
+          divisa: o.divisa,
+          enlace: o.enlace,
+          origen: 'trade',
+        });
+        if (ok) showToast(tx("Añadido al carrito de Personaje."));
+        return Boolean(ok);
+      },
+    };
     buscarMejora = crearBuscarMejora(document.getElementById("buscar-mejora"), {
       ficha: document.getElementById("mejora-puesta"),
       selectorExterno: true,
@@ -6002,22 +6196,12 @@ traducirPagina();
         void controladorReal?.obtenerNinja()?.cargarUnicos().catch(() => {});
         return (await controladorReal?.huecosMejora()) ?? null;
       },
-      mods: (todas) => controladorReal.modsTrade(todas),
-      pseudos: () => controladorReal.pseudosTrade(),
-      modsBase: async (base) => {
-        const r = await modsDeBase({ base, nivelItem: 82, rareza: "Rare" });
-        return r ? [...r.pool, ...r.esencias.map((e) => e.mod), ...(r.abyss ?? []), ...(r.sangre ?? [])].flatMap((m) => m.lineas) : [];
-      },
+      ...opcionesBuscar,
       buscar: async (o, alAvanzar) => {
         const r = await controladorReal.buscarMejora(o, alAvanzar);
         if (r.sesionCaducada) void leerPoesessid();
         return r;
       },
-      abrirOferta: abrirOfertaTrade,
-      divisas: () => controladorReal?.obtenerNinja()?.divisas,
-      icono: (nombre, base) => controladorReal?.obtenerNinja()?.icono({ rareza: 'Unique', nombre, base }),
-      abrirEnlace: (url) => void controladorReal?.abrirUrl(url),
-      craftear: craftearOferta,
       copiar: async (o, hueco, similares) => {
         const texto = await textoCopiado(o).catch(() => undefined);
         const item = texto ? parsearItem(texto) : null;
@@ -6094,14 +6278,32 @@ traducirPagina();
         compararGuia: (archivo) => controladorReal.compararConGuia(archivo),
         calcularCambiosGuia: (cambios) => controladorReal.calcularCambiosGuia(cambios),
         buscarPiezaGuia: (pieza, opciones) => controladorReal.buscarPiezaGuia(pieza, opciones).catch((e) => showToast(e instanceof Error ? e.message : String(e))),
+        crearBuscarGuia: (raiz) => crearBuscarGuia(raiz, {
+          ...opcionesBuscar,
+          modsDePieza: (pieza) => controladorReal.modsPiezaGuia(pieza),
+          buscar: (pieza, o, alAvanzar) => controladorReal.buscarEnGuia(pieza, o, alAvanzar),
+          error: (e) => showToast(e instanceof Error ? e.message : String(e)),
+        }),
         craftearPiezaGuia: (pieza) => craftearPiezaGuia(pieza).catch((e) => showToast(e instanceof Error ? e.message : String(e))),
         leerImpactoEquipo: async () => (await controladorReal?.leerImpactoEquipo()) ?? null,
         leerImpactoGema: async (grupo, gema) => (await controladorReal?.leerImpactoGema(grupo, gema)) ?? null,
         leerOptimizador: async (prioridad) => (await controladorReal?.leerOptimizador(prioridad)) ?? null,
         cambiarHabilidadRapida: async (habilidad, nombre, parte) => {
           await controladorReal.cambiarHabilidadRapida(habilidad, nombre, parte);
-          void vistaCalculo?.actualizar();
+          void calculoBuild?.actualizar();
         },
+        cambiarLoadout: async (sel) => {
+          await controladorReal.cambiarLoadout(sel);
+          void calculoBuild?.actualizar();
+        },
+        leerItemsOverride: async () => (await controladorReal?.leerCalculo())?.ajustes?.itemsOverride ?? {},
+        equiparItemsOverride: async (items) => {
+          await controladorReal.equiparItemsOverride(items);
+          void calculoBuild?.actualizar();
+        },
+        evaluarConjunto: async (huecos) => (await controladorReal?.evaluarConjunto(huecos)) ?? null,
+        simularEquipo: async (cambios, setArmas) => (await controladorReal?.simularEquipo(cambios, setArmas)) ?? null,
+        abrirEnlace: (url) => void controladorReal?.abrirUrl(url),
         irASubtab: (tab) => uiModerna?.activarSubtabPersonaje(tab),
         buscarMejoraEnHueco: (hueco) => {
           buscarMejora?.elegirHueco(hueco, true);
@@ -6220,6 +6422,15 @@ traducirPagina();
       }
     });
 
+    // Delegación para quitar mods añadidos manualmente en Price Check
+    document.getElementById("view-precio")?.addEventListener("click", (e) => {
+      const btnQuitar = (e.target as Element | null)?.closest<HTMLElement>("[data-trade-quitar]");
+      if (btnQuitar) {
+        e.preventDefault();
+        controladorReal?.quitarFiltroModTrade(Number(btnQuitar.dataset.tradeQuitar));
+      }
+    });
+
     priceFiltersPanel?.addEventListener("change", (e) => {
       const el = e.target;
       if (!(el instanceof HTMLInputElement)) return;
@@ -6278,6 +6489,10 @@ traducirPagina();
         e.stopPropagation();
         const url = urlEl.getAttribute("data-trade-url");
         if (url) controladorReal?.abrirUrl(url);
+        return;
+      }
+      if (el.closest("[data-trade-parecidas]")) {
+        void controladorReal?.buscarParecidasPrecio();
         return;
       }
       const orden = el.closest("[data-orden-ofertas]")?.getAttribute("data-orden-ofertas");
@@ -6376,6 +6591,7 @@ traducirPagina();
       alCambiarCrafteo(crafteo) {
         realCrafteo = crafteo;
         planPrincipal?.mostrar(crafteo.estado === "listo" ? crafteo.crafteo : null);
+        forgemarks?.mostrar(crafteo.estado === "listo" ? crafteo.crafteo : null);
         copia?.mostrar(crafteo.estado === "listo" ? crafteo.crafteo : null);
         const modsEmulador = crafteo.estado === "listo" ? crafteo.crafteo.modsPob : null;
         if (huecoEmulador) huecoEmulador.hidden = !modsEmulador;

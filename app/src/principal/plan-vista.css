@@ -751,8 +751,10 @@
   font-size: var(--fs-sm);
   cursor: pointer;
 }
-.plan-mod-opcion:hover {
+.plan-mod-opcion:hover,
+.plan-mod-opcion.is-hover {
   background: var(--bg-control-hover);
+  color: var(--text-strong);
 }
 .plan-mod-opcion.is-activo {
   background: var(--t-accent-soft);
