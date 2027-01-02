@@ -55,9 +55,9 @@ https://claude.ai/artifact/RCYHc1DGRZAj935QbHd9F5
 - **Rediseño de Mapas** (v0.13.0): perfiles guardados de mods a evitar, filtros por peligro/aviso, maldiciones y suelos separados, y aviso cuando la búsqueda del stash se divide en bloques.
 - **Total de mapas por sesión** (v0.13.0): resumen de sesión en *Mapas › Histórico* con mapas medidos, tiempo, loot, neto/h, ritmo, filtro «Solo fiables (≥3)» y exportación a CSV.
 - **Ajuste para mostrar texto en lugar de iconos de currency** (v0.13.0): modo rendimiento en *Ajustes* para mostrar abreviaturas (`ex`, `ch`, `div`) en lugar de iconos de divisa en la app y el overlay.
-- **Creación de regex** (`develop`): generador de expresiones regulares en *Mapas › Regex* para Waystones, Tablets, Vendedores, Stash / Ítems y Reliquias.
-- **poe2economy y tablets en Mapas y Mercado** (`develop`): integración de poe2economy y soporte de tablets en Mapas y Mercado.
-- **Captura con Windows Graphics Capture (WGC)** (en local, sin publicar): backend opcional seleccionable en *Ajustes › Lectura* con respaldo automático a GDI.
-- **Loadouts múltiples en Personaje** (en local, sin publicar): selector con los conjuntos de PoB2 (equipo, skills y árbol) y combinaciones guardadas con nombre.
-- **Carrito en mejoras de equipo** (en local, sin publicar): reunir varias piezas, calcular su efecto conjunto en PoB2 y equiparlas a la vez.
-- **Inventario de items para equipar y comparar** (en local, sin publicar): inventario propio en Personaje para pegar piezas, filtrarlas, equiparlas o pasarlas al carrito.
+- **Creación de regex** (v0.14.0): generador de expresiones regulares en *Mapas › Regex* para Waystones, Tablets, Vendedores, Stash / Ítems y Reliquias.
+- **poe2economy y tablets en Mapas y Mercado** (v0.14.0): integración de poe2economy y soporte de tablets en Mapas y Mercado.
+- **Captura con Windows Graphics Capture (WGC)** (v0.14.0): backend opcional seleccionable en *Ajustes › Lectura* con respaldo automático a GDI.
+- **Loadouts múltiples en Personaje** (v0.14.0): selector con los conjuntos de PoB2 (equipo, skills y árbol) y combinaciones guardadas con nombre.
+- **Carrito en mejoras de equipo** (v0.14.0): reunir varias piezas, calcular su efecto conjunto en PoB2 y equiparlas a la vez.
+- **Inventario de items para equipar y comparar** (v0.14.0): inventario propio en Personaje para pegar piezas, filtrarlas, equiparlas o pasarlas al carrito.

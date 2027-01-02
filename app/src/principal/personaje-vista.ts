@@ -3343,14 +3343,6 @@ export function crearPersonaje(
     }
   });
 
-  contenedorHerramientas.addEventListener('input', (ev) => {
-    const inp = (ev.target as HTMLElement | null)?.closest<HTMLInputElement>('[data-pj-inv-filtro]');
-    if (!inp) return;
-    filtroInv = inp.value;
-    pintarEquipo();
-    contenedorHerramientas.querySelector<HTMLInputElement>('[data-pj-inv-filtro]')?.focus();
-  });
-
   function pintarOptimizador(): void {
     if (!optimizadorEl) return;
     if (!datos) {
